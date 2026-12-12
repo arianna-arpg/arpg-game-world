@@ -224,6 +224,8 @@ function dropChunkImg(img: HTMLCanvasElement | ImageBitmap | null): void {
 
 export class GroundRenderer {
   private chunks = new Map<string, ChunkEntry>();
+  private seamlessPlaneChunks = new Map<unknown, Map<string, ChunkEntry>>();
+  private seamlessEpoch = -1;
   private zoneRef: unknown = null;
   private seed = 0;
   private staticGroups: StaticGroup[] = [];
@@ -282,17 +284,32 @@ export class GroundRenderer {
   private blendMemo: { zoneId: string; info: { at: BlendSampler; theme: ZoneTheme } | null } | null = null;
 
   count(): number {
-    return this.chunks.size;
+    let total = this.chunks.size;
+    for (const m of this.seamlessPlaneChunks.values()) {
+      if (m !== this.chunks) total += m.size;
+    }
+    return total;
   }
 
   bytes(): number {
     const C = VIS_CFG.ground.chunk;
-    return (this.chunks.size + (this.scratch && this.scratch.width > 0 ? 1 : 0)) * C * C * 4;
+    return (this.count() + (this.scratch && this.scratch.width > 0 ? 1 : 0)) * C * C * 4;
+  }
+
+  private dropAllPlaneCaches(): void {
+    for (const m of this.seamlessPlaneChunks.values()) {
+      if (m === this.chunks) continue;
+      for (const e of m.values()) dropChunkImg(e.img);
+      m.clear();
+    }
+    this.seamlessPlaneChunks.clear();
   }
 
   clearAll(releaseScratch = false): void {
+    this.dropAllPlaneCaches();
     for (const e of this.chunks.values()) dropChunkImg(e.img);
     this.chunks.clear();
+    this.seamlessEpoch = -1;
     this.zoneEpoch++;
     this.snapAt = 0;
     this.zoneRef = null;
@@ -334,11 +351,49 @@ export class GroundRenderer {
     if (VIS_ABLATE.has('ground')) return; // perf forensics (visConfig)
     const zKey = world.groundCacheToken ?? world.zone;
     if (this.zoneRef !== zKey) {
-      // Release the old zone's whole cache NOW (≈ maxChunks × chunk² of
-      // pixels): left to the GC, a few zone hops of discarded floors pile
-      // up GPU-side and the collection lands as a hitch storm mid-play.
-      for (const e of this.chunks.values()) dropChunkImg(e.img);
-      this.chunks.clear();
+      const curEpoch = world.seamlessSurfaceActive && world.seamless
+        ? world.seamless.surfaceEpoch
+        : -1;
+      if (curEpoch >= 0 && curEpoch === this.seamlessEpoch && typeof zKey === 'object' && zKey !== null) {
+        if (typeof this.zoneRef === 'object' && this.zoneRef !== null) {
+          this.seamlessPlaneChunks.set(this.zoneRef, this.chunks);
+        }
+        let nextMap = this.seamlessPlaneChunks.get(zKey);
+        if (!nextMap) {
+          nextMap = new Map();
+          this.seamlessPlaneChunks.set(zKey, nextMap);
+        } else {
+          // LRU refresh so active Z-plane stays newest.
+          this.seamlessPlaneChunks.delete(zKey);
+          this.seamlessPlaneChunks.set(zKey, nextMap);
+        }
+        this.chunks = nextMap;
+        const surfToken = world.seamless?.surfacePlane().groundCacheToken;
+        while (this.seamlessPlaneChunks.size > 3) {
+          let victim: unknown = undefined;
+          for (const k of this.seamlessPlaneChunks.keys()) {
+            if (k !== zKey && k !== surfToken) { victim = k; break; }
+          }
+          if (victim === undefined) break;
+          const oldMap = this.seamlessPlaneChunks.get(victim);
+          if (oldMap) {
+            for (const e of oldMap.values()) dropChunkImg(e.img);
+            oldMap.clear();
+          }
+          this.seamlessPlaneChunks.delete(victim);
+        }
+      } else {
+        // Release the old zone's whole cache NOW (≈ maxChunks × chunk² of
+        // pixels): left to the GC, a few zone hops of discarded floors pile
+        // up GPU-side and the collection lands as a hitch storm mid-play.
+        this.dropAllPlaneCaches();
+        for (const e of this.chunks.values()) dropChunkImg(e.img);
+        this.chunks.clear();
+        this.seamlessEpoch = curEpoch;
+        if (curEpoch >= 0 && typeof zKey === 'object' && zKey !== null) {
+          this.seamlessPlaneChunks.set(zKey, this.chunks);
+        }
+      }
       this.zoneEpoch++; // in-flight snapshots for the old zone land dead
       this.snapAt = 0;
       this.zoneRef = zKey;

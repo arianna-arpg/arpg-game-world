@@ -46,6 +46,12 @@ export interface ZoneKindDef {
    *  explicit World.notarizeRoad seam — a quest or event that MEANS to cut
    *  a new shore says so in code, never by accident. */
   staticExits?: boolean;
+  /** True only when this kind represents an off-surface or maritime-quay hub
+   *  that intentionally retains discrete transition boundaries (`port` quays
+   *  inside Harborhold courtyards, `soulriver` underworld seas). Plain
+   *  `staticExits` kinds (`landmark_section`, `rootheld`, `barrowheld`) mount
+   *  directly onto the continuous Seamless overworld plane. */
+  nonSeamless?: boolean;
   /** EVENT-QUIET (world/zonePolicy.ts): world events never SEAT on this
    *  kind — the ground is a locale, not a battleground (the quay's
    *  near-sanctuary read). Ambient life and the zone's own fabrics are
@@ -85,6 +91,7 @@ export const ZONE_KINDS: Record<string, ZoneKindDef> = {
     lanes: {},
     keepLevel: true,
     staticExits: true,
+    nonSeamless: true,
     eventQuiet: true, // the quay is a locale, never an event's battleground
   },
   // THE ROOTHELD NODE (the rooted web, data/underspans.ts): a garden node
@@ -138,6 +145,7 @@ export const ZONE_KINDS: Record<string, ZoneKindDef> = {
     // the web routes corridor frontiers to the nearest PORT instead
     // (chartFrontier), and nothing links in uninvited.
     staticExits: true,
+    nonSeamless: true,
   },
 };
 

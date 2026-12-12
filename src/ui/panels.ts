@@ -13114,10 +13114,44 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
           : (BIOMES[z.biome ?? '']?.enclave && !BIOMES[b.biome ?? '']?.enclave)
             ? BIOMES[z.biome ?? '']?.enclave : undefined;
         const enAccent = enGate ? boundaryGateOf(enGate.gate)?.accent : undefined;
+        const revEx = b.exits.find(x => x.to === z.id);
+        const holdfastLocked = !!(e.lock && world.sim.holdfastField?.isLocked(z.id, e.lock))
+          || !!(revEx?.lock && world.sim.holdfastField?.isLocked(b.id, revEx.lock));
+        const holdfastEdge = holdfastLocked || !!z.pocket || !!b.pocket;
+        const bpOnZ = z.complex?.bountyPassage?.to === b.id ? z.complex.bountyPassage : undefined;
+        const bpOnB = b.complex?.bountyPassage?.to === z.id ? b.complex.bountyPassage : undefined;
+        const bp = bpOnZ ?? bpOnB;
+        const bpLocked = !!bp && !bp.opened;
+        const harborLocked = (e.lock === 'harborhold' && !!z.harborhold && z.harborhold.state !== 'open')
+          || (revEx?.lock === 'harborhold' && !!b.harborhold && b.harborhold.state !== 'open');
+        const roadBarred = holdfastLocked || bpLocked || harborLocked;
+        const roadUnbarredGate = !roadBarred && (holdfastEdge || !!bp);
+        const roadStroke = roadBarred && known
+          ? '#c4863c'
+          : (enAccent && known ? enAccent : known ? '#5a5a72' : '#2c2c3a');
         if (painted) edges += `<line x1="${za.x}" y1="${za.y}" x2="${bb.x}" y2="${bb.y}" stroke="#0b0b12" stroke-width="4.4" stroke-opacity="0.5"/>`;
         edges += `<line x1="${za.x}" y1="${za.y}" x2="${bb.x}" y2="${bb.y}"
-          stroke="${enAccent && known ? enAccent : known ? '#5a5a72' : '#2c2c3a'}" stroke-width="${enAccent && known ? 2.6 : 2}"
-          ${known ? '' : 'stroke-dasharray="4 5"'}${enAccent && known ? ' stroke-opacity="0.75"' : ''}/>`;
+          stroke="${roadStroke}" stroke-width="${(enAccent || roadBarred) && known ? 2.6 : 2}"
+          ${known ? (roadBarred ? 'stroke-dasharray="5 3"' : '') : 'stroke-dasharray="4 5"'}${enAccent && known && !roadBarred ? ' stroke-opacity="0.75"' : ''}/>`;
+        if (known && (roadBarred || roadUnbarredGate)) {
+          const mx = ((za.x + bb.x) * 0.5).toFixed(1);
+          const my = ((za.y + bb.y) * 0.5).toFixed(1);
+          const mxN = (za.x + bb.x) * 0.5;
+          const myN = (za.y + bb.y) * 0.5;
+          if (roadBarred) {
+            edges += `<g class="map-gate-badge" data-gate="barred" pointer-events="none">`
+              + `<circle cx="${mx}" cy="${my}" r="5.6" fill="#141118" stroke="#e29b46" stroke-width="1.4"/>`
+              + `<line x1="${(mxN - 2.3).toFixed(1)}" y1="${(myN - 2.8).toFixed(1)}" x2="${(mxN - 2.3).toFixed(1)}" y2="${(myN + 2.8).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${mx}" y1="${(myN - 3.1).toFixed(1)}" x2="${mx}" y2="${(myN + 3.1).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${(mxN + 2.3).toFixed(1)}" y1="${(myN - 2.8).toFixed(1)}" x2="${(mxN + 2.3).toFixed(1)}" y2="${(myN + 2.8).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${(mxN - 3.2).toFixed(1)}" y1="${my}" x2="${(mxN + 3.2).toFixed(1)}" y2="${my}" stroke="#e29b46" stroke-width="1.1"/></g>`;
+          } else {
+            edges += `<g class="map-gate-badge" data-gate="open" pointer-events="none" opacity="0.82">`
+              + `<circle cx="${mx}" cy="${my}" r="5.0" fill="#111816" stroke="#6ec89b" stroke-width="1.2"/>`
+              + `<line x1="${(mxN - 2.5).toFixed(1)}" y1="${(myN - 2.4).toFixed(1)}" x2="${(mxN - 2.5).toFixed(1)}" y2="${(myN + 2.4).toFixed(1)}" stroke="#8fe0b6" stroke-width="1.2"/>`
+              + `<line x1="${(mxN + 2.5).toFixed(1)}" y1="${(myN - 2.4).toFixed(1)}" x2="${(mxN + 2.5).toFixed(1)}" y2="${(myN + 2.4).toFixed(1)}" stroke="#8fe0b6" stroke-width="1.2"/></g>`;
+          }
+        }
       }
       // SEA LANES: crossings you have sailed (searoutes, recorded on landing)
       // — a dashed blue arc over the water, the naval half of the road graph.
@@ -13171,6 +13205,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // classic full chart) — except pinLabel kinds (data/zoneKinds.ts — towns),
     // the pinned zone, and the zone you stand in, whose cards stay FIXED on.
     const labelMode = this.getSettings().mapLabels;
+    const seamlessOffSurface = !!(world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0);
+    const overHostDef = this.seamlessOffSurfaceHost(world);
     let nodes = '';
     let cards = '';
     for (const z of zones) {
@@ -13182,6 +13218,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       // spire's tint — so the flare visibly buys you the lay of the land.
       const scouted = !known && (world.surveyed.has(z.id) || lens.omniscient);
       const current = world.zone.id === z.id;
+      const stratumHost = !current && seamlessOffSurface && overHostDef?.id === z.id;
       const wp = world.discoveredWaypoints.has(z.id);
       const canTravel = wp && !current;
       // Charted ground reads as its biome (a terrain map); the faction washes
@@ -13244,8 +13281,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         <circle cx="${z.map.x - 12}" cy="${z.map.y - 12}" r="${MAP_CFG.wpHitR}" fill="none" pointer-events="all"${travelAttrs}/>` : ''}
         ${z.port ? `<text x="${z.map.x + 14}" y="${z.map.y - 10}" text-anchor="middle"
           font-size="11" fill="#9ad0e8" pointer-events="none">⚓</text>` : ''}
+        ${stratumHost ? `<circle cx="${z.map.x}" cy="${z.map.y}" r="${r + 4.5}" fill="none"
+          stroke="${world.seamless!.activeZ < 0 ? '#7ad4e8' : '#ffe39f'}" stroke-width="1.6" stroke-dasharray="3 2.5" pointer-events="none"/>` : ''}
         ${current ? `<text x="${z.map.x}" y="${z.map.y - 18}" text-anchor="middle"
-          font-size="9" fill="#ffd700" pointer-events="none">YOU ARE HERE</text>` : ''}</g>`;
+          font-size="9" fill="#ffd700" pointer-events="none">YOU ARE HERE</text>`
+          : stratumHost ? `<text x="${z.map.x}" y="${z.map.y - 18}" text-anchor="middle"
+          font-size="8.5" fill="${world.seamless!.activeZ < 0 ? '#7ad4e8' : '#ffe39f'}" pointer-events="none">${world.seamless!.activeZ < 0 ? 'BELOW HERE' : 'ABOVE HERE'}</text>` : ''}</g>`;
 
       // BERTHS (ZoneDef.berths): the zone's other MOUTHS — small discs of
       // the SAME zone at their true chart positions (the river's landings
@@ -13265,7 +13306,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       // pin, towns); blanket always-mode labels stay bare text — the classic
       // chart, minus its hitboxes.
       const name = known || scouted ? z.name : '???';
-      const fixed = labelMode === 'always' || !!kd?.pinLabel || pinned || current;
+      const fixed = labelMode === 'always' || !!kd?.pinLabel || pinned || current || stratumHost;
       const backdrop = labelMode !== 'always' || pinned || !!kd?.pinLabel;
       const showSub = known || scouted;
       const C = MAP_CFG.card;
@@ -13444,7 +13485,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (el.textContent !== value) el.textContent = value;
     };
     text('map-charted', String(visited.size));
-    text('map-status', world.sim.hudLine(world.zone, world.time));
+    const stratumPrefix = seamlessOffSurface && world.seamless
+      ? `${world.zone.name} (${world.seamless.activeZ < 0
+        ? `Stratum ${world.seamless.activeZ}${overHostDef ? ` · Beneath ${overHostDef.name}` : ''}`
+        : `Upper Floor +${world.seamless.activeZ}${overHostDef ? ` · Above ${overHostDef.name}` : ''}`}) · `
+      : '';
+    text('map-status', stratumPrefix + world.sim.hudLine(overHostDef ?? world.zone, world.time));
     this.worldMap.querySelector<HTMLElement>('#map-here')!.hidden = !lens.cursorRead;
     if (section('map-tabs', this.mapTabsHtml())) this.wireMapTabs(this.worldMap.querySelector('#map-tabs')!);
     if (section('map-chips', this.mapLayerChipsHtml(chipLayers, painted ? ATLAS_LAYER_CHIPS : []))) {
@@ -13484,9 +13530,20 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (showLive) {
         const lp = world.seamless!.liveMapPos();
         const cx = lp.x.toFixed(1), cy = lp.y.toFixed(1);
-        this.setPanelHtml(liveHeroG,
-          `<circle cx="${cx}" cy="${cy}" r="6.5" fill="#ffd700" fill-opacity="0.22" stroke="#ffd700" stroke-opacity="0.55" stroke-width="1"/>`
-          + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#fff2b2" stroke="#2c2008" stroke-width="1.1"/>`);
+        const az = world.seamless!.activeZ;
+        if (az < 0) {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="7.2" fill="#204858" fill-opacity="0.28" stroke="#7ad4e8" stroke-opacity="0.82" stroke-width="1.2" stroke-dasharray="2.4 1.8"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#b8f2ff" stroke="#102430" stroke-width="1.1"/>`);
+        } else if (az > 0) {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="7.0" fill="#ffd700" fill-opacity="0.22" stroke="#ffe39f" stroke-opacity="0.85" stroke-width="1.2"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.9" fill="#fff8d6" stroke="#2c2008" stroke-width="1.1"/>`);
+        } else {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="6.5" fill="#ffd700" fill-opacity="0.22" stroke="#ffd700" stroke-opacity="0.55" stroke-width="1"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#fff2b2" stroke="#2c2008" stroke-width="1.1"/>`);
+        }
       } else {
         this.setPanelHtml(liveHeroG, '');
       }
@@ -13877,12 +13934,23 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     this.wireMapTabs();
   }
 
+  private seamlessOffSurfaceHost(world: World): ZoneDef | null {
+    if (!world.seamlessSurfaceActive || !world.seamless || world.seamless.activeZ === 0) return null;
+    const atPos = world.seamless.surfaceOverworldDefAt(world.player.pos.x, world.player.pos.y);
+    if (atPos && world.zoneMap[atPos.id]) return atPos;
+    const anchor = world.surfaceAnchorZoneId();
+    return anchor ? (world.zoneMap[anchor] ?? null) : null;
+  }
+
   /** The zone the info box is describing: the pinned zone, else the hovered zone,
-   *  else the zone the player stands in. (A pin/hover that points at a now-gone
-   *  node falls through to the current zone.) */
+   *  else the zone the player stands in (or the surface host region when on a
+   *  Seamless subterranean / upper Z-level). */
   private boxZoneId(world: World): string {
     const pick = this.pinnedZone ?? this.hoveredZone;
-    return pick && world.zoneMap[pick] ? pick : world.zone.id;
+    if (pick && world.zoneMap[pick]) return pick;
+    const overHost = this.seamlessOffSurfaceHost(world);
+    if (overHost && !world.zoneMap[world.zone.id]) return overHost.id;
+    return world.zone.id;
   }
 
   /** Render the right-hand zone-info box for the current selection. Pure HTML —
@@ -13951,10 +14019,28 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             : `<span class="zi-chip" style="color:#9ad0e8;border-color:#4a7a9a">⚑ ${esc(label)} — open · standing ${hh.prosperity}</span>`);
       }
     }
+    const overHost = this.seamlessOffSurfaceHost(world);
+    const isStratumHost = !!overHost && overHost.id === zoneId && !world.zoneMap[world.zone.id];
+    if (isStratumHost && world.seamless) {
+      const az = world.seamless.activeZ;
+      const zColor = az < 0 ? '#7ad4e8' : '#ffe39f';
+      const zBorder = az < 0 ? '#356878' : '#7a6838';
+      const zGlyph = az < 0 ? '▾' : '▴';
+      chips.push(`<span class="zi-chip" style="color:${zColor};border-color:${zBorder}">${zGlyph} ${esc(world.zone.name)} · lv ${world.zone.level}</span>`);
+    }
+    const hintText = zoneId === world.zone.id
+      ? 'you are here'
+      : pinned
+        ? 'pinned'
+        : isStratumHost && !this.hoveredZone && world.seamless
+          ? (world.seamless.activeZ < 0 ? `below here — ${esc(world.zone.name)}` : `above here — ${esc(world.zone.name)}`)
+          : scouted
+            ? 'scouted from afar, unwalked'
+            : 'hovering';
     const head = `<div class="zi-zone">${esc(name)}`
       + (pinned ? ` <span class="zi-pin" data-unpin="1">📌 unpin</span>` : '')
       + `</div>`
-      + `<div class="zi-hint">${zoneId === world.zone.id ? 'you are here' : pinned ? 'pinned' : scouted ? 'scouted from afar, unwalked' : 'hovering'}</div>`
+      + `<div class="zi-hint">${hintText}</div>`
       + (chips.length ? `<div class="zi-chips">${chips.join('')}</div>` : '');
 
     const entries = zoneInfoFor(world, zoneId);

@@ -16,6 +16,7 @@ import { visibilityRaster, type VisibilityRasterView } from './visibilityRaster'
 // ---------------------------------------------------------------------------
 
 import type { World } from '../../engine/world';
+import { skyOf } from '../../data/zones';
 import { presenceProfile } from '../../data/skillPresenceVisuals';
 import { dayCycle, sceneSkyTime } from '../../world/daynight';
 import type { Doodad } from '../../engine/levelgen';
@@ -563,13 +564,16 @@ export class LightLayer {
    *  own ambient floor (caves are dark at noon), tempered where another
    *  system owns the dark (the Descent's survival vignette). */
   private ambientDark(world: World): number {
+    const sheltered = skyOf(world.zone) === 'sheltered';
     const night = 1 - dayCycle(sceneSkyTime(world)).light;
     // Ease the curve so dusk arrives gently and deep night lands hard.
     // Per-biome depth: a canopied forest's night is not a steppe's
-    // (ZoneTheme.nightDark overrides the global lever).
-    let dark = (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark)
-      * night * night * (3 - 2 * night);
-    const floor = world.zone.theme.ambientDark;
+    // (ZoneTheme.nightDark overrides the global lever). Sheltered caverns and
+    // indoor upper storeys ignore the outdoor solar clock altogether!
+    let dark = sheltered
+      ? 0
+      : (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark) * night * night * (3 - 2 * night);
+    const floor = world.zone.theme.ambientDark ?? (sheltered ? 0.52 : undefined);
     if (floor !== undefined) dark = Math.max(dark, floor);
     // THE GLOAMING: the dark that EATS light — deeper than any natural hour,
     // even at noon. One eased scalar from the engine (gloom × its ceiling).
@@ -578,7 +582,7 @@ export class LightLayer {
     if (world.descentView()) dark = Math.min(dark, 0.12);
     const target = Math.min(0.92, dark);
     if (world.seamlessSurfaceActive && world.seamless) {
-      const ep = world.seamless.surfaceEpoch;
+      const ep = world.seamless.surfaceEpoch * 1024 + (world.seamless.activeZ + 512);
       if (this.smoothedDark < 0 || this.lastDarkSeamlessEpoch !== ep || world.time < this.lastDarkAt) {
         this.smoothedDark = target;
       } else {

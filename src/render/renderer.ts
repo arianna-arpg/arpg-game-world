@@ -1,4 +1,5 @@
 import { drawWritSeal } from './vis/writSeal';
+import { skyOf } from '../data/zones';
 import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
@@ -3158,20 +3159,21 @@ export class Renderer {
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
     const seamlessActive = !!(world.seamlessSurfaceActive && world.seamless);
-    const ep = seamlessActive ? world.seamless!.surfaceEpoch : -1;
+    const ep = seamlessActive ? (world.seamless!.surfaceEpoch * 1024 + (world.seamless!.activeZ + 512)) : -1;
     const snapAtmos = !seamlessActive || this.smoothDayLight < 0 || this.smoothAtmosEpoch !== ep || world.time < this.smoothAtmosAt;
     const atmosDt = snapAtmos ? 0 : Math.max(0, Math.min(0.25, world.time - this.smoothAtmosAt));
     this.smoothAtmosAt = world.time;
     this.smoothAtmosEpoch = ep;
-    const targetDayLight = world.zone.theme.dayLight ?? 1;
+    const shelteredSky = skyOf(world.zone) === 'sheltered';
+    const targetDayLight = shelteredSky ? 0 : (world.zone.theme.dayLight ?? 1);
     this.smoothDayLight = snapAtmos
       ? targetDayLight
       : this.smoothDayLight + (targetDayLight - this.smoothDayLight) * (1 - Math.exp(-atmosDt * 3.0));
     // THE SUN-LIFT: high day brightens the whole scene with a warm additive
     // breath — days finally feel like days. Scaled by the biome's own
     // dayLight (a desert SWELTERS at 1.6; a canopied wood barely lifts).
-    const sunUp = dayCycle(sceneSkyTime(world)).light;
-    if (sunUp > 0.55) {
+    const sunUp = shelteredSky ? 0 : dayCycle(sceneSkyTime(world)).light;
+    if (!shelteredSky && sunUp > 0.55) {
       const lift = 0.055 * ((sunUp - 0.55) / 0.45) * this.smoothDayLight;
       if (lift > 0.004) {
         ctx.save();
@@ -3183,8 +3185,8 @@ export class Renderer {
     }
     // The LIGHT LAYER carries the darkness now; this wash is only the cold
     // blue COLOR GRADE of night, not its blackness.
-    const night = 1 - dayCycle(sceneSkyTime(world)).light; // 0 at noon, 1 at deep night
-    if (night > 0.04) {
+    const night = shelteredSky ? 0 : (1 - dayCycle(sceneSkyTime(world)).light); // 0 at noon, 1 at deep night
+    if (!shelteredSky && night > 0.04) {
       ctx.fillStyle = `rgba(16,22,52,${(0.12 * night).toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
     }
@@ -3541,6 +3543,8 @@ export class Renderer {
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
+    if (skyOf(world.zone) === 'sheltered') return;
+    if (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0) return;
     const cover = world.snowCover;
     let hasFrozenNeighbor = false;
     const seamlessSnow = world.seamlessSurfaceActive && !!world.seamless;
@@ -5955,7 +5959,46 @@ export class Renderer {
           const label = seam.locked ? `${baseLabel} — sealed` : baseLabel;
           const accent = seam.locked ? '#8a8a94' : (uncharted ? '#a8a096' : otherDef.theme.accent);
           if (seam.locked) {
-            ctx.strokeStyle = '#9a9aa2';
+            const drawMouthBar = (mPt: Vec2, side: string): void => {
+              if (!this.inViewWorld(mPt.x, mPt.y, 180)) return;
+              const isVert = side === 'e' || side === 'w';
+              const gHw = seam.gateKind ? 68 : 82;
+              const isTimber = seam.gateKind === 'holdfast';
+              ctx.save();
+              ctx.translate(mPt.x, mPt.y);
+              if (!isVert) ctx.rotate(Math.PI * 0.5);
+              // Ground contact shadow beneath the portcullis / timber toll-bar
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+              ctx.fillRect(-9, -gHw - 4, 18, gHw * 2 + 8);
+              // Twin iron-strapped horizontal crossbeams (rotated into gate plane)
+              ctx.fillStyle = isTimber ? '#4a3420' : '#26242c';
+              ctx.strokeStyle = isTimber ? '#8a6642' : '#706c7a';
+              ctx.lineWidth = 1.4;
+              for (const bx of [-5, 3]) {
+                ctx.fillRect(bx, -gHw, 4, gHw * 2);
+                ctx.strokeRect(bx, -gHw, 4, gHw * 2);
+              }
+              // Spaced sight-permeable portcullis / toll pickets (open gaps let live terrain shine through!)
+              for (let s = -gHw + 8; s <= gHw - 8; s += 15) {
+                ctx.fillStyle = isTimber ? '#5c4128' : '#32303a';
+                ctx.fillRect(-8, s - 2.5, 16, 5);
+                ctx.fillStyle = isTimber ? '#9e7850' : '#8c8898';
+                ctx.fillRect(-7, s - 1.5, 14, 1.6);
+                // Forged iron rivet at each crossbeam intersection
+                ctx.fillStyle = '#b4b0be';
+                ctx.fillRect(-4, s - 1, 2, 2);
+                ctx.fillRect(4, s - 1, 2, 2);
+              }
+              ctx.restore();
+            };
+            drawMouthBar(seam.mouthA, seam.sideOnA);
+            if (!seam.flush && dist(seam.mouthA, seam.mouthB) > 24) {
+              drawMouthBar(seam.mouthB, seam.sideOnB);
+            }
+            // Central padlock glyph over the nearer gate mouth
+            ctx.fillStyle = 'rgba(18, 18, 22, 0.82)';
+            ctx.fillRect(mouth.x - 9, mouth.y - 5, 18, 15);
+            ctx.strokeStyle = '#c2c0ca';
             ctx.lineWidth = 2.2;
             ctx.strokeRect(mouth.x - 7, mouth.y - 3, 14, 11);
             ctx.beginPath();

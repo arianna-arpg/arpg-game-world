@@ -44,6 +44,12 @@ registerBountyKind({
     if (gate && !gate.opened && p.acceptAt !== undefined && world.objectiveDoneAt(p.zoneId)) {
       gate.opened = true;
       world.charDirty = true;
+      const host = world as unknown as {
+        invalidateZonesSaveMemo?(): void;
+        seamless?: { syncAllSeamLocksNow(): void };
+      };
+      host.invalidateZonesSaveMemo?.();
+      host.seamless?.syncAllSeamLocksNow();
     }
   },
   copy(world, p) {

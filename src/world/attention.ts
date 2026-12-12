@@ -73,6 +73,16 @@ export function collectAttention(world: World): AttentionPoint[] {
       }
     } catch { /* a bad source never blanks the pass */ }
   }
+  if (!out && world.inCave && world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0) {
+    const parentId = world.caveReturn?.zoneId;
+    if (parentId && (world.objectiveDone || world.zone.objective.kind === 'none')
+      && world.activeQuests.some(q => !q.fieldDone && q.zoneId === parentId)) {
+      const upExit = world.exits.find(ex => ex.to === parentId);
+      if (upExit) {
+        out = [{ id: 'seamless_climb_out', pos: upExit.pos, color: '#d8c488', glyph: '↑', z: 0 }];
+      }
+    }
+  }
   if (!out) {
     EMPTY_ATTENTION.length = 0;
     return EMPTY_ATTENTION;

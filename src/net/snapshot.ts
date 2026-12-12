@@ -2394,6 +2394,8 @@ export interface ZoneMsg {
   zoneId: string; name: string; level: number;
   /** Monotonic host seamless surface epoch — constant across seamless border crossings & neighbor mounts. */
   surfaceEpoch?: number;
+  /** Active host Seamless Z-level stratum (`0` = surface overworld, `< 0` = subterranean, `> 0` = upper storey). */
+  planeZ?: number;
   /** Monotonic seamless topology revision (region mounts, unmounts, unlocked seams, dynamic portals). */
   mountedTopologyRev?: number;
   /** Packed chunked walkability + ownership field when the host is on the seamless surface. */
@@ -2468,6 +2470,7 @@ export function serializeZone(world: World): ZoneMsg {
     zoneId: world.zone.id, name: world.zone.name, level: world.zone.level,
     ...(world.seamlessSurfaceActive ? {
       surfaceEpoch: world.seamless!.surfaceEpoch,
+      ...(world.seamless!.activeZ !== 0 ? { planeZ: world.seamless!.activeZ } : {}),
       mountedTopologyRev: world.seamless!.mountedTopologyRev,
       seamlessRegions: [...world.seamless!.mounted.values()].map(rt => ({
         id: rt.zoneId,
@@ -2524,7 +2527,8 @@ export function serializeZone(world: World): ZoneMsg {
 export function applyZone(world: World, msg: ZoneMsg): void {
   const sameSeamlessSurface = !!msg.arena.boundless
     && msg.surfaceEpoch !== undefined
-    && msg.surfaceEpoch === world.clientSurfaceEpoch;
+    && msg.surfaceEpoch === world.clientSurfaceEpoch
+    && (msg.planeZ ?? 0) === world.clientPlaneZ;
   if (world.appliedZoneId !== msg.zoneId && !sameSeamlessSurface) {
     world.drops = []; world.orbs = []; world.remnants = []; world.corpses = [];
     world.deathBursts = []; world.flashes = []; world.projectiles = [];
@@ -2539,7 +2543,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
     world.martial.remoteMarks = undefined;
     world.magnetism.remote = undefined;
   }
-  world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined);
+  world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined, msg.planeZ ?? 0);
   world.syncClientSeamlessRegions(msg.arena.boundless ? msg.seamlessRegions : undefined, msg.mountedTopologyRev);
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
   world.arena.boundless = !!msg.arena.boundless;

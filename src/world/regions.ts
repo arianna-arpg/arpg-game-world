@@ -1324,6 +1324,13 @@ registerRegion({ id: 'window', walkable: false, blocks: true, label: 'the window
 registerRegion({ id: 'palisade', walkable: false, blocks: true, label: 'the palisade',
   blocksShot: true, blocksSight: true,
   visual: { fill: '#41301b', alpha: 1, edge: { color: '#7a6236', width: 4 } } });
+// BARRED GATE: wrought-iron and cross-lashed timber portcullis bars across a
+// locked Seamless gatehouse throat (Holdfast toll-gates, commissioned parish
+// arches, sealed thresholds). Stops movement and projectiles cold while letting
+// SightVeil vision peer straight through the bars into the real mounted zone beyond.
+registerRegion({ id: 'barred_gate', walkable: false, blocks: true, label: 'the barred gate',
+  blocksShot: true, blocksSight: false,
+  visual: { fill: '#2a2117', alpha: 0.9, steps: { spacing: 9 }, edge: { color: '#8c7248', width: 4 } } });
 
 // --- THE SETTLED BELT (engine/settled.ts recipes; kinds in data/massifs.ts) ---
 // TENEMENT WALL: the stacked city block — brick over timber bones, coursed so

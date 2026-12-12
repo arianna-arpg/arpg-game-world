@@ -2269,6 +2269,7 @@ function acquireTarget(
       Math.abs(angleDiff(actor.facing, angleTo(actor.pos, e.pos))) < arcHalf,
       rearMul);
     if (d > reach) continue;
+    if (world.seamlessSurfaceActive && world.isLockedSeamBetweenActors(actor, e)) continue;
     if (losGated && !world.losCached(actor, e)) continue;
     if (e.taunt && d < tauntBest) { tauntBest = d; tauntTarget = e; }
     let score = scoreTarget(prefer, actor, e, d);

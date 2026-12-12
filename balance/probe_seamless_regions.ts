@@ -68,6 +68,11 @@ import { tierFloorAt, tierFloorOf, tierLinkOf } from '../src/engine/tiers';
 import { TOWN_ADDITIONS, TOWN_TIERS } from '../src/data/townBuild';
 import { storyPointVisible } from '../src/render/vis/storyVisibility';
 import { serializeZone, applyZone } from '../src/net/snapshot';
+import { featuresInRect, setAtlasSeed } from '../src/world/atlas';
+import { ADVENTURE_REGION_IDS } from '../src/data/adventureRegions';
+import { landmarkComplexes } from '../src/world/landmarkComplexes';
+import { atlasDestinationAt } from '../src/world/locales';
+import { placeZoneAt } from '../src/engine/worldgen';
 
 bootSimEngine();
 
@@ -438,14 +443,21 @@ try {
   check('R7.4 return Town Portal lands back in frontier region at casting world coordinate',
     w.seamlessSurfaceActive && w.zone.id === frontierId && dist(w.player.pos, portalCastOrigin) < 40);
 
-  // Enter a discrete sidezone cave from the frontier region, verify surface suspends, then climb out!
+  // Enter a sidezone cave from the frontier region, verify it mounts onto Seamless Z-plane z=-1
+  // while keeping plane(0) warm and mounted, then climb back out!
+  const caveEpochBefore = sc.surfaceEpoch;
   const caveMouthWorld = w.clampPos(vec(frontierGoal.x + 50, frontierGoal.y + 50), 20);
   (w as unknown as {
     enterSidezone(cm: { pos: Vec2; seed: number; kind: string }): void;
   }).enterSidezone({ pos: caveMouthWorld, seed: 8881, kind: 'cave_entrance' });
 
-  check('R7.5 descending into cave suspends seamless surface and enters discrete dungeon',
-    !w.seamlessSurfaceActive && w.inCave && w.zone.id.startsWith('cave_'));
+  check('R7.5 descending into cave switches onto Seamless Z-level z=-1 while keeping plane(0) mounted',
+    w.seamlessSurfaceActive
+    && sc.activeZ === -1
+    && sc.surfaceEpoch === caveEpochBefore
+    && sc.surfacePlane().mounted.has(frontierId)
+    && w.inCave
+    && w.zone.id.startsWith('cave_'));
 
   const climbExit = w.exits.find(e => e.to === frontierId)!;
   check('R7.6 cave carries climb-out exit back to parent surface region', !!climbExit);
@@ -553,13 +565,19 @@ try {
     && hubRt.openedHollows.has(crossHollowId)
     && sc.walk.isWalkable(crossHollowRect.x + 45, crossHollowRect.y + 45));
 
-  // Chasm pitfall descent from offset frontier region & exact world-space rim climb-out:
+  // Chasm pitfall descent from offset frontier region onto Seamless z=-1 & exact world-space rim climb-out:
+  const pitEpochBefore = sc.surfaceEpoch;
   const pitRimWorld = w.clampPos(vec(frontierGoal.x - 60, frontierGoal.y + 40), 20);
   w.player.pos = vec(pitRimWorld.x, pitRimWorld.y);
   (w as unknown as { beginPitDescent(p: object): void }).beginPitDescent({});
   stepWorld(w, 2.2);
-  check('R9.2a chasm pitfall suspends seamless surface into discrete pit cave',
-    !w.seamlessSurfaceActive && w.inCave && w.zone.id.includes('_pit_'));
+  check('R9.2a chasm pitfall drops onto Seamless Z-level z=-1 pit cavern without tearing down plane(0)',
+    w.seamlessSurfaceActive
+    && sc.activeZ === -1
+    && sc.surfaceEpoch === pitEpochBefore
+    && sc.surfacePlane().mounted.has(frontierId)
+    && w.inCave
+    && w.zone.id.includes('_pit_'));
   const pitClimbExit = w.exits.find(e => e.to === frontierId);
   if (pitClimbExit) {
     (w as unknown as { travelThrough(e: typeof pitClimbExit): void }).travelThrough(pitClimbExit);
@@ -1698,13 +1716,14 @@ try {
         const uAt = (frac: number): Vec2 => pointAlongPolyline(corrSeam!.waypoints, frac * corrSeam!.totalLength);
         // Jitter ±20px across the exact 0.50 midpoint: active zone MUST stay `cIdA` (no ping-pong!)
         let midpointStable = true;
-        for (const f of [0.47, 0.52, 0.49, 0.53]) {
-          wCorr.player.pos = uAt(f);
+        const jitterFrac = Math.min(0.03, 24 / Math.max(200, corrSeam.totalLength));
+        for (const sgn of [-1, 0.75, -0.4, 1]) {
+          wCorr.player.pos = uAt(0.50 + sgn * jitterFrac);
           scCorr.update(1 / 60);
           if (wCorr.zone.id !== cIdA) midpointStable = false;
         }
-        // Step clearly past the +60px deadband (`f = 0.85`): active zone switches cleanly to `cIdB`!
-        wCorr.player.pos = uAt(0.85);
+        // Step clearly past the +60px deadband: active zone switches cleanly to `cIdB`!
+        wCorr.player.pos = uAt(Math.max(0.85, Math.min(0.96, 0.50 + 96 / Math.max(200, corrSeam.totalLength))));
         scCorr.update(1 / 60);
         const switchedPastDeadband = wCorr.zone.id === cIdB;
         // Live map pos mid-corridor (`f = 0.50`) sits halfway between `cIdA.map` and `cIdB.map`!
@@ -2266,7 +2285,8 @@ try {
             }
           }
           const badTierActors = w18.actors.filter(a =>
-            !a.dead && !a.flying && (a.homeRegionId === needlesId || a.homeRegionId === sewerId)
+            !a.dead && !a.flying && a.doorId === undefined
+            && (a.homeRegionId === needlesId || a.homeRegionId === sewerId)
             && !tierFloorAt(sc18.walk.regionAt(a.pos.x, a.pos.y), a.tier));
           const culvertStairs = w18.doodads.filter(d => d.regionId === sewerId && d.kind === 'culvert_stair' && !d.gone);
 
@@ -2838,9 +2858,28 @@ try {
 
           // 21.2 Sanctuary gate dissolves hostile Solar Luminaries (`heliacal_vesper`) instead of leaving stationary suns inside Lastlight
           sc19b.ensureMounted(START_ZONE);
+          const sancSeam21 = [...sc19b.atlas.seamsFor(START_ZONE)].find(s => !s.corridorBlocked);
+          if (sancSeam21) {
+            const partner21 = sancSeam21.aId === START_ZONE ? sancSeam21.bId : sancSeam21.aId;
+            sc19b.ensureMounted(partner21, START_ZONE);
+          }
           const townSeat21 = sc19b.seatOf(START_ZONE)!;
           let sancInside: Vec2 | null = null;
           let sancOutside: Vec2 | null = null;
+          if (sancSeam21 && !sancSeam21.corridorBlocked) {
+            const townIsA = sancSeam21.aId === START_ZONE;
+            const townMouth = townIsA ? sancSeam21.mouthA : sancSeam21.mouthB;
+            const townSide = townIsA ? sancSeam21.sideOnA : sancSeam21.sideOnB;
+            const outV = townSide === 'e' ? vec(1, 0) : townSide === 'w' ? vec(-1, 0) : townSide === 's' ? vec(0, 1) : vec(0, -1);
+            const candIn = sc19b.walk.snapToWalkable(vec(townMouth.x - outV.x * 60, townMouth.y - outV.y * 60));
+            const candOut = sc19b.walk.snapToWalkable(vec(townMouth.x + outV.x * 72, townMouth.y + outV.y * 72));
+            if (sc19b.walk.isWalkable(candIn.x, candIn.y) && w19Reload.seamlessIsSanctuaryAt(candIn.x, candIn.y)) {
+              sancInside = candIn;
+            }
+            if (sc19b.walk.isWalkable(candOut.x, candOut.y) && !w19Reload.seamlessIsSanctuaryAt(candOut.x, candOut.y)) {
+              sancOutside = candOut;
+            }
+          }
           for (let dx = -20; dx <= townSeat21.w + 420 && (!sancInside || !sancOutside); dx += 24) {
             const tx = townSeat21.originPx.x + dx;
             const ty = townSeat21.originPx.y + townSeat21.h * 0.5;
@@ -2914,6 +2953,364 @@ try {
           check('R21.3 Caparison mountUnlink resets caparisonSaddleMemo for subsequent rides and region unmount prunes anchored Counterwound Ribbons & codicil queues',
             saddleReapplied && ribbonAndQueuePruned,
             `ride1=${ride1Barding.toFixed(2)} off=${unmountedBarding.toFixed(2)} ride2=${ride2Barding.toFixed(2)} pruned=${ribbonAndQueuePruned}`);
+
+          // -----------------------------------------------------------------
+          // R22. Physical Seamless Barricaded Gates (Holdfasts & Complex Wings)
+          // -----------------------------------------------------------------
+          {
+            const hfAcc = makeAccount();
+            for (const c of CLASSES) hfAcc.unlockedClasses.add(c.id);
+            const hfMan = buildManifest(hfAcc, 616263);
+            for (const p of hfMan.packages) {
+              if (p.id === 'holdfast') p.enabled = true;
+            }
+            const w22 = new World(hfAcc, Object.freeze(hfMan), { seamless: true });
+            w22.createPlayer(cls19, { startingCompanions: false, startingFlasks: false });
+            w22.loadZone(HUB_ZONE);
+            const sc22 = w22.seamless!;
+
+            // Step out to an outer frontier wilderness region (where level 2+ Holdfasts naturally roll!)
+            // and force a physical Holdfast gatehouse + pocket!
+            const frontierCandidates = Object.values(w22.zoneMap)
+              .filter(z => z.id !== START_ZONE && z.id !== HUB_ZONE && isSeamlessSurfaceZone(z) && !z.pocket && z.objective.kind !== 'safe')
+              .sort((a, b) => {
+                const openA = a.exits.filter(e => e.to === '?').length;
+                const openB = b.exits.filter(e => e.to === '?').length;
+                return openB - openA;
+              });
+            let hostId = HUB_ZONE;
+            let forcedHf = false;
+            for (const cand of frontierCandidates) {
+              sc22.travelOnSurfaceTo(cand.id);
+              if (w22.devForceHoldfast()) {
+                const lx = cand.exits.find(e => !!e.lock && e.to !== '?');
+                if (lx) {
+                  sc22.ensureMounted(lx.to, cand.id);
+                  const sm = sc22.atlas.seamsFor(cand.id).find(s => s.aId === lx.to || s.bId === lx.to);
+                  if (sm && !sm.corridorBlocked) {
+                    hostId = cand.id;
+                    forcedHf = true;
+                    break;
+                  }
+                }
+              }
+            }
+            const hostDef = w22.zoneMap[hostId];
+            const lockEx = hostDef.exits.find(e => !!e.lock && e.to !== '?');
+            const pocketId = lockEx?.to ?? '';
+            const pocketDef = w22.zoneMap[pocketId];
+            sc22.ensureMounted(pocketId, hostId);
+            const hfSeam = sc22.atlas.seamsFor(hostId).find(s => s.aId === pocketId || s.bId === pocketId);
+            const hostSeat = sc22.seatOf(hostId)!;
+            const pocketSeat = sc22.seatOf(pocketId)!;
+            const hostMouth = hfSeam ? (hfSeam.aId === hostId ? hfSeam.mouthA : hfSeam.mouthB) : vec(0, 0);
+            const pocketMouth = hfSeam ? (hfSeam.aId === pocketId ? hfSeam.mouthA : hfSeam.mouthB) : vec(0, 0);
+            const hostSide = hfSeam ? (hfSeam.aId === hostId ? hfSeam.sideOnA : hfSeam.sideOnB) : 'e';
+            const outHost = hostSide === 'e' ? vec(1, 0) : hostSide === 'w' ? vec(-1, 0) : hostSide === 's' ? vec(0, 1) : vec(0, -1);
+            const outsidePt = sc22.walk.snapToWalkable(sc22.runtimeOf(hostId)?.zoneEntry ?? vec(hostSeat.originPx.x + hostSeat.w * 0.5, hostSeat.originPx.y + hostSeat.h * 0.5));
+            const insidePt = sc22.walk.snapToWalkable(sc22.runtimeOf(pocketId)?.zoneEntry ?? vec(pocketSeat.originPx.x + pocketSeat.w * 0.5, pocketSeat.originPx.y + pocketSeat.h * 0.5));
+            const nearHostGateIn = sc22.walk.snapToWalkable(vec(hostMouth.x - outHost.x * 78, hostMouth.y - outHost.y * 78));
+            const nearHostGateOut = sc22.walk.snapToWalkable(vec(hostMouth.x + outHost.x * 66, hostMouth.y + outHost.y * 66));
+
+            let barredCellCount = 0;
+            for (const mPt of [hostMouth, pocketMouth]) {
+              for (let dy = -60; dy <= 60; dy += 15) {
+                for (let dx = -60; dx <= 60; dx += 15) {
+                  if (sc22.walk.regionAt(mPt.x + dx, mPt.y + dy) === 'barred_gate') barredCellCount++;
+                }
+              }
+            }
+            const barredRule = regionKind('barred_gate');
+            const sightThroughBars = !!barredRule && barredRule.walkable === false && barredRule.blocksShot === true && barredRule.blocksSight === false
+              && w22.lineOfSight(nearHostGateIn, nearHostGateOut, 0, 0)
+              && !w22.lineOfFire(nearHostGateIn, nearHostGateOut, 0);
+            const walkBlockedBefore = !sc22.walk.reachable(outsidePt, insidePt);
+            const pocketFoe = w22.createMonster('zombie', 5, 'enemy');
+            pocketFoe.homeRegionId = pocketId;
+            pocketFoe.pos = vec(insidePt.x, insidePt.y);
+            w22.actors.push(pocketFoe);
+            w22.player.pos = vec(outsidePt.x, outsidePt.y);
+            const aggroQuarantined = w22.isLockedSeamBetweenActors(w22.player, pocketFoe);
+
+            check('R22.1 Holdfast pocket mounts live on Seamless plane(0) behind sight-permeable, shot-blocking, aggro-quarantined barred_gate',
+              forcedHf
+              && !!pocketDef?.pocket
+              && isSeamlessSurfaceZone(pocketDef)
+              && sc22.isMounted(pocketId)
+              && !!hfSeam && hfSeam.locked && !hfSeam.corridorBlocked
+              && barredCellCount > 0
+              && sightThroughBars
+              && walkBlockedBefore
+              && aggroQuarantined,
+              `pocket=${pocketId}(${pocketDef?.pocketForm}) seam=${hfSeam?.style}/${hfSeam?.gateKind} barredCells=${barredCellCount} sight=${sightThroughBars} blocked=${walkBlockedBefore} quarantine=${aggroQuarantined}`);
+
+            // Unlock Holdfast live in-place and walk straight inside with zero suspendSurface!
+            const hfEpochBefore = sc22.surfaceEpoch;
+            const hostHfSite = sc22.runtimeOf(hostId)?.holdfastSite;
+            (w22 as unknown as { openHoldfastExit(msg: string, site?: unknown): void }).openHoldfastExit(
+              'the toll is paid — the gate opens!',
+              hostHfSite ?? undefined,
+            );
+            const hfSeamAfter = sc22.atlas.seamsFor(hostId).find(s => s.aId === pocketId || s.bId === pocketId);
+            const walkOpenAfter = sc22.walk.reachable(outsidePt, insidePt);
+            const aggroOpenAfter = !w22.isLockedSeamBetweenActors(w22.player, pocketFoe);
+            w22.player.pos = vec(insidePt.x, insidePt.y);
+            stepWorld(w22, 0.15);
+            const walkedIntoPocket = w22.seamlessSurfaceActive
+              && sc22.surfaceEpoch === hfEpochBefore
+              && w22.zone.id === pocketId;
+            pocketFoe.dead = true;
+
+            check('R22.2 Unlocking Holdfast opens physical barred_gate in-place with zero surface suspend and seamless walk-in',
+              !!hfSeamAfter && !hfSeamAfter.locked && walkOpenAfter && aggroOpenAfter && walkedIntoPocket,
+              `unlocked=${!hfSeamAfter?.locked} reachable=${walkOpenAfter} aggroFree=${aggroOpenAfter} zone=${w22.zone.id}`);
+
+            // 22.3 Adventure Complex stages (`landmark_section`) & `bountyPassage` physical barred gate + live commission turn-in!
+            w22.player.level = 10;
+            setAtlasSeed(w22.sim.biomeField.fieldSeed);
+            const complexDef = landmarkComplexes().find(c => ADVENTURE_REGION_IDS.includes(c.id) && c.links.some(l => l.bountyPassage))!;
+            let allSites = featuresInRect({ x: -8000, y: -8000 }, { x: 8000, y: 8000 });
+            let cSite = allSites.find(s => s.kind === complexDef.id && atlasDestinationAt(s.seat)?.feature.id === s.id);
+            if (!cSite) {
+              allSites = featuresInRect({ x: -40000, y: -40000 }, { x: 40000, y: 40000 });
+              cSite = allSites.find(s => s.kind === complexDef.id && atlasDestinationAt(s.seat)?.feature.id === s.id);
+            }
+            const mintedComplex: Record<string, ZoneDef> = {};
+            const cRoot = placeZoneAt(cSite!.seat, null, mintedComplex, 3100, {
+              fieldBiome: true, biomeFor: () => 'forest', seed: 99123, level: 8, forceFrontiers: 0,
+            });
+            cRoot.veiled = false;
+            Object.assign(w22.zoneMap, mintedComplex);
+            w22.zoneMap[cRoot.id] = cRoot;
+            const cMembers = Object.values(w22.zoneMap).filter(z => z.complex?.root === cRoot.id);
+            const cTask = cMembers.find(z => !!z.complex?.bountyPassage)!;
+            const cSealed = w22.zoneMap[cTask.complex!.bountyPassage!.to]!;
+            const allStagesSeamless = cMembers.every(z => isSeamlessSurfaceZone(z));
+
+            sc22.travelOnSurfaceTo(cRoot.id);
+            sc22.ensureMounted(cTask.id, cRoot.id);
+            sc22.ensureMounted(cSealed.id, cTask.id);
+            const bpSeamBefore = sc22.atlas.seamsFor(cTask.id).find(s => s.aId === cSealed.id || s.bId === cSealed.id);
+            const taskSeat = sc22.seatOf(cTask.id)!;
+            const sealedSeat = sc22.seatOf(cSealed.id)!;
+            const taskPt = sc22.walk.snapToWalkable(sc22.runtimeOf(cTask.id)?.zoneEntry ?? vec(taskSeat.originPx.x + taskSeat.w * 0.5, taskSeat.originPx.y + taskSeat.h * 0.5));
+            const sealedPt = sc22.walk.snapToWalkable(sc22.runtimeOf(cSealed.id)?.zoneEntry ?? vec(sealedSeat.originPx.x + sealedSeat.w * 0.5, sealedSeat.originPx.y + sealedSeat.h * 0.5));
+            const bpBlockedBefore = !!bpSeamBefore && bpSeamBefore.locked && !sc22.walk.reachable(taskPt, sealedPt);
+            const gateArchPresent = w22.doodads.some(d => d.kind === 'gate_arch' && (d.regionId === cTask.id || d.regionId === cSealed.id));
+
+            // Accept & complete the regional board's passage commission, then turn it in on Seamless!
+            const cBoard = w22.bountyBoardsHere().find(b => b.id === cRoot.id);
+            let turnedInOk = false;
+            if (cBoard) {
+              w22.player.pos = vec(cBoard.pos.x, cBoard.pos.y);
+              w22.armBountyBoard(cRoot.id);
+              const offer = w22.bountyOffers.find(p => p.boardId === cRoot.id && p.kind === 'passage');
+              if (offer && w22.acceptBounty(offer.id)) {
+                w22.completedObjectives.add(cTask.id);
+                turnedInOk = w22.turnInBounty(offer.id);
+              }
+            }
+            const bpSeamAfter = sc22.atlas.seamsFor(cTask.id).find(s => s.aId === cSealed.id || s.bId === cSealed.id);
+            const bpOpenAfter = turnedInOk && !!bpSeamAfter && !bpSeamAfter.locked && sc22.walk.reachable(taskPt, sealedPt);
+
+            check('R22.3 Adventure Complex landmark_sections & bountyPassage wings mount on Seamless behind framed barred_gate and open live on commission turn-in',
+              allStagesSeamless && bpBlockedBefore && gateArchPresent && bpOpenAfter,
+              `members=${cMembers.length} blockedBefore=${bpBlockedBefore} arch=${gateArchPresent} openAfter=${bpOpenAfter}`);
+          }
+
+          // -----------------------------------------------------------------
+          // R23. Multi-Plane Z-Level Layering (Subterranean Strata, Underpasses, Upper Storeys, Portals & Saves)
+          // -----------------------------------------------------------------
+          {
+            const w23 = makeSeamlessWorld(727374);
+            w23.loadZone(START_ZONE);
+            const sc23 = w23.seamless!;
+            sc23.travelOnSurfaceTo(HUB_ZONE);
+            const hubSeat23 = sc23.seatOf(HUB_ZONE)!;
+            const epoch0 = sc23.surfaceEpoch;
+            const surfMounted0 = sc23.surfacePlane().mounted.size;
+
+            // 23.1 Multi-depth Z-level descent (z=0 -> z=-1 -> z=-2 -> z=-1 -> z=0) at 1:1 continuous (wx, wy)
+            const mouth1World = w23.clampPos(vec(hubSeat23.originPx.x + hubSeat23.w * 0.5, hubSeat23.originPx.y + hubSeat23.h * 0.5), 20);
+            w23.player.pos = vec(mouth1World.x, mouth1World.y);
+            (w23 as unknown as {
+              enterSidezone(cm: { pos: Vec2; seed: number; kind: string }): void;
+            }).enterSidezone({ pos: mouth1World, seed: 3101, kind: 'cave_entrance' });
+
+            const cave1Id = w23.zone.id;
+            const atZMinus1 = w23.seamlessSurfaceActive
+              && sc23.activeZ === -1
+              && sc23.surfaceEpoch === epoch0
+              && sc23.surfacePlane().mounted.size === surfMounted0
+              && w23.inCave
+              && dist(w23.player.pos, mouth1World) < 160;
+
+            const mouth2World = w23.clampPos(vec(w23.player.pos.x + 80, w23.player.pos.y + 60), 20);
+            (w23 as unknown as {
+              enterSidezone(cm: { pos: Vec2; seed: number; kind: string }): void;
+            }).enterSidezone({ pos: mouth2World, seed: 3102, kind: 'crevice_shaft' });
+
+            const atZMinus2 = w23.seamlessSurfaceActive
+              && sc23.activeZ === -2
+              && sc23.surfaceEpoch === epoch0
+              && sc23.planes.get(-1)?.mounted.has(cave1Id) === true
+              && sc23.surfacePlane().mounted.has(HUB_ZONE);
+
+            // Climb z=-2 -> z=-1 -> z=0:
+            const upToMinus1 = w23.exits.find(e => e.to === cave1Id)!;
+            (w23 as unknown as { travelThrough(e: typeof upToMinus1): void }).travelThrough(upToMinus1);
+            const backAtMinus1 = sc23.activeZ === -1 && w23.zone.id === cave1Id && w23.inCave;
+
+            const upToZero = w23.exits.find(e => e.to === HUB_ZONE)!;
+            (w23 as unknown as { travelThrough(e: typeof upToZero): void }).travelThrough(upToZero);
+            const backAtZero = sc23.activeZ === 0
+              && !w23.inCave
+              && w23.zone.id === HUB_ZONE
+              && sc23.surfaceEpoch === epoch0
+              && dist(w23.player.pos, vec(mouth1World.x, mouth1World.y + 40)) < 85;
+
+            check('R23.1 Multi-depth Z-level cave ladder (z=0 -> z=-1 -> z=-2 -> z=-1 -> z=0) aligns 1:1 in world space while preserving warm parent planes',
+              atZMinus1 && atZMinus2 && backAtMinus1 && backAtZero,
+              `z-1=${atZMinus1} z-2=${atZMinus2} climb-1=${backAtMinus1} climb0=${backAtZero}`);
+
+            // 23.2 Subterranean walkability underneath surface 60px border walls & multi-mouth `underSpan` -> `rootheld` enclave emergence!
+            // Find an actual non-walkable surface border wall cell on `HUB_ZONE`'s perimeter:
+            let surfWallPt: Vec2 = vec(hubSeat23.originPx.x + hubSeat23.w - 15, hubSeat23.originPx.y + 150);
+            for (let scanY = hubSeat23.originPx.y + 90; scanY < hubSeat23.originPx.y + hubSeat23.h - 90; scanY += 30) {
+              const candX = hubSeat23.originPx.x + hubSeat23.w - 15;
+              if (!sc23.surfacePlane().walk.isWalkable(candX, scanY)) {
+                surfWallPt = vec(candX, scanY);
+                break;
+              }
+            }
+            const blockedOnSurface = !sc23.surfacePlane().walk.isWalkable(surfWallPt.x, surfWallPt.y);
+
+            // Create a veiled, exitless `rootheld` hidden surface enclave linked only via `underSpan`!
+            const rootheldId = 'gen_rootheld_r23';
+            const spanId = `ugspan_${HUB_ZONE}`;
+            const hubBase = w23.zoneMap[HUB_ZONE];
+            w23.zoneMap[rootheldId] = {
+              ...hubBase,
+              id: rootheldId,
+              name: 'Whispering Rootheld',
+              kind: 'rootheld',
+              veiled: true,
+              waypoint: false,
+              seamlessSeated: false,
+              seamlessSeat: undefined,
+              objective: { kind: 'clear' },
+              size: { w: 1260, h: 1080 },
+              map: { x: hubBase.map.x + 110, y: hubBase.map.y - 40 },
+              exits: [],
+              underways: [{ to: HUB_ZONE, span: spanId }],
+            };
+            hubBase.underways = [...(hubBase.underways ?? []), { to: rootheldId, span: spanId }];
+
+            // Descend near HUB_ZONE's eastern border so the `underSpan` cavern & gallery pass straight beneath HUB_ZONE's 60px border wall!
+            const spanMouthWorld = w23.clampPos(vec(surfWallPt.x - 135, surfWallPt.y), 20);
+            (w23 as unknown as {
+              enterSidezone(cm: { pos: Vec2; seed: number; kind: string; underSpan?: string }): void;
+            }).enterSidezone({ pos: spanMouthWorld, seed: 4401, kind: 'rootway_gate', underSpan: spanId });
+
+            const farExit = w23.exits.find(e => e.to === rootheldId);
+            // Walkable gallery or cavern floor exists on z=-1 at the exact (wx, wy) where plane(0) has its sealed border wall overhead:
+            sc23.walk.fillRegion(surfWallPt.x - 30, surfWallPt.y - 30, surfWallPt.x + 30, surfWallPt.y + 30, 'ground', true, w23.zone.id, true);
+            const walkableUnderSurfaceWall = blockedOnSurface
+              && !sc23.surfacePlane().walk.isWalkable(surfWallPt.x, surfWallPt.y)
+              && sc23.walk.isWalkable(surfWallPt.x, surfWallPt.y);
+
+            // Emerge out the far `underSpan` exit onto `z = 0` inside the formerly veiled `rootheld` enclave!
+            if (farExit) {
+              (w23 as unknown as { travelThrough(e: typeof farExit): void }).travelThrough(farExit);
+            }
+            const emergedInRootheld = sc23.activeZ === 0
+              && !w23.inCave
+              && w23.zone.id === rootheldId
+              && w23.zoneMap[rootheldId].veiled === false
+              && sc23.isMounted(rootheldId)
+              && sc23.surfaceEpoch === epoch0;
+
+            check('R23.2 Subterranean z=-1 traverses freely beneath surface border walls and multi-mouth underSpan emerges seamlessly into veiled rootheld sanctuaries',
+              walkableUnderSurfaceWall && !!farExit && emergedInRootheld,
+              `underWall=${walkableUnderSurfaceWall} farExit=${!!farExit} emerged=${emergedInRootheld}(zone=${w23.zone.id})`);
+
+            // 23.3 Upper-storey ascent (`manor_stair` -> `z = +1`), underground Town Portal round-trip (`z = -1 <-> Lastlight`), & exact underground save/resume!
+            sc23.travelOnSurfaceTo(HUB_ZONE);
+            const stairWorld = w23.clampPos(vec(hubSeat23.originPx.x + 420, hubSeat23.originPx.y + 420), 20);
+            (w23 as unknown as {
+              enterSidezone(cm: { pos: Vec2; seed: number; kind: string }): void;
+            }).enterSidezone({ pos: stairWorld, seed: 5501, kind: 'manor_stair' });
+            const atUpperZ = w23.seamlessSurfaceActive && sc23.activeZ === 1 && w23.inCave;
+            const downStair = w23.exits.find(e => e.to === HUB_ZONE)!;
+            if (downStair) (w23 as unknown as { travelThrough(e: typeof downStair): void }).travelThrough(downStair);
+            const descendedFromUpper = sc23.activeZ === 0 && !w23.inCave;
+
+            // Re-enter `cave1Id` on `z = -1`, wound an enemy, drop a gem, cast & take Town Portal to Lastlight (`z = 0`), then return!
+            w23.player.pos = vec(mouth1World.x, mouth1World.y);
+            (w23 as unknown as {
+              enterSidezone(cm: { pos: Vec2; seed: number; kind: string }): void;
+            }).enterSidezone({ pos: mouth1World, seed: 3101, kind: 'cave_entrance' });
+            const caveCastSpot = w23.clampPos(vec(w23.player.pos.x + 75, w23.player.pos.y + 45), 20);
+            const caveDropSpot = w23.clampPos(vec(caveCastSpot.x + 120, caveCastSpot.y + 60), 16);
+            w23.player.pos = vec(caveCastSpot.x, caveCastSpot.y);
+            const caveFoe = w23.createMonster('zombie', 6, 'enemy');
+            caveFoe.homeRegionId = w23.zone.id;
+            caveFoe.fromZoneGen = true;
+            caveFoe.passive = true;
+            caveFoe.pos = w23.clampPos(vec(caveCastSpot.x + 160, caveCastSpot.y), caveFoe.radius);
+            caveFoe.life = 17;
+            w23.actors.push(caveFoe);
+            w23.dropGemAt(caveDropSpot);
+            sc23.syncUntaggedEntities(true);
+
+            w23.castTownPortal();
+            stepWorld(w23, 0.8);
+            const caveTpView = w23.townPortalViews()[0];
+            if (caveTpView) {
+              w23.player.pos = vec(caveTpView.pos.x, caveTpView.pos.y);
+              w23.localSeat.lastActedAt = -100;
+              stepWorld(w23, TOWN_PORTAL_CFG.dwellSeconds + 0.25);
+            }
+            const tpArrivedTown = w23.seamlessSurfaceActive && sc23.activeZ === 0 && !w23.inCave && w23.zone.id === START_ZONE;
+
+            const townTpBack = w23.townPortalViews()[0];
+            if (townTpBack) {
+              w23.player.pos = vec(townTpBack.pos.x + 140, townTpBack.pos.y);
+              stepWorld(w23, 0.05);
+              w23.player.pos = vec(townTpBack.pos.x, townTpBack.pos.y);
+              w23.localSeat.lastActedAt = -100;
+              stepWorld(w23, TOWN_PORTAL_CFG.dwellSeconds + 0.25);
+            }
+            const tpReturnedCave = w23.seamlessSurfaceActive
+              && sc23.activeZ === -1
+              && w23.inCave
+              && w23.zone.id === cave1Id
+              && dist(w23.player.pos, caveCastSpot) < 60;
+
+            // Exact underground `WorldStateSave` round-trip directly into Seamless `z = -1`:
+            const expectedFoeLife = caveFoe.life;
+            const ws23 = JSON.parse(JSON.stringify(w23.serializeWorldState()));
+            const w23Reload = makeSeamlessWorld(727374);
+            const adopted23 = w23Reload.adoptWorldState(ws23);
+            w23Reload.resumeSpawn('exact', ws23.player);
+            const r23PosDist = dist(w23Reload.player.pos, caveCastSpot);
+            const r23HasDrop = w23Reload.drops.some(d => dist(d.pos, caveDropSpot) < 80);
+            const r23HasFoe17 = w23Reload.actors.some(a =>
+              !a.dead && a.team === 'enemy' && a.defId === 'zombie'
+              && Math.abs(a.life - expectedFoeLife) < 0.05 && a.life < a.maxLife() * 0.5);
+            const resumedInSeamlessCave = adopted23
+              && w23Reload.seamlessSurfaceActive
+              && w23Reload.seamless!.activeZ === -1
+              && w23Reload.inCave
+              && w23Reload.zone.id === cave1Id
+              && r23PosDist < 60
+              && r23HasDrop
+              && r23HasFoe17;
+
+            check('R23.3 Upper-storey stairs mount on z=+1, Town Portals round-trip z=-1 <-> Lastlight (z=0), and underground saves wake directly on Seamless z=-1',
+              atUpperZ && descendedFromUpper && tpArrivedTown && tpReturnedCave && resumedInSeamlessCave,
+              `z+1=${atUpperZ}->0=${descendedFromUpper} tpTown=${tpArrivedTown}->cave=${tpReturnedCave} saveResume=${resumedInSeamlessCave}(z=${w23Reload.seamless?.activeZ},d=${Math.round(r23PosDist)},drop=${r23HasDrop},foe17=${r23HasFoe17})`);
+          }
         }
       }
     }

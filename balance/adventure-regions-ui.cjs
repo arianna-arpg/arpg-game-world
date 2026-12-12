@@ -92,24 +92,45 @@ app.whenReady().then(async () => {
         }
         if (!route) throw Error('no open route to ' + target);
         for (const id of route.slice(1)) {
-          const e = w.exits.find(e => e.to === id);
-          if (!e || w.isExitLocked(e)) throw Error('route disagrees with actual exit');
-          Object.assign(w.player.pos, e.pos); w.travelThrough(e);
+          if (w.seamlessSurfaceActive && w.seamless) {
+            const curId = w.zone.id;
+            w.seamless.ensureMounted(id, curId);
+            const sm = w.seamless.findSeamBetween(curId, id);
+            if (!sm || sm.locked || sm.corridorBlocked) throw Error('route disagrees with actual seamless seam');
+            w.seamless.travelOnSurfaceTo(id, undefined, 0, curId);
+          } else {
+            const e = w.exits.find(e => e.to === id);
+            if (!e || w.isExitLocked(e)) throw Error('route disagrees with actual exit');
+            Object.assign(w.player.pos, e.pos); w.travelThrough(e);
+          }
           if (w.zone.id !== id) throw Error('travel did not arrive');
         }
       };
       go(p.zoneId);
       const gate = w.zone.complex.bountyPassage, locale = JSON.stringify(w.zone.locale);
-      const sealed = w.exits.find(e => e.to === gate.to);
-      if (!w.isExitLocked(sealed)) throw Error('commission opened early');
-      if (!w.digs.length) throw Error('market has no live caches');
+      const isGateSealed = () => {
+        if (w.seamlessSurfaceActive && w.seamless) {
+          w.seamless.ensureMounted(gate.to, p.zoneId);
+          const sm = w.seamless.findSeamBetween(p.zoneId, gate.to);
+          const taskEntry = w.walk.snapToWalkable(w.seamless.runtimeOf(p.zoneId).zoneEntry);
+          const destEntry = w.walk.snapToWalkable(w.seamless.runtimeOf(gate.to).zoneEntry);
+          return Boolean(sm && sm.locked && !w.walk.reachable(taskEntry, destEntry));
+        }
+        const sealed = w.exits.find(e => e.to === gate.to);
+        return Boolean(sealed && w.isExitLocked(sealed));
+      };
+      if (!isGateSealed()) throw Error('commission opened early');
+      const taskDigs = (w.seamlessSurfaceActive && w.seamless)
+        ? (w.seamless.runtimeOf(p.zoneId)?.digs ?? w.digs)
+        : w.digs;
+      if (!taskDigs.length) throw Error('market has no live caches');
       // Remove combat pressure in the QA course, then perform the real timed
       // interactions. Do not stamp completion or fixture charge ourselves.
       const clearPressure = () => {
         for (const a of [...w.actors]) if (!a.dead && a.team === 'enemy') w.kill(a, true);
       };
-      const total = w.digs.length;
-      for (const dig of w.digs) {
+      const total = taskDigs.length;
+      for (const dig of taskDigs) {
         if (!w.walk.reachable(w.player.pos, dig.pos)) throw Error('cache is unreachable');
         Object.assign(w.player.pos, { x: dig.pos.x + 24, y: dig.pos.y });
         for (let frame = 0; frame < 180 && dig.doodad.kind !== 'burial_mound_dug'; frame++) {
@@ -117,7 +138,7 @@ app.whenReady().then(async () => {
         }
         if (dig.doodad.kind !== 'burial_mound_dug') throw Error('timed dig did not complete');
       }
-      if (!w.objectiveDoneAt(p.zoneId) || !w.isExitLocked(sealed)) throw Error('completion/access separation failed');
+      if (!w.objectiveDoneAt(p.zoneId) || !isGateSealed()) throw Error('completion/access separation failed');
       go(root);
       Object.assign(w.player.pos, w.bountyBoardsHere().find(b => b.id === root).pos);
       __game.ui.showBounties(undefined, root); __game.step(2);
@@ -139,12 +160,16 @@ app.whenReady().then(async () => {
         __game.devStartRun('warrior'); __game.hold(true); __game.ui.hideAll();
         const w = __game.world(), fixture = ${JSON.stringify(fixtures[index])};
         w.player.level = 10; w.player.invulnerable = true;
-        for (const z of fixture) { delete z.localeDecoration; w.zoneMap[z.id] = z; }
+        for (const z of fixture) { delete z.localeDecoration; delete z.seamlessSeat; delete z.seamlessSeated; w.zoneMap[z.id] = z; }
         const zone = fixture.find(z => z.complex.stage === ${JSON.stringify(stage)});
         w.loadZone(zone.id);
         if (fixture.some(z => !z.localeDecoration)) throw Error('legacy region decoration did not migrate on entry');
         const d = zone.locale.districts.find(d => d.id !== zone.locale.entrance);
-        if (d) Object.assign(w.player.pos, { x: d.at[0] * zone.size.w, y: d.at[1] * zone.size.h });
+        if (d) {
+          const seat = w.seamlessSurfaceActive && w.seamless ? w.seamless.seatOf(zone.id) : null;
+          const ox = seat ? seat.originPx.x : 0, oy = seat ? seat.originPx.y : 0;
+          Object.assign(w.player.pos, { x: ox + d.at[0] * zone.size.w, y: oy + d.at[1] * zone.size.h });
+        }
         __game.step(2);
       })()`);
       await new Promise(r => setTimeout(r, 300));
