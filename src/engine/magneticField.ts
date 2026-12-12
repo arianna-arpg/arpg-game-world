@@ -3,7 +3,7 @@ import { advanceCursorTip } from './cursorStroke';
 import { angleDiff, angleTo, clamp, dist, pointSegDist, type Vec2 } from '../core/math';
 import { mechanicBurst } from '../data/mechanicVisuals';
 import { mod } from './stats';
-import { instanceEffects, instanceMods, mechanismHolds, instanceTelluric, skillContextTags, type SkillInstance } from './skills';
+import { socketSpec, instanceEffects, instanceMods, mechanismHolds, instanceTelluric, skillContextTags, type SkillInstance } from './skills';
 import { oppositeTelluricPole, type TelluricPole } from './telluric';
 import type { Actor } from './actor';
 import type { Projectile, World } from './world';
@@ -43,7 +43,8 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'coronaBead' | 'vergeHold' | 'eclipticCut' | 'writSeal' | 'writTally';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'coronaBead' | 'vergeHold' | 'eclipticCut' | 'writSeal' | 'writTally' | 'writInk';
+  ink?: 'wire'|'wax'|'queue'|'opening'|'heir'|'trail'|'pair';
   seal?: import('./writs').WritMode['kind'];
   stages?: number;
   cap?: number;
@@ -201,7 +202,7 @@ export class MagneticField {
     if (inst.def.telluric?.kind === 'filings')
       this.filings.delete(caster);
     for (const [foe, b] of this.brands)
-      if (b.caster === caster && b.inst === inst)
+      if (b.caster === caster && (b.inst === inst || b.inst.writSource === inst))
         this.brands.delete(foe);
   }
   collect(at: Vec2, tier: number): void {
@@ -228,9 +229,14 @@ export class MagneticField {
     const spec = instanceTelluric(inst)!;
     const tags = skillContextTags(inst), extra = instanceMods(inst), get = (s: string) => caster.sheet.get(s, tags, extra);
     const others = [...this.brands].filter(([target, b]) => target !== foe && b.caster === caster);
-    const cap = Math.max(1, 1 + Math.round(get('telluricMaxPoles')));
-    while (others.length >= cap)
-      this.brands.delete(others.shift()![0]);
+    const cap = Math.max(1, (socketSpec(inst,'counterseal')?2:1) + Math.round(get('telluricMaxPoles')));
+    while (others.length >= cap) {
+      const [prior,brand]=others.shift()!;
+      this.brands.delete(prior);
+      this.world.writInk.ended(caster,prior);
+      this.world.writInk.hazard(caster,brand.inst,brand,brand.tier,prior.pos);
+    }
+    this.world.writInk.bind(caster,inst,foe,()=>this.brands.get(foe)?.inst===inst,inst);
     const interval = (spec.pulseInterval ?? 1) / Math.max(.4, get('constructCastRate'));
     this.brands.set(foe, { caster, inst, tier: foe.tier, expires: this.world.time + 6 * get('effectDuration'), tick: this.brands.get(foe)?.tick ?? interval,
       pole: this.brands.get(foe)?.pole, interval, scale: power * (spec.pulseScale ?? .55), reach: (spec.fieldRadius ?? 66) * get('telluricRange') * get('aoeRadius'), ready: this.brands.get(foe)?.ready ?? 0 });
@@ -388,6 +394,10 @@ export class MagneticField {
     }
     for (const [a, b] of this.brands) {
       if (a.dead || b.caster.dead || a.tier !== b.tier || now >= b.expires) {
+        if (!a.dead && !b.caster.dead && a.tier===b.tier && now>=b.expires) {
+          this.world.writInk.hazard(b.caster,b.inst,b,b.tier,a.pos);
+          this.world.writInk.ended(b.caster,a);
+        }
         this.brands.delete(a);
         continue;
       }
@@ -465,7 +475,7 @@ export class MagneticField {
     if (this.remote)
       return this.remote;
     const marks = this.world.compassInk.marks(), t = this.world.time;
-    marks.push(...this.world.celestial.marks(), ...this.world.skyInk.marks());
+    marks.push(...this.world.celestial.marks(), ...this.world.skyInk.marks(), ...this.world.writInk.marks());
     appendWritMarks(marks, this.world.unboundWrits);
     for (const [actor,aura] of this.maulAuras) {
       marks.push({kind:'maulAura',points:[actor.pos],tier:actor.tier,size:aura.radius,color:aura.pole === 'boreal_pole' ? '#9fd9ff' : '#ffb568'});

@@ -930,7 +930,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
       art('rot_writ'), art('tolling_writ'), art('arrester_writ'), art('revoke_writ', true), art('arrears'), art('reclamation'),
       art('thundermark'), art('squall_rune'), art('supreme_indictment'), art('gilded_indictment'), art('domesday_chancery'),
       insc('fevered_clause', true), insc('double_indictment', true), insc('codicil_array'), insc('severance_toll'),
-      insc('bailiffs_hand'), insc('summary_judgment'), insc('spell_cascade'), insc('aftershocks'),
+      insc('bailiffs_hand'), insc('summary_judgment'), insc('concurrent_warrants'), insc('letters_patent'), insc('process_wire'), insc('spell_cascade'), insc('aftershocks'),
       insc('accelerando'), insc('spell_echo'), insc('tempest_penetration'), insc('sovereign_presence'),
     ],
   },

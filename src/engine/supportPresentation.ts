@@ -91,7 +91,7 @@ function fittedView(gem:SupportInstance) {
   const vein=def.rollBase && spawnVeinOf(def.rollBase,rolled), totem=mods.some(m=>m.stat==='castAsTotem');
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
-    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
+    mods.some(m=>m.stat==='constructMaxCount' || m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
   return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
     lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
@@ -242,6 +242,8 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     if (includeReadout && instanceUseCharges(inst)) {
       s += `:UC${actor.skillChargeState.get(inst.def.id)?.count ?? -1}`;
     }
+    if (socketSpec(inst,'feveredClause')) s+=':beat'+Math.ceil((actor.cooldowns.get('fevered_clause:'+inst.def.id)??0)*10);
+    if (socketSpec(inst,'codicil')) s+=':fold'+Number(world.writInk.queued(actor,inst));
     if (hasCdRole) {
       const rem = actor.cooldowns.get(world.slotFaceOf(actor, inst).id) ?? 0;
       s += `:CD${rem > 0 ? Math.ceil(rem * 10) : 0}`;
@@ -351,10 +353,10 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
   if (d.curseField?.mode==='ground' && instanceCurseField(inst)===d.curseField)
     population(census('patch',actor,host),1,'Active cursed ground');
   const tags=skillContextTags(inst.def,grantedTags(inst)), extra=instanceMods(inst);
-  if (view.mods.some(m=>m.stat==='writMaxCount')) {
+  if (view.mods.some(m=>m.stat==='writMaxCount' || m.stat==='constructMaxCount')) {
     const wSpec=instanceWrit(inst);
     if (wSpec) {
-      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)));
+      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)+actor.sheet.get('constructMaxCount',tags,extra)));
       const count=world.unboundWrits.reduce((n,b)=>n+(b.caster===actor && b.inst?.def.id===host ? 1 : 0),0);
       population(count,cap,'Active Writs from this art');
     }
@@ -432,6 +434,11 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       mark.readout=held+' / '+cap+' charges';
     }
     const reading=(meter:SupportReading['meter'],readout:string)=>addReading(mark,{meter,readout:includeReadout ? readout : '',counter:d.presentation?.counter});
+    if (d.feveredClause) {
+      const left=actor.cooldowns.get('fevered_clause:'+inst.def.id)??0;
+      reading({count:4-left,cap:4},left>0?'Next advance in '+left.toFixed(1)+'s':'Advance ready');
+    }
+    if (d.codicil) reading({count:Number(world.writInk.queued(actor,inst)),cap:1},'Waiting placement');
     if (d.selfStack && d.selfStack===instanceSelfStack(inst)) {
       const pile=world.selfStacksOf(inst);
       if (pile) reading({count:pile.count,cap:pile.max},'Art stacks');

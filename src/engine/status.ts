@@ -2073,6 +2073,8 @@ for (const [id, def] of Object.entries(STATUS_DEFS)) {
 }
 
 export interface ActiveStatus {
+  /** Time already paid for by a Fevered Clause press, consumed by the native tick. */
+  advance?: number;
   /** The recipient's current life and accepted span at application or replacement. */
   visualBasis?: { life: number; duration: number };
   /** Resolved cosmetic level from a host. Remote statuses carry no simulated DPS. */

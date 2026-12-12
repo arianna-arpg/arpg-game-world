@@ -30,6 +30,8 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
+  feveredClause:['timing','target'], counterseal:['target','hit'], codicil:['field','sequence'], splitSeal:['field'],
+  bailiff:['field','target'], sameWrit:['target'], successor:['target','sequence'], passWire:['field'], verdict:['target','hit'],
   peytral:['companion','wearer'], rowel:['timing'], castBallast:['wearer','cast'], shoeCaltrops:['field'], revivalBridle:['companion','recovery'],
   hookedStar:['cast','flight'], vergePause:['flight'], coronaBeads:['field','hit'], fieldSustain:['field'], colliderPair:['sequence','flight'],
   coilCadence:['sequence','flight'], carryImpulse:['target'], sparkGap:['field','hit'],

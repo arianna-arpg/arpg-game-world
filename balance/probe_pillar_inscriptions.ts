@@ -178,7 +178,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w2.executeSkill(w2.player, richWrit, vec(boss2.pos.x, boss2.pos.y));
   step(w2, 1.3);
   const richLost = boss2.maxLife() - boss2.life;
-  check('Storm Bell + Severance Toll + Buried Charge + Aftershocks compounds solo-target damage',
+  check('Buried Charge and Aftershocks still amplify Storm Bell with Severance Toll fitted',
     richLost > bareLost * 1.35, `bare=${bareLost.toFixed(1)}, socketed=${richLost.toFixed(1)}`);
 
   // Square Sigil expands corner bind & strike envelope beyond circular radius
@@ -376,11 +376,15 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w4.executeSkill(w4.player, writA, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   const comboLance = makeSkillInstance(SKILLS.siderite_lance, 10, 2);
   comboLance.sockets[0] = makeSupportInstance(SUPPORTS.summary_judgment, 5);
+  w4.player.skills[1]=comboLance;
+  w4.executeSkill(w4.player,makeSkillInstance(SKILLS.revoke_writ),cavalryFoeB.pos);
+  const beforeFollowup=cavalryFoeB.life;
+  check('recalling the mounted rider’s Writ opens judgment',w4.writInk.marks().some(m=>m.ink==='opening'));
   w4.executeSkill(w4.player, comboLance, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   step(w4, 0.45);
-  const comboLanceLost = cavalryFoeB.maxLife() - cavalryFoeB.life;
-  check("Cross-Pillar 3-Way: Mounted Siderite Lance with Summary Judgment gains damage against Fulgur Writ-bound prey",
-    cavalryFoeB.writCount >= 1 && comboLanceLost > bareLanceLost,
+  const comboLanceLost = beforeFollowup - cavalryFoeB.life;
+  check("Cross-Pillar 3-Way: Mounted Siderite Lance claims Summary Judgment after Fulgur leaves its bearer",
+    !w4.writInk.marks().some(m=>m.ink==='opening') && comboLanceLost > bareLanceLost,
     `bare=${bareLanceLost.toFixed(1)}, combo=${comboLanceLost.toFixed(1)}`);
 }
 

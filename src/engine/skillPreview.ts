@@ -901,7 +901,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   const writ = instanceWrit(inst);
   if (writ) {
     const baseMax = writ.maxActive ?? WRIT_CFG.maxActive;
-    const maxActive = Math.max(1, baseMax + Math.round(get('writMaxCount')));
+    const maxActive = Math.max(1, baseMax + Math.round(get('writMaxCount')+get('constructMaxCount')));
     push('writCap', ['rule/livingWrit', 'stat/writMaxCount'], 'Scrolls per Art', String(maxActive), 'headline',
       maxActive !== baseMax ? `base ${baseMax}` : undefined);
     const perHost = Math.max(1, (writ.maxPerTarget ?? WRIT_CFG.maxPerTarget) + Math.round(get('writPerTarget')));
@@ -1349,6 +1349,10 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (socketSpec(inst, 'revivalBridle')) push('revivalRide', ['rule/caparisonMounts'], 'Ride after revival',
     secs(SADDLE_INK.revivalRide), 'headline', 'begins when your companion reaches you');
   if (!capSpec && socketSpec(inst, 'peytral')) push('bondPlate', ['rule/caparisonMounts'], 'Companion interception', '10%', 'detail', '20% less companion life');
+  if (socketSpec(inst,'feveredClause')) push('feveredClock',['rule/livingWrit'],'Advance next beat','4s separate cooldown','detail');
+  if (socketSpec(inst,'codicil')) push('writQueue',['rule/livingWrit'],'Waiting placements','1','detail');
+  if (socketSpec(inst,'sameWrit')) push('concurrentWrit',['rule/livingWrit'],'Extra matching scroll per bearer','1','detail');
+  if (socketSpec(inst,'counterseal')) push('writShare',['rule/livingWrit'],'Damage sent to the other bearer','25%','detail');
   if (socketSpec(inst, 'rowel')) push('rowelWindow', ['rule/caparisonMounts'], 'Extra use', 'First 3s of cooldown', 'detail');
   if (socketSpec(inst, 'castBallast')) push('castWeight', ['stat/weight'], 'Weight during windup', '×2', 'detail');
   for (const gem of hostSockets(inst)) {

@@ -12,6 +12,7 @@ export function expectedReadings(d:SupportDef,level:number,rolled?:SupportRolled
   const vein=d.rollBase && spawnVeinOf(d.rollBase,rolled);
   const procs=new Set(mods.filter(m=>m.stat.startsWith('proc_')).map(m=>PROCS[m.stat.slice(5)]?.id));
   return [
+    d.feveredClause, d.codicil, d.requiresMechanisms?.includes('constructOrWrit') && mods.some(m=>m.stat==='constructMaxCount'),
     d.munition || d.useChargeGraft, d.selfStack, d.chargeCost, d.overcharge,
     d.trigger && ['damageTaken','statusApply'].includes(d.trigger.on), d.throngSource?.kind==='gauge',
     d.meta && SKILLS[d.meta.skillId]?.chargeCost, d.gather, d.shellGraft, d.corpseSpawn, d.dominate, d.brood,

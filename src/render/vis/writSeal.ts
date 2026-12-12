@@ -8,6 +8,35 @@ export function drawWritSeal(ctx: CanvasRenderingContext2D, mark: MagneticMark, 
   ctx.translate(p.x, p.y);
   ctx.lineCap = 'round';
   ctx.lineWidth = 1.4;
+  if (mark.kind === 'writInk') {
+    const end=mark.points[1];
+    if (end) {
+      const x=end.x-p.x,y=end.y-p.y;
+      if (mark.ink==='pair') ctx.setLineDash([3,6]);
+      if (mark.ink==='trail') ctx.setLineDash([2,4]);
+      ctx.beginPath(); ctx.moveTo(0,0);
+      ctx.quadraticCurveTo(x*.5,y*.5+(mark.ink==='wire'?3:0),x,y); ctx.stroke();
+      if (mark.ink==='heir') {
+        const t=time*2%1;
+        ctx.fillRect(x*t-2,y*t-2,4,4); ctx.strokeRect(x-5,y-5,10,10);
+      } else if (mark.ink==='wire') {
+        ctx.fillRect(-2,-2,4,4); ctx.fillRect(x-2,y-2,4,4);
+      }
+    } else if (mark.ink==='queue') {
+      ctx.rotate(-.22); ctx.strokeRect(-8,-6,16,12);
+      ctx.beginPath(); ctx.moveTo(-8,-6); ctx.lineTo(0,1); ctx.lineTo(8,-6); ctx.stroke();
+    } else if (mark.ink==='wax') {
+      ctx.beginPath(); ctx.arc(-1,0,size*.7,.65,Math.PI*1.48); ctx.stroke();
+      ctx.beginPath(); ctx.arc(1,0,size*.7,Math.PI*1.63,Math.PI*2+.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(1,-7); ctx.lineTo(-2,0); ctx.lineTo(2,6); ctx.stroke();
+    } else {
+      ctx.rotate(time); ctx.lineWidth=2;
+      for (let i=0;i<3;i++) {
+        ctx.beginPath(); ctx.arc(0,0,size,i*2.094,i*2.094+.9); ctx.stroke();
+      }
+    }
+    return;
+  }
   if (mark.kind === 'writTally') {
     ctx.translate(-stages * 2, -size - 5);
     for (let i = 0; i < stages; i++) {

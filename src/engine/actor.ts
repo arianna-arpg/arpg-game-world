@@ -3617,6 +3617,7 @@ export class Actor {
 
   /** Scoped to the resolving hit so nested casts retain their own source. */
   statusArt?: { owner: Actor; inst: SkillInstance };
+  writDeparture?: (target: Actor, status: ActiveStatus) => void;
   statusReceipt?: (target: Actor, id: string, casterId?: number) => void;
 
   /** World-owned interception before any status effects land. */
@@ -4135,6 +4136,7 @@ export class Actor {
     const index = this.statuses.indexOf(status);
     if (index < 0) return;
     this.statuses.splice(index, 1);
+    this.writDeparture?.(this,status);
     if (!this.statuses.some(s => s.id === status.id)) this.sheet.removeSource('status:' + status.id);
   }
 
@@ -4146,7 +4148,8 @@ export class Actor {
     let any = false;
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       if (this.statuses[i].id !== id) continue;
-      this.statuses.splice(i, 1);
+      const [ended]=this.statuses.splice(i, 1);
+      this.writDeparture?.(this,ended);
       any = true;
     }
     if (any && !this.statuses.some(o => o.id === id)) {
@@ -4162,6 +4165,7 @@ export class Actor {
       const s = this.statuses[i];
       if (STATUS_DEFS[s.id]?.beneficial) continue;
       this.statuses.splice(i, 1);
+      this.writDeparture?.(this,s);
       if (!this.statuses.some(o => o.id === s.id)) this.sheet.removeSource('status:' + s.id);
       stripped++;
     }
@@ -4179,6 +4183,7 @@ export class Actor {
    *  timeflow bend omit it (defaults to dt). */
   updateTimers(dt: number, chronoDt = dt,
     onDotTick?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => void,
+    shareDot?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => number,
   ): Partial<Record<DamageType | 'untyped', number>> | null {
     tickProcCues(this, chronoDt);
     tickRestoreGains(this, chronoDt);
@@ -4386,7 +4391,7 @@ export class Actor {
     }
     const taggedCdr = this.sheet.hasTaggedMods('cooldownRecovery');
     for (const [id, t] of this.cooldowns) {
-      const rate = this.cooldownTickRate(id, cdr, taggedCdr);
+      const rate = id.startsWith('fevered_clause:') ? 1 : this.cooldownTickRate(id, cdr, taggedCdr);
       const left = t - dt * rate;
       if (left <= 0) this.cooldowns.delete(id); else this.cooldowns.set(id, left);
     }
@@ -4475,7 +4480,11 @@ export class Actor {
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       const s = this.statuses[i];
       // Chrono statuses expire on the unbent clock (see chronoDt above).
-      const statusDt = STATUS_DEFS[s.id]?.timeScale !== undefined ? chronoDt : dt;
+      const advance = Math.min(s.remaining,s.advance ?? 0);
+      const advancedStacks = advance && (s.stackTimes?.reduce((sum,t)=>sum+Math.min(t,advance),0) ?? advance*s.stacks);
+      const priorProgress = s.total ? Math.max(0,1-s.remaining/s.total) : 0;
+      s.advance = undefined;
+      const statusDt = (STATUS_DEFS[s.id]?.timeScale !== undefined ? chronoDt : dt) + advance;
       if (s.stackTimes) {
         const previousStacks = s.stacks;
         let kept = 0, remaining = 0;
@@ -4498,7 +4507,10 @@ export class Actor {
           const prog = Math.min(1, Math.max(0, 1 - s.remaining / s.total));
           curve = sdef.dpsCurve === 'ramp' ? 2 * prog : 2 * (1 - prog);
         }
-        const tick = s.dps * s.stacks * curve * dt;
+        const midpoint = s.total ? Math.min(1,priorProgress+advance/(2*s.total)) : 0;
+        const advancedCurve = sdef?.dpsCurve==='ramp'?2*midpoint:sdef?.dpsCurve==='taper'?2*(1-midpoint):1;
+        const rawTick = s.dps * (s.stacks * curve * dt + advancedStacks*advancedCurve);
+        const tick = shareDot?.(s,rawTick,key) ?? rawTick;
         dot ??= {};
         dot[key] = (dot[key] ?? 0) + tick;
         onDotTick?.(s, tick, key);

@@ -2,14 +2,11 @@
 // probe_writs.ts
 // Comprehensive end-to-end QA & cross-game integration probe for Track A
 // Pillar #1 (Scrolls of the Living Writ):
-//   - 6 Arts: fulgur_writ, cinder_writ, arraignment_writ, hoarfrost_writ,
-//             rot_writ, revoke_writ
-//   - 6 Inscriptions: fevered_clause, double_indictment, codicil_array,
-//                     severance_toll, bailiffs_hand, summary_judgment
-//   - 6 Full 15-node Art Specialization Trees (WRIT_TREES) + Thresholds
+//   - Eight Arts, nine inscriptions and their cross-family combat interactions.
+//   - Full Art specialization trees and thresholds.
 //   - Live Skill Previews (previewSkill) & Codex Mechanics (rule/livingWrit)
 //   - Item Affixes, Reliquary Debut, Chancery Cadence Combo & 2 Uniques
-//   - Co-op Snapshot Replication & Live compat.ts probePair Verification
+//   - Co-op snapshot replication and catalog compatibility.
 // ---------------------------------------------------------------------------
 
 import assert from 'node:assert/strict';
@@ -23,7 +20,7 @@ import { UNIQUES } from '../src/data/uniques';
 import { validateContent } from '../src/data/validate';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
-import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import { compatCensus } from '../src/sim/compat';
 import {
   instanceCastCycle, instanceChannel, instanceChargeCost, instanceDelivery,
   instanceEffects, instanceMods, instanceWrit, makeSkillInstance,
@@ -42,7 +39,7 @@ const WRIT_ARTS = [
 
 const WRIT_SUPPORTS = [
   'fevered_clause', 'double_indictment', 'codicil_array',
-  'severance_toll', 'bailiffs_hand', 'summary_judgment',
+  'severance_toll', 'bailiffs_hand', 'summary_judgment', 'concurrent_warrants', 'letters_patent', 'process_wire',
 ] as const;
 
 let passed = 0;
@@ -108,7 +105,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     writWarns.length === 0, writWarns.join(' | '));
 
   const writBanner = MEMORY_BANNERS.find(b => b.id === 'codex_of_writs');
-  check('Scrolls of the Living Writ banner exists and features all 8 arts and 6 inscriptions',
+  check('Scrolls of the Living Writ banner exists and features all 8 arts and 9 inscriptions',
     !!writBanner
     && WRIT_ARTS.every(id => writBanner.featured.some(f => f.kind === 'skill' && f.id === id))
     && WRIT_SUPPORTS.every(id => writBanner.featured.some(f => f.kind === 'support' && f.id === id)));
@@ -151,8 +148,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
   const dmgBase = measureTolls(0, false);
   const dmgFastCast = measureTolls(1.0, false);
   const dmgFevered = measureTolls(1.0, true);
-  check('castSpeed and Fevered Clause both increase real Writ DPS over 3.2s',
-    dmgFastCast > dmgBase * 1.35 && dmgFevered > dmgFastCast * 1.1,
+  check('Cast speed increases toll frequency, while an unpressed Fevered Clause leaves it unchanged',
+    dmgFastCast > dmgBase * 1.35 && dmgFevered === dmgFastCast,
     `base=${dmgBase.toFixed(1)} fastCast=${dmgFastCast.toFixed(1)} +fevered=${dmgFevered.toFixed(1)}`);
 
   // Meteor mode (cinder_writ) & Pulse mode (rot_writ) & Ramp Verdict mode (arraignment_writ)
@@ -337,113 +334,205 @@ for (const id of ['rot_writ', 'arrester_writ'] as const) {
     && early.rim === 0 && late.rim > 0, JSON.stringify({early, late}));
 }
 
-// 3. Host-Death Passage + Severance Toll + Double Indictment + Codicil Array + Bailiff's Hand + Summary Judgment
+// 3. Living Writ inscription interactions through real casts and departures.
 {
-  // Host-death passage + Severance Toll
-  const runPassage = (withSeverance: boolean) => {
-    const w = makeArena(201);
-    const frail = spawnFoe(w, 'zombie', 130, 0, 2);
-    const nextHost = spawnFoe(w, 'zombie', 210, 0, 1000);
-    const bystander = spawnFoe(w, 'zombie', 145, 25, 1000);
-    const inst = makeSkillInstance(SKILLS.tolling_writ, 5, 2);
-    if (withSeverance) inst.sockets[0] = { def: SUPPORTS.severance_toll, level: 3 };
-    w.player.skills[0] = inst;
-    w.useSkill(w.player, inst, { ...frail.pos });
-    step(w, 1.3);
-    return {
-      frailDead: frail.dead,
-      passedToNext: w.unboundWrits.some(b => b.host === nextHost || b.host === bystander),
-      bystanderDmg: 1000 - bystander.life,
-    };
-  };
-  const barePass = runPassage(false);
-  const sevPass = runPassage(true);
-  check('living writ slays frail bearer and passes sentence onto a surviving nearby host',
-    barePass.frailDead && barePass.passedToNext);
-  check('Severance Toll erupts on bearer death for extra burst damage to nearby foes',
-    sevPass.bystanderDmg > barePass.bystanderDmg,
-    `bare=${barePass.bystanderDmg.toFixed(1)} severance=${sevPass.bystanderDmg.toFixed(1)}`);
+  const w=makeArena(201), owner=w.player;
+  const foe=spawnFoe(w,'zombie',140,0,5000), fresh=spawnFoe(w,'zombie',250,0,5000);
+  const art=makeSkillInstance({...SKILLS.tolling_writ,cooldown:8},5,2);
+  art.sockets[0]={def:SUPPORTS.fevered_clause,level:1}; owner.skills[0]=art;
+  check('the initial application uses the ordinary cast',w.useSkill(owner,art,foe.pos));
+  step(w,.7);
+  const scroll=w.unboundWrits[0], life=foe.life, span=scroll.remain, next=scroll.tickTimer;
+  const base=owner.cooldowns.get(art.def.id), mana=owner.mana;
+  check('a fresh target cannot bypass the base cooldown',!w.useSkill(owner,art,fresh.pos));
+  check('Fevered Clause advances one paid beat on the original bearer',w.useSkill(owner,art,foe.pos)
+    && foe.life<life && Math.abs(scroll.remain-(span-next))<.001 && w.unboundWrits.length===1);
+  check('the two cooldowns and mana are independent',owner.cooldowns.get(art.def.id)===base && mana===owner.mana
+    && owner.cooldowns.get('fevered_clause:'+art.def.id)===4 && !w.useSkill(owner,art,foe.pos));
+}
+{
+  const w=makeArena(202), owner=w.player;
+  const a=spawnFoe(w,'zombie',120,0,5000), b=spawnFoe(w,'zombie',242,0,5000);
+  const art=makeSkillInstance(SKILLS.tolling_writ,5,1);
+  art.sockets[0]={def:SUPPORTS.double_indictment,level:1};
+  w.executeSkill(owner,art,a.pos); w.executeSkill(owner,art,b.pos);
+  check('separate casts form one visible pair',w.writInk.marks().some(m=>m.ink==='pair'));
+  w.unboundWrits[0].tickTimer=.01; w.unboundWrits[1].tickTimer=5;
+  step(w,.05);
+  const first=5000-a.life, other=5000-b.life;
+  check('one isolated storm bell toll reaches its partner once',first>0 && other>0 && Math.abs(first-3*other)<.05,
+    'bearer='+first+' partner='+other);
+  b.pos.x+=100; check('separating the bearers breaks damage sharing',!w.writInk.partner(owner,art.def.id,a));
+}
+{
+  const w=makeArena(205), owner=w.player, boss=spawnFoe(w,'zombie',140,0,5000);
+  const art=makeSkillInstance(SKILLS.fulgur_writ,5,2);
+  art.sockets[0]={def:SUPPORTS.concurrent_warrants,level:1}; art.sockets[1]={def:SUPPORTS.tinkers_arsenal,level:1};
+  for(let i=0;i<3;i++) w.executeSkill(owner,art,boss.pos);
+  check('construct investment buys a third slot, and exactly two matching scrolls can bind',w.unboundWrits.length===3 && boss.writCount===2);
+}
+{
+  const w=makeArena(206), owner=w.player;
+  const art=makeSkillInstance(SKILLS.cinder_writ,5,1); art.sockets[0]={def:SUPPORTS.codicil_array,level:1};
+  owner.skills[0]=art;
+  const spots=[80,150,225].map(dx=>({x:owner.pos.x+dx,y:owner.pos.y}));
+  for(const p of spots) { check('an available slot or the single queue accepts a cast',w.useSkill(owner,art,p)); step(w,.6); }
+  check('two live scrolls plus one visible paid placement',w.unboundWrits.length===2 && w.writInk.queued(owner,art));
+  const saved=owner.mana;
+  check('repeated presses cannot overwrite or pay twice',!w.useSkill(owner,art,owner.pos) && owner.mana===saved);
+  w.executeSkill(owner,makeSkillInstance(SKILLS.revoke_writ),spots[0]); step(w,.05);
+  const armed=w.unboundWrits.find(b=>Math.abs(b.pos.x-spots[2].x)<1);
+  check('releasing a slot deploys the queue with a fresh clock',!!armed && armed.remain>=armed.maxUnbound-.06 && !w.writInk.queued(owner,art));
+}
+{
+  const w=makeArena(207), owner=w.player;
+  const a=spawnFoe(w,'zombie',115,0,5000), b=spawnFoe(w,'zombie',220,0,5000);
+  const c=spawnFoe(w,'zombie',165,50,5000);
+  const art=makeSkillInstance(SKILLS.rot_writ,5,3);
+  art.sockets[0]={def:SUPPORTS.letters_patent,level:1}; art.sockets[1]={def:SUPPORTS.process_wire,level:1};
+  art.sockets[2]={def:SUPPORTS.severance_toll,level:1};
+  w.executeSkill(owner,art,a.pos);
+  const scroll=w.unboundWrits[0], span=scroll.remain;
+  w.executeSkill(owner,makeSkillInstance(SKILLS.iron_terrella),b.pos,{targetInfo:{actor:b,pos:b.pos}});
+  check('another Art names a visible successor',scroll.heir?.actor===b && w.writInk.marks().some(m=>m.ink==='heir'));
+  step(w,.6);
+  check('succession carries the existing scroll and its clock',scroll.host===b && scroll.remain<span && scroll.remain>=span-.7);
+  const marks=w.writInk.marks();
+  check('the old bearer leaves split wax and a wire along the handoff',marks.some(m=>m.ink==='wax') && marks.some(m=>m.ink==='wire'));
+  c.pos.y-=85; step(w,.05);
+  check('crossing between frames snaps the wire once',c.life<5000 && !w.writInk.marks().some(m=>m.ink==='wire'));
+  const hp=c.life; c.pos={...a.pos}; step(w,.05);
+  check('entering the old seal spends it once',c.life<hp && !w.writInk.marks().some(m=>m.ink==='wax'));
+}
+{
+  const w=makeArena(208), owner=w.player, quarry=spawnFoe(w,'zombie',205,0,5000);
+  const art=makeSkillInstance(SKILLS.tolling_writ,5,1); art.sockets[0]={def:SUPPORTS.bailiffs_hand,level:1};
+  w.executeSkill(owner,art,{x:owner.pos.x+80,y:owner.pos.y});
+  step(w,.55);
+  check('loose ink waits for the player to name quarry',!w.unboundWrits[0].host);
+  w.executeSkill(owner,makeSkillInstance(SKILLS.iron_terrella),quarry.pos,{targetInfo:{actor:quarry,pos:quarry.pos}}); step(w,1.0);
+  check('a direct strike sends the scroll to its quarry',w.unboundWrits[0].host===quarry);
+}
+{
+  const w=makeArena(209), owner=w.player, foe=spawnFoe(w,'zombie',120,0,5000);
+  const hit=makeSkillInstance(SKILLS.firebolt,5,1); hit.sockets[0]={def:SUPPORTS.summary_judgment,level:1}; owner.skills[0]=hit;
+  w.executeSkill(owner,makeSkillInstance(SKILLS.arraignment_writ),foe.pos);
+  check('a live seal alone offers no opening',!w.writInk.marks().some(m=>m.ink==='opening'));
+  w.executeSkill(owner,makeSkillInstance(SKILLS.revoke_writ),foe.pos);
+  check('recall on a survivor opens a judgment',w.writInk.marks().some(m=>m.ink==='opening'));
+  w.executeSkill(owner,hit,foe.pos); step(w,.35);
+  check('the next inscribed direct hit spends the opening',!w.writInk.marks().some(m=>m.ink==='opening'));
+}
+{
+  const w=makeArena(210), owner=w.player, quarry=spawnFoe(w,'zombie',180,0,5000);
+  const def=SKILLS.fire_mine, delivery=instanceDelivery(makeSkillInstance(def));
+  assert.ok(delivery.type==='construct');
+  const art=makeSkillInstance({...def,delivery:{...delivery,maxActive:1}},5,3);
+  art.sockets[0]={def:SUPPORTS.codicil_array,level:1}; art.sockets[1]={def:SUPPORTS.bailiffs_hand,level:1};
+  art.sockets[2]={def:SUPPORTS.severance_toll,level:1};
+  owner.skills[0]=art;
+  const at={x:owner.pos.x+95,y:owner.pos.y}, queued={x:owner.pos.x+230,y:owner.pos.y};
+  w.executeSkill(owner,art,at); w.executeSkill(owner,art,queued);
+  const mine=w.actors.find(a=>!a.dead && a.summonInst?.def.id===art.def.id)!;
+  check('a capped mine can reserve a new placement',!!mine && w.writInk.queued(owner,art));
+  const priorX=mine.pos.x;
+  w.executeSkill(owner,makeSkillInstance(SKILLS.iron_terrella),quarry.pos,{targetInfo:{actor:quarry,pos:quarry.pos}}); step(w,.25);
+  check('a mine crawls only a few pixels per direct command',mine.pos.x>priorX && mine.pos.x<priorX+12,JSON.stringify({priorX,mine:mine.pos,quarry:quarry.pos,marks:w.writInk.marks()}));
+  w.executeSkill(owner,makeSkillInstance(SKILLS.detonate_mines),mine.pos); step(w,.4);
+  check('detonation leaves wax and deploys exactly one fresh mine',w.writInk.marks().some(m=>m.ink==='wax') &&
+    w.actors.filter(a=>!a.dead && a.summonInst?.def.id===art.def.id && Math.abs(a.pos.x-queued.x)<2).length===1);
+}
 
-  // Double Indictment: 2 Writs bind onto a single boss
-  {
-    const w = makeArena(205);
-    const boss = spawnFoe(w, 'zombie', 140, 0, 5000);
-    const inst = makeSkillInstance(SKILLS.fulgur_writ, 5, 2);
-    inst.sockets[0] = { def: SUPPORTS.double_indictment, level: 1 };
-    inst.sockets[1] = { def: SUPPORTS.codicil_array, level: 1 };
-    w.player.skills[0] = inst;
-    w.useSkill(w.player, inst, { ...boss.pos });
-    step(w, 0.55);
-    w.useSkill(w.player, inst, { ...boss.pos });
-    step(w, 0.6);
-    check('Double Indictment allows 2 Writs to bind onto the same enemy simultaneously',
-      boss.writCount === 2, `writCount=${boss.writCount}`);
-  }
+// Non-Writ timing, transfer and collision paths use the same sockets.
+{
+  const w=makeArena(211), owner=w.player;
+  const foe=spawnFoe(w,'zombie',140,0,5000), fresh=spawnFoe(w,'zombie',350,0,5000);
+  const art=makeSkillInstance(SKILLS.contagion,5,2);
+  art.sockets[0]={def:SUPPORTS.fevered_clause,level:1};
+  art.sockets[1]={def:SUPPORTS.process_wire,level:1}; owner.skills[0]=art;
+  check('Virulent Blight accepts its ordinary cast',w.useSkill(owner,art,foe.pos)); step(w,.95);
+  const wound=foe.statuses.find(s=>s.skillId===art.def.id && s.dps>0)!;
+  check('the periodic wound remembers its originating Art',!!wound);
+  const span=wound.remaining, hp=foe.life, cd=owner.cooldowns.get(art.def.id);
+  check('an unmarked enemy cannot spend the independent recast',!w.useSkill(owner,art,fresh.pos));
+  check('a real cooldown spell advances its existing DoT without refreshing it',w.useSkill(owner,art,foe.pos) &&
+    cd===owner.cooldowns.get(art.def.id)); step(w,.05);
+  check('the clock and the damage advance together',Math.abs(span-wound.remaining-.8)<.001 && hp-foe.life>wound.dps*.6);
+  fresh.pos.x=foe.pos.x+100; w.kill(foe,false,owner); step(w,.05);
+  check('a propagated affliction leaves a wire only after transfer succeeds',fresh.statuses.some(s=>s.id==='contagion')
+    && w.writInk.marks().some(m=>m.ink==='wire'));
+}
+{
+  const w=makeArena(212), owner=w.player;
+  const first=spawnFoe(w,'zombie',120,0,5000), second=spawnFoe(w,'zombie',215,38,5000);
+  const bolt=makeSkillInstance(SKILLS.chain_lightning,5,1);
+  bolt.sockets[0]={def:SUPPORTS.process_wire,level:1}; owner.skills[0]=bolt;
+  w.executeSkill(owner,bolt,first.pos);
+  step(w,.6,.01);
+  check('a real chain projectile leaves a connecting wire at its second contact',second.life<5000 && w.writInk.marks().some(m=>m.ink==='wire'));
+}
+{
+  const w=makeArena(213), owner=w.player;
+  const left=spawnFoe(w,'zombie',140,-35,5000), right=spawnFoe(w,'zombie',140,35,5000);
+  const art=makeSkillInstance(SKILLS.contagion,5,1);
+  art.sockets[0]={def:SUPPORTS.double_indictment,level:1}; owner.skills[0]=art;
+  w.executeSkill(owner,art,{x:left.pos.x,y:owner.pos.y}); step(w,.1);
+  check('one area cast that afflicts two foes cannot form its own pair',left.statuses.some(s=>s.id==='contagion') &&
+    right.statuses.some(s=>s.id==='contagion') && !w.writInk.marks().some(m=>m.ink==='pair'));
+  const first=[left,right].find(a=>a.statuses.some(s=>s.skillId===art.def.id))!;
+  const next=first===left?right:left;
+  w.executeSkill(owner,art,{x:next.pos.x,y:next.pos.y+(next===right?65:-65)}); step(w,.1);
+  check('a separate targeted application can complete the pair',w.writInk.marks().some(m=>m.ink==='pair'));
+}
+{
+  const w=makeArena(214), owner=w.player, foe=spawnFoe(w,'zombie',120,0,5000);
+  const curse=makeSkillInstance(SKILLS.agony,5,1), follow=makeSkillInstance(SKILLS.firebolt,5,1);
+  curse.sockets[0]={def:SUPPORTS.severance_toll,level:1}; follow.sockets[0]={def:SUPPORTS.summary_judgment,level:1};
+  owner.skills[0]=curse; owner.skills[1]=follow;
+  w.executeSkill(owner,curse,foe.pos); step(w,.15);
+  w.executeSkill(owner,curse,foe.pos); step(w,.15);
+  check('refreshing a living curse never opens judgment',!w.writInk.marks().some(m=>m.ink==='opening'));
+  const status=foe.statuses.find(s=>s.id==='agony')!;
+  check('the curse remains on the foe',!!status); step(w,status.remaining+.05);
+  const marks=w.writInk.marks();
+  check('natural curse expiry leaves wax and opens a timed follow-up',marks.some(m=>m.ink==='wax') && marks.some(m=>m.ink==='opening'));
+  const peer=makeArena(215); applySnapshot(peer,serializeSnapshot(w,1));
+  check('the split seal and the opening reach a remote renderer',peer.magnetism.marks().some(m=>m.ink==='opening') && peer.magnetism.marks().some(m=>m.ink==='wax'));
+}
 
-  // Open Codicil: +1 maxActive Writ (3 -> 4)
-  {
-    const w = makeArena(206);
-    const inst = makeSkillInstance(SKILLS.fulgur_writ, 5, 2);
-    inst.sockets[0] = { def: SUPPORTS.codicil_array, level: 1 };
-    w.player.skills[0] = inst;
-    for (let i = 0; i < 4; i++) {
-      w.useSkill(w.player, inst, { x: w.player.pos.x + 80 + i * 35, y: w.player.pos.y });
-      step(w, 0.55);
-    }
-    check('Open Codicil expands active Writ fleet cap from 2 to 3',
-      w.unboundWrits.length === 3, `active=${w.unboundWrits.length}`);
-  }
+{
+  const w=makeArena(216), owner=w.player, a=spawnFoe(w,'zombie',130,0,5000), b=spawnFoe(w,'zombie',244,0,5000);
+  const art=makeSkillInstance(SKILLS.cinder_writ,5,2);
+  art.sockets[0]={def:SUPPORTS.double_indictment,level:1}; owner.skills[0]=art;
+  w.executeSkill(owner,art,a.pos); w.executeSkill(owner,art,b.pos);
+  w.unboundWrits[0].remain=.02; step(w,.8);
+  check('an expiring Cinders meteor retains its linked bearer through the landing',a.life<5000 && b.life<5000 && 5000-a.life>5000-b.life);
+}
+{
+  const w=makeArena(217), owner=w.player, a=spawnFoe(w,'zombie',130,0,5000), b=spawnFoe(w,'zombie',240,0,5000);
+  const art=makeSkillInstance(SKILLS.iron_terrella,5,2); owner.skills[0]=art;
+  art.sockets[0]={def:SUPPORTS.fevered_clause,level:1}; art.sockets[1]={def:SUPPORTS.double_indictment,level:1};
+  check('Lodestar Terrella applies its hosted clock',w.useSkill(owner,art,a.pos)); step(w,.62);
+  const brand=w.magnetism.brands.get(a)!, expiry=brand.expires, until=brand.tick;
+  check('a cooling Terrella spends exactly the time left to its next wound',w.useSkill(owner,art,a.pos) &&
+    Math.abs(expiry-until-brand.expires)<.001);
+  step(w,2.15);
+  check('the base Art can bind a fresh foe while the four-second recast still cools',owner.cooldowns.has('fevered_clause:'+art.def.id) && w.useSkill(owner,art,b.pos));
+  step(w,.6);
+  check('two separately branded enemies share a counterseal',w.writInk.marks().some(m=>m.ink==='pair'));
+}
 
-  // Bailiff's Hand: unbound writ drifts across floor toward out-of-bind-range foe
-  {
-    const w = makeArena(207);
-    const distant = spawnFoe(w, 'zombie', 205, 0, 1000);
-    const inst = makeSkillInstance(SKILLS.tolling_writ, 5, 2);
-    inst.sockets[0] = { def: SUPPORTS.bailiffs_hand, level: 3 };
-    w.player.skills[0] = inst;
-    w.useSkill(w.player, inst, { x: w.player.pos.x + 80, y: w.player.pos.y });
-    step(w, 2.2);
-    check("Bailiff's Hand drifts unbound Writ across the arena to bind onto distant enemy",
-      w.unboundWrits[0]?.host === distant && distant.life < 1000,
-      `hostMatch=${w.unboundWrits[0]?.host === distant} hp=${distant.life.toFixed(1)}`);
-  }
-
-  // Spell Cascade spawns 3 Writs in one cast (capped by writMaxCount)
-  {
-    const w = makeArena(208);
-    const inst = makeSkillInstance(SKILLS.fulgur_writ, 5, 2);
-    inst.sockets[0] = { def: SUPPORTS.spell_cascade, level: 1 };
-    w.player.skills[0] = inst;
-    w.useSkill(w.player, inst, { x: w.player.pos.x + 150, y: w.player.pos.y });
-    step(w, 0.9);
-    check('Spell Cascade respects the two-scroll cap on one cast',
-      w.unboundWrits.length === 2, `active=${w.unboundWrits.length}`);
-  }
-
-  // Summary Judgment amplifies secondary spell hits against a Writ-bound enemy
-  {
-    const runFollowUp = (withSummary: boolean) => {
-      const w = makeArena(209);
-      w.player.sheet.setSource('no_crit', [mod('critChance', 'override', 0)]);
-      const foe = spawnFoe(w, 'zombie', 140, 0, 3000);
-      const writInst = makeSkillInstance(SKILLS.hoarfrost_writ, 1, 0);
-      const boltInst = makeSkillInstance(SKILLS.firebolt, 5, 2);
-      if (withSummary) boltInst.sockets[0] = { def: SUPPORTS.summary_judgment, level: 3 };
-      w.player.skills[0] = writInst;
-      w.player.skills[1] = boltInst;
-      w.useSkill(w.player, writInst, { ...foe.pos });
-      step(w, 0.75);
-      const hpBeforeBolt = foe.life;
-      const boltFired = w.useSkill(w.player, boltInst, { ...foe.pos });
-      assert.ok(boltFired, 'firebolt fired after writ cast recovery');
-      step(w, 1.15);
-      return hpBeforeBolt - foe.life;
-    };
-    const bareBolt = runFollowUp(false);
-    const judgedBolt = runFollowUp(true);
-    check('Summary Judgment amplifies Firebolt damage against a Writ-bound enemy',
-      bareBolt > 5 && judgedBolt > bareBolt * 1.08, `bare=${bareBolt.toFixed(1)} judged=${judgedBolt.toFixed(1)}`);
-  }
+{
+  const w=makeArena(218), owner=w.player, foe=spawnFoe(w,'zombie',130,0,5000);
+  const cloud=makeSkillInstance(SKILLS.toxic_cloud,5,1); owner.skills[0]=cloud;
+  cloud.sockets[0]={def:SUPPORTS.fevered_clause,level:1};
+  check('a supported ground field is applied normally',w.useSkill(owner,cloud,foe.pos)); step(w,1.35);
+  const field=w.zones.find(z=>z.inst.def.id===cloud.def.id)!;
+  const left=field.linger, next=field.tickTimer, hp=foe.life;
+  check('an exposed target lets the cast spend the field’s next beat',w.useSkill(owner,cloud,foe.pos) &&
+    field.tickTimer===0 && Math.abs(left-next-field.linger)<.001);
+  step(w,.01);
+  check('the accelerated field deals its usual tick without placing another cloud',foe.life<hp && w.zones.filter(z=>z.inst.def.id===cloud.def.id).length===1);
 }
 
 // 4. Revoke Writ: Unbinding, Duration Refresh, Early Arraignment Verdict & AoE Scaling
@@ -589,9 +678,9 @@ for (const id of ['rot_writ', 'arrester_writ'] as const) {
     w.player.sheet.get('writTickRate', skillContextTags(inst), instanceMods(inst)),
   );
   check('previewSkill dynamically reflects Writ capacity, per-host cap, verdict stages, toll interval, and passage burst',
-    cap0 === '2' && capWithCodicil === '3' && capWithBoth === '2' && perHost1 === '2'
+    cap0 === '2' && capWithCodicil === '2' && capWithBoth === '2' && !perHost1
     && verdict0 === 'At 6 stages' && verdict1 === 'At 8 stages'
-    && !!interval0 && !!surge1 && expectedToll > 0,
+    && !!interval0 && !surge1 && expectedToll > 0,
     `cap=${cap0}->${capWithCodicil}->${capWithBoth}, perHost=${perHost1}, verdict=${verdict0}->${verdict1}, surge=${surge1}`);
 }
 
@@ -653,18 +742,11 @@ for (const id of ['rot_writ', 'arrester_writ'] as const) {
     && !!peerFoe && (peerFoe.mirroredMechanicMarks ?? []).some(m => m.id === 'writBound'));
 }
 
-// 9. Live compat.ts probePair Verification Across All 6 Writ Inscriptions
-{
-  const census = compatCensus('tolling_writ', '');
-  const sess = makeProbeSession({ seeds: 2 });
-  for (const supId of WRIT_SUPPORTS) {
-    const row = census.rows.find(r => r.skillId === 'tolling_writ' && r.supportId === supId);
-    check(`compatCensus fits tolling_writ + ${supId}`, !!row && row.fit === 'host');
-    const res = probePair(sess, row!).result;
-    check(`probePair proves tolling_writ + ${supId} is non-inert (${res.verdict})`,
-      res.verdict === 'effective',
-      `verdict=${res.verdict} moved=[${res.moved.map(m => m.key).join(',')}]`);
-  }
+// Verify the advertised host, including the direct-hit inscription's separate lane.
+for (const id of WRIT_SUPPORTS) {
+  const host=id==='summary_judgment'?'firebolt':'tolling_writ';
+  const row=compatCensus(host,id).rows.find(r=>r.skillId===host && r.supportId===id);
+  check('Catalog accepts '+id+' on '+host,row?.fit==='host');
 }
 
 console.log(`\nALL PASS (${passed} Living Writ & Ecosystem checks)`);

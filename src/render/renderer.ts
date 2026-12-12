@@ -1367,7 +1367,7 @@ export class Renderer {
           ctx.restore();
           continue;
         }
-        if (mark.kind === 'writSeal' || mark.kind === 'writTally') {
+        if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
           drawWritSeal(ctx, mark, world.time);
           ctx.restore();
           continue;

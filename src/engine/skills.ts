@@ -6233,6 +6233,15 @@ export function treePickOpen(inst: SkillInstance): boolean {
 // ---------------------------------------------------------------------------
 
 export interface SupportDef {
+  feveredClause?: true;
+  counterseal?: true;
+  codicil?: true;
+  splitSeal?: true;
+  bailiff?: true;
+  verdict?: true;
+  sameWrit?: true;
+  successor?: true;
+  passWire?: true;
   inverseStages?: true;
   polishedFace?: true;
   parallelCut?: true;
@@ -6819,6 +6828,8 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 
 /** A skill as OWNED by an actor: definition + level + socketed supports. */
 export interface SkillInstance {
+  /** Host of a cast-specific counterseal, for socket changes and field cleanup. */
+  writSource?: SkillInstance;
   /** Charges committed to this cast copy by a successful manual tap sequence. */
   leydenPaid?: number;
   guardRimReduction?: number;
@@ -6997,7 +7008,7 @@ export interface SkillInstance {
     /** CONTAGION lineage (ContagionSpec): this release-cast's generation
      *  and the actors the chain has already infected (the shared set rides
      *  the whole lineage — the wave only travels outward). */
-    contagion?: { gen: number; seen: Set<number> };
+    contagion?: { gen: number; seen: Set<number>; from?: {x:number;y:number} };
     /** THE THRONG (transient source clocks, reset on load): the hit-fed
      *  gauge (0..100), the next mote condensation time, the onCrit icd
      *  stamp, and the trickle brood's next-body time (undefined = the
@@ -7062,6 +7073,7 @@ const SUPPORT_IDENTITY_FIELD_LIST = [
  *  of these never forwards to minions — whole-gem, no field surgery. It
  *  still sockets and works the summon skill itself by the ordinary rules. */
 const MINION_SEAT_BOUND_FIELD_LIST = [
+  'feveredClause', 'successor', 'bailiff',
   'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming', 'martialChain', 'chiPoint',
   'curseOnHit', 'curseField', 'auraDuration', 'reserveLife',
   'gate', 'chargeCost',
@@ -7105,6 +7117,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  below is compile-checked: adding a SupportDef field without deciding
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
+  'counterseal', 'sameWrit', 'codicil', 'verdict', 'passWire', 'splitSeal',
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
   'hookedStar', 'vergePause', 'coronaBeads', 'fieldSustain', 'colliderPair',
   'coilCadence', 'carryImpulse', 'sparkGap', 'fieldMorph', 'fluxImprint', 'railGate',
@@ -7389,6 +7402,29 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     if (mode === 'bore') return flight || fixture;
     return fixture;
   },
+  constructOrWrit: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.placedConstruct(inst),
+  queuePlacement: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.riggedPlacement(inst),
+  departureSeal: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.placedConstruct(inst)
+    || instanceTelluric(inst)?.kind === 'terrella' || inst.def.tags.includes('curse') && instanceEffects(inst).some(e => e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial),
+  countersealable: inst => !!instanceWrit(inst) || instanceTelluric(inst)?.kind === 'terrella' || SUPPORT_MECHANISMS.affliction(inst)
+    || SUPPORT_MECHANISMS.strikes(inst) && instanceEffects(inst).some(e => e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial),
+  periodicWarrant: inst => {
+    const writ = instanceWrit(inst), d = instanceDelivery(inst);
+    if (writ) return writ.mode.kind !== 'wax';
+    return instanceTelluric(inst)?.kind === 'terrella' || SUPPORT_MECHANISMS.affliction(inst)
+      || instanceEffects(inst).some(e=>e.type==='status' && !!STATUS_DEFS[e.status]?.zapNearby)
+      || d.type === 'ground' && !d.sweep && isTickingGround(inst) && !socketSpec(inst,'healField');
+  },
+  verdictStrike: inst => {
+    const d = instanceDelivery(inst);
+    return !instanceWrit(inst) && !(d.type === 'ground' && d.lingerDuration && !d.hitOnce) && SUPPORT_MECHANISMS.strikes(inst);
+  },
+  jumpEffect: inst => !!instanceWrit(inst) || !!instanceContagion(inst) || !!socketSpec(inst,'spreadOnHit')
+    || instanceEffects(inst).some(e=>e.type==='spreadStatus' || e.type==='status' && !!STATUS_DEFS[e.status]?.zapNearby
+      || e.type==='heal' && ((e.chain??0)>0 || [...(inst.def.innateMods??[]), ...instanceMods(inst)].some(m=>m.stat==='chainCount' && m.value>0)))
+    || SUPPORT_MECHANISMS.affliction(inst) && (instanceEffects(inst).some(e => e.type === 'status' && STATUS_DEFS[e.status]?.propagateOnDeath)
+      || instanceMods(inst).some(m => m.stat === 'dotPropagates' && m.value > 0))
+    || instanceDelivery(inst).type === 'projectile' && [...(inst.def.innateMods ?? []), ...instanceMods(inst)].some(m => m.stat === 'chainCount' && m.value > 0),
   placedConstruct: inst => {
     const d = instanceDelivery(inst);
     return d.type === 'construct' && d.kind !== 'echo' && !instanceSummon(inst);

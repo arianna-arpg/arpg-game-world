@@ -400,9 +400,10 @@ export const SUPPORTS: Record<string, SupportDef> = {
     weight: 5,
   },
   tinkers_arsenal: {
+    presentation: { counter: 'riggings' },
     id: 'tinkers_arsenal', name: 'Tinker\'s Arsenal',
-    description: 'Inscribed construct arts can have +1 active construct at a time and grant constructs 20% increased life, but deal 15% less damage.',
-    color: '#b8a068', requiresMechanisms: ['placedConstruct'],
+    description: 'Maintain one additional construct or Writ. Constructs gain 20% increased life. The Art deals 15% less damage.',
+    color: '#b8a068', requiresMechanisms: ['constructOrWrit'],
     dropTags: ['trap', 'mine', 'totem'],
     mods: [mod('constructMaxCount', 'flat', 1), mod('minionLife', 'increased', 0.2), mod('damage', 'more', -0.15)],
     perLevel: [mod('minionLife', 'increased', 0.05)],
@@ -5724,76 +5725,68 @@ export const SUPPORTS: Record<string, SupportDef> = {
   // --- Track A Pillar #1: Binding & Passing Living Writ Inscriptions ---
 
   fevered_clause: {
+    presentation: { counter: 'indictments' },
     id: 'fevered_clause', name: 'Fevered Clause',
-    description: "Inscribed Writ arts have 40% increased toll frequency, but 30% less art effect duration.",
-    color: '#ffe468', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
-    mods: [
-      mod('writTickRate', 'increased', 0.4),
-      mod('effectDuration', 'more', -0.3),
-    ],
-    perLevel: [mod('writTickRate', 'increased', 0.04)],
-    weight: 5, minDropLevel: 5,
+    description: 'Press again on a foe already under this Art’s periodic effect to spend time remaining and advance its next beat. This press has its own four-second cooldown and works while the Art recharges.',
+    color: '#ffe468', requiresMechanisms: ['periodicWarrant'], feveredClause: true,
+    mods: [], weight: 5, minDropLevel: 5,
   },
+
   double_indictment: {
     id: 'double_indictment', name: 'Double Indictment',
-    presentation: {counter:'indictments'},
-    description: "Inscribed Writ arts can bind +1 additional Writ onto the same enemy and deal 18% increased damage to their bound host, at -1 maximum active Writs.",
-    color: '#f5b858', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
-    mods: [
-      mod('writPerTarget', 'flat', 1),
-      mod('writHostDamage', 'flat', 0.18),
-      mod('writMaxCount', 'flat', -1),
-    ],
-    perLevel: [mod('writHostDamage', 'flat', 0.03)],
-    weight: 4, minDropLevel: 8,
+    description: 'Bind two different enemies with separate casts. While close, a quarter of this Art’s hit or periodic damage against either bearer travels to the other.',
+    color: '#f5b858', requiresMechanisms: ['countersealable'], counterseal: true,
+    mods: [], weight: 5, minDropLevel: 8,
   },
+
   codicil_array: {
+    presentation: { counter: 'codices' },
     id: 'codicil_array', name: 'Open Codicil',
-    presentation: {counter:'codices'},
-    description: "Inscribed Writ arts gain +1 maximum active Writ, 25% increased art effect duration, and 20% increased binding range, but deal 8% less damage.",
-    color: '#d8b4f8', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
-    mods: [
-      mod('writMaxCount', 'flat', 1),
-      mod('effectDuration', 'increased', 0.25),
-      mod('writBindRange', 'increased', 0.2),
-      mod('damage', 'more', -0.08),
-    ],
-    perLevel: [mod('effectDuration', 'increased', 0.04)],
-    weight: 5, minDropLevel: 6,
+    description: 'At capacity, one paid cast can wait on the ground as a folded sheet. When a slot opens, the sheet becomes the placement with its full lifetime.',
+    color: '#d8b4f8', requiresMechanisms: ['queuePlacement'], codicil: true,
+    mods: [], weight: 5, minDropLevel: 6,
   },
+
   severance_toll: {
     id: 'severance_toll', name: 'Severance Toll',
-    description: "Whenever an inscribed Writ passes to a new host on kill or is pulled home by Revoke Writ, it unleashes an AoE burst for 55% of hit damage. 15% increased binding range.",
-    color: '#ff9658', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
-    mods: [
-      mod('writSurgeDamage', 'flat', 0.55),
-      mod('writBindRange', 'increased', 0.15),
-    ],
-    perLevel: [mod('writSurgeDamage', 'flat', 0.08)],
-    weight: 5, minDropLevel: 7,
+    description: 'When this effect leaves its bearer, or its construct is spent or repositioned, a split wax seal remains for three seconds. The next enemy to cross it takes a small hit. One armed seal per source.',
+    color: '#ff9658', requiresMechanisms: ['departureSeal'], splitSeal: true,
+    mods: [], weight: 5, minDropLevel: 7,
   },
+
   bailiffs_hand: {
-    id: 'bailiffs_hand', name: "Bailiff's Hand",
-    description: "Unbound Writs from inscribed arts drift toward nearby enemies at 150 units/sec and have 45% increased binding and passage range and 10% increased damage.",
-    color: '#7ce4f8', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
-    mods: [
-      mod('writSeekSpeed', 'flat', 150),
-      mod('writBindRange', 'increased', 0.45),
-      mod('damage', 'increased', 0.1),
-    ],
-    perLevel: [mod('writSeekSpeed', 'flat', 20), mod('damage', 'increased', 0.02)],
-    weight: 5, minDropLevel: 5,
+    id: 'bailiffs_hand', name: 'Bailiff’s Hand',
+    description: 'A direct hit from another Art sends loose scrolls after the struck spot once. Placed constructs creep a short distance toward the spot with each new hit.',
+    color: '#7ce4f8', requiresMechanisms: ['constructOrWrit'], bailiff: true,
+    mods: [], weight: 5, minDropLevel: 5,
   },
+
   summary_judgment: {
     id: 'summary_judgment', name: 'Summary Judgment',
-    description: "Inscribed striking arts gain +3% critical strike chance and deal 18% more damage against Writ-bound enemies.",
-    color: '#ffe89a', requiresMechanisms: ['strikes'],
-    mods: [
-      mod('critChance', 'flat', 0.03, ['vs:writBound']),
-      mod('damage', 'more', 0.18, ['vs:writBound']),
-    ],
-    perLevel: [mod('damage', 'more', 0.02, ['vs:writBound'])],
-    weight: 5, minDropLevel: 7,
+    description: 'When one of your hostile timed effects ends on a living foe, its seal opens briefly. Strike it with this Art for a small additional hit and heavy poise damage.',
+    color: '#ffe89a', requiresMechanisms: ['verdictStrike'], verdict: true,
+    mods: [], weight: 5, minDropLevel: 7,
+  },
+
+  concurrent_warrants: {
+    id: 'concurrent_warrants', name: 'Concurrent Warrants',
+    description: 'A second scroll of this same Art can bind to an enemy already bearing it. Each scroll uses a slot and keeps its own clock.',
+    color: '#f1b274', requiresMechanisms: ['writ'], sameWrit: true,
+    mods: [], weight: 5, minDropLevel: 6,
+  },
+
+  letters_patent: {
+    id: 'letters_patent', name: 'Letters of Succession',
+    description: 'Hit another nearby foe directly with a different Art to name it successor. After a short visible delay the nearest eligible bound scroll passes to it, keeping its remaining time.',
+    color: '#a2dcb1', requiresMechanisms: ['writ'], successor: true,
+    mods: [], weight: 5, minDropLevel: 7,
+  },
+
+  process_wire: {
+    id: 'process_wire', name: 'Process Wire',
+    description: 'When this effect jumps between its targets it leaves a wire along the crossing. The first enemy to cross the wire snaps it for a small hit.',
+    color: '#e4aa86', requiresMechanisms: ['jumpEffect'], passWire: true,
+    mods: [], weight: 5, minDropLevel: 7,
   },
 
   // --- Track A Pillar #2: Glassworks of the Speculum (Catoptric & Dioptric Optics) Inscriptions ---
