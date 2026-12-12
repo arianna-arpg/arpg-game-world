@@ -71,14 +71,14 @@ app.whenReady().then(async () => {
       q.parentElement.querySelector('input[type="number"]').value = '7';
       row('seed_volley').click();
       set(q, ''); set(kind, 'inscription', 'change'); summary.click(); tag('attack').click();
-      if (!shown(row('runner_rhizome')) || !shown(row('scion_wax')) || shown(row('fevered_clause')))
+      if (!shown(row('runner_rhizome')) || !shown(row('scion_wax')) || !shown(row('fevered_clause')) || shown(row('chaotic_discharge')))
         throw Error('Inscription tag requirements');
-      tag('writ').click();
-      if (!shown(row('fevered_clause'))) throw Error('Writ should include Fevered Clause');
-      tag('minion').click();
-      if (shown(row('fevered_clause'))) throw Error('The Minion veto must win over the Writ match');
+      tag('channel').click();
+      if (!shown(row('chaotic_discharge'))) throw Error('Channel should include Chaotic Discharge');
+      tag('guard').click();
+      if (shown(row('chaotic_discharge'))) throw Error('The Guard veto must win over the Channel match');
       if (!shown(row('runner_rhizome')) || !shown(row('scion_wax')))
-        throw Error('Minion should keep Creeping Stolon and Grafting Wax in the tag results');
+        throw Error('Adding Guard should keep Creeping Stolon and Grafting Wax in the tag results');
       row('scion_wax').click();
       const items = __game.world().meta.items.map(i => i.gem);
       if (!items.some(g => g?.skillId === 'seed_volley' && g.level === 7) ||
