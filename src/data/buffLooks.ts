@@ -241,6 +241,7 @@ export const GRANTED_BUFF_LOOKS: Record<string, BuffLook> = {
   stance_cleaving: hand('axe'), stance_thrusting: hand('rapier'),
   mana_geyser_haste: crown('chalice'), retinue_rally_surge: crown('banner'),
   mach_slipstream: trail('wind'), skyfall_pin_slow: trail('barb'), prism_breach_expose: crown('prism'), zc_anchored_conduit: shoulder('capacitor'),
+  equinox_transit: crown('halo'),
   syzygy_totality: crown('halo'),
   equinox_cadence: crown('clockworkMetronome'),
   verdant_canopy: crown('flower'),

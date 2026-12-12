@@ -2,13 +2,17 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const reports = path.join(__dirname, 'reports'); fs.mkdirSync(reports, { recursive: true });
-app.setPath('userData', path.join(reports, 'loading-profile-' + process.pid)); app.disableHardwareAcceleration();
+app.setPath('userData', require('../scripts/temp-dir.cjs').makeTempDir('hollow-wake-loading-ui-')); app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
  const root = path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist');
  const report = { checks: [], errors: [], images: [] };
+ let withholdCrossing = false, withheld = 0;
  const server = http.createServer((req, res) => {
   const name = new URL(req.url, 'http://localhost').pathname, file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+  if (withholdCrossing && /\/mu-crossing-[^/]+\.js$/.test(name)) {
+   withheld++; res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); return res.end();
+  }
   res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'); fs.createReadStream(file).pipe(res);
  });
  await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -234,6 +238,30 @@ app.whenReady().then(async () => {
    return { active: __game.loading.active, direction: __game.loading.snapshot.direction, label: __game.loading.snapshot.label };
   });
   assert.deepEqual(preview, { active: true, direction: 'left', label: 'Loading screen preview' }); report.checks.push('playable preview URL');
+  // A page can outlive its local server. Withhold only the optional frame
+  // script and run the actual Continue path against the previously saved run.
+  withholdCrossing = true;
+  await win.webContents.session.clearCache();
+  await win.loadURL('http://127.0.0.1:' + server.address().port);
+  const recovered = await run(async () => {
+   for (let i = 0; !window.__game && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+   await __game.hydrated();
+   const before = __game.world();
+   let basic = false;
+   const seen = new MutationObserver(() => {
+    if (document.querySelector('[data-crossing-fallback] p')?.textContent) basic = true;
+   });
+   seen.observe(document.body, { childList: true, subtree: true });
+   try {
+    document.getElementById('sm-continue').click();
+    for (let i = 0; __game.loading.active && i < 1500; i++) await new Promise(r => setTimeout(r, 25));
+   } finally { seen.disconnect(); }
+   return { basic, active: __game.loading.active,
+    restored: before !== __game.world(), fatal: __game.crash().fatal };
+  });
+  assert.ok(withheld > 0);
+  assert.deepEqual(recovered, { basic:true, active:false, restored:true, fatal:null });
+  report.checks.push('Continue restores the save with the crossing script unavailable');
   assert.deepEqual(report.errors, []); console.log('PASS playable loading UI:', report.checks.length, 'checks,', report.images.length, 'screenshots');
  } catch (error) { report.failure = error.stack || String(error); console.error(report.failure); process.exitCode = 1; }
  finally { save(); clearTimeout(timer); win.destroy(); server.close(); app.exit(process.exitCode || 0); }

@@ -57,6 +57,14 @@ withSeededRandom(4721, () => {
       for (let frame = 0; frame < 120 && w.projectiles.includes(p); frame++) step();
       assert(!w.projectiles.includes(p), def.id + ' should reach the hand');
     }
+    if (p.bodyRest !== undefined) {
+      assert.equal(w.flashes.filter(f => f.fx === fx).length, 0, def.id + ' must hold its burst while resting');
+      assert.equal(ends().length, 0, def.id + ' resting is not expiry');
+      const remaining = p.bodyRest;
+      step(remaining - .001);
+      assert(w.projectiles.includes(p) && target.life === target.maxLife(), def.id + ' must keep its payload to the final instant');
+      step(.002);
+    }
     const bursts = w.flashes.filter(f => f.fx === fx);
     if (d.explode) {
       explosive++;
@@ -161,6 +169,12 @@ withSeededRandom(4721, () => {
       } else if (spent) {
         if (d.plantOnLand) assert.ok(w.actors.some(a => a.construct), def.id);
         else assert.equal(ends()[0]?.projectileEnd?.surface, 'wall', def.id);
+      } else if (p.bodyRest !== undefined) {
+        assert.equal(p.bodyPole, 'solar', def.id + ' may park only a sun at a wall');
+        const atWall = { ...p.pos };
+        step(1 / 60);
+        assert.deepEqual(p.pos, atWall, def.id + ' sun should hang at the wall');
+        assert.equal(ends().length, 0, def.id + ' parked sun is still live');
       } else assert.ok(p.phase || bounces > (p.bounces ?? 0), def.id + ' unexplained wall survival');
       const fx: string = d.explode?.impactFx ?? projectileBurstVoice(def.id) ?? mechanicBurst(`burst_${skillBaseTypeOf(def.baseDamage) ?? 'physical'}`);
       assert.equal(w.flashes.filter(f => f.fx === fx).length,

@@ -66,14 +66,21 @@ import { uniqueContainerRefusal } from './itemLimits';
 import { TitanRuntime } from './titans';
 import { resolveMinionInheritance, applyMinionPlyBonus, minionAreaAvoidanceOf } from './minionInheritance';
 import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOLUTION } from './throngEvolution';
-import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
+import { COMMON_WRITS, WRIT_CFG, writTollInterval, writStageCap, type WritSpec } from './writs';
 import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWidth, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
-import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
-import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
-import { SYZYGY_CFG, armillaryCapacity, counterweightMultiplier, resolveSyzygyPole, stepSyzygyNeedle, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
+import { CompassInscriptions } from './compassInscriptions';
+import { castMeridian, meridianContains, meridianReach, type Meridian } from './meridian';
+import { MagneticField } from './magneticField';
+import { CavalryStrikes } from './cavalryStrikes';
+import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
+import { SaddleInscriptions } from './saddleInscriptions';
+import { COURSER_REINS, HOWDAH_REINS, CAPARISON_CFG, SADDLE_INK, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
+import { CelestialInscriptions } from './celestialInscriptions';
+import { CelestialArts, crescentTravel } from './celestialArts';
+import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
   CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
   cultivarStrainColor, resolveCultivarStage, resolveScionFromTags, stepCultivarGrowth,
@@ -178,7 +185,7 @@ import {
   supportFitsInstOrCrew, supportMaxLevel, supportRidesMinions, type SummonCrew,
   BAR_SLOTS, MAX_SUPPORT_LEVEL, parseSlotGraftStat, SLOTGRAFT_PREFIX, SWAP_DISCIPLINE_CFG,
   BLOOM_CFG, GRANT_CFG, parseSkillGrantStat, skillGrantStat, SKILLGRANT_PREFIX,
-  type AuraDelivery, type BuffEffect, type ChannelSpec, type ConstructDelivery, type GroundDelivery, type GroundCascadeSpec, type GroundPulseSpec, type GuardBashSpec,
+  isTickingGround, type AuraDelivery, type BuffEffect, type ChannelSpec, type ConstructDelivery, type GroundDelivery, type GroundCascadeSpec, type GroundPulseSpec, type GuardBashSpec,
   type LitePourEffect, type OpticConvergenceEffect, type ArmatureCommandEffect, type TelluricCommandEffect, instanceTelluric,
   type CaparisonCommandEffect, instanceCaparison,
   type SyzygyCommandEffect, instanceSyzygy,
@@ -307,6 +314,7 @@ import {
   EMERGE_CFG, emergeFor, emergeGroundFor, emergeSeedOf,
   type EmergeGroundId, type EmergeSpec, type ResolvedEmerge,
 } from './emerge'; // THE EMERGENCE GRAMMAR — the arrival's pure leaf (World.emergeBody)
+import { WritInscriptions } from './writInscriptions';
 import { deathVoiceOf, dominantTypeOf, hitVoiceOf, skillBaseTypeOf } from './bodyVoices'; // THE BODY'S VOICES — a death by material, an impact by type (M-HIT/DEATH)
 import { DEATH_PRESENTATION } from '../data/deathPresentation';
 import { deathPresentationPose } from './deathPresentation';
@@ -1219,6 +1227,19 @@ const HAUNT_TAGS = new Set([
 ]);
 
 export interface Projectile {
+  bodyPole?: SyzygyPole;
+  bodyRest?: number;
+  vergePause?: boolean;
+  vergeRemaining?: number;
+  vergeSpent?: boolean;
+  celestialTrap?: boolean;
+  heldByDusk?: Zone;
+  occluded?: Set<Projectile>;
+  occludedUntil?: number;
+  wellVelocity?: Vec2;
+  railCast?: boolean;
+  gateReleased?: boolean;
+  railFrom?: Vec2;
   opticalUse?: number;
   solarLevel?: number;
   boreLevel?: number;
@@ -1231,6 +1252,7 @@ export interface Projectile {
   projectileOrbit?: ProjectileOrbit;
   /** Replica identity only; live flights resolve their originating instance. */
   skillVisualId?: string;
+  writShard?: { bearerId?: number; bearerPower: number };
   orbPaint?: ProjectileDelivery['orbPaint'];
   ending?: ProjectileDelivery['ending'];
   /** A parried flight carries a captured counter payload, not a new cast. */
@@ -1290,8 +1312,6 @@ export interface Projectile {
   opticBounces?: number;
   /** CRUCIBLE RICOCHET CAGE (engine/bespokeUltimates.ts): perimeter rebounds already spent. */
   cageBounces?: number;
-  /** TELLURIC COMPASS (engine/telluric.ts): Terrella sphere IDs that already rail-boosted this flight. */
-  telluricVisits?: Set<number>;
   /** Eaten by a dome — dies without its explosion. */
   dissolved?: boolean;
   /** Ball Lightning's next-zap countdown. */
@@ -1539,6 +1559,8 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  duskBody?: Projectile;
+  meridian?: Meridian;
   foliarElement?: DamageType;
   foliarBaseColor?: string;
   nativeElement?: DamageType;
@@ -1743,6 +1765,8 @@ interface Zone {
    *  exactly once over the whole linger — no return stroke. */
   sweep?: { arc: number; base: number };
   /** Linger at birth (retract/pendulum clocks measure from it). */
+  beadsChecked?: boolean;
+  sustain?: { base: number; extra?: number };
   linger0?: number;
   /** EMITTER: the lingering zone casts a payload skill on a beat (see
    *  GroundDelivery.emit — fissure bursts, storm bolts, lashing tendrils;
@@ -1829,6 +1853,7 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
 }
 
 interface Flash {
+  meridian?: Meridian;
   taper?: [number, number];
   /** Times the motion of this particular door or lever, including on a co-op client. */
   doorId?: string;
@@ -3262,6 +3287,18 @@ function procIndex(): ProcTriggerIndex {
 export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: string; delivery?: 'callout' }
 
 export class World {
+  readonly writInk = new WritInscriptions(this);
+  readonly compassInk = new CompassInscriptions(this);
+  readonly skyInk = new CelestialInscriptions(this);
+  readonly saddleInk = new SaddleInscriptions(this);
+  readonly celestial = new CelestialArts(this, (caster, inst, foe, mult, from, tier, flat) =>
+    this.resolveHit(caster,inst,foe,mult,1,flat,true,false,undefined,from,tier));
+  readonly magnetism = new MagneticField(this);
+  private readonly cavalry = new CavalryStrikes(this, (actor, inst, foe, power, flat, origin, tier) =>
+    this.resolveHit(actor, inst, foe, power, 0, flat, false, false, undefined, origin, tier));
+  private lanceContact?: { projectile: Projectile; victim: Actor };
+  private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
+  private magneticContacts = new Set<string>();
   readonly martial = new MartialInscriptions(this);
   /** Optional browser crash trail. Observes committed actions without retaining engine objects. */
   traceEncounter?: (action: string, actor: Actor | null, skill: string | undefined, at: Vec2, target?: string | number) => void;
@@ -3315,6 +3352,7 @@ export class World {
 
   stripActorAuras(a: Actor): void {
     if (a.mirror) this.releaseMirror(a);
+    a.ferricHalo = undefined;
     this.curtains.delete(a);
     this.spentMovingPuppets.delete(a);
     this.mirrorBodies.delete(a);
@@ -3352,11 +3390,20 @@ export class World {
     this.chargedCords.clear();
     this.voltages.length = 0;
     this.martial.clear();
+    this.celestial.clear();
+    this.skyInk.clear();
+    this.writInk.clear();
+    this.magnetism.clear();
+    this.cavalry.clear();
+    this.saddleInk.clear();
+    this.compassInk.clear();
+    this.magneticContacts.clear();
+    this.amberHits = new WeakMap();
     this.mirrorReleases = new WeakMap();
     this.mirrorBodies.clear();
   }
 
-  private clipHostileOutsideSanctuary(team: Team, from: Vec2, to: Vec2): Vec2 {
+  clipHostileOutsideSanctuary(team: Team, from: Vec2, to: Vec2): Vec2 {
     if (!this.seamlessSurfaceActive || team !== 'enemy') return to;
     if (this.seamlessIsSanctuaryAt(from.x, from.y) || !this.seamlessIsSanctuaryAt(to.x, to.y)) return to;
     let lo = 0, hi = 1;
@@ -3399,6 +3446,8 @@ export class World {
     replayAim?: Vec2; replayFacing?: number; replayOrigin?: Vec2;
   }[] = [];
   private sharedLedgerActive = false;
+  private writContactShot?: Projectile;
+  private dischargedWrits = new WeakMap<Projectile, Set<World['unboundWrits'][number]>>();
   /** BINDING & PASSING LIVING WRITS (engine/writs.ts): autonomous spell-scrolls waiting on ground (host=null) or bound onto enemies. */
   unboundWrits: {
     pos: Vec2;
@@ -3416,6 +3465,11 @@ export class World {
     maxUnbound: number;
     bindRadius: number;
     bindShape?: number;
+    areaScale?: number;
+    leftHosts?: Set<Actor>;
+    heir?: { actor: Actor; from: Actor; when: number };
+    tallies?: Map<Actor, number>;
+    settled?: boolean;
     passRadius: number;
     tickTimer: number;
     stages: number;
@@ -4776,6 +4830,9 @@ export class World {
    *  each re-aimed at the caster's LIVE aim (the repeating crossbow tracks). */
   pendingSalvos: {
     caster: Actor; inst: SkillInstance; aim: Vec2; origin: Vec2 | null;
+    /** A supporting gunner keeps its aim on the keeper. */
+    aimBearer?: Actor;
+    depth?: number;
     /** Fixed firing points retain their floor; hand-fired later shots follow the caster. */
     tier?: number;
     /** Launch damage multiplier carried by every beat of the burst. */
@@ -5937,7 +5994,7 @@ export class World {
           const feeding = !!a.casting
             && (a.casting.inst === inst || a.casting.inst.hostSkillId === inst.def.id);
           if (!feeding) this.spendPress(seat, i);
-        } else if (toggle ? inp.edge[i] : held[i]) {
+        } else if ((toggle || a.rowelReady(inst) || socketSpec(inst,'feveredClause')) ? inp.edge[i] : held[i]) {
           // The drill's count (engine/scenes.ts): the local hero's own
           // seat-pressed casts, at the one artery they all flow through.
           if (this.useSkill(a, inst, aim, true)) {
@@ -7085,6 +7142,12 @@ export class World {
     this.clearSeamlessRegionAltarEffects(() => true);
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
     this.actors = this.actors.filter(a => {
+      if (a.caparisonSteed?.phase === 'leaving') {
+        this.releaseContract(a, false);
+        this.stripActorAuras(a);
+        a.dead = true;
+        return false;
+      }
       const keep = seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct);
       if (!keep) this.stripActorAuras(a);
       return keep;
@@ -7105,12 +7168,14 @@ export class World {
       a.procCuePulses.length = 0; a.procPopEvents.length = 0;
       a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
       a.writCount = 0; a.writRemain = 0; a.writStages = 0; a.writColor = '';
+      a.syzygyOverload = a.syzygyStarMana = a.syzygyStars = 0; a.removeBuff('equinox_transit');
       a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
       a.leydenRiposte = undefined; a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
       a.glassCage = undefined; a.glassCageJustShattered = undefined; a.endStatus('glassbound');
       a.mirrorHeldBy = undefined; a.mirrorDepth = undefined; a.bankSight = undefined;
     }
     this.unboundWrits = [];
+    this.hadWritMarks = false;
     this.writMeteors = [];
     this.temporalAnchors = [];
     this.temporalReplays = [];
@@ -7314,7 +7379,11 @@ export class World {
     }
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
     for (const a of this.actors) {
-      if (!a.dead && a.construct && !a.construct.follows && a.owner && seatActors.has(a.owner)) {
+      if (!a.dead && a.caparisonSteed?.phase === 'leaving') {
+        this.releaseContract(a, false);
+        this.stripActorAuras(a);
+        a.dead = true;
+      } else if (!a.dead && a.construct && !a.construct.follows && a.owner && seatActors.has(a.owner)) {
         this.stripActorAuras(a);
         a.dead = true;
       }
@@ -7337,6 +7406,7 @@ export class World {
     this.projectiles = [];
     this.tethers = [];
     this.unboundWrits = [];
+    this.hadWritMarks = false;
     this.writMeteors = [];
     this.temporalAnchors = [];
     this.temporalReplays = [];
@@ -7915,23 +7985,49 @@ export class World {
 
   unmountSeamlessRegionCombatFields(zoneId: string): void {
     if (!this.seamless) return;
+    const inRegion = (pt: Vec2) => this.seamless!.regionIdAt(pt.x, pt.y) === zoneId;
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
-      if (z.follow || z.toggled || (z.anchor && this.actors.includes(z.anchor))) continue;
-      if (this.seamless.regionIdAt(z.pos.x, z.pos.y) === zoneId) {
+      const anchoredRibbon = !!z.meridian?.turns;
+      if ((!anchoredRibbon && z.follow) || z.toggled || (!anchoredRibbon && z.anchor && this.actors.includes(z.anchor))) continue;
+      if (inRegion(z.pos)) {
         this.expireZone(z);
         this.zones.splice(i, 1);
+      }
+    }
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if ((p.celestialTrap || p.bodyRest !== undefined || p.heldByDusk) && inRegion(p.pos)) {
+        p.dissolved = true;
+        this.projectiles.splice(i, 1);
       }
     }
     if (this.unboundWrits.length > 0) {
       const prevLen = this.unboundWrits.length;
       for (let i = this.unboundWrits.length - 1; i >= 0; i--) {
         const b = this.unboundWrits[i];
-        const dropHost = b.host ? !this.actors.includes(b.host) : this.seamless.regionIdAt(b.pos.x, b.pos.y) === zoneId;
-        if (dropHost) this.unboundWrits.splice(i, 1);
+        const dropHost = b.host ? !this.actors.includes(b.host) : inRegion(b.pos);
+        if (dropHost) {
+          this.unboundWrits.splice(i, 1);
+          continue;
+        }
+        if (b.heir && (b.heir.actor.dead || !this.actors.includes(b.heir.actor))) b.heir = undefined;
+        if (b.leftHosts) {
+          for (const h of [...b.leftHosts]) if (h.dead || !this.actors.includes(h)) b.leftHosts.delete(h);
+        }
+        if (b.tallies) {
+          for (const h of [...b.tallies.keys()]) if (h.dead || !this.actors.includes(h)) b.tallies.delete(h);
+        }
       }
       if (this.unboundWrits.length !== prevLen) this.syncWritMarks();
     }
+    this.compassInk.unmountRegion(inRegion);
+    this.magnetism.unmountRegion(inRegion);
+    this.writInk.unmountRegion(inRegion);
+    this.skyInk.unmountRegion(inRegion);
+    this.celestial.unmountRegion(inRegion);
+    this.saddleInk.unmountRegion(inRegion);
+    this.cavalry.unmountRegion(inRegion);
     for (let i = this.writMeteors.length - 1; i >= 0; i--) {
       const m = this.writMeteors[i];
       if ((m.pinnedHost && !this.actors.includes(m.pinnedHost)) || this.seamless.regionIdAt(m.pos.x, m.pos.y) === zoneId) {
@@ -9063,6 +9159,16 @@ export class World {
       this.puppetOwners = new WeakSet();
       this.reels.clear(); this.curtains.clear(); this.settlingCords.clear(); this.chargedCords.clear(); this.voltages.length = 0;
       this.martial.clear();
+      this.celestial.clear();
+      this.skyInk.clear();
+      this.writInk.clear();
+      this.magnetism.clear();
+      this.cavalry.clear();
+      this.saddleInk.clear();
+      this.compassInk.clear();
+      this.magneticContacts.clear();
+      this.amberHits = new WeakMap();
+      this.hadWritMarks = false;
       this.mirrorReleases = new WeakMap();
       this.mirrorBodies.clear();
       for (const kind of MECHANIC_FIELD_KINDS) this[kind].length = 0;
@@ -9074,7 +9180,8 @@ export class World {
     for (const a of this.actors) {
       a.procCuePulses.length = 0; a.procPopEvents.length = 0;
       a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
-      a.writCount = 0; a.writRemain = 0;
+      a.writCount = 0; a.writRemain = 0; a.writStages = 0; a.writColor = '';
+      a.syzygyOverload = a.syzygyStarMana = a.syzygyStars = 0; a.removeBuff('equinox_transit');
       a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
       a.leydenRiposte = undefined; a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
       a.glassCage = undefined; a.glassCageJustShattered = undefined; a.endStatus('glassbound');
@@ -15407,6 +15514,10 @@ export class World {
       landMovementTether(a);
       a.onTierLink = false;
       a.aiTierGoal = undefined;
+      if (a.caparisonSteed) {
+        a.caparisonSteed.lastPos = { ...a.pos };
+        a.caparisonSteed.speed = 0;
+      }
     };
     const p = this.player;
     put(p, vec(at.x, at.y));
@@ -16951,7 +17062,7 @@ export class World {
         if (a.caromRun) this.endCarom(a, { quiet: true }); // the saddle beats the ball
         // Carried bearing: an idle rider faces where the beast runs; a
         // fighting one keeps the aim its own brain chose (the parts law).
-        if (!a.aggroed) a.facing = m.facing;
+        if (!a.aggroed && !a.casting) a.facing = m.facing;
       }
       // Belt-and-braces seat roster heal (vanished riders — zone swaps).
       // Silent by design: DIED riders sever through their own branch above,
@@ -17055,7 +17166,7 @@ export class World {
 
   /** Lowest free seat index on a steed (-1 = saddle full). */
   mountFreeSeat(m: Actor, slot: MountSlotSpec | undefined): number {
-    const cap = seatCount(slot);
+    const cap = m.caparisonSteed?.borrowed ? 1 + m.caparisonSteed.extraSeats : seatCount(slot);
     for (let i = 0; i < cap; i++) {
       let held = false;
       for (const id of m.riderIds ?? []) {
@@ -17074,10 +17185,17 @@ export class World {
    *  zone's story now). */
   mountUnlink(r: Actor, riderDied = false): void {
     const m = r.mountId !== undefined ? this.actorById(r.mountId) : undefined;
+    if (m?.caparisonSteed?.borrowed && m.owner === r) this.restoreBridledCompanion(m);
+    else if (m?.caparisonSteed?.phase === 'ridden' && m.owner === r && !m.dead) {
+      m.caparisonSteed.phase = 'leaving';
+      m.caparisonSteed.departureTime = 0;
+      m.lifespan = 0;
+    }
     r.mountId = undefined;
     r.mountSeat = undefined;
     r.lifeDamageInterceptors?.delete('caparison');
     r.sheet.removeSource('caparison_saddle');
+    this.caparisonSaddleMemo.delete(r);
     r.refreshConditions();
     if (!m) return;
     const left = (m.riderIds ?? []).filter(id => id !== r.id);
@@ -35302,6 +35420,8 @@ export class World {
         this.zones.splice(zi, 1);
       }
     }
+    this.writInk.forget(p,inst);
+    this.magnetism.forget(p,inst);
     if (p.ferricHalo?.inst === inst) p.ferricHalo = undefined;
     if (instanceSyzygy(inst)?.kind === 'orrery' || instanceTelluric(inst)?.kind === 'terrella'
       || !!instanceCultivar(inst)
@@ -35330,8 +35450,8 @@ export class World {
     this.syncWornLeydenStats(p);
     if (inst.def.writ) {
       const prevWrits = this.unboundWrits.length;
-      this.unboundWrits = this.unboundWrits.filter(b => b.caster !== p || b.inst !== inst);
-      this.writMeteors = this.writMeteors.filter(m => m.caster !== p || m.inst !== inst);
+      this.unboundWrits = this.unboundWrits.filter(b => b.caster !== p || b.inst !== inst && b.inst.writSource !== inst);
+      this.writMeteors = this.writMeteors.filter(m => m.caster !== p || m.inst !== inst && m.inst.writSource !== inst);
       if (this.unboundWrits.length !== prevWrits) this.syncWritMarks();
     }
     if (inst.state) { inst.state.triggerOff = undefined; inst.state.trigAccum = undefined; }
@@ -35724,7 +35844,7 @@ export class World {
       seen.add(inst);
       if (!seat.actor.skills.includes(inst)) {
         if (inst.def.tags.includes('flask')) this.clearTreeFields(seat.actor, inst);
-        if (inst.def.writ || inst.def.telluric?.kind === 'halo' || inst.def.telluric?.kind === 'terrella'
+        if (inst.def.writ || inst.def.telluric?.kind === 'filings' || inst.def.telluric?.kind === 'terrella'
           || inst.def.syzygy?.kind === 'orrery'
           || !!inst.def.cultivar
           || !!inst.def.leyden
@@ -37006,6 +37126,10 @@ export class World {
     }
     if (cdSet <= 0) return;
     if (socketSpec(inst, 'chargeFloor') && (caster.cooldowns.get(inst.def.id) ?? 0) > cdSet) return;
+    if (socketSpec(inst, 'rowel')) {
+      if (caster.rowelReuses.has(inst.def.id)) return; // the paid reprise keeps the original clock
+      if (!caster.cooldowns.has(inst.def.id)) caster.rowelWindows.set(inst.def.id, SADDLE_INK.rowelWindow);
+    }
     caster.cooldowns.set(inst.def.id, cdSet);
     caster.cooldownTotals.set(inst.def.id, cdSet); // the HUD sweep's denominator
   }
@@ -37146,7 +37270,21 @@ export class World {
     a.companionReviveDwell = 0;
     this.recoverCompanion(a);
     a.life = Math.max(1, a.maxLife() * frac);
-    this.showRecoveryCue(a, 'revive', this.companionBonds.host(a));
+    const host = this.companionBonds.host(a);
+    this.showRecoveryCue(a, 'revive', host);
+    const owner = a.owner;
+    if (host && owner && !owner.dead && !owner.downed && owner.mountId === undefined && socketSpec(host, 'revivalBridle')
+      && !this.actors.some(m => m.owner === owner && m.caparisonSteed?.phase === 'approaching')) {
+      const reins = a.defId && MONSTERS[a.defId]?.revivalReins;
+      const borrowed = { lifespan: a.lifespan, total: a.lifespanTotal, mountPaired: !!a.mountPaired,
+        reins: reins ? { ...COURSER_REINS, ...reins } : COURSER_REINS };
+      a.mountPaired = true;
+      a.lifespan = a.lifespanTotal = SADDLE_INK.revivalRide;
+      a.caparisonSteed = { phase: 'approaching', heading: a.facing, speed: 0, inst: host, borrowed,
+        bardingShare: 0, jawAt: Infinity, lastPos: { ...a.pos },
+        hoofDistance: 0, hoofSide: false, trampleHits: new Map(), extraSeats: 0 };
+      noteSupportFired(host, ['outrider_reins'], this.time);
+    }
   }
 
   /** Shared revival/Whistle recovery, equally useful on a living beast.
@@ -37586,6 +37724,7 @@ export class World {
     const cost = meta.def.manaCost * caster.sheet.get('manaCost', skillContextTags(meta), instanceMods(meta));
     if (!swarm.length || caster.cooldowns.has('enrage_swarm') || caster.mana < cost) return false;
     caster.mana -= cost;
+    this.celestial.recordPayment(caster, cost);
     const cd = 8 / Math.max(0.01, caster.sheet.get('cooldownRecovery', skillContextTags(meta), instanceMods(meta)));
     caster.cooldowns.set('enrage_swarm', cd); caster.cooldownTotals.set('enrage_swarm', cd);
     for (const body of swarm) {
@@ -39248,6 +39387,10 @@ export class World {
         this.liteNoteDeath(k, pool.team[i], p.caster);
         pool.free(i);
       }
+      if (p.vergePause) {
+        p.lastHitId ??= -1; // A pierced swarm body also spends the untouched-flight hang.
+        if (p.vergeRemaining !== undefined && !p.returnMode) { stopped=i; return true; }
+      }
       if (p.rehit || p.pierce > 0) {
         if (!p.rehit) {
           p.pierce--;
@@ -40635,7 +40778,7 @@ export class World {
       ? conjurer.id : undefined;
   }
 
-  private isEnemyOf(actor: Actor, a: Actor, sourceTier = actor.tier ?? 0): boolean {
+  isEnemyOf(actor: Actor, a: Actor, sourceTier = actor.tier ?? 0): boolean {
     if (a.dead || a.untargetable || a.downed || a.mirrorHeldBy !== undefined) return false;
     return this.hostileTo(actor, a, sourceTier)
       || (a.construct?.breakable !== undefined && a.owner === actor
@@ -40930,6 +41073,10 @@ export class World {
       if (seatPress) this.refuseSkill(caster, inst, 'locked');
       return false;
     }
+    if (inst.def.id === 'excite_lodestar' && !this.magnetism.closestBrand(caster, aim)) {
+      this.refuseSkill(caster, inst, 'bank');
+      return false;
+    }
     this.markSeatActed(caster); // a cast/attack interrupts THAT seat's dwell
     // HELD FAST (the grab fabric): a body in someone's grip cannot cast —
     // except the reflex lane (flasks are never locked out) — and every
@@ -41092,6 +41239,11 @@ export class World {
         return false;
       }
     }
+    if (socketSpec(inst,'feveredClause') && caster.canAct() && !caster.tagsForbidden(inst)) {
+      const accelerated = this.pressFeveredClause(caster, inst, aim);
+      if (accelerated !== undefined) return accelerated;
+    }
+    if (this.writInk.queued(caster,inst)) return false;
     if (!caster.canUse(inst)) return false;
     // THE RESERVE PRICE (engine/reserves.ts): this body's own fuel, spent
     // by its own casting. Sits HERE — after every redirect that re-enters
@@ -41216,8 +41368,12 @@ export class World {
       }
     }
 
+    if (def.writ && !socketSpec(inst,'codicil') && this.writAtCapacity(caster, inst, instanceWrit(inst)!)) {
+      if (seatPress) this.refuseSkill(caster, inst, 'roster');
+      return false;
+    }
     // Toggling an active aura off: free, instant, no delivery execution.
-    if (def.delivery.type === 'aura' && def.delivery.mode === 'toggle'
+    if (((def.delivery.type === 'aura' && def.delivery.mode === 'toggle') || instanceCaparison(inst)?.counterUpkeep)
       && caster.activeAuras.has(def.id)) {
       this.deactivateAura(caster, def.id);
       caster.useLock = 0.25;
@@ -41380,9 +41536,15 @@ export class World {
 
     // A pierced press leaves the body alone: the shoulders stay square to
     // the cast/dash they belong to — only the wrist moves.
-    if (!pierced) caster.facing = angleTo(caster.pos, aim);
+    if (!pierced) caster.facing = angleTo(caster.pos, this.saddleAim(caster, inst, aim));
     // GuardArts cast conversion shares this commitment read with scopes and fit.
     const mode = instanceCastMode(inst);
+
+    if (caster.rowelReady(inst)) {
+      caster.rowelReuses.add(def.id);
+      caster.rowelWindows.delete(def.id);
+      noteSupportFired(inst, ['spurred_cantle'], this.time);
+    } else caster.rowelReuses.delete(def.id);
 
     // USE-CHARGES: the press spends one round off the bank (canUse already
     // refused an empty one) — the pacing device for the cadence family.
@@ -41716,6 +41878,7 @@ export class World {
     const effMode = mode === 'cast' && timings.length && !pierced ? timings[0].kind : mode;
 
     const castTime = caster.skillUseTime(inst);
+    const counterTarget = this.intendedMeleeTarget(caster, inst, aim);
     this.assaults.lock(caster, inst, aim);
     if (effMode === 'cast' && castTime <= CAST_TIMING.instantThreshold) {
       // THE PRIMED POUR: a true-full pour press BANKS its sip instead of
@@ -41730,7 +41893,7 @@ export class World {
       this.executeSkill(caster, inst, aim, {
         targetInfo: targetInfo ?? undefined, dmgMult: baseMult, paidCost: paid,
         chargesSpent: cc.consumed,
-        repeat: bankSteps,
+        repeat: bankSteps, counterTarget,
         ventRounds,
         primed: primed || undefined,
       });
@@ -41744,7 +41907,7 @@ export class World {
     }
 
     caster.casting = {
-      inst, mode: effMode, aim: vec(aim.x, aim.y),
+      inst, mode: effMode, aim: vec(aim.x, aim.y), counterTarget,
       elapsed: 0, total: Math.max(CAST_TIMING.minBar, castTime),
       held: true, baseMult,
       chargesSpent: cc.consumed,
@@ -41863,6 +42026,7 @@ export class World {
   executeSkill(
     caster: Actor, inst: SkillInstance, aim: Vec2,
     opts: {
+      counterTarget?: Actor;
       leydenSequence?: LeydenSequence;
       tier?: number; targetInfo?: ResolvedTarget; dmgMult?: number; aoeMult?: number;
       repeat?: number; noCooldown?: boolean; keepFacing?: boolean;
@@ -42016,6 +42180,11 @@ export class World {
     }
     // Replenishment is a birth clock, never an echo/trigger/proc cast.
     if (replenishingDelivery(inst)) return false;
+    if (socketSpec(inst,'counterseal')) {
+      // Deliveries from one cast share a seal identity and the host's mutable cast state.
+      inst.state ??= {};
+      inst = { ...inst, writSource: inst.writSource ?? inst };
+    }
     inst = this.challenges.prepare(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
     inst = castSequenceInstance(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
     inst = this.attackSequences.prepare(caster, inst, aim, opts.dmgMult ?? 1);
@@ -42185,6 +42354,7 @@ export class World {
         || def.delivery.type === 'leap' || def.delivery.type === 'carom')) {
       aim = vec(targetInfo.actor.pos.x, targetInfo.actor.pos.y);
     }
+    if (!opts.puppetBody && !opts.originPos) aim = this.saddleAim(caster, inst, aim);
     if (!opts.keepFacing) caster.facing = angleTo(caster.pos, aim);
 
     // Revalidate what was resolved at press time (the cast took a moment).
@@ -42318,6 +42488,11 @@ export class World {
     // the multitude train (the stepsFromBank law, spending all).
     const ventRounds = opts.ventRounds ?? 0;
     const ventCounts = def.delivery.type === 'storm' || def.delivery.type === 'projectile';
+    // A single use calls for supporting fire before any extra presses are replayed.
+    if (!opts.noRepeat && !opts.multitudeSub && !opts.fromArmature && !opts.fromFuse && !opts.syzygyDualEchoPole
+      && !caster.construct && def.castPolicy?.castReactions !== false && !instanceCaparison(inst)?.counterUpkeep) {
+      this.saddleInk.crossbow(caster, inst);
+    }
     // Multitude strikes: one full resolution per press (dispatched BEFORE AimSpec
     // so each strike plays its figure or random spread from the true base aim).
     const repeats = Math.max(1, opts.repeat ?? 1) + (ventCounts ? 0 : ventRounds);
@@ -43351,7 +43526,8 @@ export class World {
       ? (dist(castPos, aim) > 4
         ? angleTo(castPos, aim)
         : (dist(caster.pos, castPos) > 4 ? angleTo(caster.pos, castPos) : caster.facing))
-      : caster.facing;
+      : caster.mountId === undefined ? caster.facing : angleTo(castPos, this.saddleAim(caster, inst,
+        vec(castPos.x + Math.cos(caster.facing), castPos.y + Math.sin(caster.facing))));
     /** Point-based deliveries center on the resolved target when present. */
     const origin = targetInfo?.pos ?? castPos;
     // The addedCooldown LEVY (Austerity / Apotheosis): supports impose a
@@ -43418,15 +43594,15 @@ export class World {
     // REINS OF THE CAPARISON (engine/caparisons.ts): fold caparisonGain once into
     // direct Caparison strikes (never double-dipping summon jaws or vault commands,
     // which apply caparisonGain at their own resolution site), plus gallop momentum
-    // on mobile horse-archery volleys and Outrider's Bridle casts across ANY mount!
+    // on applicable mobile attacks from any ridden mount.
     const capSpec = instanceCaparison(inst);
     if (tags.has('caparison') && d.type !== 'summon' && !instanceEffects(inst).some(fx => fx.type === 'caparisonCommand')) {
       const capGain = Math.max(0.2, pillarOwner.sheet.get('caparisonGain', tags, extra));
       if (capGain !== 1) noteSupportStat(pillarOwner, inst, 'caparisonGain', this.time, tags);
       useMult *= capGain;
       const steed = this.riddenMountOf(caster);
-      if (steed && (capSpec?.kind === 'volley' || !def.caparison)) {
-        const carrierSpeed = Math.max(Math.hypot(steed.vel.x, steed.vel.y), Math.hypot(steed.velEst.x, steed.velEst.y));
+      if (steed && !def.caparison) {
+        const carrierSpeed = steed.caparisonSteed?.speed ?? Math.max(Math.hypot(steed.vel.x, steed.vel.y), Math.hypot(steed.velEst.x, steed.velEst.y));
         useMult *= gallopMomentumMult(carrierSpeed);
       }
     }
@@ -43443,8 +43619,9 @@ export class World {
     // Syzygy & Escapement-bridged casts (never double-dipping Armillary constructs,
     // Equinox Transits, Totality eruptions, or Grand Culmination commands, each of
     // which folds syzygyGain once at its own resolution site), then step the
-    // Solar/Lunar pendulum needle, Counterweight Rebound, Equinox Transit, & Totality!
-    const preSyzygyUseMult = useMult;
+    // signed corona dial and check the banked Transit on eligible casts.
+    const needleBeforeCast = pillarOwner.syzygyNeedle;
+    let bladePole: SyzygyPole | undefined;
     const syzSpec = instanceSyzygy(inst);
     const hasSyzygyCmd = instanceEffects(inst).some(fx => fx.type === 'syzygyCommand');
     if (tags.has('syzygy') && d.type !== 'construct' && (!hasSyzygyCmd || !!opts.syzygyDualEchoPole)) {
@@ -43452,95 +43629,28 @@ export class World {
       if (syzGain !== 1) noteSupportStat(pillarOwner, inst, 'syzygyGain', this.time, tags);
       useMult *= syzGain;
     }
-    let pendingSyzygyTransit: { transitScale: number } | null = null;
-    let pendingSyzygyTotality: SyzygyPole | null = null;
-    if (opts.syzygyDualEchoPole) {
-      caster.syzygyLastPole = opts.syzygyDualEchoPole;
-    } else if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature
-      && d.type !== 'construct' && !hasSyzygyCmd) {
-      const bridgeMode = Math.max(
-        caster.sheet.get('escapementBridge', tags, extra),
-        pillarOwner !== caster ? pillarOwner.sheet.get('escapementBridge', tags, extra) : 0,
-      );
-      if (syzSpec || bridgeMode > 0) {
-        if (bridgeMode > 0) noteSupportStat(pillarOwner, inst, 'escapementBridge', this.time, tags);
-        let effAspect: SyzygyAspect;
-        let baseSwing: number;
-        let reboundScale = 1;
-        let transitScale = 1;
-        let totalityReset: number = SYZYGY_CFG.totalityResetNeedle;
-        if (syzSpec) {
-          effAspect = bridgeMode >= 1.5 ? 'alternate' : syzSpec.aspect;
-          baseSwing = syzSpec.swing;
-          reboundScale = syzSpec.reboundScale ?? 1;
-          transitScale = syzSpec.transitScale ?? 1;
-          totalityReset = syzSpec.totalityReset ?? SYZYGY_CFG.totalityResetNeedle;
-        } else if (bridgeMode >= 1.5) {
-          effAspect = 'alternate';
-          baseSwing = SYZYGY_CFG.bridgeSwing;
-        } else {
-          const hasSolar = tags.has('fire') || tags.has('lightning') || (tags.has('physical') && !tags.has('cold') && !tags.has('chaos'));
-          const hasLunar = tags.has('cold') || tags.has('chaos');
-          effAspect = (hasSolar && hasLunar) ? 'equinox' : hasLunar ? 'lunar' : 'solar';
-          baseSwing = SYZYGY_CFG.bridgeSwing;
-        }
-        // Smooth channel & strobe beat pacing so rapid periodic beats weave the pendulum steadily:
-        if (caster.casting?.mode === 'channel' && caster.casting.inst === inst) {
-          const chSpec = instanceChannel(inst);
-          const chPace = clamp((chSpec?.interval ?? 0.25) / 0.50, 0.30, 1.0);
-          baseSwing *= chPace;
-          transitScale *= chPace;
-        } else if (d.type === 'ground' && d.strobe && caster.strobes.has(def.id)) {
-          const stPace = clamp(d.strobe.interval / 0.65, 0.35, 1.0);
-          baseSwing *= stPace;
-          transitScale *= stPace;
-        }
-        const swingStat = Math.max(0.25, pillarOwner.sheet.get('syzygySwing', tags, extra));
-        if (swingStat !== 1) noteSupportStat(pillarOwner, inst, 'syzygySwing', this.time, tags);
-        const cwBonus = Math.max(0, pillarOwner.sheet.get('counterweightBonus', tags, extra));
-        if (cwBonus > 0) noteSupportStat(pillarOwner, inst, 'counterweightBonus', this.time, tags);
-        if (caster.construct) {
-          if (pillarOwner !== caster) {
-            const pole = resolveSyzygyPole(effAspect, pillarOwner.syzygyNeedle, caster.syzygyEscapementFlip);
-            if (effAspect === 'alternate' || (effAspect === 'equinox' && pillarOwner.syzygyNeedle === 0)) {
-              caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
-            }
-            useMult *= counterweightMultiplier(pillarOwner.syzygyNeedle, pole, cwBonus, reboundScale);
-            caster.syzygyLastInst = inst;
-            caster.syzygyLastPole = pole;
-            const feedSign = pole === 'solar' ? 1 : -1;
-            const feedDelta = feedSign * Math.max(1, Math.round(baseSwing * 0.5 * swingStat));
-            pillarOwner.syzygyNeedle = clamp(pillarOwner.syzygyNeedle + feedDelta, -95, 95);
-            pillarOwner.syzygyIdleFor = 0;
-          }
-        } else {
-          const inTotalityBefore = caster.syzygyTotalityUntil > this.time || caster.buffs.has('syzygy_totality');
-          const pole = resolveSyzygyPole(effAspect, caster.syzygyNeedle, caster.syzygyEscapementFlip);
-          caster.syzygyEscapementFlip = pole === 'solar';
-          const syzStep = stepSyzygyNeedle(
-            caster.syzygyNeedle, pole, baseSwing, swingStat, cwBonus, reboundScale, totalityReset,
-          );
-          useMult *= syzStep.reboundMult;
-          caster.syzygyNeedle = syzStep.nextNeedle;
-          caster.syzygyIdleFor = 0;
-          caster.syzygyLastInst = inst;
-          caster.syzygyLastPole = pole;
-          if (syzSpec && (syzSpec.aspect === 'equinox' || syzSpec.dualEchoScale !== undefined)
-            && (inTotalityBefore || syzStep.reachedTotality !== null)) {
-            // Twin-Aspect Equinox Manifestation during Syzygy Totality: calls down the opposing aspect echo!
-            this.pendingRepeats.push({
-          originPos: opts.originPos, puppetBody: opts.puppetBody,
-              caster, inst, aim: vec(aim.x, aim.y),
-              n: 1, k: 0, timer: 0.16, interval: 0.16,
-              dmgMult: prePillarUseMult * syzStep.reboundMult * (syzSpec.dualEchoScale ?? 0.65),
-              aoeMult: opts.aoeMult ?? 1,
-              scaleStep: 0, retarget: false,
-              syzygyDualEchoPole: pole === 'solar' ? 'lunar' : 'solar',
-            });
-          }
-          if (syzStep.crossedZero) pendingSyzygyTransit = { transitScale };
-          if (syzStep.reachedTotality) pendingSyzygyTotality = syzStep.reachedTotality;
-        }
+    if (!opts.noRepeat && !opts.fromArmature && !opts.fromFuse && !opts.multitudeSub
+      && !opts.syzygyDualEchoPole && !caster.construct && def.castPolicy?.castReactions !== false) {
+      this.skyInk.cast(caster,inst,castFacing,effectTier);
+      const mover = opts.puppetBody ?? (d.type === 'dash' ? this.steeredCaparisonSteed(caster) : undefined) ?? caster;
+      this.saddleInk.startTrail(caster, mover, inst);
+    }
+    if (syzSpec?.kind === 'blade') bladePole = needleBeforeCast === 0 ? (chance(.5) ? 'solar' : 'lunar') : needleBeforeCast > 0 ? 'solar' : 'lunar';
+    if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature && !opts.syzygyDualEchoPole && d.type !== 'construct' && !hasSyzygyCmd) {
+      const bridge = pillarOwner.sheet.get('escapementBridge',tags,extra);
+      if (bridge > 0 && bridge < 1.5 && !syzSpec && !caster.construct) this.horologeSwing(caster,inst,useMult,flatBonus);
+      const swing = syzSpec?.swing ?? (bridge >= 1.5 ? SYZYGY_CFG.bridgeSwing : 0);
+      if (swing) {
+        const lunar = tags.has('cold') || tags.has('chaos'), solar = tags.has('fire') || tags.has('lightning');
+        const aspect = bridge >= 1.5 ? 'alternate' : syzSpec?.aspect ?? (lunar ? solar ? 'equinox' : 'lunar' : 'solar');
+        const pole = bladePole ?? resolveSyzygyPole(aspect,needleBeforeCast,caster.syzygyEscapementFlip);
+        caster.syzygyEscapementFlip = pole === 'solar';
+        const pace = caster.casting?.mode === 'channel' && caster.casting.inst === inst ? clamp((instanceChannel(inst)?.interval ?? .25)/.5,.3,1)
+          : d.type === 'ground' && d.strobe ? clamp(d.strobe.interval/.65,.35,1) : 1;
+        const swingStat = Math.max(.25,pillarOwner.sheet.get('syzygySwing',tags,extra));
+        this.celestial.drive(pillarOwner,inst,pole,swing*swingStat*pace*(caster.construct ? .5 : 1),tags.has('spell') && !caster.construct ? 'spell' : 'strike',useMult);
+        if (bridge) noteSupportStat(pillarOwner,inst,'escapementBridge',this.time,tags);
+        if (swingStat !== 1) noteSupportStat(pillarOwner,inst,'syzygySwing',this.time,tags);
       }
     }
     // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): fold cultivarGain once into
@@ -43883,11 +43993,26 @@ export class World {
       pos: { ...caster.pos }, radius: caster.radius * COSMETIC_CFG.cast.radiusScale, color: cosmeticColor,
       life: COSMETIC_CFG.cast.lifetime, maxLife: COSMETIC_CFG.cast.lifetime, cosmeticMotif: cosmeticPaint.motif,
     });
+    const meleeAttempt = opts.counterTarget ?? ((d.type === 'melee' || (d.type === 'cone' && tags.has('melee')))
+      ? this.intendedMeleeTarget(caster, inst, aim) : undefined);
+    if (meleeAttempt) this.meleeIntent.set(caster, { inst, target: meleeAttempt, at: this.time });
     if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
+        if (capSpec?.counterUpkeep) {
+          this.activateAura(caster, inst, this.counterStance(capSpec.counterUpkeep), 1);
+          break;
+        }
+        const constellation = syzSpec?.kind === 'stars' ? this.celestial.spend(caster) : undefined;
+        if (constellation && !constellation.count) break;
+        if (constellation) useMult *= constellation.power;
         // A volley shares its Solar primer. Keep the socketed Art's own resource clocks on its original instance.
-        const opticalShot = socketSpec(inst, 'focalEmber') ? { ...inst, opticalUse: ++this.glassUseSerial } : inst;
-        let count = rollCount(d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
+        const channel = caster.casting?.mode === 'channel' && caster.casting.inst.def.id === def.id ? caster.casting : undefined;
+        const railCast = !opts.noRepeat && !!socketSpec(inst,'coilCadence') && (channel
+          ? this.compassInk.channelWind(channel,caster,inst,aim,effectTier)
+          : !opts.noCooldown && this.compassInk.wind(caster,inst,aim,effectTier));
+        const opticalShot = constellation || railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial, barrageIndex: constellation ? { next: 0 } : undefined } : inst;
+        const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
+        let count = rollCount(constellation?.count ?? (filings === undefined ? d.count : Math.max(1, filings)), Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
@@ -43993,84 +44118,26 @@ export class World {
             castPos.x + Math.cos(ang) * reach,
             castPos.y + Math.sin(ang) * reach), d.radius, undefined, { tier: effectTier });
         }
-        // Nova Release: extra projectiles, and the whole volley rings out
-        // in a full circle around the origin instead of toward the aim.
-        // (It outranks the firing styles below — a ring is already a style.)
-        const nova = Math.round(caster.sheet.get('projNova', tags, extra));
-        if (nova > 0) {
-          const total = count + nova;
-          for (let i = 0; i < total; i++) {
-            this.spawnProjectile(caster, opticalShot, origin,
-              castFacing + (i / total) * Math.PI * 2, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // FIRING STYLE: innate delivery data, stat-converted by Rattling
-        // Salvo / Firing Line (salvo outranks volley when both are granted).
-        const style = caster.sheet.get('fireSalvo', tags, extra) > 0 ? 'salvo'
-          : caster.sheet.get('fireVolley', tags, extra) > 0 ? 'volley'
-          : (d.fire ?? 'fan');
-        if (style === 'salvo') {
-          // One shot NOW (the cast already wound up), the rest on the beat —
-          // re-aimed at the live cursor as they go. A canceled bar fired
-          // nothing; a resolved one commits the whole burst.
-          const interval = Math.max(0.03, (d.salvoInterval ?? 0.09) / caster.speedFactor(inst));
-          const fixedOrigin = origin !== caster.pos ? vec(origin.x, origin.y) : null;
-          this.spawnProjectile(caster, opticalShot, origin, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
-          if (count > 1) {
-            this.pendingSalvos.push({
-              tier: fixedOrigin ? effectTier : undefined,
-              caster, inst, aim: vec(aim.x, aim.y), origin: fixedOrigin,
-              shots: count - 1, timer: interval, interval, mult: useMult,
-              flat: flatBonus,
-            });
-          }
-          break;
-        }
-        if (style === 'volley') {
-          // The firing squad: ranks fan outward from the center on the
-          // perpendicular (0, right, left, right…), all flying PARALLEL.
-          const gap = (d.volleySpacing ?? 34) * caster.sheet.get('volleySpacing', tags, extra);
-          const perp = castFacing + Math.PI / 2;
-          for (let i = 0; i < count; i++) {
-            const rank = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
-            const at = this.clampPos(vec(
-              origin.x + Math.cos(perp) * gap * rank,
-              origin.y + Math.sin(perp) * gap * rank), d.radius, undefined, { tier: effectTier });
-            this.spawnProjectile(caster, opticalShot, at, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // RING NOVA (ProjectileDelivery.ring): a full circle of EVENLY spaced
-        // rays; the whole ring rotates by a random phase within one slice per
-        // cast (unless pinned) — the D2 Poison Nova coverage lottery at range.
-        if (d.ring) {
-          const phase = d.ring.phaseJitter === false
-            ? 0 : rand(0, (Math.PI * 2) / Math.max(1, count));
-          for (let i = 0; i < count; i++) {
-            const ang = phase + (i / Math.max(1, count)) * Math.PI * 2;
-            this.spawnProjectile(caster, opticalShot, origin, ang, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // SPREAD BY AIM (Splayshot): the cone's width is AIMED — tight at
-        // the cursor's reach, splayed point-blank (or the reverse; data).
-        let spreadBase = d.spreadDeg ?? 14;
-        if (d.spreadByAim) {
-          const f = Math.min(1, dist(castPos, aim) / Math.max(1, d.spreadByAim.range));
-          spreadBase = d.spreadByAim.near + (d.spreadByAim.far - d.spreadByAim.near) * f;
-        }
-        const spread = (spreadBase * Math.PI / 180)
-          * caster.sheet.get('spreadAngle', tags, extra);
-        for (let i = 0; i < count; i++) {
-          const off = count === 1 ? 0 : (i / (count - 1) - 0.5) * spread;
-          this.spawnProjectile(caster, opticalShot, origin, castFacing + off,
-            { tier: effectTier, mult: useMult, flat: flatBonus, dest: vec(aim.x, aim.y) });
-        }
+        this.fireProjectilePattern(caster, opticalShot, origin, aim, castFacing, count,
+          { tier: effectTier, mult: useMult, flat: flatBonus }, castPos, !!constellation);
         break;
       }
 
       case 'melee': {
+        if (capSpec?.kind === 'hook' || capSpec?.kind === 'spur' || capSpec?.kind === 'sabre') {
+          this.cavalry.strike(capSpec.kind, caster, inst, castPos, aim, effectTier, useMult,
+            (caster.radius + d.range) * caster.sheet.get('meleeReach', tags, extra),
+            aoeScale, d.arcDeg * arcScale, flatBonus, opts.puppetBody);
+          break;
+        }
+        if (capSpec?.kind === 'lance') {
+          this.lancePass(caster, inst, castPos, castFacing, effectTier, useMult, !!this.riddenMountOf(caster), new Set(), flatBonus);
+          break;
+        }
+        if (bladePole) {
+          this.celestial.crosscut(caster,inst,castPos,castFacing,d.range*aoeScale*caster.sheet.get('meleeReach',tags,extra),bladePole,needleBeforeCast,effectTier,useMult,flatBonus);
+          break;
+        }
         // SWEEPING BLOW (meleeSweep stat): the anchored arc LEAVES YOUR
         // HANDS — a crescent wave built from the cone's own geometry
         // travels forward, striking each enemy exactly once (surface
@@ -44094,6 +44161,7 @@ export class World {
         // keep the classic arc test — shape 0 is byte-identical bare).
         // The delivery's innate figure is the stat query's BASE (the ground
         // delivery's pattern) — a socketed sigil's override still wins.
+        if (instanceTelluric(inst)?.kind === 'maul') this.magnetism.maulVacuum(caster, castPos, castFacing, reach, effectTier);
         const swingShape = caster.sheet.get('aoeShape', tags, extra,
           AOE_SHAPE[d.shape ?? 'circle']);
         // THE CROSSING STRIP (AOE_SHAPE.band — the Cross Jab's figure): the
@@ -44189,6 +44257,7 @@ export class World {
             this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
           }
         }
+        if (!sweeping && meleeAttempt && !struck.has(meleeAttempt.id)) this.fireParthianCounter(meleeAttempt, caster);
         // Reverberation: the blow rings outward to extra nearby enemies.
         // SWEEPING: the ring fires AT CAST with the ledger still empty — the
         // wave has struck no one yet, so the reverb picks the true nearest
@@ -44309,88 +44378,106 @@ export class World {
         // WALLS SHAPE BURSTS (occlusion): the wash reaches only what the
         // origin has a firing line to — cover is cover even inside the ring.
         const phase = this.skillOcclusion(caster, inst) === 'free';
-        let pool = d.affects === 'all'
-          ? this.actors.filter(a => !a.dead && !a.untargetable)
-          : d.affects === 'allies'
-            ? this.actors.filter(a => !a.dead && a.team === caster.team)
-            : this.enemiesOf(caster, effectTier);
-        // The author is not the audience (NovaDelivery.spareCaster): a burst
-        // wearing the spare never strikes its own caster — nor the caster's
-        // CARRIED PARTS (a wound to the horn is a wound to the horn-blower:
-        // part damage bleeds to the root, and a composite would break its
-        // own voice with its own verb).
-        if (d.spareCaster) pool = pool.filter(a => a !== caster && a.partLink?.root !== caster);
-        pool = pool.filter(v => v.tier === effectTier && !inst.frameExclusions?.has(v.id)); // a burst from the body touches its own story only (the sovereignty gate)
-        // Capped-target novas (Galvanic Reserve): the burst picks the
-        // NEAREST N instead of washing the whole room — walled-off bodies
-        // never consume a slot.
-        // SEGMENT FABRIC: containment, the edge band and the firing line
-        // all judge PER BODY — a coil in the burst is honestly struck while
-        // the head shelters behind stone, and the hollow of an edge-band
-        // nova spares only bodies wholly inside it. One contact per
-        // creature; plain monsters take the exact head-circle test.
-        const novaBody = (v: Actor): SegBody | null =>
-          inAoeBody(origin, radius, shape, castFacing, v, undefined,
-            (bp, br) =>
-              !(d.edgeOnly && dist(origin, bp) + br < radius * d.edgeOnly)
-              && (phase || v === caster || this.lineOfFire(origin, bp, effectTier)));
-        if (d.maxTargets !== undefined) {
-          pool = pool
-            .filter(v => novaBody(v) !== null)
-            .sort((a, b) => dist(origin, a.pos) - dist(origin, b.pos))
-            .slice(0, Math.max(1, d.maxTargets));
-        }
-        for (const victim of pool) {
-          // Status-gated novas (Soul Glut): only the afflicted are devoured.
-          if (d.requiresStatus
-            && !victim.statuses.some(s => d.requiresStatus!.includes(s.id))) continue;
-          const nb = novaBody(victim);
-          if (!nb) continue;
-          noteBodyHit(victim, nb.seg);
-          inst.frameReceipts?.add(victim.id);
-          this.resolveHit(caster, inst, victim, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
-          // LANCE VISUALS (Lancing Flurry): every victim is struck down a
-          // drawn line from the origin — simultaneous razor lances.
-          if (d.lanceFx) {
-            this.flashes.push({ recoveryCueTier: effectTier,
-              pos: vec(origin.x, origin.y),
-              radius: dist(origin, nb.pos) + nb.r,
-              color: cosmeticColor, life: 0.22, maxLife: 0.22,
-              beam: true, facing: angleTo(origin, nb.pos),
-            });
+        const meridian = castMeridian(inst, this.time, .28, castFacing, shape);
+        const center = {...origin};
+        const within = (p:Vec2,r:number) => meridian ? meridianContains(meridian,center,radius,this.time,p,r)
+          : inAoe(center,radius,shape,castFacing,p,r);
+        if (meridian?.turns && socketSpec(inst,'coronaBeads')) this.skyInk.rim(caster,inst,
+          {pos:center,radius,shape,facing:castFacing,meridian},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
+        const landNova = () => {
+          if ((d.edgeOnly || shape === AOE_SHAPE.crescent) && socketSpec(inst,'coronaBeads')) {
+            this.skyInk.rim(caster,inst,{pos:center,radius,facing:castFacing,shape,meridian},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
           }
-        }
-        this.flashes.push({ recoveryCueTier: effectTier,
-          pos: vec(origin.x, origin.y), radius, color: cosmeticColor,
-          life: 0.3, maxLife: 0.3, shape, facing: castFacing,
-          edgeFrac: d.edgeOnly,
-          fx: d.fx ?? skillBurstVoice(inst.def.id),
-        });
-        this.spawnAftershocks(caster, inst, origin, radius, shape, undefined, effectTier);
-        // The cascade family beyond ground: the burst's sequels (armed
-        // second detonations, marching ripples) mint off the strike area
-        // — EDGE BAND included (the inheritance law): a Shock Nova sequel
-        // is a ring with the same safe eye the nova itself keeps.
-        this.mintAftermath(caster, inst, origin, radius, shape,
-          castFacing, useMult, tags, extra, undefined, d.edgeOnly, undefined, effectTier);
-        fieldAt = vec(origin.x, origin.y);
-        // Enemy-facing novas with a mend side (Radiant Nova): allies in the
-        // burst are healed. Ally/'all' novas already resolved them above.
-        if (d.affects === undefined) {
-          this.healAlliesInArea(caster, inst, a =>
-            inAoe(origin, radius, shape, castFacing, a.pos, a.radius)
-            && !(d.edgeOnly && dist(origin, a.pos) + a.radius < radius * d.edgeOnly),
-            useMult, undefined, undefined, effectTier);
-          // THE MALLET: the burst's own footprint (shape, edge band, walls)
-          // rings bells and pops brittle scenery. Mend-washes ('allies')
-          // strike nothing — a blessing is not a blow — and 'all' bursts
-          // already reach the bell as a victim (resolveHit rings it).
-          this.frontSplash(caster, inst, origin, radius, effectTier);
-          this.strikeSurfaces(caster, origin, radius, (p, r) =>
-            inAoe(origin, radius, shape, castFacing, p, r)
-            && !(d.edgeOnly && dist(origin, p) + r < radius * d.edgeOnly)
-            && (phase || this.lineOfFire(origin, p, effectTier)), undefined, effectTier);
-        }
+          const awake = this.awakeActorPool();
+          let pool = d.affects === 'all'
+            ? awake.filter(a => !a.dead && !a.untargetable
+                && !(this.seamlessSurfaceActive && caster.team === 'enemy' && a.team === 'player' && this.seamlessIsSanctuaryAt(a.pos.x, a.pos.y)))
+            : d.affects === 'allies'
+              ? awake.filter(a => !a.dead && a.team === caster.team)
+              : this.enemiesOf(caster, effectTier);
+          // The author is not the audience (NovaDelivery.spareCaster): a burst
+          // wearing the spare never strikes its own caster — nor the caster's
+          // CARRIED PARTS (a wound to the horn is a wound to the horn-blower:
+          // part damage bleeds to the root, and a composite would break its
+          // own voice with its own verb).
+          if (d.spareCaster) pool = pool.filter(a => a !== caster && a.partLink?.root !== caster);
+          pool = pool.filter(v => v.tier === effectTier && !inst.frameExclusions?.has(v.id)); // a burst from the body touches its own story only (the sovereignty gate)
+          // Capped-target novas (Galvanic Reserve): the burst picks the
+          // NEAREST N instead of washing the whole room — walled-off bodies
+          // never consume a slot.
+          // SEGMENT FABRIC: containment, the edge band and the firing line
+          // all judge PER BODY — a coil in the burst is honestly struck while
+          // the head shelters behind stone, and the hollow of an edge-band
+          // nova spares only bodies wholly inside it. One contact per
+          // creature; plain monsters take the exact head-circle test.
+          const novaBody = (v: Actor): SegBody | null =>
+            bodyWhere(v,
+              (bp, br) =>
+                within(bp, br) && !(d.edgeOnly && dist(center, bp) + br < radius * d.edgeOnly)
+                && (phase || v === caster || this.lineOfFire(center, bp, effectTier)));
+          if (d.maxTargets !== undefined) {
+            pool = pool
+              .filter(v => novaBody(v) !== null)
+              .sort((a, b) => dist(center, a.pos) - dist(center, b.pos))
+              .slice(0, Math.max(1, d.maxTargets));
+          }
+          for (const victim of pool) {
+            // Status-gated novas (Soul Glut): only the afflicted are devoured.
+            if (d.requiresStatus
+              && !victim.statuses.some(s => d.requiresStatus!.includes(s.id))) continue;
+            const nb = novaBody(victim);
+            if (!nb) continue;
+            noteBodyHit(victim, nb.seg);
+            inst.frameReceipts?.add(victim.id);
+            this.resolveHit(caster, inst, victim, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
+            // LANCE VISUALS (Lancing Flurry): every victim is struck down a
+            // drawn line from the center — simultaneous razor lances.
+            if (d.lanceFx) {
+              this.flashes.push({ recoveryCueTier: effectTier,
+                pos: vec(center.x, center.y),
+                radius: dist(center, nb.pos) + nb.r,
+                color: cosmeticColor, life: 0.22, maxLife: 0.22,
+                beam: true, facing: angleTo(center, nb.pos),
+              });
+            }
+          }
+          this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time }, recoveryCueTier: effectTier,
+            pos: vec(center.x, center.y), radius, color: cosmeticColor,
+            life: 0.3, maxLife: 0.3, shape, facing: castFacing,
+            edgeFrac: d.edgeOnly,
+            fx: d.fx ?? skillBurstVoice(inst.def.id),
+          });
+          this.spawnAftershocks(caster, inst, center, radius, shape, undefined, effectTier);
+          // The cascade family beyond ground: the burst's sequels (armed
+          // second detonations, marching ripples) mint off the strike area
+          // — EDGE BAND included (the inheritance law): a Shock Nova sequel
+          // is a ring with the same safe eye the nova itself keeps.
+          this.mintAftermath(caster, inst, center, radius, shape,
+            castFacing, useMult, tags, extra, undefined, d.edgeOnly, undefined, effectTier);
+          // Enemy-facing novas with a mend side (Radiant Nova): allies in the
+          // burst are healed. Ally/'all' novas already resolved them above.
+          if (d.affects === undefined) {
+            this.healAlliesInArea(caster, inst, a =>
+              within(a.pos,a.radius)
+              && !(d.edgeOnly && dist(center, a.pos) + a.radius < radius * d.edgeOnly),
+              useMult, undefined, undefined, effectTier);
+            // THE MALLET: the burst's own footprint (shape, edge band, walls)
+            // rings bells and pops brittle scenery. Mend-washes ('allies')
+            // strike nothing — a blessing is not a blow — and 'all' bursts
+            // already reach the bell as a victim (resolveHit rings it).
+            this.strikeCompassSparks(caster,inst,effectTier,(p,r)=>within(p,r) && (phase || this.lineOfFire(center,p,effectTier)),flatBonus);
+            this.frontSplash(caster, inst, center, radius, effectTier);
+            this.strikeSurfaces(caster, center, radius * meridianReach(meridian), (p, r) =>
+              within(p,r)
+              && !(d.edgeOnly && dist(center, p) + r < radius * d.edgeOnly)
+              && (phase || this.lineOfFire(center, p, effectTier)), undefined, effectTier);
+          }
+        };
+        if (meridian) {
+          this.compassInk.nova(caster,center,effectTier,cosmeticColor,radius,meridian,landNova,inst.def.id);
+          this.noteFieldMorph(inst);
+        } else landNova();
+        fieldAt = center;
         break;
       }
 
@@ -44488,6 +44575,7 @@ export class World {
               }
             }
             // THE MALLET: the named strike's splash is a blast too.
+            this.strikeCompassSparks(caster,inst,effectTier,(p,r)=>dist(targetInfo.pos,p)<=splash+r,flatBonus);
             this.frontSplash(caster, inst, targetInfo.pos, splash, effectTier);
             this.strikeSurfaces(caster, targetInfo.pos, splash, undefined, undefined, effectTier);
           }
@@ -44502,6 +44590,26 @@ export class World {
       }
 
       case 'cone': {
+        const coneSigil = Math.round(caster.sheet.get('aoeShape', tags, extra));
+        const sigiled = coneSigil === 1 || coneSigil === 2;
+        if (def.id === 'amber_discharge' && !sigiled) {
+          const range = d.range * aoeScale * caster.sheet.get('telluricRange', tags, extra);
+          const [from, tip] = this.magnetism.traceTip(caster, castPos, aim, range,
+            165 * caster.sheet.get('projectileSpeed', tags, extra), effectTier);
+          const dir = angleTo(castPos, tip), length = dist(castPos, tip);
+          this.mirrorRay(caster, inst, castPos, dir, length, useMult, flatBonus, effectTier, cosmeticColor,
+            new Set(), new Set(), this.skillOcclusion(caster, inst) === 'free', 0, {
+              total: length, start: 0, collimation: !!socketSpec(inst,'collimation'), use: ++this.glassUseSerial,
+              solar: this.glassLevel(inst,'focalEmber'), visits: new Set(),
+            });
+          const start = this.clipHostileOutsideSanctuary(caster.team, tip, this.clipShot(tip, from, effectTier));
+          this.zones.push({ caster, inst, pos: {...tip}, tier: effectTier, seg: {ax:start.x,ay:start.y,bx:tip.x,by:tip.y},
+            radius: (d.arcDeg * 2/3) * aoeScale, color: cosmeticColor, delay: 0, exploded: true,
+            linger: 1.15 * caster.sheet.get('effectDuration',tags,extra), tickInterval: .32, tickTimer: .24,
+            shape: 0, facing: dir, dmgMult: useMult * .34, depth: 1, flatBonus });
+          fieldAt = tip;
+          break;
+        }
         const armConeSpan = tags.has('armature') ? Math.max(0.25, caster.sheet.get('armatureRange', tags, extra)) : 1;
         if (armConeSpan !== 1) noteSupportStat(caster, inst, 'armatureRange', this.time, tags);
         const telConeSpan = tags.has('telluric') ? Math.max(0.25, caster.sheet.get('telluricRange', tags, extra)) : 1;
@@ -44510,6 +44618,9 @@ export class World {
           * caster.sheet.get('meleeReach', tags, extra) * armConeSpan * telConeSpan;
         const arcRad = Math.min(Math.PI * 2,
           (d.arcDeg * Math.PI / 180) * arcScale);
+        if (!sigiled && d.edgeOnly && socketSpec(inst,'coronaBeads')) {
+          this.skyInk.rim(caster,inst,{pos:{...castPos},radius:range,facing:castFacing,shape:0,arcRad},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
+        }
         // THE INVERTED SIGILS (2026-07-22, minter round 2): a sigiled cone
         // abandons the wedge for the sigil's own figure — SQUARE fills the
         // wedge's near corners into a caster-anchored square of the cone's
@@ -44519,8 +44630,6 @@ export class World {
         // range — the melee-ish figure, deliberately distinct from the
         // cone it replaces. The sigil replaces the wedge's WHOLE geometry
         // (edge bands included); drawn == tested through one mapping.
-        const coneSigil = Math.round(caster.sheet.get('aoeShape', tags, extra));
-        const sigiled = coneSigil === 1 || coneSigil === 2;
         // Triangle: inAoe's equilateral (apex toward facing, circumradius
         // = R×1.25) mapped so the APEX lands exactly at range and the
         // BASE SIDE passes through the caster's feet — center a third of
@@ -44571,6 +44680,7 @@ export class World {
           break;
         }
         const primaryReach = range;
+        let hitAttempted = false;
         for (const enemy of this.enemiesOf(caster, effectTier)) {
           // SEGMENT FABRIC: the wedge judges range, rim, angle and firing
           // line against the NEAREST hittable body (head for everything
@@ -44587,8 +44697,10 @@ export class World {
           }
           if (!phase && !this.lineOfFire(castPos, nb.pos, effectTier)) continue;
           noteBodyHit(enemy, nb.seg);
+          if (enemy === meleeAttempt) hitAttempted = true;
           this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
         }
+        if (meleeAttempt && !hitAttempted) this.fireParthianCounter(meleeAttempt, caster);
         // LASER presentation (beamFx): razor cones ARE hitscan — draw the
         // crystal-beam line instead of an invisible sliver of wedge. The
         // drawn ray CLIPS at the first wall (honest laser: the stone eats it).
@@ -44730,6 +44842,15 @@ export class World {
         const resolvedWrit = instanceWrit(inst);
         if (resolvedWrit) {
           const writShape = caster.sheet.get('aoeShape', tags, extra);
+          const writOwner=caster.construct && caster.owner ? caster.owner : caster;
+          if (this.writAtCapacity(caster,inst,resolvedWrit) && socketSpec(inst,'codicil')) {
+            const point = this.clipHostileOutsideSanctuary(writOwner.team, castPos, { ...at });
+            this.writInk.queue(writOwner,inst,effectTier,point,()=>this.writAtCapacity(caster,inst,resolvedWrit),()=>{
+              this.spawnWrit(caster,inst,resolvedWrit,point,aoeScale,effectTier,cosmeticColor,useMult,castFacing,flatBonus);
+              this.armPillarPulseZone(caster,inst,point,d.radius*aoeScale,writShape,castFacing,useMult,effectTier,cosmeticColor);
+            });
+            break;
+          }
           this.spawnWrit(caster, inst, resolvedWrit, at, aoeScale, effectTier, cosmeticColor, useMult, castFacing, flatBonus);
           this.armPillarPulseZone(caster, inst, at, d.radius * aoeScale, writShape, castFacing, useMult, effectTier, cosmeticColor);
           this.eachPillarCascadePoint(caster, inst, at, d.radius * aoeScale * 1.4, 'axis', castFacing, effectTier, (pt, stepMult) => {
@@ -45053,6 +45174,9 @@ export class World {
         // re-cast lane's clones alike (the inheritance law: a re-cast
         // point plays THIS cast, displaced).
         const prime = this.zones[this.zones.length - 1];
+        if (socketSpec(inst,'fieldSustain') && isTickingGround(inst) && !prime.emit) {
+          prime.sustain = { base: Math.min(prime.linger,(d.lingerDuration ?? 0)*caster.sheet.get('effectDuration',tags,extra)) };
+        }
         if (prime.linger > 0) prime.nativeElement = this.dominantFieldElement(caster, inst, flatBonus);
         // THE CLAP (GroundDelivery.sweep.converge): the mirrored RIGHT
         // hand closes from the other wing onto the same bearing — fresh
@@ -45234,6 +45358,8 @@ export class World {
       }
 
       case 'self':
+        if (def.id === 'excite_lodestar') this.magnetism.excite(caster, aim);
+        if (def.id === 'ferrofluid_meniscus') this.magnetism.ring(caster, aoeScale, 4 * caster.sheet.get('effectDuration', tags, extra),inst);
         this.showSkillArrival(caster, inst, castPos, caster.radius + 18, effectTier, true);
         // Rites already receipt their real payment. Destructive orders speak
         // at the body actually consumed below, never on an empty command.
@@ -45602,24 +45728,7 @@ export class World {
         const mover = opts.puppetBody ?? caster;
         // A willed dash quits a live carom ride first (the saddle law).
         if (mover.caromRun) this.endCarom(mover, { quiet: true });
-        // REINS OF THE CAPARISON ('charge'): a cavalry tilt drives the living
-        // steed directly down the lance corridor without unseating the rider —
-        // or vaults straight into an adjacent Caparison steed's empty saddle!
-        const capSpec = instanceCaparison(inst);
-        let steed: Actor | null = opts.puppetBody ? null : this.steeredCaparisonSteed(caster);
-        if (!opts.puppetBody && !steed && capSpec?.kind === 'charge' && caster.mountId === undefined) {
-          for (const s of this.actors) {
-            if (s.dead || !s.caparisonSteed || s.owner !== caster) continue;
-            if (dist(caster.pos, s.pos) > 130) continue;
-            const slot = s.defId ? MONSTERS[s.defId]?.mountSlot : undefined;
-            if (this.mountFreeSeat(s, slot) >= 0 && this.mountSeatRider(caster, s)) {
-              this.syncCaparisonBarding(caster);
-              caster.refreshConditions();
-              steed = s;
-              break;
-            }
-          }
-        }
+        const steed = opts.puppetBody ? null : this.steeredCaparisonSteed(caster);
         const carrier = steed ?? mover;
         if (carrier !== caster) carrier.facing = castFacing;
         // A mirage left at the launch point that draws enemy attention.
@@ -45801,6 +45910,7 @@ export class World {
         // Dive Bomb: erupt where you vanish... (THE DEPARTURE SPLASH — the
         // Afterspray support — pays at this end alone).
         this.moveBlast(caster, inst, mover.pos, 'depart');
+        this.saddleInk.plant(caster, inst, mover.pos, effectTier, castFacing);
         if (d.delay && d.delay > 0) {
           const visual: Flash = { pos: vec(dest.x, dest.y), radius: mover.radius * 1.6, color: cosmeticColor, life: d.delay, maxLife: d.delay,
             fx: skillMovementVoice(def.id, 'wait'), facing: castFacing, recoveryCueTier: effectTier };
@@ -45809,6 +45919,7 @@ export class World {
           this.flashes.push(visual);
         } else {
           this.teleportActor(mover, dest, cosmeticColor, undefined, effectTier, def.id);
+          this.saddleInk.plant(caster, inst, mover.pos, effectTier, castFacing);
           if (d.behindTarget && targetInfo?.actor) {
             // Arrival is an atomic turn; the ordinary turn-rate cap must not undo it.
             mover.facingPrev = mover.facing = angleTo(mover.pos, targetInfo.actor.pos);
@@ -46014,17 +46125,6 @@ export class World {
           );
           break;
         }
-        // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts): deploys a magnetized
-        // Lodestar Terrella sphere up to terrellaCapacity, alternating Boreal/Austral
-        // polarity when multiple spheres stand to form a live Bipolar Pinch Gate!
-        const telConstruct = instanceTelluric(inst);
-        if (telConstruct?.kind === 'terrella') {
-          fieldAt = this.deployTerrella(
-            caster, inst, d, telConstruct, aim, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
-            castPos, castFacing,
-          );
-          break;
-        }
         // SCALES OF THE SYZYGY (engine/syzygy.ts): deploys a horological Armillary
         // Escapement orrery that alternates Solar/Lunar pulses and fires synchronized
         // Meridian beams whenever its owner crosses 0 or ignites Syzygy Totality!
@@ -46064,7 +46164,8 @@ export class World {
           const reach = Math.min(dist(castPos, aim), d.placeRange ?? 320);
           const center = targetInfo?.pos ?? this.clampPos(vec(
             castPos.x + Math.cos(castFacing) * reach,
-            castPos.y + Math.sin(castFacing) * reach), 10, undefined, { tier: effectTier });
+            castPos.y + Math.sin(castFacing) * reach), 10, undefined, { tier: effectTier, mover: caster });
+          this.compassInk.placed(caster,inst,center,effectTier);
           const R = d.ring.radius * aoeScale;
           for (let i = 0; i < d.ring.segments; i++) {
             const ang = (i / d.ring.segments) * Math.PI * 2;
@@ -46077,10 +46178,11 @@ export class World {
         const segs = d.wallSegments ?? 1;
         if (segs > 1) {
           const reach = Math.min(dist(castPos, aim), d.placeRange ?? 100);
-          const base = vec(
+          const base = this.clipHostileOutsideSanctuary(caster.team, castPos, vec(
             castPos.x + Math.cos(castFacing) * reach,
-            castPos.y + Math.sin(castFacing) * reach);
+            castPos.y + Math.sin(castFacing) * reach));
           const perp = castFacing + Math.PI / 2;
+          this.compassInk.placed(caster,inst,base,effectTier);
           const spacing = 34;
           for (let i = 0; i < segs; i++) {
             const off = (i - (segs - 1) / 2) * spacing;
@@ -46090,8 +46192,9 @@ export class World {
         } else {
           // Charged constructs (Volcano) grow with the hold: useMult from
           // the charge release scales duration and spew rate.
-          this.spawnConstruct(caster, inst, d, aim, castInst, undefined,
+          const placed = this.spawnConstruct(caster, inst, d, aim, castInst, undefined,
             def.castMode === 'charge' ? useMult : 1, effectTier, castPos);
+          if (placed) this.compassInk.placed(caster,inst,placed.pos,effectTier);
         }
         break;
       }
@@ -46157,6 +46260,7 @@ export class World {
       }
     }
 
+    if (d.type === 'construct' && fieldAt) this.compassInk.placed(caster,inst,fieldAt,effectTier);
     // No Man's Land: the skill's area leaves a lingering damage field.
     if (fieldAt) this.dropLingerField(caster, inst, fieldAt, useMult);
 
@@ -46438,6 +46542,7 @@ export class World {
             if (comp.downed) this.reviveCompanion(comp, 1);
             else this.recoverCompanion(comp);
             comp.life = comp.maxLife();
+            if (comp.caparisonSteed?.borrowed) { this.showCompanionCue(comp, 'answer', caster); return; }
             const ang = caster.facing + Math.PI * 0.75 + i * 0.7;
             this.teleportActor(comp, vec(
               caster.pos.x + Math.cos(ang) * 40,
@@ -46552,7 +46657,7 @@ export class World {
       const selfOrAura = d.type === 'self' || d.type === 'aura';
       const allyDelivery = d.type === 'target'
         || (d.type === 'nova' && (d.affects === 'allies' || d.affects === 'all'));
-      if (selfOrAura && fx.type === 'status') {
+      if (selfOrAura && fx.type === 'status' && !fx.hitOnly) {
         liveCaster().applyStatus(fx.status, 0, durScale, def.name);
       }
       if (!allyDelivery && fx.type === 'absorb') {
@@ -46755,7 +46860,7 @@ export class World {
       if (fx.type === 'writRevoke') {
         const revFieldAt = this.revokeWrits(
           caster, inst, fx.refreshFraction ?? WRIT_CFG.revokeRefresh,
-          (fx.triggerPulse ?? 1) * useMult, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+          (fx.triggerPulse ?? 1) * useMult, useMult, aoeScale, effectTier, cosmeticColor, flatBonus, aim,
         );
         if (!fieldAt && revFieldAt) {
           fieldAt = revFieldAt;
@@ -46966,7 +47071,7 @@ export class World {
       if (fx.type === 'reduceCooldowns') {
         let wound = 0;
         for (const [id, t] of [...caster.cooldowns]) {
-          if (id === def.id) continue;
+          if (id === def.id || id.startsWith('fevered_clause:')) continue;
           const left = t - (fx.seconds ?? 0) - t * (fx.fraction ?? 0);
           if (left <= 0) caster.cooldowns.delete(id);
           else caster.cooldowns.set(id, left);
@@ -46981,7 +47086,7 @@ export class World {
           });
         }
       }
-      if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx)) {
+      if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx, paid => this.celestial.recordPayment(caster, paid))) {
         void rand(-10, 10);
         this.flashes.push({ fx: worldMoment('guardSurge'), recoveryCueTier: effectTier, pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
           color: '#8ab8d8', life: 0.3, maxLife: 0.3 });
@@ -47055,20 +47160,7 @@ export class World {
       }
     }
 
-    // Fire deferred Syzygy Equinox Transit & Totality Eruption once per cast after effects!
-    const syzFocalAim = targetInfo?.pos ?? aim;
-    if (pendingSyzygyTransit) {
-      this.triggerEquinoxTransit(
-        caster, inst, castPos, syzFocalAim, preSyzygyUseMult, pendingSyzygyTransit.transitScale,
-        aoeScale, effectTier, cosmeticColor, flatBonus,
-      );
-    }
-    if (pendingSyzygyTotality) {
-      this.triggerSyzygyTotality(
-        caster, inst, pendingSyzygyTotality, castPos, syzFocalAim, preSyzygyUseMult,
-        aoeScale, effectTier, cosmeticColor, flatBonus,
-      );
-    }
+    if (meleeAttempt) this.meleeIntent.delete(caster);
 
     // Cambium Lash cultivates or commands plants within the actual swing.
     if (instanceCultivar(inst)?.kind === 'lash') {
@@ -47082,7 +47174,7 @@ export class World {
     // and Vortex Guard-Rim (`leydenBridge & 1`) projectile catching on cast:
     if (d.type !== 'construct' && !hasLeydenCmd) {
       this.processLeydenCastHarvest(
-        caster, inst, castPos, castFacing, fieldAt ?? syzFocalAim,
+        caster, inst, castPos, castFacing, fieldAt ?? targetInfo?.pos ?? aim,
         aoeScale, arcScale, effectTier, !!opts.noRepeat && !opts.isSkillRepeat,
       );
     }
@@ -47493,20 +47585,30 @@ export class World {
   spawnProjectile(caster: Actor, inst: SkillInstance, origin: Vec2, dir: number,
     opts?: {
     // SOVEREIGNTY: targeting — the aim assist picks through hostility (the derived census, probe_tiers RIG T).
-      tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
+      writShard?: Projectile['writShard']; celestialTrap?: SyzygyPole; tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
       flat?: Partial<Record<DamageType, number>>;
       /** ARC-TO override: converge on this point (defaults to the aim). */
       dest?: Vec2;
       /** CAROMS: waypoints the flight cycles between for its whole life. */
       patrol?: Vec2[];
     }): void {
+    if (caster.mountId !== undefined && !opts?.depth && !opts?.inherit && dist(origin, caster.pos) <= caster.radius + 1) {
+      dir = angleTo(caster.pos, this.saddleAim(caster, inst, vec(caster.pos.x + Math.cos(dir), caster.pos.y + Math.sin(dir))));
+    }
+    if (inst.barrageIndex) {
+      const index = inst.barrageIndex.next++, shot = { ...inst, barrageIndex: undefined };
+      const start = { ...origin }, at = { ...caster.pos }, tier = opts?.tier ?? caster.tier;
+      this.celestial.stagger(caster,tier,index,() => this.spawnProjectile(caster,shot,
+        { x: start.x + caster.pos.x - at.x, y: start.y + caster.pos.y - at.y },dir,opts));
+      return;
+    }
     const def = inst.def;
     this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     // (Skill-mode audit: projectile-family fields — pierce/forks/fire —
     // are off the M1 whitelist; the piercing_arrow/fireball waves adopt
     // this read behind the view when they land.)
-    const resolvedProjectile = instanceDelivery(inst);
+    const resolvedProjectile = opts?.celestialTrap ? {type:'projectile',speed:0,range:0,radius:6} as ProjectileDelivery : instanceDelivery(inst);
     if (resolvedProjectile.type !== 'projectile') return;
     const d: ProjectileDelivery = resolvedProjectile;
     const tags = skillContextTags(inst);
@@ -47514,7 +47616,7 @@ export class World {
     const depth = opts?.depth ?? 0;
     const inh = opts?.inherit;
 
-    const speed = d.speed * caster.sheet.get('projectileSpeed', tags, extra);
+    const speed = d.speed * caster.sheet.get('projectileSpeed', tags, extra) * (inst.railCast && !depth ? 3 : 1);
     const size = caster.sheet.get('projectileSize', tags, extra);
     // DURATION-DRIVEN flight: the clock is the leash and RANGE FALLS OUT
     // of speed × time — accel gathers distance, decel forfeits it.
@@ -47567,6 +47669,7 @@ export class World {
     const grantedReturn = Math.round(caster.sheet.get('projReturn', tags, extra));
 
     const projectile: Projectile = {
+      vergePause: !!socketSpec(inst,'vergePause'),
       pos: vec(origin.x, origin.y),
       orbPaint: d.orbPaint,
       ending: d.ending,
@@ -47575,7 +47678,7 @@ export class World {
       tier: opts?.tier ?? caster.tier,
       dir, guideDir: dir,
       guided: spiral > 0 || orbit > 0 || spin > 0 || weave > 0,
-      speed,
+      speed, railCast: !depth && inst.railCast,
       radius: initRadius,
       pulse: pulse > 0 ? pulse : undefined,
       pulsePhase,
@@ -47691,8 +47794,21 @@ export class World {
     if (caster.sheet.get('foliarExchange', tags, extra) > 0 || (Math.round(caster.sheet.get('verdantGraft', tags, extra)) & 2) !== 0) {
       projectile.foliarElement = this.dominantFieldElement(caster, inst, projectile.flat);
     }
+    const body = inst.def.syzygy?.kind;
+    projectile.bodyPole = opts?.celestialTrap ?? (body === 'ray' ? 'solar' : body === 'crescent' ? 'lunar' : undefined);
+    if (opts?.writShard) {
+      projectile.writShard = opts.writShard;
+      projectile.skillVisualId = 'writ_ice_shard';
+    }
+    if (opts?.celestialTrap) {
+      projectile.celestialTrap = true;
+      projectile.skillVisualId = opts.celestialTrap === 'solar' ? 'heliacal_vesper' : 'umbral_crescent';
+      projectile.color = SKILLS[projectile.skillVisualId].color;
+      projectile.bodyRest = 5 * caster.sheet.get('effectDuration',tags,extra);
+    } else this.celestial.launch(projectile);
     this.projectiles.push(projectile);
     this.projectileArts.configure(projectile);
+    if (!depth && !projectile.celestialTrap) this.skyInk.pair(projectile);
   }
 
   /** The parent's resolved axes × its effective inherit fraction (the
@@ -48198,9 +48314,17 @@ export class World {
     }
   }
 
+  private noteFieldMorph(inst: SkillInstance): void {
+    const ids = hostSockets(inst).filter(gem => gem.def.fieldMorph).map(gem => gem.def.id);
+    noteSupportFired(inst, ids, this.time);
+  }
+
   /** Zone containment: SEGMENT zones (fissure fractures) are CAPSULES —
    *  the crack line is the hitbox; everything else keeps the shaped test. */
-  private zoneHas(z: { seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
+  zoneHas(z: { meridian?: Meridian; seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
+    const moved = this.magnetism.zoneContact(z,pos,radius);
+    if (moved !== undefined) return moved;
+    if (z.meridian) return meridianContains(z.meridian,z.pos,z.radius,this.time,pos,radius);
     if (z.seg) {
       const dx = z.seg.bx - z.seg.ax, dy = z.seg.by - z.seg.ay;
       const len2 = dx * dx + dy * dy;
@@ -48765,11 +48889,12 @@ export class World {
       if (this.minionsOfSkill(caster, inst.def.id).filter(a => a.summonOffspring).length >= overrides.offspring.maxActive) return null;
       existing.length = 0; // heirs never evict their parent contract or one another
     } else {
-      for (let i = existing.length - 1; i >= 0; i--) if (existing[i].summonOffspring) existing.splice(i, 1);
+      for (let i = existing.length - 1; i >= 0; i--) if (existing[i].summonOffspring || existing[i].caparisonSteed?.phase === 'leaving') existing.splice(i, 1);
     }
     if (overrides?.noReplace && existing.length >= maxActive) return null;
     while (existing.length >= maxActive) {
       const oldest = existing.shift();
+      if (oldest?.caparisonSteed) { this.departSteed(oldest); continue; }
       if (oldest) {
         this.releaseContract(oldest, false); // evictions end the contract
         this.kill(oldest, true);
@@ -49056,7 +49181,8 @@ export class World {
     // THE DEADWAKE: raising a minion stirs the corpse tide (a heavier tick when the
     // thing raised is itself undead — a skeleton, a spectre). No-op until armed.
     this.sim.deadwakeField?.accrue('summon', isDeathAligned(minion.faction));
-    if (!this.presenceArrival(minion, caster, inst))
+    const callsCourser = !overrides?.offspring && inst.def.caparison?.kind === 'steed' && !instanceCaparison(inst)?.jawMode;
+    if (!callsCourser && !this.presenceArrival(minion, caster, inst))
       this.flashes.push({
         fx: worldMoment('summoned'), recoveryCueTier: minion.tier,
         pos: vec(minion.pos.x, minion.pos.y), radius: 20 + minion.radius,
@@ -49306,6 +49432,16 @@ export class World {
     if (d.kind !== 'echo') {
       const maxActive = constructCapacity(caster,sourceInst,d.maxActive);
       const existing = this.minionsOfSkill(caster, sourceInst.def.id);
+      if (existing.length>=maxActive && socketSpec(sourceInst,'codicil') && !d.ring && (d.wallSegments??1)===1) {
+        const fraction=Math.min(1,(d.placeRange??100)/Math.max(1,dist(from,aim)));
+        const rawPoint=at?{...at}:this.clipShot(from,vec(from.x+(aim.x-from.x)*fraction,from.y+(aim.y-from.y)*fraction),tier);
+        const point=this.clampPos(rawPoint, d.kind === 'trap' || d.kind === 'mine' ? 8 : 13, undefined, { tier, mover: caster });
+        const origin={...from};
+        this.writInk.queue(caster,sourceInst,tier,point,()=>this.minionsOfSkill(caster,sourceInst.def.id).length>=maxActive,
+          ()=>{ const placed=this.spawnConstruct(caster,sourceInst,d,point,castInst,point,scale,tier,origin);
+            if (placed) this.compassInk.placed(caster,sourceInst,placed.pos,tier); });
+        return null;
+      }
       if (existing.length >= maxActive && socketSpec(sourceInst, 'snakeRig') && existing.every(body => body.tier === tier)) {
         const scale = Math.min(1, (d.placeRange ?? 100) / Math.max(1, dist(from, aim)));
         const dest = at ?? vec(from.x + (aim.x - from.x) * scale, from.y + (aim.y - from.y) * scale);
@@ -49317,6 +49453,7 @@ export class World {
       }
     }
 
+    this.writInk.placed(caster, sourceInst);
     const c = new Actor(sourceInst.def.name, caster.team, vec(caster.pos.x, caster.pos.y));
     c.owner = caster;
     c.sourceSkillId = sourceInst.def.id;
@@ -49747,6 +49884,7 @@ export class World {
           continue;
         }
         a.mana -= bill;
+        this.celestial.recordPayment(a, bill);
       }
       // Running dry cashes the account — vent WITHOUT dropping the toggle.
       if (led.ventBelowMana !== undefined && led.lapse === 'ventMana'
@@ -51170,12 +51308,13 @@ export class World {
     this.frontSplash(z.caster, z.inst, cAt, r, z.tier ?? z.caster.tier);
     const within = (p: Vec2, pr: number) =>
       (at !== undefined || radius !== undefined
-        ? inAoe(cAt, r, z.shape, z.facing, p, pr, z.arcRad)
+        ? (z.meridian ? meridianContains(z.meridian,cAt,r,this.time,p,pr) : inAoe(cAt, r, z.shape, z.facing, p, pr, z.arcRad))
         : this.zoneHas(z, p, pr))
       && !zoneHoleSpares(z, p, pr)
       && this.zoneSees(z, p);
-    if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within);
-    this.strikeSurfaces(z.caster, cAt, r, within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
+    if (!z.struck) this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
+    if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within, z.facing);
+    this.strikeSurfaces(z.caster, cAt, r * meridianReach(z.meridian), within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
   }
 
   /** Scatter an exploding area skill into smaller secondary explosions. */
@@ -51588,32 +51727,18 @@ export class World {
     const bashExtra = instanceMods(inst);
     const power = a.sheet.get('bashPower', bashTags, bashExtra);
     let bashMult = 1;
-    let bashSyzygyTransit = false;
-    let bashSyzygyTotality: SyzygyPole | null = null;
     if (bashTags.has('syzygy')) {
       const syzGain = Math.max(0.2, a.sheet.get('syzygyGain', bashTags, bashExtra));
       if (syzGain !== 1) noteSupportStat(a, inst, 'syzygyGain', this.time, bashTags);
       bashMult *= syzGain;
-      const bridgeMode = a.sheet.get('escapementBridge', bashTags, bashExtra);
-      if (!a.construct && instanceCastMode(inst) === 'guard' && (instanceSyzygy(inst) || bridgeMode > 0)) {
-        if (bridgeMode > 0) noteSupportStat(a, inst, 'escapementBridge', this.time, bashTags);
-        const effAspect: SyzygyAspect = bridgeMode >= 1.5 ? 'alternate'
-          : (bashTags.has('cold') || bashTags.has('chaos')) && !(bashTags.has('fire') || bashTags.has('lightning')) ? 'lunar'
-          : (bashTags.has('cold') || bashTags.has('chaos')) ? 'equinox' : 'solar';
-        const swingStat = Math.max(0.25, a.sheet.get('syzygySwing', bashTags, bashExtra));
-        if (swingStat !== 1) noteSupportStat(a, inst, 'syzygySwing', this.time, bashTags);
-        const cwBonus = Math.max(0, a.sheet.get('counterweightBonus', bashTags, bashExtra));
-        if (cwBonus > 0) noteSupportStat(a, inst, 'counterweightBonus', this.time, bashTags);
-        const pole = resolveSyzygyPole(effAspect, a.syzygyNeedle, a.syzygyEscapementFlip);
-        a.syzygyEscapementFlip = pole === 'solar';
-        const syzStep = stepSyzygyNeedle(a.syzygyNeedle, pole, SYZYGY_CFG.bridgeSwing, swingStat, cwBonus, 1, SYZYGY_CFG.totalityResetNeedle);
-        bashMult *= syzStep.reboundMult;
-        a.syzygyNeedle = syzStep.nextNeedle;
-        a.syzygyIdleFor = 0;
-        a.syzygyLastInst = inst;
-        a.syzygyLastPole = pole;
-        bashSyzygyTransit = syzStep.crossedZero;
-        bashSyzygyTotality = syzStep.reachedTotality;
+      const bridge = a.sheet.get('escapementBridge',bashTags,bashExtra);
+      if (!a.construct && instanceCastMode(inst) === 'guard' && bridge > 0) {
+        if (bridge < 1.5) this.horologeSwing(a,inst,bashMult);
+        else {
+          const pole = resolveSyzygyPole('alternate',a.syzygyNeedle,a.syzygyEscapementFlip);
+          a.syzygyEscapementFlip = pole === 'solar';
+          this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*a.sheet.get('syzygySwing',bashTags,bashExtra),bashTags.has('spell') ? 'spell' : 'strike',bashMult);
+        }
       }
     }
     if (bashTags.has('cultivar')) {
@@ -51650,14 +51775,6 @@ export class World {
       if (!fullCircle
         && Math.abs(angleDiff(a.facing, angleTo(a.pos, e.pos))) > arcRad / 2) continue;
       this.resolveHit(a, inst, e, bashMult, 0, flat, true, false, hitEffects);
-    }
-    const bashAoeScale = Math.max(0.35, a.sheet.get('aoeRadius', bashTags, bashExtra));
-    const bashAim = vec(a.pos.x + Math.cos(a.facing) * Math.min(reach, 80), a.pos.y + Math.sin(a.facing) * Math.min(reach, 80));
-    if (bashSyzygyTransit) {
-      this.triggerEquinoxTransit(a, inst, a.pos, bashAim, 1, 1, bashAoeScale, a.tier, inst.def.color);
-    }
-    if (bashSyzygyTotality) {
-      this.triggerSyzygyTotality(a, inst, bashSyzygyTotality, a.pos, bashAim, 1, bashAoeScale, a.tier, inst.def.color);
     }
     this.flashes.push({
       pos: vec(a.pos.x, a.pos.y), radius: reach, color: inst.def.color,
@@ -51736,6 +51853,7 @@ export class World {
     } else {
       target.push = { vx, vy, caster, inst };
     }
+    if (caster && inst && !opts?.noAuthority) this.compassInk.markShove(target,caster,inst);
   }
 
   /** Scratch for the bowling-lane slam sweep (actorsNear contract). */
@@ -51778,6 +51896,7 @@ export class World {
       }
     }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
+    this.magnetism.collect(a.pos, a.tier);
     const out: { clamped?: boolean; shieldDealt?: number } = {};
     const taken = mitigateTyped(a, { physical: frac * a.maxLife() }, { out });
     debitLife(a, taken, 'Collision', 'physical', caster?.name, false, out.shieldDealt);
@@ -51848,6 +51967,7 @@ export class World {
       // heartbeat ago is still a wall, not a hole.
       if (this.time >= b.slamIcdUntil) {
         b.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
+        this.magnetism.collect(b.pos, b.tier);
         // The struck body's share of the mover's momentum — hostile-authored
         // (or the impact.casterless dial for authorless movers), mitigated,
         // credited where an author exists (a chain kill pays the original
@@ -51916,6 +52036,16 @@ export class World {
 
   private isNavPricedGround(kind: string): boolean {
     return kind === 'water' || regionPathCost(kind) !== 1;
+  }
+
+  magneticTerrainLifetime(point: Vec2, tier: number, kind: string): number | undefined {
+    let remaining: number | undefined;
+    for (const item of this.tempGrounds) {
+      const d = item.doodad;
+      if ((d.tier ?? 0) === tier && d.kind === kind && dist(point, d.pos) <= d.radius)
+        remaining = Math.max(remaining ?? 0, item.remaining);
+    }
+    return remaining;
   }
 
   addTempGround(pos: Vec2, kind: string, radius: number, duration: number,
@@ -52321,6 +52451,7 @@ export class World {
       caster, inst, color: healField ? '#8ae0a8' : inst.def.color,
       delay: 0, exploded: true,
       linger,
+      sustain: !healField && !zoneEmit && socketSpec(inst,'fieldSustain') ? { base: linger } : undefined,
       tickInterval: 0.5, tickTimer: 0.5,
       shape: caster.sheet.get('aoeShape', tags, extra),
       facing: caster.facing,
@@ -52832,6 +52963,7 @@ export class World {
       life: caster.overdrive.life && caster.life <= cost.life ? 0 : Math.max(0, cost.life),
     };
     caster.payCost(cost);
+    if (paid.mana && !caster.construct) this.celestial.bank(caster,paid.mana);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
     if (paid.mana > 0) {
       const mtw = caster.sheet.get('manaSpentToWard', skillContextTags(inst), instanceMods(inst));
@@ -52877,7 +53009,7 @@ export class World {
    *  sympathy echo itself (an echo never re-events; chains die by
    *  construction). `tags` carry the source skill's tags so tag-filtered
    *  links (the flask bonds) read instant restores as they read pours. */
-  private applyRestore(
+  applyRestore(
     target: Actor,
     fx: { resource: 'life' | 'mana' | 'es' | 'poise'; amount: number; resetEsDelay?: boolean },
     opts?: { noEvent?: boolean; tags?: SkillTag[]; feedingCue?: import('../data/feedingCues').FeedingCueSpec | false },
@@ -53131,6 +53263,7 @@ export class World {
       }
       if (!next) break;
       scale *= 0.75;
+      this.writInk.hazard(caster,inst,target,from.tier,from.pos,next.pos);
       // A momentary mending arc (the discharge-zap visual pattern).
       this.tethers.push({
         a: from, b: next, owner: caster, skillId: inst.def.id, link: 'zap',
@@ -53650,7 +53783,27 @@ export class World {
     }
   }
 
-  private resolveHit(
+  private readonly compassStatusReceipt = (target: Actor, id: string, casterId?: number): void => {
+    const art = target.statusArt;
+    const attributed = art && (casterId === undefined || casterId === art.owner.id);
+    this.compassInk.status(target,id,attributed ? art.owner : undefined,attributed ? art.inst : undefined);
+  };
+
+  withStatusArt<T>(caster:Actor, inst:SkillInstance, target:Actor, apply:()=>T):T {
+    if (!target.statusReceipt && !socketSpec(inst,'fluxImprint')) return apply();
+    target.statusReceipt = this.compassStatusReceipt;
+    const prior = target.statusArt;
+    target.statusArt = {owner:caster,inst};
+    try { return apply(); } finally { target.statusArt = prior; }
+  }
+
+  private resolveHit(...args: Parameters<World['resolveArtHit']>): void {
+    const [caster,inst,target] = args;
+    if (!target.statusReceipt && !socketSpec(inst,'fluxImprint')) return this.resolveArtHit(...args);
+    this.withStatusArt(caster,inst,target,()=>this.resolveArtHit(...args));
+  }
+
+  private resolveArtHit(
     caster: Actor, inst: SkillInstance, target: Actor,
     dmgMult = 1, depth = 0,
     flatBonus?: Partial<Record<DamageType, number>>,
@@ -53660,6 +53813,12 @@ export class World {
     hitOrigin?: Vec2, hitTier?: number,
     fuseStealthed = false, damageElement?: DamageType,
   ): void {
+    if (inst.def.id === 'amber_discharge') {
+      let hits = this.amberHits.get(caster);
+      if (!hits) this.amberHits.set(caster, hits = new WeakMap());
+      if (depth && (hits.get(target) ?? 0) > this.time) return;
+      hits.set(target, this.time + .27);
+    }
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
     if (target.seamlessSleep) this.wakeSeamlessActor(target);
     if (this.seamlessSurfaceActive && target.team === 'enemy' && target.homeRegionId) {
@@ -54006,7 +54165,17 @@ export class World {
       if (riposte && depth === 0 && (def.delivery.type !== 'ground' || !def.delivery.lingerDuration || def.delivery.hitOnce) && caster.team !== target.team && !caster.dead && !caster.invulnerable
         && raw > 0 && sameStory(target, caster) && dist(target.pos, caster.pos) <= target.radius + caster.radius + 54 * target.sheet.get('catchRadius', skillContextTags(riposte.inst), instanceMods(riposte.inst))
         && this.lineOfFire(target.pos, caster.pos, target.tier)) packet.leydenCounter = true;
+      const shareWritHit = this.writInk.sharePacket(caster,inst,target,packet.amounts);
       const result = applyHit(caster, target, packet);
+      if (!result.evaded && !result.immune && (!result.blocked || result.total>0 || result.shieldDealt)) shareWritHit?.();
+      if (!result.evaded && !result.blocked && !result.immune && (result.total > 0 || result.shieldDealt)) {
+        if (!depth && !fromFuse && !inst.def.writ && !(def.delivery.type==='ground' && def.delivery.lingerDuration && !def.delivery.hitOnce))
+          this.writInk.direct(caster,inst,target,dominantTypeOf(packet.amounts) ?? 'physical');
+        if (def.delivery.type === 'target' && this.compassInk.hasSparks)
+          this.compassInk.strikeSparks(caster,inst,target.tier,(p,r)=>dist(p,target.pos)<=target.radius+r,
+            ()=>predominantDamageType(packet.amounts) === 'lightning');
+        this.compassInk.plantSpark(caster,inst,target,hitOrigin ?? caster.pos);
+      }
       const wardRate = socketSpec(inst, 'lightningWard');
       if (wardRate && !caster.dead && (packet.amounts.lightning ?? 0) > 0) {
         const typed = result.mitigatedAmounts ?? result.receivedAmounts ?? {};
@@ -54060,6 +54229,11 @@ export class World {
         }
       }
       if (result.evaded) {
+        if (!depth && target.activeAuras.size && (def.delivery.type === 'melee' || def.tags.includes('melee'))) {
+          const attempt = this.meleeIntent.get(caster);
+          if (attempt?.target === target && attempt.inst === inst && attempt.at === this.time)
+            this.fireParthianCounter(target, caster);
+        }
         this.flashes.push(combatCueFlash(target.pos, 'evade', target.radius, angleTo(target.pos, caster.pos)));
         // The evader's rewards: the deterministic lifeOnEvade floor plus
         // their own 'evade' procs (global sheet — golden rule 3).
@@ -54612,6 +54786,7 @@ export class World {
         const cg = instanceContagion(inst);
         if (cg && (dealt > 0 || afflictionCarry > 0) && !caster.dead) {
           const chain = inst.state?.contagion;
+          if (chain?.from && !chain.seen.has(target.id)) this.writInk.hazard(caster,inst,chain,target.tier,chain.from,target.pos);
           const gen = chain?.gen ?? 0;
           const lid = Math.min(CONTAGION_CFG.maxGenerations,
             cg.maxGenerations ?? CONTAGION_CFG.maxGenerations);
@@ -54657,7 +54832,8 @@ export class World {
             if (dd <= bd) { bd = dd; best = e; }
           }
           if (s && best) {
-            this.transferStatuses(target, best, [s], 'Carrier Strain', strain, 'carrierTransfer');
+            if (this.transferStatuses(target, best, [s], 'Carrier Strain', strain, 'carrierTransfer'))
+              this.writInk.hazard(caster,inst,s,target.tier,target.pos,best.pos);
           }
         }
       }
@@ -56402,6 +56578,7 @@ export class World {
             rupture, ruptureType, ruptureFuse: rupture && sdef?.dischargeOnHit ? true : undefined,
             ruptureRadius: rupture !== undefined ? 90 * caster.sheet.get('aoeRadius', tags, extra) : undefined,
             stacksBonus: stacksBonusFor(fx.status),
+            skillId: this.writStatusArtId(inst),
             ...this.summonArts.statusSource(caster, inst),
             ...(inst.cohortCast?.statusKey ? { sourceKey: inst.cohortCast.statusKey } : {}),
             casterId: fx.status === 'taunted' && caster.summonShell && caster.owner ? caster.owner.id : caster.id,
@@ -56414,6 +56591,7 @@ export class World {
             power: STATUS_DEFS[fx.status]?.dotType ? undefined : potencyFor(fx.status),
           });
           if (!acceptedStatus) continue;
+          this.bindInscribedStatus(caster,inst,target,effStatus);
           this.projectileArts.applied(inst, target, fx.status, priorArt);
           // Applying a status is a trigger (Bloodletter's Rhythm).
           this.rollStatusProcs(caster, inst, target, fx.status, tags, extra, depth);
@@ -56510,7 +56688,10 @@ export class World {
               if (!sameStory(e, target)) continue; // (the sovereignty gate)
               if (e === target || spread >= cap) continue;
               if (dist(target.pos, e.pos) - e.radius > radius) continue;
-              if (this.transferStatuses(target, e, carried, def.name, fx, 'carrierTransfer')) spread++;
+              if (this.transferStatuses(target, e, carried, def.name, fx, 'carrierTransfer')) {
+                spread++;
+                this.writInk.hazard(caster,inst,target,target.tier,target.pos,e.pos);
+              }
             }
           }
         }
@@ -56664,6 +56845,7 @@ export class World {
           propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
           stacksBonus: stacksBonusFor(sid),
           casterId: caster.id,
+          skillId: this.writStatusArtId(inst),
           ...this.summonArts.statusSource(caster, inst),
             ...(inst.cohortCast?.statusKey ? { sourceKey: inst.cohortCast.statusKey } : {}),
           brood: instanceBrood(inst),
@@ -56673,6 +56855,7 @@ export class World {
           popBonus: caster.sheet.get('popPower_' + sid, tags, extra) || undefined,
         });
         if (!acceptedStatus) continue;
+        this.bindInscribedStatus(caster,inst,target,sid);
         this.projectileArts.applied(inst, target, sid, priorArt);
         // Stat-granted applications trigger statusApply procs too.
         this.rollStatusProcs(caster, inst, target, sid, tags, extra, depth);
@@ -56686,14 +56869,24 @@ export class World {
     // IRONS OF THE TELLURIC COMPASS — Alternating Halo Poles, Compass Maul Push/Pull & Dipolar Imprint:
     if (dealt >= 0 && depth <= 4 && !target.dead && !target.invulnerable && !target.construct?.breakable) {
       const telSpec = resolvedTelSpec;
+      if (telSpec?.kind === 'terrella' && depth === 0) this.magnetism.brand(caster,inst,target,dmgMult);
+      const lance = this.lanceContact;
+      if (telSpec?.kind === 'lance' && lance?.victim === target && depth === 0 && target.statuses.some(s=>s.id==='boreal_pole')) {
+        this.magnetism.embed(target,lance.projectile.dir,lance.projectile.pos,6*durScale);
+      }
+      if (!preHitPole && (telSpec?.kind === 'maul' || telSpec?.kind === 'filings')) {
+        const pole = chance(.5) ? 'boreal_pole' : 'austral_pole';
+        this.prepareTelluricPoleApplication(caster,inst,target,pole,tags,extra,target.tier,depth);
+        target.applyStatus(pole,0,durScale,caster.name,{casterId:caster.id,stacksBonus:stacksBonusFor(pole),power:potencyFor(pole)});
+      }
       if (telSpec?.kind === 'maul') {
         const forceStat = Math.max(0.2, caster.sheet.get('telluricForce', tags, extra));
         if (forceStat > 1) noteSupportStat(caster, inst, 'telluricForce', this.time, tags);
-        const baseImp = 115 * forceStat * (telSpec.impulseScale ?? 1);
+        const baseImp = 300 * forceStat * (telSpec.impulseScale ?? 1);
         const maulPole: TelluricPole = telSpec.pole === 'boreal_pole' ? 'boreal_pole' : 'austral_pole';
         const oppPole = oppositeTelluricPole(maulPole);
-        if (preHitPole === oppPole) {
-          // Opposite pole on victim: drag violently INWARD toward caster!
+        if ((preHitPole ?? target.statuses.find(s => isTelluricPole(s.id))?.id) === oppPole) {
+          // The target’s existing pole sets the direction of the shove.
           this.pushActor(target, angleTo(target.pos, caster.pos), baseImp * 0.85, caster, inst);
         } else {
           // Same pole (or freshly stamped): hurl OUTWARD toward walls!
@@ -56706,7 +56899,7 @@ export class World {
         }
       }
       const hadAuthoredPoleFx = effects.some(e => e.type === 'status' && isTelluricPole(e.status));
-      if (telSpec?.pole === 'alternate' && !hadAuthoredPoleFx) {
+      if (telSpec?.pole === 'alternate' && telSpec.kind !== 'filings' && telSpec.kind !== 'terrella' && !hadAuthoredPoleFx) {
         caster.dipolarFlip = !caster.dipolarFlip;
         const altPole: TelluricPole = caster.dipolarFlip ? 'boreal_pole' : 'austral_pole';
         this.prepareTelluricPoleApplication(caster, inst, target, altPole, tags, extra, target.tier, depth);
@@ -56731,7 +56924,7 @@ export class World {
       }
       // SCALES OF THE SYZYGY — Adaptive Equinox & Alternating Blade status riders:
       const hitSyzSpec = instanceSyzygy(inst);
-      if (hitSyzSpec && (hitSyzSpec.kind === 'vespers' || hitSyzSpec.kind === 'blade')) {
+      if (inst.def.ultimate && hitSyzSpec && (hitSyzSpec.kind === 'vespers' || hitSyzSpec.kind === 'blade')) {
         const castPole = (this.resolvingSyzygyZoneInst === inst ? this.resolvingSyzygyPole : undefined)
           ?? caster.syzygyLastPole ?? 'solar';
         if (castPole === 'lunar' && !effects.some(e => e.type === 'status' && e.status === 'penumbra_marked' && e.chance === undefined)) {
@@ -57012,6 +57205,7 @@ export class World {
     this.challenges.afterHit(caster, inst, target, dealt, depth, dmgMult);
     this.attackSequences.landed(caster, inst, target, dealt, packet.amounts.physical ?? 0, depth);
     if (dealt > 0) {
+      if (depth === 0 && this.unboundWrits.length && !inst.def.tags.includes('writ')) this.conductWritStrike(caster, target, this.writContactShot);
       if (depth === 0) this.companionBonds.onHit(caster, inst, target);
       const spentContext = [...skillContextTags(inst)];
       caster.spendBuffs('hit', spentContext, def.id);
@@ -58515,15 +58709,15 @@ export class World {
       if (!sdef) continue;
       const at = !c.host.dead ? vec(c.host.pos.x, c.host.pos.y) : c.at;
       const minted: SkillInstance = c.sourceInst && c.sourceInst.def.id === sdef.id
-        ? { ...c.sourceInst, state: { contagion: { gen: c.gen, seen: c.seen } } }
+        ? { ...c.sourceInst, state: { contagion: { gen: c.gen, seen: c.seen, from: at } } }
         : c.sourceInst
           ? {
             ...this.mintMetaInstance(c.caster, c.sourceInst, c.skillId),
             comboTreeMods: this.inheritedTreeMods(c.sourceInst),
             followUpHost: c.sourceInst.followUpHost ?? (c.sourceInst.treeNodes?.length ? c.sourceInst : undefined),
-            state: { contagion: { gen: c.gen, seen: c.seen } },
+            state: { contagion: { gen: c.gen, seen: c.seen, from: at } },
           }
-          : { ...makeSkillInstance(sdef, c.level), state: { contagion: { gen: c.gen, seen: c.seen } } };
+          : { ...makeSkillInstance(sdef, c.level), state: { contagion: { gen: c.gen, seen: c.seen, from: at } } };
       this.executeSkill(c.caster, minted, vec(at.x, at.y), {
         targetInfo: { pos: vec(at.x, at.y), actor: !c.host.dead ? c.host : undefined },
         dmgMult: c.damageScale,
@@ -58953,6 +59147,7 @@ export class World {
     if (actor.dying) return;
     actor.dying = true;
     try {
+      if (actor.construct && actor.owner && actor.summonInst) this.writInk.hazard(actor.owner,actor.summonInst,actor,actor.tier,actor.pos);
       this.runDeath(actor, silent, killer, departure, terminalEffect);
     } finally {
       actor.dying = false;
@@ -59165,6 +59360,7 @@ export class World {
     // body waits for a lingering ally or its keeper's whistle. Nothing in
     // the death ladder applies — no bounty, no rules, no corpse (it is not
     // a corpse). A deliberate release clears the flag first and dies plain.
+    if (actor.caparisonSteed?.borrowed) this.departSteed(actor);
     if (actor.companion && !silent) {
       actor.downed = true;
       actor.life = 0;
@@ -59538,8 +59734,13 @@ export class World {
           const span = s.total ?? STATUS_DEFS[s.id]?.duration ?? 1;
           e.applyStatus(s.id, s.dps, span / (STATUS_DEFS[s.id]?.duration || 1), s.sourceName,
             { propagates: true, rupture: s.rupture, ruptureType: s.ruptureType, ruptureRadius: s.ruptureRadius, ruptureFuse: s.ruptureFuse,
-              casterId: s.casterId, leech: s.leech, brood: s.brood, power: s.power,
-              transfer: { donor: actor, remaining: span, peak: s.bankPeak, accepted: () => { spread++; } } });
+              casterId: s.casterId, skillId:s.skillId, leech: s.leech, brood: s.brood, power: s.power,
+              transfer: { donor: actor, remaining: span, peak: s.bankPeak, accepted: recipient => {
+                spread++;
+                const owner=s.casterId!==undefined?this.actorById(s.casterId):undefined;
+                const art=owner?.skills.find(i=>i && i.def.id===s.skillId);
+                if (owner && art) this.writInk.hazard(owner,art,s,actor.tier,actor.pos,recipient.pos);
+              } } });
         }
         if (spread > 0) {
           this.flashes.push({ fx: mechanicBurst('spreadStatus'), recoveryCueTier: actor.tier, pos: vec(actor.pos.x, actor.pos.y), radius: 170, color: '#78c878', life: 0.25, maxLife: 0.25 });
@@ -62211,6 +62412,7 @@ export class World {
     let slabT = slabOn ? performance.now() : 0;
     this.time += dt;
     this.martial.update(dt);
+    this.compassInk.update();
     this.codexSightings.update(this, dt);
     this.summonPacts.update(dt);
     this.battleDoctrines.update();
@@ -62803,8 +63005,9 @@ export class World {
         }
       }
       // Duration-based minions expire naturally (and may respawn if persistent).
-      if (a.lifespan > 0) {
+      if (a.lifespan > 0 && a.caparisonSteed?.phase !== 'approaching') {
         a.lifespan -= dt;
+        if (a.lifespan <= 0 && a.caparisonSteed) { this.departSteed(a); continue; }
         if (a.lifespan <= 0) {
           if (!a.presenceBadge) this.flashes.push({
             fx: worldMoment('summonExpires'), recoveryCueTier: a.tier,
@@ -62862,7 +63065,15 @@ export class World {
       if (this.summonDotShares.length) this.summonDotShares.length = 0;
       this.trackDeedDot = this.metaProgressionActive() && !a.dead && a.life > 0
         && (this.deedEnemy(a) || (a === this.player && this.hasDeedEnemyNearby()));
-      const dot = a.updateTimers(dt, rawDt, this.collectDeedDot);
+      const dot = a.updateTimers(dt,rawDt,this.collectDeedDot,this.writInk.hasPairs ? (s,amount,type)=>{
+        if (s.skillId===undefined || s.casterId===undefined) return amount;
+        const owner=this.actorById(s.casterId);
+        const peer=owner && this.writInk.partner(owner,s.skillId,a);
+        if (!peer || !owner) return amount;
+        applyDot(peer,amount*.25,type==='untyped'?undefined:type,undefined,{effect:'Double Indictment',source:owner.name,periodic:true});
+        if (peer.life<=0 && !peer.dead) this.kill(peer,false,owner);
+        return amount*.75;
+      }:undefined);
       // World-space procPopEvents survive a lethal payout and replicate as flashes.
       for (const procCue of a.procPopEvents) {
         const style = procCueStyle(procCue.profile ?? 'blood');
@@ -63240,6 +63451,7 @@ export class World {
       // Rupture supports: statuses that expired this frame may detonate.
       if (a.expiredStatuses.length) {
         for (const s of a.expiredStatuses) {
+          this.writStatusDeparted(a,s);
           if (releasesOnEnd(s, 'expiry')) this.ruptureStatus(a, s, 'expiry');
         }
         a.expiredStatuses.length = 0;
@@ -63270,6 +63482,9 @@ export class World {
               type: el, crit: s.crit, attacker: s.casterId === undefined ? undefined : this.actorById(s.casterId),
             });
             if (kin.life <= 0 && !kin.dead) this.kill(kin);
+            const source=s.casterId!==undefined?this.actorById(s.casterId):undefined;
+            const art=s.skillId && source?.skills.find(i=>i?.def.id===s.skillId);
+            if (source && art) this.writInk.hazard(source,art,s,a.tier,a.pos,kin.pos);
             this.flashes.push(mechanicLink('fulgurArc', a, kin, STATUS_DEFS[s.id]?.color));
           }
         }
@@ -63455,6 +63670,7 @@ export class World {
         const poolTotal = a.maxMana() + a.maxEs();
         let drain = poolTotal * drainPct;
         const fromMana = Math.min(a.mana, drain);
+        this.celestial.recordPayment(a, fromMana);
         a.mana -= fromMana; drain -= fromMana;
         const fromEs = Math.min(a.es, drain);
         a.es -= fromEs;
@@ -64347,9 +64563,12 @@ export class World {
         const inst = (a as Actor & { dashSkill?: SkillInstance }).dashSkill;
         const dashRider = (a as Actor & { dashRider?: Actor }).dashRider ?? a;
         const dashMult = (a as Actor & { dashMult?: number }).dashMult ?? 1;
-        const capSpec = inst ? instanceCaparison(inst) : undefined;
         const dd = inst ? instanceDelivery(inst) : undefined;
-        const dashSpec = dd?.type === 'dash' ? dd : undefined;
+        const charge = inst && instanceCaparison(inst)?.kind === 'charge' ? instanceCaparison(inst) : undefined;
+        const stampede = !!inst && a.caparisonSteed?.phase === 'companion' && a !== dashRider &&
+          instanceEffects(inst).some(fx => fx.type === 'caparisonCommand' && fx.mode === 'vault');
+        const dashSpec: import('./skills').DashDelivery | undefined = dd?.type === 'dash' ? dd : stampede
+          ? { type: 'dash', speed: a.dash.speed, distance: 115, width: 8 } : undefined;
         const hits = (a as Actor & { dashHits?: Set<number> }).dashHits;
         const visualFrom = { ...a.pos }, visualTier = a.tier;
         const step = a.dash.speed * Math.min(dt, Math.max(0, a.dash.remaining));
@@ -64363,7 +64582,7 @@ export class World {
         }
         if (inst && hits && dashSpec && dashSpec.width > 0) {
           for (const enemy of this.enemiesOf(dashRider)) {
-            if (hits.has(enemy.id)) continue;
+            if (hits.has(enemy.id) || !sameStory(a, enemy)) continue;
             // SEGMENT FABRIC: the corridor clips the nearest hittable body.
             const nb = nearestBody(enemy, a.pos);
             if (dist(a.pos, nb.pos) - nb.r <= dashSpec.width / 2 + a.radius) {
@@ -64373,16 +64592,12 @@ export class World {
               // arrival is the bite, not the trip past).
               const dashFlat = (a as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat;
               this.resolveHit(dashRider, inst, enemy, (dashSpec.corridorScale ?? 1) * dashMult, undefined, dashFlat);
-              if (capSpec?.kind === 'charge' && !enemy.dead) {
-                enemy.applyStatus('hoof_trampled', 0, 1, inst.def.name, { casterId: dashRider.id, skillId: inst.def.id });
+              if (!enemy.dead) {
+                if (stampede || charge) enemy.applyStatus('hoof_trampled', 0, 1, inst.def.name, { casterId: dashRider.id, skillId: inst.def.id });
                 const trampleF = dashRider.sheet.get('trampleForce', skillContextTags(inst), instanceMods(inst));
-                if (trampleF > 1) noteSupportStat(dashRider, inst, 'trampleForce', this.time);
-                this.pushActor(enemy, a.dash.dir, 68 * trampleF * (capSpec.impulseScale ?? 1), dashRider, inst);
-              } else if (!enemy.dead) {
-                const trampleF = dashRider.sheet.get('trampleForce', skillContextTags(inst), instanceMods(inst));
-                if (trampleF > 1 || a !== dashRider) {
+                if (trampleF > 1 || a !== dashRider || charge) {
                   if (trampleF > 1) noteSupportStat(dashRider, inst, 'trampleForce', this.time);
-                  this.pushActor(enemy, a.dash.dir, 48 * trampleF, dashRider, inst);
+                  this.pushActor(enemy, a.dash.dir, (charge ? 68 * (charge.impulseScale ?? 1) : stampede ? 16 : 48) * trampleF, dashRider, inst);
                 }
               }
               const carry = dashSpec.onContact;
@@ -64741,6 +64956,7 @@ export class World {
         // slams through — or is arrested by — bodies in its path. Swept
         // BEFORE the wall verdict so a plow that sheds speed below the
         // impact gate honestly arrives soft.
+        this.compassInk.moveShove(a,from,a.pos,speed,dt,PUSH_DAMPING);
         if (speed >= MASS_CFG.slam.minSpeed) this.sweepBodySlam(a, p, speed);
         // FORCED displacement (the shove in flight): the one lane a hostile
         // can truly be put past a pit's lip — the pitfall fabric's descend
@@ -64819,6 +65035,28 @@ export class World {
     this.updateEvaporation(dt);
     this.updatePendingBursts();
     this.updatePendingContagions();
+    this.magnetism.update(dt, (foe,b) => {
+      if (foe.invulnerable || !this.hostileTo(b.caster, foe, b.tier)) return;
+      const {bands}=skillDamageBands(b.caster,b.inst);
+      let total=0;
+      for(const type of DAMAGE_TYPES){
+        const band=bands[type];
+        if(!band) continue;
+        const raw=(band.lo+band.hi)*.5*b.scale;
+        const rawPeer=this.writInk.partner(b.caster,b.inst.def.id,foe);
+        const peer = rawPeer && !rawPeer.invulnerable && this.hostileTo(b.caster, rawPeer, b.tier) ? rawPeer : undefined;
+        if (peer) {
+          applyDot(peer,raw*.25*(1-resistValue(peer,type)),type);
+          if (peer.life<=0 && !peer.dead) this.kill(peer,false,b.caster);
+        }
+        const damage=raw*(peer ? .75 : 1)*(1-resistValue(foe,type));
+        total+=applyDot(foe,damage,type,undefined,{effect:b.inst.def.name,source:b.caster.name,periodic:true});
+      }
+      if(total>0) this.damageText(foe,total,b.inst.def.color,undefined,b.inst.def.name,foe.pos,undefined,{attacker:b.caster,cadence:'dot'});
+      if(foe.life<=0 && !foe.dead) this.kill(foe,false,b.caster);
+    },
+      (z,p) => this.zoneHas(z,p,0) && !zoneHoleSpares(z,p,0)
+        && !(z.edgeFrac && dist(z.pos,p) < z.radius*z.edgeFrac));
     this.updateTerrainEffects(dt);
     this.updateScorch(dt);
     this.updateWindchill(dt);
@@ -64921,6 +65159,10 @@ export class World {
     // riders' seats still win the frame.
     this.updateMounts();
     this.updateCaparisons(dt);
+    this.cavalry.update(dt);
+    this.saddleInk.tick();
+    this.celestial.tick();
+    this.skyInk.tick(dt);
     this.updateSyzygyPendulums(dt);
     this.updateLeydenVessels(dt);
     this.updateSummonShells();
@@ -66018,7 +66260,7 @@ export class World {
   private seamlessAwakeTail: Actor | null = null;
   private seamlessAwakeRev = -1;
 
-  private awakeActorPool(): readonly Actor[] {
+  awakeActorPool(): readonly Actor[] {
     if (!this.seamlessSurfaceActive) return this.actors;
     const actors = this.actors;
     const n = actors.length;
@@ -67647,12 +67889,8 @@ export class World {
       if (armSpec && c.summonInst) {
         this.updateArmatureConstruct(c, armSpec, dt);
       }
-      const telSpec = c.summonInst ? instanceTelluric(c.summonInst) : undefined;
-      if (telSpec?.kind === 'terrella' && c.summonInst) {
-        this.updateTerrellaConstruct(c, telSpec, dt);
-      }
       const syzOrrerySpec = c.summonInst ? instanceSyzygy(c.summonInst) : undefined;
-      if (syzOrrerySpec?.kind === 'orrery' && c.summonInst) {
+      if (syzOrrerySpec?.kind === 'orrery' && !syzOrrerySpec.wellRadius && c.summonInst) {
         this.updateArmillaryConstruct(c, syzOrrerySpec, dt);
       }
       const culFloraSpec = c.summonInst ? instanceCultivar(c.summonInst) : undefined;
@@ -68081,7 +68319,9 @@ export class World {
         const def = aura.inst.def;
         const extra = instanceMods(aura.inst);
         const ad = instanceDelivery(aura.inst);
-        const d = ad.type === 'aura' ? ad : null;
+        const upkeep = instanceCaparison(aura.inst)?.counterUpkeep;
+        if (upkeep && bearer.kind === 'player' && !bearer.skills.includes(aura.inst)) { this.deactivateAura(bearer, skillId); continue; }
+        const d = ad.type === 'aura' ? ad : upkeep ? this.counterStance(upkeep) : null;
 
         // Duration & upkeep
         if (aura.remaining !== Infinity) {
@@ -68107,7 +68347,9 @@ export class World {
             + (d.upkeep.manaPctMaxPerSec ? bearer.maxMana() * d.upkeep.manaPctMaxPerSec : 0)
             + (d.upkeep.manaPctCurPerSec ? bearer.mana * d.upkeep.manaPctCurPerSec : 0);
           if (manaDrain > 0) {
-            bearer.mana -= manaDrain * rampMul * dt;
+            const bill = Math.min(bearer.mana, manaDrain * rampMul * dt);
+            this.celestial.recordPayment(bearer, bill);
+            bearer.mana -= bill;
             if (bearer.mana <= 0) { bearer.mana = 0; this.deactivateAura(bearer, skillId); continue; }
           }
           if (d.upkeep.lifeFractionPerSec) {
@@ -68295,6 +68537,7 @@ export class World {
       a.untargetable = L.wasUntargetable;
       a.leap = undefined;
       this.actorGridRev++;
+      if (L.vault) continue;
       // THE SIGIL ON THE SLAM (minter round 2): the landing wears the
       // melee grammar — square covers the crater's corners, triangle
       // drives a pointed wedge along the landing facing. Drawn == tested.
@@ -71515,7 +71758,8 @@ export class World {
       // GRID-sourced region (Phase 3: void/deep_water/air_pocket/…).
       if (hasGrid) {
         const sampled = this.walk!.regionAt?.(a.pos.x, a.pos.y);
-        const gk = (regionKind(sampled)?.tier ?? 0) === a.tier ? sampled : undefined;
+        const shifted = sampled && this.magnetism.displacedTerrain(a.pos,a.tier,sampled);
+        const gk = !shifted && (regionKind(sampled)?.tier ?? 0) === a.tier ? sampled : undefined;
         const prevR = a.gridRegion;
         a.gridRegion = gk;
         if (gk !== prevR) regionKind(prevR)?.onExit?.(a, this);
@@ -72009,6 +72253,15 @@ export class World {
       return;
     }
     updateCastAim(a);
+    if (a.mountId !== undefined) {
+      const legal = this.saddleAim(a, cs.inst, cs.aim);
+      if (legal !== cs.aim || instanceCaparison(cs.inst)?.kind === 'lance') a.facing = angleTo(a.pos, legal);
+      if (instanceCaparison(cs.inst)?.kind === 'lance') {
+        cs.lanceHits ??= new Set();
+        this.lancePass(a, cs.inst, a.pos, angleTo(a.pos, legal), a.tier, cs.baseMult * 0.32 *
+          a.sheet.get('caparisonGain', skillContextTags(cs.inst), instanceMods(cs.inst)), false, cs.lanceHits);
+      }
+    }
     // Pause Unleash seal accrual while actively holding/casting so neither
     // interruptions nor thin fizzles eat prior seals OR bank free seals mid-hold.
     if (!a.construct && cs.inst.state) {
@@ -72384,6 +72637,7 @@ export class World {
         }
         if (!cs.held || a.dead) {
           this.channelFormations.release(a, cs);
+          if (cs.inst.def.caparison?.kind === 'hook' && !a.dead) this.cavalry.release(a, cs);
           if(!a.dead)this.frameArts.release(a,cs.inst);
           const rel = ch.release;
           const heldT = cs.channelTime ?? 0;
@@ -72769,6 +73023,7 @@ export class World {
           }
           this.executeSkill(a, cs.inst, cs.aim, {
             leydenSequence: cs.leydenSequence,
+            counterTarget: cs.counterTarget,
             dmgMult: (cs.empowered ?? 1) * cs.baseMult,
             repeat: cs.mode === 'multitude' ? Math.max(1, cs.presses ?? 1) : (cs.bankSteps ?? 1),
             targetInfo,
@@ -72859,16 +73114,19 @@ export class World {
       c.dead && !(c.construct?.spentDevice && !c.owner?.dead);
     for (let i = this.pendingSalvos.length - 1; i >= 0; i--) {
       const s = this.pendingSalvos[i];
-      if (repeatCasterGone(s.caster)) { this.pendingSalvos.splice(i, 1); continue; }
+      if (repeatCasterGone(s.caster) || (s.aimBearer && (s.aimBearer.dead || s.aimBearer.tier !== s.tier))) {
+        this.pendingSalvos.splice(i, 1);
+        continue;
+      }
       // A held caster's train holds with it (engine/timeflow.ts) — a frozen
       // crossbowman's salvo does not keep firing around the freeze.
       s.timer -= dt * this.timeflow.actorScale(s.caster);
       if (s.timer > 0) continue;
       s.timer += s.interval;
-      const aim = this.channelEffectiveAim(s.caster) ?? s.caster.aimPos ?? s.aim;
+      const aim = s.aimBearer?.pos ?? this.channelEffectiveAim(s.caster) ?? s.caster.aimPos ?? s.aim;
       const from = s.origin ?? s.caster.pos;
       this.spawnProjectile(s.caster, s.inst, vec(from.x, from.y),
-        angleTo(from, aim), { tier: s.tier, mult: s.mult, flat: s.flat });
+        angleTo(from, aim), { tier: s.tier, mult: s.mult, flat: s.flat, depth: s.depth });
       if (--s.shots <= 0) this.pendingSalvos.splice(i, 1);
     }
     // Sequence steps (AimSpec.sequence): deliver each baked bearing on its
@@ -73207,6 +73465,7 @@ export class World {
         // Delayed blinks (Warp) erupt on arrival too.
         if (pb.inst) {
           const source = this.movingPuppetOwner(pb.actor);
+          this.saddleInk.plant(source, pb.inst, pb.actor.pos, pb.actor.tier, pb.actor.facing);
           this.moveBlast(source, pb.inst, pb.actor.pos);
           this.dropLingerField(source, pb.inst, pb.actor.pos);
         }
@@ -73411,6 +73670,7 @@ export class World {
 
   /** Retire fields that captured the previous allocation. */
   private clearTreeFields(caster: Actor, inst: SkillInstance): void {
+    this.writInk.forget(caster,inst);
     for (const s of this.seats) {
       if ((s.actor === caster || s.home === caster) && s.home && s.actor.possession?.gemId === inst.def.id) {
         this.seatEject(s, 'press');
@@ -73424,7 +73684,7 @@ export class World {
     this.attackSequences.clear(caster, inst);
     this.projectileArts.clear(caster, inst);
     this.challenges.clear(caster, inst);
-    const ownsTreePayload = (candidate: SkillInstance) => candidate === inst || candidate.invocationHost === inst || candidate.followUpHost === inst || candidate.challengeHost === inst || candidate.guardArtsHost === inst || candidate.projectileHost === inst;
+    const ownsTreePayload = (candidate: SkillInstance) => candidate === inst || candidate.writSource === inst || candidate.invocationHost === inst || candidate.followUpHost === inst || candidate.challengeHost === inst || candidate.guardArtsHost === inst || candidate.projectileHost === inst;
     const embodiedSeat = this.seats.find(s => (s.actor === caster || s.home === caster) && !!s.home && s.actor.possession?.gemId === inst.def.id);
     const embodiedBody = embodiedSeat?.actor;
     if (embodiedSeat) this.seatEject(embodiedSeat, 'released');
@@ -73524,6 +73784,7 @@ export class World {
     // allocation retires that stance without paying a release attack.
     if (caster.casting?.inst === inst) caster.casting = null;
     if (caster.shellGuard?.fromAura === inst.def.id) caster.shellGuard = undefined;
+    this.magnetism.forget(caster,inst);
     if (caster.ferricHalo?.inst === inst) caster.ferricHalo = undefined;
     const prevWrits = this.unboundWrits.length;
     this.unboundWrits = this.unboundWrits.filter(b => b.caster !== caster || !ownsTreePayload(b.inst));
@@ -74690,7 +74951,17 @@ export class World {
     if (p.accel) p.speed = Math.max(40, p.speed * (1 + p.accel * dt));
     // TORPOR (dome 'slow'): the stall is worn for ONE frame — the dome
     // re-stamps it every frame the flight stays inside its bubble.
-    const step = p.speed * (p.stall ?? 1) * dt;
+    let travel = p.speed * (p.stall ?? 1) * dt;
+    if (p.bodyPole === 'lunar') {
+      travel = crescentTravel(p.traveled, (p.returnPhase ? p.range0 : undefined) ?? p.range, !!p.returnPhase, travel);
+    } else if (p.bodyPole === 'solar') {
+      const phase = p.returnPhase
+        ? 1 - clamp(p.traveled / Math.max(1, (p.range0 ?? p.range) * .40), 0, 1)
+        : clamp((p.traveled / Math.max(1, p.range) - .60) / .40, 0, 1);
+      travel *= 1 - .85 * phase * phase * (3 - 2 * phase);
+    }
+    let step = this.compassInk.gateTravel(p, travel);
+    if ((p.bodyPole || p.vergePause) && !p.returnPhase) step = Math.min(step,Math.max(0,p.range-p.traveled));
     p.stall = undefined;
     p.age += dt;
     p.traveled += step;
@@ -74707,7 +74978,11 @@ export class World {
       }
       p.radius = p.radius0 * (1 + p.pulse * (p.pulseScale ?? 1) * Math.sin(nextPhase));
     }
+    const well = p.wellVelocity && this.celestial.orbit(p,dt,step);
+    if (well) return well;
     if (p.parallelShaft) return vec(p.pos.x + Math.cos(p.dir) * step, p.pos.y + Math.sin(p.dir) * step);
+    const paired = this.skyInk.flight(p,step,dt);
+    if (paired) return paired;
     const orbitalPosition = this.projectileArts.move(p, dt);
     if (orbitalPosition) return orbitalPosition;
     // CATCH-SPOT flight (Whirlaxe): once armed, the axe flies STRAIGHT to
@@ -74834,6 +75109,7 @@ export class World {
 
   /** A dying explosive projectile bursts (Fireball, magma globs). */
   private explodeProjectile(p: Projectile, exceptId?: number, exceptLiteRow?: number, at = p.pos): void {
+    if (p.bodyPole === 'solar' && (p.bodyRest === undefined || p.bodyRest > 0)) return;
     const d = p.inst.def.delivery;
     if (d.type !== 'projectile' || !d.explode || p.dissolved) return;
     const tags = skillContextTags(p.inst, grantedTags(p.inst));
@@ -74853,30 +75129,43 @@ export class World {
     const pTier = p.tier ?? 0;
     // Square/triangle sigils extend slightly past circle radius (corners up to √2·r, apex up to 1.5·r).
     const queryR = bShape ? radius * 1.6 : radius;
-    const within = (pos: Vec2, r: number) => inAoe(at, radius, bShape, p.dir, pos, r);
-    const cands = this.actorsNear(at.x, at.y, queryR, this.projBlastScratch);
-    for (let i = 0; i < cands.length; i++) {
-      const e = cands[i];
-      if (e.id === exceptId || e.tier !== pTier) continue;
-      if (!this.isEnemyOf(p.caster, e, pTier)) continue;
-      if (!within(e.pos, e.radius)) continue;
-      if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, at);
-      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
-    }
-    this.strikeSurfaces(p.caster, at, queryR, within, undefined, pTier, true, exceptLiteRow);
-    const source = p.skillVisualId ?? p.inst.def.id;
-    this.flashes.push({ fx: d.explode.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
-        ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
-      pos: vec(at.x, at.y), radius, color: p.color,
-      life: 0.3, maxLife: 0.3,
-      shape: bShape, facing: p.dir,
-    });
-    if (p.depth === 0 && !p.parryDamage) {
-      this.spawnAftershocks(p.caster, p.inst, at, radius, bShape, p.depth, pTier);
-      this.mintAftermath(p.caster, p.inst, at, radius, bShape, p.dir,
-        scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
-      this.dropLingerField(p.caster, p.inst, at, scale * p.mult);
-    }
+    const center = {...at}, bearing = p.dir;
+    const meridian = castMeridian(p.inst, this.time, .28, bearing, bShape);
+    if (meridian?.turns && socketSpec(p.inst,'coronaBeads')) this.skyInk.rim(p.caster,p.inst,
+      {pos:center,radius,shape:bShape,facing:bearing,meridian},pTier,this.dominantFieldElement(p.caster,p.inst,p.flat));
+    const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
+      : inAoe(center, radius, bShape, bearing, pos, r);
+    const land = () => {
+      const reach = meridian ? radius * meridianReach(meridian) : queryR;
+      const cands = this.actorsNear(center.x, center.y, reach, this.projBlastScratch);
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        if (e.id === exceptId || e.tier !== pTier) continue;
+        if (!this.isEnemyOf(p.caster, e, pTier)) continue;
+        if (!within(e.pos, e.radius)) continue;
+        if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, center);
+        else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
+      }
+      this.strikeCompassSparks(p.caster,p.inst,pTier,within,this.projectileHitFlat(p));
+      this.strikeSurfaces(p.caster, center, reach, within, undefined, pTier, true, exceptLiteRow);
+      const source = p.skillVisualId ?? p.inst.def.id;
+      this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time }, fx: d.explode!.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
+          ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
+        pos: vec(center.x, center.y), radius, color: p.color,
+        life: 0.3, maxLife: 0.3,
+        shape: bShape, facing: p.dir,
+      });
+      if (p.depth === 0 && !p.parryDamage) {
+        this.spawnAftershocks(p.caster, p.inst, center, radius, bShape, p.depth, pTier);
+        this.mintAftermath(p.caster, p.inst, center, radius, bShape, bearing,
+          scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
+        this.dropLingerField(p.caster, p.inst, center, scale * p.mult);
+      }
+    };
+    if (meridian) {
+      this.compassInk.nova(p.caster,center,pTier,p.color,radius,meridian,land,p.skillVisualId ?? p.inst.def.id);
+      this.noteFieldMorph(p.inst);
+    } else land();
   }
 
   /** Does this flight's body touch the circle (cx, cy, cr)? THE projectile
@@ -74887,6 +75176,7 @@ export class World {
    *  delivery.hitForm: 'circle'. */
   private projTouches(p: Projectile, cx: number, cy: number, cr: number): boolean {
     if (p.projectileOrbit) return this.projectileArts.touches(p, cx, cy, cr);
+    if (p.railFrom && pointSegDist(cx,cy,p.railFrom.x,p.railFrom.y,p.pos.x,p.pos.y) <= p.radius+cr) return true;
     if ((p.inst.def.delivery as ProjectileDelivery).hitForm === 'circle') {
       const dx = cx - p.pos.x, dy = cy - p.pos.y;
       return dx * dx + dy * dy <= (p.radius + cr) * (p.radius + cr);
@@ -74950,7 +75240,6 @@ export class World {
       this.projDomesScratch.length = 0;
       this.projBellsScratch.length = 0;
       this.projRefractConstructsScratch.length = 0;
-      this.projTerrellasScratch.length = 0;
       this.projCultivarsScratch.length = 0;
       this.projLeydenActorsScratch.length = 0;
       this.hasProjectileGlass = false;
@@ -74971,7 +75260,6 @@ export class World {
           this.projRefractConstructsScratch.push(ak);
           if (ak.glass?.boreLevel || ak.glass?.ember) this.hasProjectileGlass = true;
         }
-        if (c.terrellaPole) this.projTerrellasScratch.push(ak);
         if (c.cultivarStage !== undefined) this.projCultivarsScratch.push(ak);
         if (c.leydenCatchRadius !== undefined && c.leydenCatchRadius > 0) this.projLeydenActorsScratch.push(ak);
       } else if (ak.leydenWardCatchRadius > 0 || ak.casting?.mode === 'guard') {
@@ -74982,10 +75270,13 @@ export class World {
   }
 
   private projectileHitPool(p: Projectile): readonly Actor[] {
+    // SOVEREIGNTY: census — broad-phase candidates only. Both impact loops test isEnemyOf against the projectile’s launch tier before contact.
     this.syncProjActorScratches(false);
     if (p.projectileOrbit) return this.actors;
     if (this.actorGridBuiltLen !== this.actors.length) this.actorGridRev++;
-    const near = this.actorsNear(p.pos.x, p.pos.y, p.radius * 2.5, this.projScratch);
+    const from = p.railFrom ?? p.pos;
+    const near = this.actorsNear((from.x+p.pos.x)/2,(from.y+p.pos.y)/2,
+      p.radius*2.5 + (p.railFrom ? dist(from,p.pos)/2 : 0),this.projScratch);
     const segs = this.projSegmentedScratch;
     if (segs.length === 0) return near;
     let hasLiveSeg = false;
@@ -75096,7 +75387,7 @@ export class World {
     const flowDt = dt; // the world-scaled frame; each flight bends it below
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      if ((p.inst.projectileCast || p.projectileOrbit) && (p.dissolved || !this.projectileArts.valid(p))) {
+      if (p.dissolved || ((p.inst.projectileCast || p.projectileOrbit) && !this.projectileArts.valid(p))) {
         this.projectiles.splice(i, 1); continue;
       }
       // THE TIMEFLOW BEND (engine/timeflow.ts): a projectile flies on its
@@ -75107,9 +75398,51 @@ export class World {
       if (ptf <= 0) continue;
       const elapsed = ptf === 1 ? flowDt : flowDt * ptf;
       const dt = p.inst.projectileCast && p.maxAge !== undefined ? Math.max(0, Math.min(elapsed, p.maxAge - p.age)) : elapsed;
+      if (p.vergeRemaining !== undefined && !p.dissolved) {
+        p.vergeRemaining -= elapsed;
+        if (p.returnMode && !p.returnPhase) {
+          if (p.vergeRemaining > 0) continue;
+          p.vergeRemaining = undefined;
+          this.enterReturn(p);
+        } else if (p.vergeRemaining <= 0) {
+          this.finishFlight(p,false,false,'spent');
+          this.projectiles.splice(i,1); continue;
+        }
+      }
+      if (p.heldByDusk) {
+        if (!p.dissolved && p.heldByDusk.linger > 0 && this.zones.includes(p.heldByDusk)) continue;
+        p.heldByDusk = undefined;
+      }
+      if (p.bodyRest !== undefined && p.vergeRemaining === undefined) {
+        if (!p.wellVelocity) this.celestial.launch(p);
+        const drifting = p.wellVelocity && this.celestial.orbit(p,elapsed,0);
+        if (drifting) {
+          const from = p.pos;
+          p.pos = this.clipHostileOutsideSanctuary(p.caster.team, from, this.clipShot(from,drifting,p.tier ?? p.caster.tier));
+          if (this.celestial.capture(p,from,p.traveled,p.age)) continue;
+          this.celestial.eclipse(p,from);
+        }
+        p.bodyRest -= elapsed;
+        if (!p.dissolved && p.bodyRest > 0 && !(p.celestialTrap && this.celestial.trap(p))) continue;
+        if (!p.celestialTrap && p.vergePause && !p.vergeSpent && p.lastHitId === undefined) {
+          p.vergeSpent = true;
+          p.vergeRemaining = 1;
+          noteSupportFired(p.inst,['verge_escapement'],this.time);
+          continue;
+        }
+        if (!p.celestialTrap && !p.dissolved) this.finishFlight(p,false,false,'spent');
+        this.projectiles.splice(i,1); continue;
+      }
+      const travelBefore = p.traveled, ageBefore = p.age;
       this.attackSequences.flight(p);
       const prev = vec(p.pos.x, p.pos.y);
-      p.pos = this.advanceProjectile(p, dt);
+      p.pos = p.vergeRemaining !== undefined ? p.pos : this.advanceProjectile(p, dt);
+      if (!p.wellVelocity && !p.dissolved) this.celestial.launch(p,prev);
+      if (p.bodyPole && !p.dissolved) {
+        if (this.celestial.capture(p,prev,travelBefore,ageBefore)) p.anchor={...p.pos};
+        this.celestial.eclipse(p,prev);
+      }
+      p.railFrom = p.railCast || p.gateReleased ? prev : undefined;
       // Keep `dir` pointing along actual motion for rendering & chains.
       if (p.guided && dist(prev, p.pos) > 0.5) p.dir = angleTo(prev, p.pos);
 
@@ -75175,7 +75508,15 @@ export class World {
       // otherwise kill every shot the instant the player roamed past the starter box.
       const pastEdge = !tethered && !this.arena.boundless
         && (p.pos.x < 0 || p.pos.x > this.arena.w || p.pos.y < 0 || p.pos.y > this.arena.h);
-      let dead = p.traveled >= p.range || (p.maxAge !== undefined && p.age >= p.maxAge) || pastEdge;
+      const atEnd = !p.heldByDusk && (p.traveled >= p.range || (p.maxAge !== undefined && p.age >= p.maxAge));
+      let dead = (atEnd && p.vergeRemaining === undefined) || pastEdge || !!p.dissolved;
+      if (dead && atEnd && !pastEdge && !p.dissolved && !p.heldByDusk && !p.vergeSpent && !p.returnPhase
+        && (p.returnMode || (p.lastHitId === undefined && p.bodyPole !== 'solar')) && p.vergePause) {
+        p.vergeSpent = true;
+        p.vergeRemaining = 1;
+        noteSupportFired(p.inst,['verge_escapement'],this.time);
+        dead = false;
+      }
       // Did a fatal end land ON A BODY (pierce spent, guarded stop) rather
       // than spend itself (range, walls, arrivals)? The SequelSpec
       // 'hit'|'expire' lever reads this at the death payout below.
@@ -75188,8 +75529,11 @@ export class World {
       // unspent-end bloom below against double payment).
       let shrapnelBloomed = false;
       // Spent projectiles that return get a second life instead of dying.
-      const enteredReturn = dead && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
-      if (enteredReturn) dead = false;
+      const enteredReturn = dead && !p.dissolved && (!p.wellVelocity || p.bodyPole === 'lunar') && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
+      if (enteredReturn) {
+        if (p.wellVelocity && p.bodyPole === 'lunar') p.range = p.range0!;
+        dead = false;
+      }
       // Only real terminal misses leave a remnant. A new return leg, a caught
       // weapon, a body hit and an intercepted flight each have their own outcome.
       let endSurface: EndSurface | undefined = dead ? 'spent' : undefined;
@@ -75204,7 +75548,7 @@ export class World {
       }
       // Homeward arrival — CATCHABLE returns (Gyreblade) bank their charge
       // in the catcher's hand before fading.
-      if (!dead && !enteredReturn && p.returnPhase && dist(p.pos, this.returnTarget(p)) < 26) {
+      if (!dead && !enteredReturn && p.returnPhase && !p.wellVelocity && dist(p.pos, this.returnTarget(p)) < 26) {
         if ((p.returnPasses ?? 1) > 1) {
           // THE RE-THROW (kindred returns): a socketed return on a native
           // returner deepens the flight to a SECOND full pass — the blade
@@ -75367,6 +75711,7 @@ export class World {
       }
       if (!dead && this.seamlessSurfaceActive && p.caster.team === 'enemy' && this.seamlessIsSanctuaryAt(p.pos.x, p.pos.y)) {
         this.flashes.push({ fx: mechanicBurst('flightAbsorb'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: p.radius + 8, color: '#e8d49a', life: 0.2, maxLife: 0.2 });
+        p.dissolved = true;
         dead = true;
       }
       if (!dead && p.projectileOrbit && !this.lineOfFire(p.caster.pos, p.pos, p.tier)) continue;
@@ -75724,11 +76069,19 @@ export class World {
           }
         }
       }
+      if (!dead && this.magnetism.hasShards && this.isBorealStrike(p.caster,p.inst) &&
+          this.magnetism.breakShards(p.caster,p.inst,p.tier??p.caster.tier,p.dir,
+            (q,r)=>pointSegDist(q.x,q.y,prev.x,prev.y,p.pos.x,p.pos.y)<=r+p.radius,true,p.hits)) {
+        p.dissolved = true; dead = true;
+      }
       if (!dead) this.steerProjectileInTelluricField(p, dt);
       if (!dead) this.exchangeFieldElements(p, prev);
+      if (!dead && this.compassInk.hasSparks) this.strikeCompassSparks(p.caster,p.inst,p.tier ?? p.caster.tier,
+        (q,r)=>pointSegDist(q.x,q.y,prev.x,prev.y,p.pos.x,p.pos.y)<=r+p.radius,this.projectileHitFlat(p));
       if (!dead) {
         const pTier = p.tier ?? 0;
-        const hitPool = this.projectileHitPool(p);
+        const hits = this.projectileHitPool(p);
+        const hitPool = p.railFrom ? [...hits].sort((a,b)=>dist(prev,a.pos)-dist(prev,b.pos)) : hits;
         for (let ci = 0; ci < hitPool.length; ci++) {
           const enemy = hitPool[ci];
           if (!this.isEnemyOf(p.caster, enemy, pTier)) continue;
@@ -75851,6 +76204,7 @@ export class World {
                 break;
               }
             }
+            if (p.vergeRemaining !== undefined && !p.returnMode) { dead = true; diedOnBody = true; break; }
             // FULMINATE (projHitDetonate): an explosive payload detonates on
             // every hit the projectile SURVIVES — each rehit, pierce, and
             // chain — not just where the flight ends (which still bursts).
@@ -75885,6 +76239,7 @@ export class World {
                   bestD = dd; next = cand;
                 }
                 if (next) {
+                  this.writInk.chainStart(p,p.inst,enemy.pos);
                   p.chains--;
                   p.caromCount = (p.caromCount ?? 0) + 1;
                   if (p.orbit > 0 || p.spiral > 0) {
@@ -75934,6 +76289,7 @@ export class World {
                 bestD = dd; next = cand;
               }
               if (next) {
+                this.writInk.chainStart(p,p.inst,enemy.pos);
                 p.chains--;
                 p.caromCount = (p.caromCount ?? 0) + 1;
                 p.orbit = 0;
@@ -75969,6 +76325,7 @@ export class World {
       }
       // The newly reflected flight starts its return on the next update;
       // never hit something on the stale, incoming movement segment.
+      if (!dead && !p.dissolved && this.unboundWrits.length) this.conductWritFlyby(p, prev);
       this.noteLightningTravel(p, prev);
       if (p.parryDamage) {
         if (dead) this.projectiles.splice(i, 1);
@@ -76085,217 +76442,228 @@ export class World {
         // An interceptor consumed the flight and owns its feedback. This also
         // suppresses authored landing effects (plants, pools, lures and births).
         if (p.dissolved) { this.projectiles.splice(i, 1); continue; }
-        const delivery = instanceDelivery(p.inst);
-        const plants = !p.parallelShaft && delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
-        if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
-        this.projectileArts.expire(p);
-        this.explodeProjectile(p, contactId, stoppedOnLite);
-        if (instanceCultivar(p.inst)?.kind === 'seedshot' && !p.caster.dead) {
-          this.germinateSeedshotSprout(p);
+        if (p.bodyPole === 'solar' && !diedOnBody && p.bodyRest === undefined) {
+          if (endPoint) p.pos = {...endPoint};
+          p.bodyRest = Math.max(.15, SYZYGY_CFG.sunHang * p.caster.sheet.get('effectDuration', skillContextTags(p.inst), instanceMods(p.inst)));
+          continue;
         }
-        // SHREDDING RETURN, THE UNSPENT END (2026-07-22): a flight that
-        // ends WITHOUT dying on a body — range spent, aged out, stopped by
-        // masonry, out of bounds — splinters where its road ends, exactly
-        // like the homecoming catch. A body-death SPENDS the flight (the
-        // blow was the payoff); returns already bloomed at the catch;
-        // dissolved flights (dome-eaten) leave nothing, as everywhere.
-        if (!diedOnBody && !shrapnelBloomed) {
-          this.shedFlightShrapnel(p);
-        }
-        // SUFFUSION delivery: the carried field re-blooms at the terminus.
-        if (p.suffuse) {
-          const sf = p.suffuse;
-          this.zones.push({ tier: p.tier ?? 0,
-            pos: vec(p.pos.x, p.pos.y),
-            radius: sf.radius * (sf.sizeOver?.from ?? 1),
-            caster: p.caster, inst: sf.inst, color: sf.color ?? sf.inst.def.color,
-            nativeElement: sf.nativeElement, foliarElement: sf.foliarElement, foliarBaseColor: sf.foliarBaseColor,
-            delay: 0, exploded: true,
-            linger: sf.linger, linger0: sf.linger,
-            tickInterval: sf.tickInterval, tickTimer: 0,
-            shape: sf.shape, arcRad: sf.arcRad, facing: p.dir,
-            dmgMult: sf.dmgMult, depth: 1,
-            healTick: sf.healTick,
-            forceDamage: sf.forceDamage,
-            sizeOver: sf.sizeOver,
-            radius0: sf.sizeOver ? sf.radius : undefined,
-            grow: sf.grow,
-            exposure: sf.exposureAfter !== undefined ? { after: sf.exposureAfter, dwell: new Map<number, number>() } : undefined,
-            exposureDomain: sf.exposureDomain ? true : undefined,
-            madden: sf.madden,
-            emit: sf.emit ? { ...sf.emit } : undefined,
-            emitStep: sf.emitStep,
-            domain: sf.domain, domainKey: sf.domainKey,
-            flatBonus: sf.flatBonus,
-            curseAllies: sf.curseAllies,
-          });
-        }
-        // END ZONE (Blightspear): the cloud blooms where the flight DIES —
-        // impact or spent range alike; the zone ticks the skill's roll.
-        {
-          const ez = delivery.type === 'projectile' ? delivery.endZone : undefined;
-          if (ez && !p.caster.dead) {
-            const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-            const zExtra = instanceMods(p.inst);
-            // Drop-zone composables (DropZoneSpec): the bloom can breathe
-            // (sizeOver) and its linger can ride the DYING speed — a spent,
-            // stalled lob seeds a different pool than a hard impact.
-            const ezo = resolveSizeOver(ez.sizeOver);
-            const ezRadius = ez.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra);
-            const ezLinger = ez.duration
-              * speedLingerMul(ez.durationBySpeed, p.speed)
-              * p.caster.sheet.get('effectDuration', zTags, zExtra);
-            this.zones.push({ tier: p.tier ?? 0,
-              pos: vec(p.pos.x, p.pos.y),
-              radius: ezRadius * (ezo?.from ?? 1),
-              caster: p.caster, inst: p.inst, color: p.color,
-              delay: 0, exploded: true,
-              linger: ezLinger, linger0: ezLinger,
-              tickInterval: ez.tickInterval ?? 0.5, tickTimer: 0,
-              shape: 0, facing: p.dir,
-              dmgMult: (ez.damageScale ?? 0.5) * p.mult, depth: 1,
-              // Creeping Frost: the bloom HUNTS (see GroundDelivery.seek).
-              seek: ez.seek ? { speed: ez.seek.speed, range: ez.seek.range ?? 420 } : undefined,
-              sizeOver: ezo,
-              radius0: ezo ? ezRadius : undefined,
-              flatBonus: p.flat,
-            });
-          }
-        }
-        // SEQUEL (SequelSpec): the completion is itself a CAST — the
-        // payload skill fires from the death point, aimed onward along
-        // the flight, at the host's effective level. The 'on' lever picks
-        // which ending counts; seqDepth lids authored cycles; dissolved
-        // flights (dome-eaten) leave nothing, as everywhere.
-        {
-          const seqDepth = p.inst.state?.seqDepth ?? 0;
-          if (!p.caster.dead && seqDepth < SEQUEL_CFG.maxDepth) {
-            for (const sq of instanceSequels(p.inst)) {
-              if (!SKILLS[sq.skillId]) continue;
-              if ((sq.on ?? 'any') === (diedOnBody ? 'expire' : 'hit')) continue;
-              if (!chance(sq.chance ?? 1)) continue;
-              const sdef = SKILLS[sq.skillId];
-              const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
-              (minted.state ??= {}).seqDepth = seqDepth + 1;
-              // procCue: the terminal payload appears at its real landing site.
-              this.executeSkill(p.caster, minted, vec(
-                p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
-                targetInfo: { pos: vec(p.pos.x, p.pos.y) },
-                dmgMult: (sq.damageScale ?? 1) * p.mult,
-                noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
-              });
-            }
-          }
-        }
-        // FISSURE TRAIL closing passes: the crack SNAPS SHUT — a pass
-        // zipping from the death point back HOME over the recorded chain,
-        // faster than it opened (the layFissure close-pass cadence). A
-        // socketed Restless Wound grants the pass where the skill brings
-        // none and rolls FURTHER re-closings, first miss ending the chain.
-        const freclose = socketSpec(p.inst, 'fissureReclose');
-        const fclose = p.fisSpec?.close
-          ?? (freclose ? { delay: freclose.interval, damageScale: freclose.damageScale } : undefined);
-        if (fclose && p.fisSpec && p.fisChain?.length && !p.caster.dead) {
-          const fs = p.fisSpec;
-          const fTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-          const fExtra = instanceMods(p.inst);
-          const closeRadius = fs.radius * p.caster.sheet.get('aoeRadius', fTags, fExtra);
-          const beat = (fs.radius * 1.1) / (Math.max(60, p.speed) * 1.4);
-          const n = p.fisChain.length;
-          let passes = 1;
-          if (freclose) {
-            for (let k = 0; k < freclose.times && chance(freclose.chance); k++) passes++;
-          }
-          for (let pass = 0; pass < passes; pass++) {
-            const start = fclose.delay + pass * (beat * n + (freclose?.interval ?? 0.8));
-            const scale = pass === 0 ? fclose.damageScale : freclose!.damageScale;
-            for (let k = 0; k < n; k++) {
-              const pt = p.fisChain[n - 1 - k]; // far end first: zip home
-              this.zones.push({ tier: p.tier ?? 0,
-                pos: vec(pt.x, pt.y), radius: closeRadius,
-                caster: p.caster, inst: p.inst, color: p.color,
-                fx: mechanicBurst('fissureCloses'),
-                delay: start + beat * k, exploded: false,
-                linger: 0, tickInterval: 0.5, tickTimer: 0,
-                shape: 0, facing: p.dir,
-                dmgMult: scale * p.mult, depth: 1,
-                flatBonus: p.flat,
-              });
-            }
-          }
-        }
-        // A POURED SWARM on a flight (the 'litePour' effect — engine/
-        // lite.ts): the pod bursts where the flight ENDED — every honest
-        // end (range spent, wall, the body that stopped it), never at the
-        // hand. Cast-time deliveries pour in executeSkill's chain instead.
-        if (!p.caster.dead) {
-          for (const fx of instanceEffects(p.inst)) {
-            if (fx.type === 'litePour') this.litePourAt(p.caster, fx, p.pos);
-            // A PLANTED LURE on a flight: the false light stands where the
-            // flight ENDED (the litePour hook's twin — bait you can throw).
-            if (fx.type === 'lure') {
-              this.setLure(`skill#${p.caster.id}#${p.inst.def.id}`, p.pos, fx.radius,
-                fx.pace ?? 0.5, fx.standoff ?? 90, fx.sec, p.tier ?? 0);
-            }
-            // A LINGERING GROUND on a flight: the pool blooms where the
-            // flight ENDED (the litePour hook's kin — the lobbed rite
-            // pools on the ground it struck, never at the hand). Scales
-            // re-fold from the sheet exactly as executeSkill's cast-time
-            // spawnZone branch folds them — the two sites must agree.
-            if (fx.type === 'spawnZone') {
-              const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-              const zExtra = instanceMods(p.inst);
-              this.zones.push({ tier: p.tier ?? 0,
-                pos: vec(p.pos.x, p.pos.y),
-                radius: fx.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra),
-                caster: p.caster, inst: p.inst, color: p.color,
-                delay: 0, exploded: true,
-                linger: fx.duration * p.caster.sheet.get('effectDuration', zTags, zExtra),
-                tickInterval: fx.tickInterval ?? 0.5, tickTimer: 0,
-                shape: p.caster.sheet.get('aoeShape', zTags, zExtra),
-                facing: p.dir,
-                dmgMult: (fx.damageScale ?? 0.5) * p.mult, depth: 1,
-              });
-            }
-          }
-          // A BIRTH on a flight (THE CLUTCH FABRIC): bodies stand where the
-          // flight ENDED — every honest end, the litePour law. onHit rows
-          // wait for resolveHit's per-victim gate (the sprite bursts from
-          // the wound, never from a spent arrow in the dirt); a dissolved
-          // flight (eaten by a dome) births nothing, the sequel's own law.
-          {
-            const fb = instanceBirth(p.inst);
-            if (fb && !fb.onHit) this.birthAt(p.caster, p.inst, fb, p.pos);
-          }
-          // THE DIN (the watch fabric): a noisy flight RINGS where it ends —
-          // wall, floor, range's edge or the body that stopped it — so a
-          // thrown bolt is a LURE any watcher in earshot walks to (noiseAt
-          // caps at the search rung; the stat is the radius).
-          const din = p.caster.sheet.get('noiseOnHit',
-            skillContextTags(p.inst.def), instanceMods(p.inst));
-          if (din > 0) this.noiseAt(vec(p.pos.x, p.pos.y), din, p.caster);
-        }
-        // PLANT ON LAND (#17): the spent projectile stands where it fell —
-        // a small anchor object the rest of the kit interacts with
-        // (Tripwire Web fences between planted spears, gems willing).
-        const pd = delivery;
-        if (pd.type === 'projectile' && pd.plantOnLand && !p.caster.dead) {
-          // With an EmbedSpec the plant is a live EMBEDMENT (run-over
-          // triggers, emissions, sibling beams); bare plants stay barriers.
-          const planted = this.spawnConstruct(p.caster, p.inst, {
-            type: 'construct', kind: pd.plantOnLand.embed ? 'embed' : 'barrier',
-            look: pd.plantOnLand.look ?? SECONDARY_LOOKS.planted,
-            range: 0, duration: pd.plantOnLand.duration,
-            maxActive: pd.plantOnLand.embed ? 8 : 6,
-            life: pd.plantOnLand.life ?? 25,
-            placeRange: 9999,
-            embed: pd.plantOnLand.embed,
-          }, vec(p.pos.x, p.pos.y), undefined, vec(p.pos.x, p.pos.y), 1, p.tier ?? 0);
-          // Keep the actual final flight bearing, even if the owner turned away.
-          if (planted) planted.facing = planted.facingPrev = p.dir;
-        }
+        this.finishFlight(p, diedOnBody, shrapnelBloomed, endSurface, endPoint, contactId, stoppedOnLite);
         this.projectiles.splice(i, 1);
       }
+    }
+  }
+
+  /** All natural flight endings share the same payloads, including a sun finishing its stationary phase. */
+  private finishFlight(p: Projectile, diedOnBody = false, shrapnelBloomed = false, endSurface?: EndSurface,
+    endPoint?: Vec2, contactId?: number, stoppedOnLite?: number): void {
+    const delivery = instanceDelivery(p.inst);
+    const plants = !p.parallelShaft && delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
+    if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
+    this.projectileArts.expire(p);
+    this.explodeProjectile(p, contactId, stoppedOnLite);
+    if (instanceCultivar(p.inst)?.kind === 'seedshot' && !p.caster.dead) {
+      this.germinateSeedshotSprout(p);
+    }
+    // SHREDDING RETURN, THE UNSPENT END (2026-07-22): a flight that
+    // ends WITHOUT dying on a body — range spent, aged out, stopped by
+    // masonry, out of bounds — splinters where its road ends, exactly
+    // like the homecoming catch. A body-death SPENDS the flight (the
+    // blow was the payoff); returns already bloomed at the catch;
+    // dissolved flights (dome-eaten) leave nothing, as everywhere.
+    if (!diedOnBody && !shrapnelBloomed) {
+      this.shedFlightShrapnel(p);
+    }
+    // SUFFUSION delivery: the carried field re-blooms at the terminus.
+    if (p.suffuse) {
+      const sf = p.suffuse;
+      this.zones.push({ tier: p.tier ?? 0,
+        pos: vec(p.pos.x, p.pos.y),
+        radius: sf.radius * (sf.sizeOver?.from ?? 1),
+        caster: p.caster, inst: sf.inst, color: sf.color ?? sf.inst.def.color,
+        nativeElement: sf.nativeElement, foliarElement: sf.foliarElement, foliarBaseColor: sf.foliarBaseColor,
+        delay: 0, exploded: true,
+        linger: sf.linger, linger0: sf.linger,
+        tickInterval: sf.tickInterval, tickTimer: 0,
+        shape: sf.shape, arcRad: sf.arcRad, facing: p.dir,
+        dmgMult: sf.dmgMult, depth: 1,
+        healTick: sf.healTick,
+        forceDamage: sf.forceDamage,
+        sizeOver: sf.sizeOver,
+        radius0: sf.sizeOver ? sf.radius : undefined,
+        grow: sf.grow,
+        exposure: sf.exposureAfter !== undefined ? { after: sf.exposureAfter, dwell: new Map<number, number>() } : undefined,
+        exposureDomain: sf.exposureDomain ? true : undefined,
+        madden: sf.madden,
+        emit: sf.emit ? { ...sf.emit } : undefined,
+        emitStep: sf.emitStep,
+        domain: sf.domain, domainKey: sf.domainKey,
+        flatBonus: sf.flatBonus,
+        curseAllies: sf.curseAllies,
+      });
+    }
+    // END ZONE (Blightspear): the cloud blooms where the flight DIES —
+    // impact or spent range alike; the zone ticks the skill's roll.
+    {
+      const ez = delivery.type === 'projectile' ? delivery.endZone : undefined;
+      if (ez && !p.caster.dead) {
+        const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+        const zExtra = instanceMods(p.inst);
+        // Drop-zone composables (DropZoneSpec): the bloom can breathe
+        // (sizeOver) and its linger can ride the DYING speed — a spent,
+        // stalled lob seeds a different pool than a hard impact.
+        const ezo = resolveSizeOver(ez.sizeOver);
+        const ezRadius = ez.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra);
+        const ezLinger = ez.duration
+          * speedLingerMul(ez.durationBySpeed, p.speed)
+          * p.caster.sheet.get('effectDuration', zTags, zExtra);
+        this.zones.push({ tier: p.tier ?? 0,
+          pos: vec(p.pos.x, p.pos.y),
+          radius: ezRadius * (ezo?.from ?? 1),
+          caster: p.caster, inst: p.inst, color: p.color,
+          delay: 0, exploded: true,
+          linger: ezLinger, linger0: ezLinger,
+          tickInterval: ez.tickInterval ?? 0.5, tickTimer: 0,
+          shape: 0, facing: p.dir,
+          dmgMult: (ez.damageScale ?? 0.5) * p.mult, depth: 1,
+          // Creeping Frost: the bloom HUNTS (see GroundDelivery.seek).
+          seek: ez.seek ? { speed: ez.seek.speed, range: ez.seek.range ?? 420 } : undefined,
+          sizeOver: ezo,
+          radius0: ezo ? ezRadius : undefined,
+          flatBonus: p.flat,
+        });
+      }
+    }
+    // SEQUEL (SequelSpec): the completion is itself a CAST — the
+    // payload skill fires from the death point, aimed onward along
+    // the flight, at the host's effective level. The 'on' lever picks
+    // which ending counts; seqDepth lids authored cycles; dissolved
+    // flights (dome-eaten) leave nothing, as everywhere.
+    {
+      const seqDepth = p.inst.state?.seqDepth ?? 0;
+      if (!p.caster.dead && seqDepth < SEQUEL_CFG.maxDepth) {
+        for (const sq of instanceSequels(p.inst)) {
+          if (!SKILLS[sq.skillId]) continue;
+          if ((sq.on ?? 'any') === (diedOnBody ? 'expire' : 'hit')) continue;
+          if (!chance(sq.chance ?? 1)) continue;
+          const sdef = SKILLS[sq.skillId];
+          const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
+          (minted.state ??= {}).seqDepth = seqDepth + 1;
+          // procCue: the terminal payload appears at its real landing site.
+          this.executeSkill(p.caster, minted, vec(
+            p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
+            targetInfo: { pos: vec(p.pos.x, p.pos.y) },
+            dmgMult: (sq.damageScale ?? 1) * p.mult,
+            noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
+          });
+        }
+      }
+    }
+    // FISSURE TRAIL closing passes: the crack SNAPS SHUT — a pass
+    // zipping from the death point back HOME over the recorded chain,
+    // faster than it opened (the layFissure close-pass cadence). A
+    // socketed Restless Wound grants the pass where the skill brings
+    // none and rolls FURTHER re-closings, first miss ending the chain.
+    const freclose = socketSpec(p.inst, 'fissureReclose');
+    const fclose = p.fisSpec?.close
+      ?? (freclose ? { delay: freclose.interval, damageScale: freclose.damageScale } : undefined);
+    if (fclose && p.fisSpec && p.fisChain?.length && !p.caster.dead) {
+      const fs = p.fisSpec;
+      const fTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+      const fExtra = instanceMods(p.inst);
+      const closeRadius = fs.radius * p.caster.sheet.get('aoeRadius', fTags, fExtra);
+      const beat = (fs.radius * 1.1) / (Math.max(60, p.speed) * 1.4);
+      const n = p.fisChain.length;
+      let passes = 1;
+      if (freclose) {
+        for (let k = 0; k < freclose.times && chance(freclose.chance); k++) passes++;
+      }
+      for (let pass = 0; pass < passes; pass++) {
+        const start = fclose.delay + pass * (beat * n + (freclose?.interval ?? 0.8));
+        const scale = pass === 0 ? fclose.damageScale : freclose!.damageScale;
+        for (let k = 0; k < n; k++) {
+          const pt = p.fisChain[n - 1 - k]; // far end first: zip home
+          this.zones.push({ tier: p.tier ?? 0,
+            pos: vec(pt.x, pt.y), radius: closeRadius,
+            caster: p.caster, inst: p.inst, color: p.color,
+            fx: mechanicBurst('fissureCloses'),
+            delay: start + beat * k, exploded: false,
+            linger: 0, tickInterval: 0.5, tickTimer: 0,
+            shape: 0, facing: p.dir,
+            dmgMult: scale * p.mult, depth: 1,
+            flatBonus: p.flat,
+          });
+        }
+      }
+    }
+    // A POURED SWARM on a flight (the 'litePour' effect — engine/
+    // lite.ts): the pod bursts where the flight ENDED — every honest
+    // end (range spent, wall, the body that stopped it), never at the
+    // hand. Cast-time deliveries pour in executeSkill's chain instead.
+    if (!p.caster.dead) {
+      for (const fx of instanceEffects(p.inst)) {
+        if (fx.type === 'litePour') this.litePourAt(p.caster, fx, p.pos);
+        // A PLANTED LURE on a flight: the false light stands where the
+        // flight ENDED (the litePour hook's twin — bait you can throw).
+        if (fx.type === 'lure') {
+          this.setLure(`skill#${p.caster.id}#${p.inst.def.id}`, p.pos, fx.radius,
+            fx.pace ?? 0.5, fx.standoff ?? 90, fx.sec, p.tier ?? 0);
+        }
+        // A LINGERING GROUND on a flight: the pool blooms where the
+        // flight ENDED (the litePour hook's kin — the lobbed rite
+        // pools on the ground it struck, never at the hand). Scales
+        // re-fold from the sheet exactly as executeSkill's cast-time
+        // spawnZone branch folds them — the two sites must agree.
+        if (fx.type === 'spawnZone') {
+          const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+          const zExtra = instanceMods(p.inst);
+          this.zones.push({ tier: p.tier ?? 0,
+            pos: vec(p.pos.x, p.pos.y),
+            radius: fx.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra),
+            caster: p.caster, inst: p.inst, color: p.color,
+            delay: 0, exploded: true,
+            linger: fx.duration * p.caster.sheet.get('effectDuration', zTags, zExtra),
+            tickInterval: fx.tickInterval ?? 0.5, tickTimer: 0,
+            shape: p.caster.sheet.get('aoeShape', zTags, zExtra),
+            facing: p.dir,
+            dmgMult: (fx.damageScale ?? 0.5) * p.mult, depth: 1,
+          });
+        }
+      }
+      // A BIRTH on a flight (THE CLUTCH FABRIC): bodies stand where the
+      // flight ENDED — every honest end, the litePour law. onHit rows
+      // wait for resolveHit's per-victim gate (the sprite bursts from
+      // the wound, never from a spent arrow in the dirt); a dissolved
+      // flight (eaten by a dome) births nothing, the sequel's own law.
+      {
+        const fb = instanceBirth(p.inst);
+        if (fb && !fb.onHit) this.birthAt(p.caster, p.inst, fb, p.pos);
+      }
+      // THE DIN (the watch fabric): a noisy flight RINGS where it ends —
+      // wall, floor, range's edge or the body that stopped it — so a
+      // thrown bolt is a LURE any watcher in earshot walks to (noiseAt
+      // caps at the search rung; the stat is the radius).
+      const din = p.caster.sheet.get('noiseOnHit',
+        skillContextTags(p.inst.def), instanceMods(p.inst));
+      if (din > 0) this.noiseAt(vec(p.pos.x, p.pos.y), din, p.caster);
+    }
+    // PLANT ON LAND (#17): the spent projectile stands where it fell —
+    // a small anchor object the rest of the kit interacts with
+    // (Tripwire Web fences between planted spears, gems willing).
+    const pd = delivery;
+    if (pd.type === 'projectile' && pd.plantOnLand && !p.caster.dead) {
+      // With an EmbedSpec the plant is a live EMBEDMENT (run-over
+      // triggers, emissions, sibling beams); bare plants stay barriers.
+      const planted = this.spawnConstruct(p.caster, p.inst, {
+        type: 'construct', kind: pd.plantOnLand.embed ? 'embed' : 'barrier',
+        look: pd.plantOnLand.look ?? SECONDARY_LOOKS.planted,
+        range: 0, duration: pd.plantOnLand.duration,
+        maxActive: pd.plantOnLand.embed ? 8 : 6,
+        life: pd.plantOnLand.life ?? 25,
+        placeRange: 9999,
+        embed: pd.plantOnLand.embed,
+      }, vec(p.pos.x, p.pos.y), undefined, vec(p.pos.x, p.pos.y), 1, p.tier ?? 0);
+      // Keep the actual final flight bearing, even if the owner turned away.
+      if (planted) planted.facing = planted.facingPrev = p.dir;
     }
   }
 
@@ -76311,9 +76679,6 @@ export class World {
       let releasing: Map<string, typeof this.zones> | null = null;
       for (const z of this.zones) {
         fieldLayoutSeed(z);
-        if (z.anchor) z.tier = z.anchor.tier;
-        else if (z.follow) z.tier = z.caster.tier;
-        else z.tier ??= z.caster.tier; // Unstamped legacy/test fields settle once.
         if (!z.armed) continue;
         const holding = !z.caster.dead && z.caster.casting?.mode === 'channel'
           && z.caster.casting.inst.def.id === z.inst.def.id;
@@ -76349,6 +76714,21 @@ export class World {
     try {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
+      if (!z.meridian && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
+        && z.shape <= AOE_SHAPE.triangle && socketSpec(z.inst,'fieldMorph') && mechanismHolds('areaMorph',z.inst)) {
+        if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
+        z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing, z.shape);
+        if (z.meridian?.turns) z.pos = { ...z.pos };
+        if (z.meridian) this.noteFieldMorph(z.inst);
+      }
+      if (!z.beadsChecked && (z.meridian?.turns || z.edge || z.edgeFrac || z.shape === AOE_SHAPE.crescent || z.inst.def.syzygy?.kind === 'vespers')) {
+        z.beadsChecked = true;
+        if (socketSpec(z.inst,'coronaBeads')) this.skyInk.rim(z.caster,z.inst,z,z.tier ?? z.caster.tier,this.dominantFieldElement(z.caster,z.inst,z.flatBonus),z);
+      }
+      const anchoredRibbon = !!z.meridian?.turns;
+      if (!anchoredRibbon && z.anchor) z.tier = z.anchor.tier;
+      else if (!anchoredRibbon && z.follow) z.tier = z.caster.tier;
+      else z.tier ??= z.caster.tier;
       this.resolvingSyzygyPole = z.syzygyPole;
       this.resolvingSyzygyZoneInst = z.inst;
       if (z.attackPattern && (z.caster.dead || z.caster.aiSkillBans?.has(z.inst.def.id))) {
@@ -76362,7 +76742,7 @@ export class World {
           // telegraph was collapsed (Thundermark's ripple) stay honest.
           if (z.pulse) z.pulse.next = this.time + z.pulse.delay;
           for (const victim of this.zoneVictims(z)) {
-            if (!inAoe(z.pos, z.radius, z.shape, z.facing, victim.pos, victim.radius, z.arcRad)) continue;
+            if (!this.zoneHas(z,victim.pos,victim.radius)) continue;
             // THE GROUNDED STRIKE (StormDelivery.onGround — the crone's
             // boil): only a body whose own grid cell wears a named ground
             // is bitten — the same read the region-sense stamps (the cell
@@ -76397,7 +76777,7 @@ export class World {
           // THE MALLET: the placement's impact strikes the surfaces with
           // its victims' own gates (sweeps share the crossing ledger).
           this.strikeZoneSurfaces(z);
-          this.flashes.push({
+          this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time },
             pos: vec(z.pos.x, z.pos.y), radius: z.radius, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -76434,7 +76814,7 @@ export class World {
         }
       } else {
         // Creeping zones advance along their facing.
-        if (z.drift && !z.seek) {
+        if (!anchoredRibbon && z.drift && !z.seek) {
           z.pos = this.clampPos(vec(
             z.pos.x + Math.cos(z.facing) * z.drift * dt,
             z.pos.y + Math.sin(z.facing) * z.drift * dt), 10, z.pos, { tier: z.tier });
@@ -76443,7 +76823,7 @@ export class World {
         // toward the nearest living enemy — a patch of winter with
         // intent. Nothing in reach, nothing moves; breakable furniture
         // is never prey. Where seek exists, drift's straight line yields.
-        if (z.seek) {
+        if (!anchoredRibbon && z.seek) {
           let prey: Actor | null = null;
           let bd = z.seek.range;
           const story = z.tier ?? z.caster.tier;
@@ -76467,13 +76847,13 @@ export class World {
           if (z.caster.dead || (z.toggled && instanceCurseField(z.inst)?.mode !== 'follow')) {
             this.expireZone(z); this.zones.splice(i, 1); continue;
           }
-          z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y;
+          if (!anchoredRibbon) { z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y; }
         }
         // ANCHORED fields ride an arbitrary actor and die with IT (Risen
         // Offering: shatter the turret and the incense disperses).
         if (z.anchor) {
           if (z.anchor.dead) { this.expireZone(z); this.zones.splice(i, 1); continue; }
-          z.pos.x = z.anchor.pos.x; z.pos.y = z.anchor.pos.y;
+          if (!anchoredRibbon) { z.pos.x = z.anchor.pos.x; z.pos.y = z.anchor.pos.y; }
         }
         // Per-CROSSING surfaces (rearmOnExit): victims who left the surface
         // re-arm — the wall hurts every walk-through, not once per life.
@@ -76495,7 +76875,7 @@ export class World {
         // (toggled fields) holds the breath where it stands.
         if (z.sizeOver && z.radius0 !== undefined && (z.linger0 ?? 0) > 0) {
           if (z.grow) z.radius0 += z.grow * dt;
-          const t = ((z.linger0 ?? 1) - Math.max(0, z.linger)) / (z.linger0 ?? 1);
+          const t = z.sustain?.extra !== undefined ? 1 : ((z.linger0 ?? 1) - Math.max(0, z.linger)) / (z.linger0 ?? 1);
           const s = evalCurve(z.sizeOver.curve, t);
           z.radius = Math.max(0, z.radius0
             * (z.sizeOver.from + (z.sizeOver.to - z.sizeOver.from) * s));
@@ -76583,9 +76963,9 @@ export class World {
             : this.zoneVictims(z, z.pos.x, z.pos.y, aoeBoundRadius(pr, z.shape));
           for (const v of pulseVictims) {
             const nb = bodyWhere(v, (bp, br) =>
-              (z.seg
+              (this.magnetism.zoneContact(z,bp,br) ?? (z.seg
                 ? this.zoneHas(z, bp, br)
-                : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad))
+                : z.meridian ? meridianContains(z.meridian,z.pos,pr,this.time,bp,br) : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad)))
               // EDGE BAND (the inheritance law): the quake keeps the eye.
               && !(z.edgeFrac && dist(z.pos, bp) + br < pr * z.edgeFrac)
               && !zoneHoleSpares(z, bp, br));
@@ -76603,7 +76983,7 @@ export class World {
           // their own capsule, matching the victims' containment exactly.
           this.strikeZoneSurfaces(z, false,
             z.seg ? undefined : z.pos, z.seg ? undefined : pr);
-          this.flashes.push({
+          this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time },
             pos: vec(z.pos.x, z.pos.y), radius: pr, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -76631,14 +77011,14 @@ export class World {
         // PENDULUM (the Metronome): the facing swings side-to-side across
         // the cast bearing — the wedge scythes east-west, not forward.
         if (z.pendulum) {
-          const lived = (z.linger0 ?? 0) - z.linger;
+          const lived = z.sustain?.extra !== undefined ? (z.linger0 ?? 0) + z.sustain.extra : (z.linger0 ?? 0) - z.linger;
           z.facing = z.pendulum.base
             + Math.sin((lived / z.pendulum.period) * Math.PI * 2) * (z.pendulum.arc / 2);
         }
         // ONE SWEEP (Reaver's Sweep): a single crossing over the whole
         // linger — the blade passes once and is done.
         if (z.sweep && (z.linger0 ?? 0) > 0) {
-          const prog = clamp(1 - z.linger / z.linger0!, 0, 1);
+          const prog = z.sustain?.extra !== undefined ? 1 : clamp(1 - z.linger / z.linger0!, 0, 1);
           z.facing = z.sweep.base - z.sweep.arc / 2 + z.sweep.arc * prog;
         }
         // Vortex zones drag victims toward their center — the suction may
@@ -76646,19 +77026,22 @@ export class World {
         if (z.pull) {
           const reach = z.pullRadius ?? z.radius * 1.35;
           const story = z.tier ?? z.caster.tier;
-          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach, this.zoneAuxScratch);
+          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach * meridianReach(z.meridian), this.zoneAuxScratch);
+          const inductive = socketSpec(z.inst,'carryImpulse');
           for (let ci = 0; ci < pullCands.length; ci++) {
             const v = pullCands[ci];
             if (v.tier !== story || v.construct || v.leap || v.anchored || !this.isEnemyOf(z.caster, v, story)) continue;
             const dd = dist(z.pos, v.pos);
-            if (dd - v.radius > reach || dd < 6) continue;
+            if ((z.meridian ? !meridianContains(z.meridian,z.pos,reach,this.time,v.pos,v.radius) : dd-v.radius > reach) || dd < 6) continue;
             const stepIn = Math.min(z.pull * dt, dd - 4);
             const ang = angleTo(v.pos, z.pos);
             // Origin-aware confine (a MOVE): suction drags a victim along a
             // grid wall's face — never snapToWalkable's cell-center hop.
+            const from = v.pos;
             v.pos = this.clampPos(vec(
               v.pos.x + Math.cos(ang) * stepIn,
               v.pos.y + Math.sin(ang) * stepIn), v.radius, v.pos, { mover: v });
+            if (inductive) this.compassInk.drag(v,z.caster,z.inst,from,v.pos,z.pull,dt,PUSH_DAMPING);
           }
         }
         // Pillar of Flame: the cage closes — the safe center shrinks away.
@@ -76733,6 +77116,7 @@ export class World {
         }
         // DOMAIN zones dress and strip occupants as they cross the rim.
         if (z.domain && z.domainKey) this.updateZoneDomain(z);
+        if (z.duskBody) this.celestial.tickRing(z,dt);
         if (z.domain?.law && z.linger > 0) this.applyZoneDomainLaw(z, dt);
         // LINGERING FUME (GroundDelivery.exposure): breath before bite —
         // each occupant's CONTINUOUS dwell accrues per frame (the madden
@@ -76798,7 +77182,25 @@ export class World {
         }
         // TOGGLED fields (Miasma) freeze their clock — they end by choice
         // (re-press), by their caster's death, or with the zone itself.
-        if (!z.toggled && !z.carriedFieldBeats) z.linger -= dt;
+        if (!z.toggled && !z.carriedFieldBeats) {
+          const sustain = z.sustain;
+          z.linger -= dt;
+          if (sustain && (sustain.extra !== undefined || z.linger <= 0)) {
+            const elapsed = sustain.extra ?? 0;
+            const billable = Math.min(2*sustain.base-elapsed, sustain.extra === undefined ? -z.linger : dt);
+            // Integrate an upkeep rate rising linearly from 1 to 5 mana/second.
+            const bill = billable * (1 + (2*elapsed+billable)/sustain.base);
+            if (z.caster.dead || z.caster.tier !== z.tier || z.caster.mana < bill) z.linger = 0;
+            else {
+              if (sustain.extra === undefined) noteSupportFired(z.inst,['prolonged_totality'],this.time);
+              z.caster.mana -= bill;
+              if (!z.caster.construct) this.celestial.bank(z.caster,bill);
+              const total = elapsed + billable;
+              z.sustain = {base:sustain.base,extra:total};
+              z.linger = Math.max(0,2*sustain.base-total);
+            }
+          }
+        }
         z.tickTimer -= dt;
         let ticks = 0;
         if (z.tickTimer <= 0) { z.tickTimer = z.tickInterval; ticks++; }
@@ -76837,7 +77239,7 @@ export class World {
             // monsters keep the exact classic test).
             const nb = bodyWhere(victim, (bp, br) =>
               this.zoneHas(z, bp, br)
-              && !(z.edge && dist(z.pos, bp) + br < z.radius * z.edge));
+              && (this.magnetism.zoneContact(z,bp,br) === true || !(z.edge && dist(z.pos, bp) + br < z.radius * z.edge)));
             if (!nb) continue;
             // The sky's wrath passes over the unroused (Zone.spareDormant) —
             // on the tick as at impact: a lingering eruption keeps the law.
@@ -76880,7 +77282,7 @@ export class World {
           if (z.endBurst) {
             const radius = z.radius * (z.endBurst.radiusScale ?? 1);
             for (const victim of this.zoneVictims(z, z.pos.x, z.pos.y, radius)) {
-              const nb = bodyWhere(victim, (bp, br) => dist(z.pos, bp) - br <= radius);
+              const nb = bodyWhere(victim, (bp, br) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,bp,br) : dist(z.pos, bp) - br <= radius);
               if (!nb) continue;
               noteBodyHit(victim, nb.seg);
               this.resolveHit(z.caster, z.inst, victim,
@@ -76889,8 +77291,10 @@ export class World {
             // THE MALLET: the dying breath is a plain-disc blast, exactly
             // as its victims see it.
             this.frontSplash(z.caster, z.inst, z.pos, radius, z.tier ?? z.caster.tier);
-            this.strikeSurfaces(z.caster, z.pos, radius, undefined, undefined, z.tier);
-            this.flashes.push({ fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
+            const within = (p:Vec2,r:number) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,p,r) : dist(z.pos,p)<=radius+r;
+            this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
+            this.strikeSurfaces(z.caster,z.pos,radius * meridianReach(z.meridian),within,undefined,z.tier);
+            this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time }, fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
               pos: vec(z.pos.x, z.pos.y), radius, color: z.color,
               life: 0.35, maxLife: 0.35,
             });
@@ -76914,7 +77318,7 @@ export class World {
       const halfLen = Math.hypot(z.seg.bx - z.seg.ax, z.seg.by - z.seg.ay) * 0.5;
       near = this.actorsNear(mx, my, halfLen + z.radius + extraReach, out);
     } else {
-      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape), out);
+      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape) * meridianReach(z.meridian), out);
     }
     let w = 0;
     for (let i = 0; i < near.length; i++) {
@@ -76933,7 +77337,7 @@ export class World {
     const inside = this.zoneDomainInsideScratch;
     inside.clear();
     const story = z.tier ?? z.caster.tier;
-    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape), this.zoneAuxScratch);
+    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape) * meridianReach(z.meridian), this.zoneAuxScratch);
     for (let ci = 0; ci < cands.length; ci++) {
       const a = cands[ci];
       if (a.dead || a.downed || a.untargetable || a.construct) continue;
@@ -76944,8 +77348,9 @@ export class World {
       if (a.team === z.caster.team && a.owner === z.caster && z.domain!.minionMods) {
         mods = [...(mods ?? []), ...z.domain!.minionMods];
       }
-      if (!mods?.length) continue;
-      if (!inAoe(z.pos, z.radius, z.shape, z.facing, a.pos, a.radius, z.arcRad)) continue;
+      const duskBlind = z.inst.def.syzygy?.kind === 'vespers' && !z.inst.def.ultimate && this.isEnemyOf(z.caster,a,story);
+      if (!mods?.length && !duskBlind) continue;
+      if (!this.zoneHas(z,a.pos,a.radius) || (duskBlind && !this.zoneSees(z,a))) continue;
       // FUME DOMAIN (GroundDelivery.exposureDomain): the dominion soaks in
       // with the breath — occupants wear the mods only past the exposure
       // dwell. Stripping stays instant at the rim: the accrual loop clears
@@ -76962,15 +77367,27 @@ export class World {
       inside.add(a);
       if (!set.has(a)) {
         set.add(a);
-        a.sheet.setSource(z.domainKey!, mods);
+        if (mods?.length) a.sheet.setSource(z.domainKey!, mods);
+      }
+      if (duskBlind) {
+        const blind = a.statuses.find(s=>s.id==='blind' && s.sourceKey===z.domainKey);
+        if (blind) blind.remaining = Math.max(.15,z.linger);
+        else a.applyStatus('blind',0,1,z.caster.name,{casterId:z.caster.id,skillId:z.inst.def.id,sourceKey:z.domainKey});
       }
     }
     for (const a of set) {
       if (!inside.has(a)) {
         set.delete(a);
-        a.sheet.removeSource(z.domainKey!);
+        this.stripDomain(a,z);
       }
     }
+  }
+
+  private stripDomain(a: Actor, z: Zone): void {
+    a.sheet.removeSource(z.domainKey!);
+    if (z.inst.def.syzygy?.kind !== 'vespers') return;
+    const blind = a.statuses.find(s=>s.id==='blind' && s.sourceKey===z.domainKey);
+    if (blind) a.removeStatusInstance(blind);
   }
 
   /** A zone leaves play: strip every occupant its domain dressed. */
@@ -77002,7 +77419,7 @@ export class World {
       }
     }
     if (!z.domainAffected || !z.domainKey) return;
-    for (const a of z.domainAffected) a.sheet.removeSource(z.domainKey);
+    for (const a of z.domainAffected) this.stripDomain(a,z);
     z.domainAffected.clear();
   }
 
@@ -77020,9 +77437,10 @@ export class World {
       qy = z.pos.y;
       qr = aoeBoundRadius(z.radius + extraReach, z.shape);
     }
-    const cands = Number.isFinite(qr)
+    qr *= meridianReach(z.meridian);
+    const cands = !this.magnetism.warped(z) && Number.isFinite(qr)
       ? this.actorsNearWithSegs(qx, qy, qr, this.zoneNearScratch, this.zoneMergedScratch)
-      : this.actors;
+      : this.awakeActorPool();
     // Indiscriminate hazards (storm lightning) catch the player and every real
     // monster alike, but spare your minions, constructs, and breakable scenery.
     if (z.hitAll) {
@@ -77078,6 +77496,13 @@ export class World {
     const p = 'pos' in v ? v.pos : v;
     z.phase ??= !(LOS_CFG.zoneTickTypes[z.inst.def.delivery.type]
       && this.skillOcclusion(z.caster, z.inst) === 'blocked');
+    const bodyRadius = 'radius' in v ? v.radius : 0;
+    const transported = this.magnetism.zoneContact(z,p,bodyRadius);
+    if (transported !== undefined) {
+      if (!transported) return false;
+      const origin = this.magnetism.receivingPoint(z,p,bodyRadius);
+      return !!origin && (z.phase || this.lineOfFire(origin,p,z.tier??z.caster.tier));
+    }
     if (z.phase) return true;
     let ox = z.pos.x, oy = z.pos.y;
     if (z.seg) {
@@ -78718,7 +79143,7 @@ export class World {
           if (a.mountId !== undefined && a.mountId === b.mountId) continue;
           // PHASING: no body, no shoulder — a phasing actor passes through
           // the crowd (and it through them). Hits/targeting are untouched.
-          if (b.sheet.get('phasing') > 0) continue;
+          if (b.sheet.get('phasing') > 0 || this.gallopsThrough(a, b) || this.gallopsThrough(b, a)) continue;
           // A KEEPER'S RIGHT OF WAY: a committed charge is a line someone aimed. Bending
           // it would make the drawn line lie, and a heavy pet must never walk its keeper
           // into a hazard or out of a cast. So it passes through allied seats, and if it
@@ -80090,7 +80515,6 @@ export class World {
   private projDomesScratch: Actor[] = [];
   private projBellsScratch: Actor[] = [];
   private projRefractConstructsScratch: Actor[] = [];
-  private projTerrellasScratch: Actor[] = [];
   private projCultivarsScratch: Actor[] = [];
   private projLeydenActorsScratch: Actor[] = [];
   private hadWritMarks = false;
@@ -80132,7 +80556,7 @@ export class World {
 
   /** Spatial candidates near (x, y, r) merged with any live hittable-segment
    *  worms in exact `gridSeq` (`this.actors`) order, deduped. */
-  private actorsNearWithSegs(x: number, y: number, r: number, nearOut: Actor[], mergedOut: Actor[]): Actor[] {
+  actorsNearWithSegs(x: number, y: number, r: number, nearOut: Actor[], mergedOut: Actor[]): Actor[] {
     const near = this.actorsNear(x, y, r, nearOut);
     const segs = this.gridSegmentedActors;
     if (segs.length === 0) return near;
@@ -81554,6 +81978,8 @@ export class World {
   }
 
   groundAt(p: Vec2, tier = 0): { kind: string; deep: boolean } | null {
+    const material = this.magnetism.terrain(p, tier);
+    if (material !== undefined) return material;
     if (this.isDeckedAt(p.x, p.y)) return null;
     // THE TIER FABRIC: ground belongs to its LAYER — a web laid on the
     // street cannot snare a body running the duct beneath it (and a duct's
@@ -82023,6 +82449,7 @@ export class World {
       : a.sheet.get('castMobility', skillContextTags(inst), instanceMods(inst));
     let base = Math.min(1, (inst.def.castMove ?? 0) + mob);
     const steed = this.riddenMountOf(a);
+    if (steed && instanceCaparison(inst)?.kind === 'lance') return 1;
     if (base < 1 && steed) {
       const steedInst = steed.caparisonSteed?.inst;
       const steedSocketMob = steedInst && steedInst !== inst && steed.owner === a
@@ -82085,7 +82512,7 @@ export class World {
     if (a.mountId !== undefined) {
       const steed = this.steeredCaparisonSteed(a);
       if (steed) {
-        this.steerCaparisonSteed(a, steed, dx, dy, dt);
+        steed.caparisonSteed!.intent = vec(dx, dy);
         return;
       }
       this.mountUnlink(a);
@@ -82579,6 +83006,7 @@ export class World {
       }
     }
     this.updateWrits(dt);
+    this.writInk.update(dt);
     this.updateFerricHalos(dt);
     this.updateTelluricPhysics(dt);
     this.updateBespokeUltimates(dt);
@@ -82910,14 +83338,89 @@ export class World {
   // THE LIVING WRIT FABRIC (engine/writs.ts): spawn, bind, toll, pass & revoke
   // ---------------------------------------------------------------------------
 
+  private writStatusArtId(inst: SkillInstance): string | undefined {
+    // Uninscribed afflictions keep their own native provenance and recap label.
+    return socketSpec(inst,'counterseal') || socketSpec(inst,'splitSeal') ||
+      socketSpec(inst,'feveredClause') || socketSpec(inst,'passWire') ? inst.def.id : undefined;
+  }
+
+  private writStatusDeparted=(target: Actor,status: ActiveStatus): void => {
+    if (status.casterId===undefined || STATUS_DEFS[status.id]?.beneficial) return;
+    const owner=this.actorById(status.casterId);
+    if (!owner || owner.dead) return;
+    this.writInk.ended(owner,target);
+    const inst=owner.skills.find(s=>s && s.def.id===status.skillId);
+    if (inst) this.writInk.hazard(owner,inst,status,target.tier,target.pos);
+  };
+
+  private bindInscribedStatus(owner: Actor, inst: SkillInstance, target: Actor, id: string): void {
+    if (STATUS_DEFS[id]?.beneficial) return;
+    if (socketSpec(inst,'splitSeal') || owner.skills.some(s=>s && socketSpec(s,'verdict'))) target.writDeparture=this.writStatusDeparted;
+    if (!socketSpec(inst,'counterseal')) return;
+    this.writInk.bind(owner,inst,target,()=>target.statuses.some(s=>s.id===id && s.casterId===owner.id && s.skillId===inst.def.id),inst);
+  }
+
+  /** Returns undefined when this press belongs to the ordinary Art. */
+  private pressFeveredClause(owner: Actor, inst: SkillInstance, aim: Vec2): boolean | undefined {
+    const tags=skillContextTags(inst), mods=instanceMods(inst);
+    if ((inst.def.cooldown??0)+owner.sheet.get('addedCooldown',tags,mods)>0 && !owner.cooldowns.has(inst.def.id)) return;
+    const delivery=instanceDelivery(inst);
+    const reach=instanceTargeting(inst)?.castRange ?? ('castRange' in delivery ? delivery.castRange : 'range' in delivery ? delivery.range : 480) ?? 480;
+    const target=this.enemiesOf(owner).filter(a=>!a.invulnerable && dist(a.pos,aim)<=a.radius+4
+      && dist(owner.pos,a.pos)<=reach+a.radius && this.lineOfFire(owner.pos,a.pos,a.tier))
+      .sort((a,b)=>dist(a.pos,aim)-dist(b.pos,aim))[0];
+    if (!target) return;
+    const scroll=this.unboundWrits.find(b=>b.caster===owner && b.inst.def.id===inst.def.id && b.host===target && !b.settled);
+    const status=target.statuses.find(s=>s.casterId===owner.id && s.skillId===inst.def.id && (s.dps>0 || STATUS_DEFS[s.id]?.zapNearby) && s.remaining>0);
+    const brand=this.magnetism.brands.get(target);
+    const field=this.zones.find(z=>z.caster===owner && z.inst.def.id===inst.def.id && z.tier===target.tier &&
+      !z.toggled && !z.carriedFieldBeats && z.exploded && z.tickInterval>0 && z.linger>0 && this.zoneHas(z,target.pos,target.radius) &&
+      !zoneHoleSpares(z,target.pos,target.radius) && this.zoneSees(z,target) &&
+      !z.struck && !z.healTick && (!z.exposure || (z.exposure.dwell.get(target.id)??0)>=z.exposure.after));
+    const branded=brand?.caster===owner && brand.inst.def.id===inst.def.id;
+    if (!scroll && !status && !branded && !field) return;
+    const key='fevered_clause:'+inst.def.id;
+    if ((owner.cooldowns.get(key)??0)>0) return false;
+    if (scroll) {
+      const cost=Math.max(0,scroll.tickTimer);
+      if (cost>=scroll.remain || scroll.spec.mode.kind==='wax') return false;
+      scroll.remain-=cost; scroll.boundRemain-=cost; scroll.unboundRemain=scroll.remain;
+      scroll.tickTimer=0;
+      const interval=writTollInterval(scroll.spec.interval,owner.sheet.get('castSpeed',tags,mods),owner.sheet.get('writTickRate',tags,mods));
+      this.tickWrit(scroll,interval,tags,mods);
+    } else if (branded && brand) {
+      if (brand.expires-this.time<=brand.tick) return false;
+      brand.expires-=Math.max(0,brand.tick); brand.tick=0;
+    } else if (field) {
+      if (field.linger<=field.tickTimer) return false;
+      field.linger-=Math.max(0,field.tickTimer); field.tickTimer=0;
+    } else if (status) {
+      const zap=STATUS_DEFS[status.id]?.zapNearby;
+      const advance=zap ? Math.max(0,(status.zapAt??this.time+zap.interval)-this.time) : Math.min(.75,status.remaining);
+      if (zap && advance>=status.remaining) return false;
+      status.advance=advance;
+      if (zap) status.zapAt=this.time;
+    }
+    owner.cooldowns.set(key,4);
+    noteSupportFired(inst,['fevered_clause'],this.time);
+    this.flashes.push(mechanicLink('writPass',owner,target,'#ffe468'));
+    return true;
+  }
+
+  canBearWrit(owner: Actor, inst: SkillInstance, spec: WritSpec, target: Actor): boolean {
+    const cap=Math.max(1,(spec.maxPerTarget ?? WRIT_CFG.maxPerTarget)+Math.round(owner.sheet.get('writPerTarget',skillContextTags(inst),instanceMods(inst))));
+    const bound=this.unboundWrits.filter(b=>b.caster===owner && b.host===target && !b.settled);
+    return bound.length<cap || bound.length===cap && !!socketSpec(inst,'sameWrit') && bound.filter(b=>b.inst.def.id===inst.def.id).length===1;
+  }
+
   private findEligibleWritHost(
     caster: Actor, origin: Vec2, searchRadius: number, tier: number, maxPerTarget: number,
-    exclude?: Actor | null, shape = 0, facing = 0,
+    exclude?: Actor | null, shape = 0, facing = 0, avoid?: ReadonlySet<Actor>, inst?: SkillInstance,
   ): Actor | null {
     let best: Actor | null = null;
     let bestD = Infinity;
     for (const foe of this.enemiesOf(caster, tier)) {
-      if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe === exclude) continue;
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe === exclude || avoid?.has(foe)) continue;
       if (shape > 0) {
         if (!inAoeBody(origin, searchRadius, shape, facing, foe)) continue;
       } else if (dist(origin, foe.pos) - foe.radius > searchRadius) {
@@ -82929,7 +83432,7 @@ export class World {
       for (const b of this.unboundWrits) {
         if (b.caster === caster && b.host === foe) bound++;
       }
-      if (bound >= maxPerTarget) continue;
+      if (bound >= maxPerTarget && !(inst && this.canBearWrit(caster,inst,instanceWrit(inst)!,foe))) continue;
       bestD = d;
       best = foe;
     }
@@ -82948,7 +83451,7 @@ export class World {
     }
     let anyMarked = false;
     for (const b of this.unboundWrits) {
-      if (b.host && !b.host.dead && b.boundRemain > 0) {
+      if (!b.settled && b.host && !b.host.dead && b.boundRemain > 0) {
         b.host.writCount++;
         if (b.stages > b.host.writStages) b.host.writStages = b.stages;
         if (b.boundRemain > b.host.writRemain) {
@@ -82959,6 +83462,12 @@ export class World {
       }
     }
     this.hadWritMarks = anyMarked;
+  }
+
+  private writAtCapacity(caster: Actor, inst: SkillInstance, spec: WritSpec): boolean {
+    const owner = caster.construct && caster.owner ? caster.owner : caster;
+    const limit = Math.max(1, (spec.maxActive ?? WRIT_CFG.maxActive) + Math.round(owner.sheet.get('writMaxCount', skillContextTags(inst), instanceMods(inst)) + owner.sheet.get('constructMaxCount', skillContextTags(inst), instanceMods(inst))));
+    return this.unboundWrits.filter(b => !b.settled && b.caster === owner && b.inst?.def.id === inst.def.id).length >= limit;
   }
 
   private spawnWrit(
@@ -82980,22 +83489,9 @@ export class World {
     const shape = writOwner.sheet.get('aoeShape', tags, extra);
     const durScale = Math.max(0.1, writOwner.sheet.get('effectDuration', tags, extra));
     const rangeMult = Math.max(0.25, writOwner.sheet.get('writBindRange', tags, extra));
-    const maxActive = Math.max(1, (spec.maxActive ?? WRIT_CFG.maxActive)
-      + Math.round(writOwner.sheet.get('writMaxCount', tags, extra)));
+    if (this.writAtCapacity(caster, inst, spec)) return;
     const maxPerTarget = Math.max(1, (spec.maxPerTarget ?? WRIT_CFG.maxPerTarget)
       + Math.round(writOwner.sheet.get('writPerTarget', tags, extra)));
-
-    // Evict oldest active Writ(s) of this owner when exceeding maxActive.
-    while (true) {
-      const idx = this.unboundWrits.findIndex(eb => eb.caster === writOwner);
-      const count = this.unboundWrits.reduce((n, eb) => n + (eb.caster === writOwner ? 1 : 0), 0);
-      if (count < maxActive || idx < 0) break;
-      const [evicted] = this.unboundWrits.splice(idx, 1);
-      if (evicted && evicted.spec.mode.kind === 'ramp' && evicted.stages > 0 && !evicted.caster.dead) {
-        this.detonateWritVerdict(evicted, skillContextTags(evicted.inst), instanceMods(evicted.inst));
-      }
-    }
-
     const boundDur = spec.boundDuration * durScale;
     const unboundDur = (spec.unboundDuration ?? WRIT_CFG.unboundDuration) * durScale;
     const bindRadius = (spec.bindRadius ?? WRIT_CFG.bindRadius) * aoeScale * rangeMult;
@@ -83007,7 +83503,7 @@ export class World {
       pos: vec(safeAt.x, safeAt.y), radius: 30, color, life: 0.22, maxLife: 0.22, shape, facing,
     });
 
-    const initialHost = this.findEligibleWritHost(writOwner, safeAt, bindRadius, tier, maxPerTarget, null, shape, facing);
+    const initialHost = this.findEligibleWritHost(writOwner, safeAt, bindRadius, tier, maxPerTarget, null, shape, facing, undefined, inst);
     const pos = initialHost ? vec(initialHost.pos.x, initialHost.pos.y) : vec(safeAt.x, safeAt.y);
     if (initialHost && dist(safeAt, initialHost.pos) > 14) {
       this.flashes.push(mechanicLink('writPass', { id: writOwner.id, pos: safeAt }, initialHost, color));
@@ -83024,6 +83520,7 @@ export class World {
       remain: initialHost ? boundDur : unboundDur,
       radius: bindRadius,
       bindShape: shape,
+      areaScale: aoeScale,
       caster: writOwner,
       inst,
       spec,
@@ -83035,8 +83532,8 @@ export class World {
       maxUnbound: unboundDur,
       bindRadius,
       passRadius,
-      tickTimer: Math.min(WRIT_CFG.bindBeat, interval * 0.4),
-      stages: spec.mode.kind === 'ramp' && socketSpec(inst, 'inverseStages') ? spec.mode.maxStages : 0,
+      tickTimer: writStageCap(spec) ? interval : Math.min(WRIT_CFG.bindBeat, interval * 0.4),
+      stages: socketSpec(inst, 'inverseStages') ? writStageCap(spec) : 0,
       huskGrowth: writOwner.sheet.get('huskGrowth', tags, extra),
       cadenceScale: 1,
       useMult: effUseMult,
@@ -83044,21 +83541,23 @@ export class World {
     };
     this.unboundWrits.push(writEntry);
     if (initialHost) {
+      this.stampWritBearer(writEntry, initialHost);
       this.fireWritSurge(writEntry, tags, extra, pos, 0.35);
     }
     this.syncWritMarks();
   }
 
   private advanceWritStages(b: World['unboundWrits'][number], progress: number, tags: Set<SkillTag>, extra: Modifier[]): void {
-    if (b.spec.mode.kind !== 'ramp') return;
+    const cap = writStageCap(b.spec);
+    if (!cap) return;
     const reverse = socketSpec(b.inst, 'inverseStages');
     const total = (b.stageRemainder ?? 0) + progress * b.caster.sheet.get('stageProgressRate', tags, extra) * (reverse ? 3 : 1);
-    b.stages = clamp(b.stages + (reverse ? -1 : 1) * Math.floor(total), 0, b.spec.mode.maxStages);
+    b.stages = clamp(b.stages + (reverse ? -1 : 1) * Math.floor(total), 0, cap);
     b.stageRemainder = total % 1;
   }
 
   private detonateWritVerdict(
-    b: World['unboundWrits'][number], tags: Set<SkillTag>, extra: Modifier[],
+    b: World['unboundWrits'][number], tags: Set<SkillTag>, extra: Modifier[], power = 1,
   ): void {
     if (b.spec.mode.kind !== 'ramp' || b.stages <= 0 || b.caster.dead) return;
     const mode = b.spec.mode;
@@ -83067,8 +83566,8 @@ export class World {
     b.stageRemainder = 0;
     const aoe = Math.max(0.2, b.caster.sheet.get('aoeRadius', tags, extra));
     const shape = b.caster.sheet.get('aoeShape', tags, extra);
-    const rad = mode.radius * aoe;
-    const stageMult = mode.burstScale * (1 + mode.stageBonus * (stages - 1) * b.caster.sheet.get('stageEffect', tags, extra)) * (b.spec.damageScale ?? 1) * (b.useMult ?? 1);
+    const rad = mode.radius * aoe * (b.inst.def.ultimate ? 1 : 0.45 + 0.55 * stages / mode.maxStages);
+    const stageMult = power * mode.burstScale * (1 + mode.stageBonus * (stages - 1) * b.caster.sheet.get('stageEffect', tags, extra)) * (b.spec.damageScale ?? 1) * (b.useMult ?? 1);
     const hostBonus = (mode.hostMult ?? 1) * (1 + Math.max(-0.8, b.caster.sheet.get('writHostDamage', tags, extra)));
     const center = vec(b.pos.x, b.pos.y);
     this.flashes.push({
@@ -83106,6 +83605,14 @@ export class World {
     }
   }
 
+  private tickWrit(b: World['unboundWrits'][number], interval: number, tags: Set<SkillTag>, extra: Modifier[]): void {
+    const cadenceStep = socketSpec(b.inst, 'cadence')?.intervalStep;
+    if (cadenceStep !== undefined) b.cadenceScale = clamp(b.cadenceScale * cadenceStep, 0.25, 4);
+    b.tickTimer += Math.max(WRIT_CFG.minInterval, interval * b.cadenceScale);
+    if (b.host) this.activateWritOnHost(b, tags, extra);
+    else this.advanceWritStages(b, 1, tags, extra);
+  }
+
   private activateWritOnHost(
     b: World['unboundWrits'][number], tags: Set<SkillTag>, extra: Modifier[], mult = 1,
   ): void {
@@ -83119,6 +83626,21 @@ export class World {
     const center = vec(host.pos.x, host.pos.y);
 
     switch (b.spec.mode.kind) {
+      case 'wax': break;
+      case 'frost':
+      case 'rod':
+        this.advanceWritStages(b, 1, tags, extra);
+        break;
+      case 'tally': {
+        b.tallies ??= new Map();
+        b.stages = b.tallies.get(host) ?? 0;
+        this.advanceWritStages(b, 1, tags, extra);
+        b.tallies.set(host, b.stages);
+        break;
+      }
+      case 'rot':
+        this.resolveHit(b.caster, b.inst, host, baseScale * hostMult * 0.27, 1, b.flatBonus, false, false, undefined, center, b.tier);
+        break;
       case 'pulse': {
         const rad = b.spec.mode.radius * aoe;
         this.flashes.push({
@@ -83151,6 +83673,7 @@ export class World {
           .sort((a, c) => dist(center, a.pos) - dist(center, c.pos))
           .slice(0, maxExtra) : [];
         for (const other of candidates) {
+          this.writInk.hazard(b.caster,b.inst,b,b.tier,host.pos,other.pos);
           this.flashes.push(mechanicLink('writArc', host, other, b.color));
           this.resolveHit(b.caster, b.inst, other, baseScale, 0, b.flatBonus, undefined, undefined, undefined, undefined, b.tier);
         }
@@ -83185,12 +83708,161 @@ export class World {
           fx: mechanicBurst('writStage'), recoveryCueTier: b.tier,
           pos: center, radius: host.radius + 14 + b.stages * 4, color: b.color, life: 0.20, maxLife: 0.20,
         });
-        this.resolveHit(b.caster, b.inst, host, baseScale * 0.35 * hostMult, 0, b.flatBonus, undefined, undefined, undefined, undefined, b.tier);
+        if (b.inst.def.ultimate) this.resolveHit(b.caster, b.inst, host, baseScale * 0.35 * hostMult, 0, b.flatBonus, undefined, undefined, undefined, undefined, b.tier);
         if (!host.dead && b.stages >= b.spec.mode.maxStages) {
           this.detonateWritVerdict(b, tags, extra);
+          if (!b.inst.def.ultimate) b.settled = true;
         }
         break;
       }
+    }
+  }
+
+  private passWrit(b: World['unboundWrits'][number], from: Actor, to: Actor): void {
+    this.writInk.hazard(b.caster,b.inst,b,b.tier,from.pos,to.pos);
+    b.heir=undefined;
+    this.flashes.push(mechanicLink('writPass', from, to, b.color));
+    b.host = to;
+    b.pos = { ...to.pos };
+    this.stampWritBearer(b, to);
+  }
+
+  private stampWritBearer(b: World['unboundWrits'][number], bearer: Actor): void {
+    this.writInk.bind(b.caster,b.inst,bearer,()=>b.host===bearer && this.unboundWrits.includes(b),b.inst);
+    if (b.spec.mode.kind !== 'tally') return;
+    const marks = b.tallies ??= new Map();
+    b.stages = marks.get(bearer) ?? (socketSpec(b.inst, 'inverseStages') ? b.spec.mode.maxStages : 1);
+    marks.set(bearer, b.stages);
+    b.stageRemainder = 0;
+  }
+
+  private releaseWritPayload(b: World['unboundWrits'][number], event: 'drop' | 'pass' | 'expiry' | 'recall', power = 1): void {
+    if (b.settled) return;
+    const { mode } = b.spec;
+    const { host, pos, tier } = b;
+    if (host || event==='expiry' || event==='recall') this.writInk.hazard(b.caster,b.inst,b,tier,pos);
+    if (host) this.writInk.ended(b.caster,host);
+    const tags = skillContextTags(b.inst), mods = instanceMods(b.inst);
+    const area = b.caster.sheet.get('aoeRadius', tags, mods);
+    const bearerPower = (mode.hostMult ?? 1) * (1 + b.caster.sheet.get('writHostDamage', tags, mods));
+    const sourcePower = (b.useMult ?? 1) * (b.spec.damageScale ?? 1) * power;
+    const stagePower = sourcePower * b.caster.sheet.get('stageEffect', tags, mods);
+    switch (mode.kind) {
+      case 'wax': {
+        if (event === 'drop' || event === 'pass') return; // The wax keeps melting as the scroll passes.
+        b.settled = true;
+        const radius = mode.radius * area;
+        this.flashes.push({ fx: mechanicBurst('writPulse'), recoveryCueTier: tier, pos: { ...pos },
+          radius, color: b.color, life: mode.delay, maxLife: mode.delay });
+        this.writMeteors.push({ pos: { ...pos }, radius, timer: mode.delay, caster: b.caster, inst: this.writInk.departure(b),
+          color: b.color, tier, baseScale: sourcePower, hostMult: bearerPower, pinnedHost: host, flatBonus: b.flatBonus });
+        break;
+      }
+      case 'frost': {
+        const count = b.stages;
+        b.stages = 0; b.stageRemainder = 0;
+        const radius = mode.radius * area + (host?.radius ?? 0);
+        const writShard = { bearerId: host?.id, bearerPower };
+        const shard: SkillInstance = { ...b.inst, procChainDepth: 1, def: { ...b.inst.def,
+          tags: [...b.inst.def.tags, 'projectile'], delivery: { type: 'projectile', shape: 'triangle',
+            radius: 3, range: radius * 2 + 15, speed: 220 }, } };
+        for (let i = 0; i < count; i++) {
+          const a = i * Math.PI * 2 / mode.maxStages;
+          const at = this.clipHostileOutsideSanctuary(b.caster.team, pos, this.clipShot(pos, vec(pos.x + Math.cos(a)*radius, pos.y + Math.sin(a)*radius), tier));
+          this.spawnProjectile(b.caster, this.writInk.departure(b,shard), at, angleTo(at, pos),
+            { tier, depth: 1, mult: stagePower, flat: b.flatBonus, writShard });
+        }
+        break;
+      }
+      case 'rod':
+        if (event === 'recall' && host && !host.dead && b.stages) {
+          const stored = b.stages; b.stages = 0;
+          this.resolveHit(b.caster, b.inst, host, stagePower * stored * 0.65, 1, b.flatBonus, false, false, undefined, pos, tier);
+        }
+        break;
+      case 'rot':
+        if (host && !host.dead && host.tier === tier) {
+          this.resolveHit(b.caster, b.inst, host, sourcePower * bearerPower, 1, b.flatBonus, false, false, undefined, pos, tier);
+        }
+        break;
+      case 'tally':
+        if (event === 'expiry' || event === 'recall') {
+          const marks = b.tallies;
+          b.tallies = undefined; b.stages = 0;
+          for (const [foe, count] of marks ?? []) {
+            if (!count || foe.dead || !this.isEnemyOf(b.caster, foe, tier)) continue;
+            this.flashes.push({ fx: mechanicBurst('writVerdictBurst'), recoveryCueTier: tier,
+              pos: { ...foe.pos }, radius: foe.radius + count * 3, color: b.color, life: .23, maxLife: .23 });
+            this.resolveHit(b.caster, b.inst, foe, stagePower * count * (foe === host ? bearerPower : 1), 1, b.flatBonus, false, false, undefined, foe.pos, tier);
+          }
+        }
+        break;
+      case 'ramp':
+        this.detonateWritVerdict(b, tags, mods, power);
+        break;
+      case 'arc':
+      case 'pulse':
+      case 'meteor':
+        if (event === 'recall' && host && !host.dead) this.activateWritOnHost(b, tags, mods, power);
+        break;
+    }
+  }
+
+  private conductWritStrike(caster: Actor, target: Actor, shot?: Projectile): void {
+    for (const b of this.unboundWrits) {
+      const mode = b.spec?.mode, host = b.host;
+      if (mode?.kind !== 'rod' || b.caster !== caster || !host || host.dead || host === target ||
+          !b.stages || target.tier !== b.tier || (shot && (shot.hits.has(host.id) || this.dischargedWrits.get(shot)?.has(b)))) continue;
+      const range = mode.radius * caster.sheet.get('aoeRadius', skillContextTags(b.inst), instanceMods(b.inst));
+      if (dist(host.pos, target.pos) > range + host.radius + target.radius || !this.lineOfFire(host.pos, target.pos, b.tier)) continue;
+      this.dischargeWrit(b, target.pos, true, shot);
+    }
+  }
+
+  private conductWritFlyby(p: Projectile, prev: Vec2): void {
+    if (p.inst.def.tags.includes('writ')) return;
+    const dx = p.pos.x - prev.x, dy = p.pos.y - prev.y;
+    const length2 = dx * dx + dy * dy;
+    if (!length2) return;
+    for (const b of this.unboundWrits) {
+      const host = b.host;
+      if (b.spec?.mode.kind !== 'rod' || b.caster !== p.caster || !b.stages || b.tier !== (p.tier ?? p.caster.tier)
+        || !host || host.dead || p.hits.has(host.id) || this.dischargedWrits.get(p)?.has(b)) continue;
+      // The perpendicular foot must fall inside this completed flight segment. An approaching shot cannot qualify.
+      const along = ((host.pos.x - prev.x) * dx + (host.pos.y - prev.y) * dy) / length2;
+      if (along < 0 || along >= 1) continue;
+      const foot = vec(prev.x + dx * along, prev.y + dy * along);
+      const clearance = dist(foot, host.pos) - host.radius - p.radius;
+      if (clearance <= 0 || clearance > 23 || !this.lineOfFire(foot, host.pos, b.tier)) continue;
+      if (segsHittable(host) && bodyWhere(host, (q, r) => pointSegDist(q.x, q.y, prev.x, prev.y, p.pos.x, p.pos.y) <= r + p.radius)) continue;
+      this.dischargeWrit(b, foot, false, p);
+    }
+  }
+
+  private dischargeWrit(b: World['unboundWrits'][number], at: Vec2, line: boolean, p?: Projectile): void {
+    const host = b.host!;
+    if (!this.isEnemyOf(b.caster, host, b.tier)) return;
+    if (p) {
+      let used = this.dischargedWrits.get(p);
+      if (!used) this.dischargedWrits.set(p, used = new Set());
+      used.add(b);
+    }
+    b.stages--;
+    const from = { ...host.pos }, to = { ...at };
+    this.flashes.push({ pos: to, radius: 3, color: b.color, life: .22, maxLife: .22, recoveryCueTier: b.tier,
+      lightning: { skillId: 'chain_lightning', width: 2.8, clock: 0, points: [{ ...from, at: 0 }, { ...to, at: 0 }] } });
+    const tags = skillContextTags(b.inst), extra = instanceMods(b.inst);
+    const power = (b.useMult ?? 1) * (b.spec.damageScale ?? 1) * b.caster.sheet.get('stageEffect', tags, extra);
+    const hostBonus = (b.spec.mode.hostMult ?? 1) * (1 + b.caster.sheet.get('writHostDamage', tags, extra));
+    this.resolveHit(b.caster, b.inst, host, power * hostBonus, 1, b.flatBonus, false, false, undefined, from, b.tier);
+    if (!line) return;
+    this.writInk.hazard(b.caster,b.inst,b,b.tier,from,to);
+    for (const foe of this.enemiesOf(b.caster, b.tier)) {
+      if (foe === host || foe.dead || foe.invulnerable) continue;
+      const body = bodyWhere(foe, (q,r) => pointSegDist(q.x,q.y,from.x,from.y,to.x,to.y) <= r + 3);
+      if (!body) continue;
+      noteBodyHit(foe, body.seg);
+      this.resolveHit(b.caster, b.inst, foe, power, 1, b.flatBonus, false, false, undefined, from, b.tier);
     }
   }
 
@@ -83228,14 +83900,14 @@ export class World {
     revokeAoeScale: number,
     tier: number,
     color: string,
-    flatBonus?: Partial<Record<DamageType, number>>,
+    flatBonus?: Partial<Record<DamageType, number>>, aim = caster.pos,
   ): Vec2 {
     const writOwner = caster.construct && caster.owner ? caster.owner : caster;
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
     const shape = caster.sheet.get('aoeShape', tags, extra);
     const phase = this.skillOcclusion(caster, inst) === 'free';
-    const gavelR = 135 * Math.max(0.2, revokeAoeScale);
+    const gavelR = (inst.def.ultimate ? 135 : 38) * Math.max(0.2, revokeAoeScale);
     const origin = vec(caster.pos.x, caster.pos.y);
 
     const strikeGavelAt = (pt: Vec2, mult: number): void => {
@@ -83257,6 +83929,35 @@ export class World {
       this.armPillarPulseZone(caster, inst, pt, gavelR, shape, caster.facing, mult, tier, color);
     };
 
+    if (inst.def.id === 'revoke_writ') {
+      const owned = this.unboundWrits.filter(b => b.caster === writOwner && b.tier === tier && !b.settled);
+      const selection = owned.filter(b => dist(b.host?.pos ?? b.pos, aim) <= (b.host?.radius ?? 8) + 8)
+        .sort((a,b) => dist(a.host?.pos ?? a.pos, aim) - dist(b.host?.pos ?? b.pos, aim))[0];
+      if (!owned.length) {
+        const ray = angleTo(origin, aim), range = Math.min(350, dist(origin, aim));
+        const at = this.clipShot(origin, vec(origin.x + Math.cos(ray)*range, origin.y + Math.sin(ray)*range), tier);
+        const def = SKILLS[pick(COMMON_WRITS)];
+        const fresh = makeSkillInstance(def, inst.level);
+        this.spawnWrit(caster, fresh, def.writ!, at, revokeAoeScale, tier, def.color, useMult, caster.facing, flatBonus);
+        return at;
+      }
+      for (const b of selection ? [selection] : owned) {
+        const from = b.host?.pos ?? b.pos;
+        const source = { id: b.host?.id ?? caster.id, pos: { ...from } };
+        b.pos = { ...from };
+        this.releaseWritPayload(b, 'recall', triggerPulse / Math.max(.001, useMult));
+        this.fireWritSurge(b, skillContextTags(b.inst), instanceMods(b.inst), from);
+        this.flashes.push(mechanicLink('writRevokeLink', source, caster, b.color));
+        if (b.settled) { this.unboundWrits.splice(this.unboundWrits.indexOf(b), 1); continue; }
+        b.host = null;
+        b.leftHosts?.clear();
+        b.pos = { ...origin };
+        b.remain = b.unboundRemain = b.boundRemain = Math.min(b.maxBound, b.remain + b.maxBound * refreshFraction);
+        b.tickTimer = b.spec.interval;
+      }
+      this.syncWritMarks();
+      return origin;
+    }
     strikeGavelAt(origin, useMult);
     this.eachPillarCascadePoint(caster, inst, origin, gavelR * 1.25, 'axis', caster.facing, tier, (clamped, stepMult) => {
       strikeGavelAt(clamped, useMult * stepMult);
@@ -83271,14 +83972,18 @@ export class World {
       const bExtra = instanceMods(b.inst);
       const fromPos = vec(b.pos.x, b.pos.y);
       const fromId = b.host?.id ?? caster.id;
-      if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-        this.detonateWritVerdict(b, bTags, bExtra);
+      const committed = !b.inst.def.ultimate;
+      if (committed) this.releaseWritPayload(b, 'recall', triggerPulse / Math.max(.001, useMult));
+      else if (b.spec.mode.kind === 'ramp') this.detonateWritVerdict(b, bTags, bExtra);
+      if (b.settled) {
+        this.unboundWrits.splice(this.unboundWrits.indexOf(b), 1);
+        continue;
       }
       const ang = (i / owned.length) * Math.PI * 2;
       const dest = this.clampPos(vec(
         caster.pos.x + Math.cos(ang) * (caster.radius + 22),
         caster.pos.y + Math.sin(ang) * (caster.radius + 22),
-      ), 8, undefined, { tier });
+      ), 8, undefined, { tier, mover: caster });
       this.flashes.push(mechanicLink('writRevokeLink', { id: fromId, pos: fromPos }, caster, b.color));
       b.host = null;
       b.pos = dest;
@@ -83286,7 +83991,7 @@ export class World {
       b.unboundRemain = Math.min(b.maxUnbound, b.unboundRemain + b.maxUnbound * refreshFraction);
       b.remain = b.unboundRemain;
       b.radius = b.bindRadius;
-      if (triggerPulse > 0) {
+      if (!committed && triggerPulse > 0) {
         this.activateWritAtPoint(b, bTags, bExtra, triggerPulse, revokeAoeScale);
       }
       this.fireWritSurge(b, bTags, bExtra, dest);
@@ -83342,6 +84047,7 @@ export class World {
       const rangeMult = Math.max(0.25, b.caster.sheet.get('writBindRange', tags, extra));
       b.bindRadius = (b.spec.bindRadius ?? WRIT_CFG.bindRadius) * aoe * rangeMult;
       b.bindShape = shape;
+      b.areaScale = aoe;
       b.passRadius = (b.spec.passRadius ?? WRIT_CFG.passRadius) * aoe * rangeMult;
       const interval = writTollInterval(
         b.spec.interval,
@@ -83351,102 +84057,85 @@ export class World {
       const maxPerTarget = Math.max(1, (b.spec.maxPerTarget ?? WRIT_CFG.maxPerTarget)
         + Math.round(b.caster.sheet.get('writPerTarget', tags, extra)));
 
-      // Host died or left tier -> pass sentence onto a fresh host within passRadius, or drop to the ground!
-      if (b.host && (b.host.dead || b.host.tier !== b.tier)) {
-        const deadHost = b.host;
-        const deadPos = vec(b.pos.x, b.pos.y);
-        if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-          this.detonateWritVerdict(b, tags, extra);
-        }
-        this.fireWritSurge(b, tags, extra, deadPos);
-        const nextHost = this.findEligibleWritHost(b.caster, deadPos, b.passRadius, b.tier, maxPerTarget, deadHost, shape, b.caster.facing);
-        if (nextHost) {
-          this.flashes.push(mechanicLink('writPass', { id: deadHost.id, pos: deadPos }, nextHost, b.color));
-          b.host = nextHost;
-          b.pos.x = nextHost.pos.x;
-          b.pos.y = nextHost.pos.y;
-          b.remain = b.boundRemain;
-          b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.45);
-        } else {
-          b.host = null;
-          b.remain = b.unboundRemain;
-          b.radius = b.bindRadius;
+      const mode = b.spec.mode;
+      const contactPass = mode.kind === 'rot' || mode.kind === 'tally';
+      const held = b.host;
+      if (held && held.tier === b.tier) b.pos = { ...held.pos };
+      if (held && (held.dead || held.tier !== b.tier)) {
+        this.releaseWritPayload(b, 'drop');
+        this.fireWritSurge(b, tags, extra, b.pos);
+        b.host = null;
+        if (!b.settled && !contactPass && (b.inst.def.ultimate || b.remain > dt)) {
+          const next = this.findEligibleWritHost(b.caster, b.pos, b.passRadius, b.tier, maxPerTarget, held, shape, b.caster.facing, undefined, b.inst);
+          if (next) this.passWrit(b, held, next);
         }
       }
-
-      if (b.host) {
-        b.pos.x = b.host.pos.x;
-        b.pos.y = b.host.pos.y;
-        b.boundRemain -= dt;
-        b.remain = b.boundRemain;
-        if (b.boundRemain <= 0) {
-          if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-            this.detonateWritVerdict(b, tags, extra);
-          }
-          this.unboundWrits.splice(i, 1);
-          if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
-          continue;
-        }
-        b.tickTimer -= dt;
-        if (b.tickTimer <= 0) {
-          const cadenceStep = socketSpec(b.inst, 'cadence')?.intervalStep;
-          if (cadenceStep !== undefined) {
-            b.cadenceScale = Math.min(4, Math.max(0.25, b.cadenceScale * cadenceStep));
-          }
-          b.tickTimer += Math.max(WRIT_CFG.minInterval, interval * b.cadenceScale);
-          this.activateWritOnHost(b, tags, extra);
-          // If that toll killed the host, pass immediately rather than waiting a frame!
-          if (b.host && b.host.dead) {
-            const deadHost = b.host;
-            const deadPos = vec(b.pos.x, b.pos.y);
-            if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-              this.detonateWritVerdict(b, tags, extra);
-            }
-            this.fireWritSurge(b, tags, extra, deadPos);
-            const nextHost = this.findEligibleWritHost(b.caster, deadPos, b.passRadius, b.tier, maxPerTarget, deadHost, shape, b.caster.facing);
-            if (nextHost) {
-              this.flashes.push(mechanicLink('writPass', { id: deadHost.id, pos: deadPos }, nextHost, b.color));
-              b.host = nextHost;
-              b.pos.x = nextHost.pos.x;
-              b.pos.y = nextHost.pos.y;
-              b.remain = b.boundRemain;
-              b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.45);
-            } else {
-              b.host = null;
-              b.remain = b.unboundRemain;
-              b.radius = b.bindRadius;
-            }
-          }
-        }
+      const committed = !b.inst.def.ultimate;
+      if (committed) {
+        b.remain -= dt;
+        b.boundRemain = b.unboundRemain = b.remain;
       } else {
-        b.unboundRemain -= dt;
-        b.remain = b.unboundRemain;
-        b.radius = b.bindRadius;
-        if (b.unboundRemain <= 0) {
-          this.unboundWrits.splice(i, 1);
-          if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
-          continue;
+        b.remain = b.host ? (b.boundRemain -= dt) : (b.unboundRemain -= dt);
+      }
+      if (b.remain <= 0 || b.settled) {
+        if (!b.settled) this.releaseWritPayload(b, 'expiry');
+        this.unboundWrits.splice(i, 1);
+        if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
+        continue;
+      }
+      if (b.heir && b.heir.when<=this.time) {
+        const {actor:next,from}=b.heir;
+        b.heir=undefined;
+        if (b.host===from && this.isEnemyOf(b.caster,next,b.tier) && !next.invulnerable && dist(from.pos,next.pos)<=150
+          && this.lineOfFire(from.pos,next.pos,b.tier) && this.canBearWrit(b.caster,b.inst,b.spec,next)) {
+          this.releaseWritPayload(b,'pass');
+          (b.leftHosts??=new Set()).add(from);
+          this.passWrit(b,from,next);
+          noteSupportFired(b.inst,['letters_patent'],this.time);
         }
+      }
+      if (b.heir && b.host!==b.heir.from) b.heir=undefined;
+      if (b.host && contactPass && !b.heir) {
+        const bearer = b.host;
+        b.leftHosts ??= new Set();
+        for (const prior of b.leftHosts) {
+          if (prior.dead || prior.tier !== b.tier || dist(prior.pos, bearer.pos) > prior.radius + bearer.radius + 5) b.leftHosts.delete(prior);
+        }
+        const next = this.findEligibleWritHost(b.caster, bearer.pos, bearer.radius + 1, b.tier, maxPerTarget, bearer, 0, 0, b.leftHosts,b.inst);
+        if (next) {
+          this.releaseWritPayload(b, 'pass');
+          b.leftHosts.add(bearer);
+          this.passWrit(b, bearer, next);
+          this.fireWritSurge(b, tags, extra, next.pos);
+        }
+      }
+      if (b.host || mode.kind === 'frost') {
+        b.tickTimer -= dt;
+        if (b.tickTimer <= 0) this.tickWrit(b,interval,tags,extra);
+      }
+      if (!b.host && !b.settled) {
         const seekSpeed = b.caster.sheet.get('writSeekSpeed', tags, extra);
         if (seekSpeed > 0) {
           const seekTarget = this.findEligibleWritHost(b.caster, b.pos, b.bindRadius * WRIT_CFG.seekRangeMult, b.tier, maxPerTarget);
           if (seekTarget) {
             const ang = angleTo(b.pos, seekTarget.pos);
             const step = Math.min(dist(b.pos, seekTarget.pos), seekSpeed * dt);
-            b.pos.x += Math.cos(ang) * step;
-            b.pos.y += Math.sin(ang) * step;
+            const wantPos = vec(b.pos.x + Math.cos(ang) * step, b.pos.y + Math.sin(ang) * step);
+            b.pos = this.clipHostileOutsideSanctuary(b.caster.team, b.pos,
+              this.clampPos(wantPos, 4, b.pos, { tier: b.tier, mover: b.caster }));
           }
         }
-        const bindTarget = this.findEligibleWritHost(b.caster, b.pos, b.bindRadius, b.tier, maxPerTarget, null, shape, b.caster.facing);
+        const bindTarget = this.findEligibleWritHost(b.caster, b.pos, b.bindRadius, b.tier, maxPerTarget, null, shape, b.caster.facing, undefined, b.inst);
         if (bindTarget) {
           if (dist(b.pos, bindTarget.pos) > 14) {
             this.flashes.push(mechanicLink('writPass', { id: b.caster.id, pos: vec(b.pos.x, b.pos.y) }, bindTarget, b.color));
           }
           b.host = bindTarget;
+          this.stampWritBearer(b, bindTarget);
           b.pos.x = bindTarget.pos.x;
           b.pos.y = bindTarget.pos.y;
           b.remain = b.boundRemain;
-          b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.4);
+          if (!writStageCap(b.spec)) b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.4);
           this.fireWritSurge(b, tags, extra, b.pos, 0.35);
         }
       }
@@ -83512,6 +84201,12 @@ export class World {
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
     const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
+    if (existing.length >= maxActive && socketSpec(inst, 'codicil')) {
+      const origin = { ...originPos };
+      this.writInk.queue(caster, inst, tier, dest, () => this.activeOpticsOf(caster, tier, inst.def.id).length >= maxActive,
+        () => this.deployOpticApparatus(caster, inst, d, spec, dest, castInst, useMult, aoeScale, tier, color, flatBonus, origin, originFacing, target));
+      return dest;
+    }
     if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
@@ -83896,8 +84591,10 @@ export class World {
   }
 
   private landProjectileContact(p: Projectile, enemy: Actor, prev: Vec2): void {
+    this.writInk.chainArrived(p,p.caster,p.inst,enemy);
     this.attackSequences.beforeContact(p);
     let hitMult = p.mult * (p.bankReturns?.delete(enemy.id) ? GLASS.returnPower : 1);
+    if (p.writShard?.bearerId === enemy.id) hitMult *= p.writShard.bearerPower;
     {
       const cTags = skillContextTags(p.inst, grantedTags(p.inst));
       const cExtra = instanceMods(p.inst);
@@ -83921,7 +84618,16 @@ export class World {
       }
     }
     this.martial.projectileContact(p, enemy, prev);
-    this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, this.projectileHitFlat(p), false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
+    const previousShot = this.writContactShot;
+    this.writContactShot = p;
+    const priorLance = this.lanceContact;
+    this.lanceContact = instanceTelluric(p.inst)?.kind === 'lance' ? {projectile:p,victim:enemy} : undefined;
+    try {
+      this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, this.projectileHitFlat(p), false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
+    } finally {
+      this.lanceContact = priorLance;
+      this.writContactShot = previousShot;
+    }
   }
 
   private shatterOccupied(pane: Actor, impact: (victim: Actor) => void): boolean {
@@ -84031,7 +84737,7 @@ export class World {
       this.glassVisit(caster, tier, from, to, dir, path.use, path.visits, path.solar, undefined, contact?.pane);
     const crosses = (p: Vec2, r: number) => pointSegDist(p.x, p.y, from.x, from.y, to.x, to.y) <= r + width(p)
       && (phase || this.lineOfFire(from, p, tier));
-    this.martial.strikePoints(caster, inst, tier, crosses);
+    this.martial.strikePoints(caster, inst, tier, crosses, dir);
     this.healAlliesInArea(caster, inst, a => crosses(a.pos, a.radius), power, false, hit, tier);
     this.strikeSurfaces(caster, from, dist(from, to) + 2, crosses, hit, tier);
     if (this.seamlessSurfaceActive) {
@@ -84144,7 +84850,6 @@ export class World {
       shot.bankReturns = original.bankReturns && new Set(original.bankReturns);
       this.armBankReturn(shot);
       shot.opticVisits = new Set(used).add(out.exit);
-      if (original.telluricVisits) shot.telluricVisits = new Set(original.telluricVisits);
       if (original.refractedIds) shot.refractedIds = new Set(original.refractedIds);
       shot.opticBounces = (original.opticBounces ?? 0) + 1;
       shot.caromCount = (original.caromCount ?? 0) + 1;
@@ -84510,7 +85215,7 @@ export class World {
   private deployOrGlideArmature(
     caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: ArmatureSpec,
     aim: Vec2, useMult: number, aoeScale: number, tier: number, color: string,
-    flatBonus?: Partial<Record<DamageType, number>>,
+    flatBonus?: Partial<Record<DamageType, number>>, originPos: Vec2 = caster.pos,
   ): Vec2 {
     const tags = skillContextTags(inst.def, grantedTags(inst));
     const extra = instanceMods(inst);
@@ -84522,12 +85227,12 @@ export class World {
     const maxActive = armatureCapacity(d.maxActive ?? 1, bonusArm, bonusCon);
 
     const placeCap = (d.placeRange ?? 420) * rangeStat;
-    const rawDist = dist(caster.pos, aim);
-    const ang = rawDist > 2 ? angleTo(caster.pos, aim) : caster.facing;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : caster.facing;
     const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(caster.pos.x + Math.cos(ang) * reach, caster.pos.y + Math.sin(ang) * reach);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
     const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
-      ? this.clipShot(caster.pos, wantDest, tier)
+      ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
     const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
 
@@ -84537,6 +85242,12 @@ export class World {
       || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
     const existing = this.activeArmaturesOf(caster, tier, inst.def.id);
+    if (existing.length >= maxActive && socketSpec(inst,'codicil')) {
+      const origin={...originPos};
+      this.writInk.queue(caster,inst,tier,dest,()=>this.activeArmaturesOf(caster,tier,inst.def.id).length>=maxActive,
+        ()=>this.deployOrGlideArmature(caster,inst,d,spec,dest,useMult,aoeScale,tier,color,flatBonus,origin));
+      return dest;
+    }
     if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) {
       this.shiftRig(existing, dest, (body, spot) =>
         this.startArmatureGlide(caster, body, inst, spec, spot, useMult, aoeScale, tier, color, false, undefined, flatBonus));
@@ -84601,6 +85312,7 @@ export class World {
     const speedFac = Math.max(0.5, owner.speedFactor(inst));
     const dur = durationOverride ?? Math.max(0.06, ARMATURE_CFG.glideDuration / speedFac);
     const travel = dist(armature.pos, dest);
+    if (travel>4) this.writInk.hazard(owner,inst,armature,tier,armature.pos);
     if (travel > 2) armature.facing = angleTo(armature.pos, dest);
     st.armatureGlide = {
       fromX: armature.pos.x, fromY: armature.pos.y,
@@ -85068,7 +85780,7 @@ export class World {
     return centers[0].pos;
   }
 
-  private moveRigBody(body: Actor, dest: Vec2): void {
+  moveRigBody(body: Actor, dest: Vec2): void {
     if (body.garden) {
       const garden = body.garden, dx = dest.x - garden.origin.x, dy = dest.y - garden.origin.y;
       // Branches share joints. Translate each joint once when the crown moves.
@@ -85090,6 +85802,7 @@ export class World {
       const spot = this.clampPos(this.clipShot(previous, next, body.tier), body.radius, undefined, { mover: body, tier: body.tier });
       if (glide) glide(body, spot);
       else {
+        if (body.owner && body.summonInst && dist(previous,spot)>4) this.writInk.hazard(body.owner,body.summonInst,body,body.tier,previous);
         this.rigThread(previous, spot, '#cda278', 2, .18, body.tier);
         this.moveRigBody(body, spot);
       }
@@ -85640,9 +86353,8 @@ export class World {
   private telluricFieldTimer = 0;
 
   private activePoleOf(a: Actor): { pole: TelluricPole; stacks: number; casterId?: number } | null {
-    if (a.construct?.terrellaPole) {
-      return { pole: a.construct.terrellaPole, stacks: 1, casterId: a.owner?.id };
-    }
+    const brand = this.magnetism.brands.get(a);
+    if (brand?.pole) return {pole:brand.pole, stacks:3, casterId:brand.caster.id};
     for (const s of a.statuses) {
       if (s.stacks > 0 && s.remaining > 0 && isTelluricPole(s.id)) {
         return { pole: s.id, stacks: s.stacks, casterId: s.casterId };
@@ -85651,16 +86363,19 @@ export class World {
     return null;
   }
 
-  private activeTerrellasOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
-    const out: Actor[] = [];
-    for (const c of this.actors) {
-      if (c === owner || c.dead || !c.construct || c.owner !== owner || !c.summonInst) continue;
-      if (tier !== undefined && c.tier !== tier) continue;
-      if (skillId !== undefined && c.sourceSkillId !== skillId) continue;
-      if (instanceTelluric(c.summonInst)?.kind !== 'terrella') continue;
-      out.push(c);
-    }
-    return out;
+  isBorealStrike(caster: Actor, inst: SkillInstance): boolean {
+    const spec = instanceTelluric(inst);
+    if (spec?.kind === 'maul') return true;
+    if (spec?.kind === 'lance') return spec.pole === 'boreal_pole' || (spec.pole === 'alternate' && !caster.dipolarFlip);
+    return instanceEffects(inst).some(e=>e.type==='status' && e.status==='boreal_pole')
+      || (!caster.dipolarFlip && caster.sheet.get('dipolarOnHit',skillContextTags(inst),instanceMods(inst))>0);
+  }
+
+  applyMaulAura(caster: Actor, inst: SkillInstance, target: Actor, pole: TelluricPole): void {
+    this.withStatusArt(caster, inst, target, () => {
+      this.prepareTelluricPoleApplication(caster, inst, target, pole, skillContextTags(inst), instanceMods(inst), target.tier, 0);
+      if (!target.dead) target.applyStatus(pole, 0, 1, caster.name, {casterId: caster.id});
+    });
   }
 
   private prepareTelluricPoleApplication(
@@ -85669,32 +86384,38 @@ export class World {
   ): void {
     target.telluricInst = inst;
     target.telluricOwner = caster.owner ?? caster;
+    const field = this.magnetism.brands.get(target);
+    if (field?.pole && field.pole !== incomingPole && this.time >= field.ready && depth <= 1 && inst.def.id !== 'declination_reversal') {
+      field.ready = this.time + .75;
+      this.dealMagneticReaction(caster, inst, target, 3, tags, extra, tier, true);
+    }
     const oppPole = oppositeTelluricPole(incomingPole);
     const oppStatus = target.statuses.find(s => s.id === oppPole && s.stacks > 0 && s.remaining > 0);
     if (!oppStatus) return;
     const oppStacks = oppStatus.stacks;
     target.endStatus(oppPole);
     if (depth <= 1 && !target.dead && !target.invulnerable) {
-      this.triggerFluxCollapse(caster, inst, target, oppStacks, tags, extra, tier);
+      this.dealMagneticReaction(caster, inst, target, oppStacks, tags, extra, tier);
     }
   }
 
-  private triggerFluxCollapse(
+  private dealMagneticReaction(
     caster: Actor, inst: SkillInstance, target: Actor, collapsedStacks: number,
-    tags: Set<SkillTag>, extra: Modifier[] | undefined, tier: number,
+    tags: Set<SkillTag>, extra: Modifier[] | undefined, tier: number, burst = false,
   ): void {
     const gainStat = Math.max(0.2, caster.sheet.get('telluricGain', tags, extra));
     if (gainStat > 1) noteSupportStat(caster, inst, 'telluricGain', this.time, tags);
     const fluxStat = Math.max(0, caster.sheet.get('fluxDischarge', tags, extra));
     if (fluxStat > 1) noteSupportStat(caster, inst, 'fluxDischarge', this.time, tags);
     const aoeScale = Math.max(0.25, caster.sheet.get('aoeRadius', tags, extra));
-    const colRadius = TELLURIC_CFG.collapseRadius * aoeScale;
+    const colRadius = burst ? TELLURIC_CFG.collapseRadius * aoeScale : target.radius * .6;
+    const name = burst ? 'Flux Collapse' : 'Flux Dissonance';
     const mult = TELLURIC_CFG.collapseScale
       * (1 + TELLURIC_CFG.collapsePerExtraStack * Math.max(0, collapsedStacks - 1))
       * gainStat * fluxStat;
 
     this.flashes.push({
-      fx: mechanicBurst('telluricCollapse'), recoveryCueTier: tier,
+      fx: mechanicBurst(burst ? 'telluricCollapse' : 'telluricDissonance'), recoveryCueTier: tier,
       pos: vec(target.pos.x, target.pos.y), radius: colRadius,
       color: '#ffd670', life: 0.25, maxLife: 0.25,
     });
@@ -85705,7 +86426,7 @@ export class World {
       : { lightning: 9 + caster.level * 1.6, physical: 9 + caster.level * 1.6 };
     const vsArmed = victimScopeArmed(caster.sheet, extraArr);
 
-    for (const foe of this.enemiesOf(caster, tier)) {
+    for (const foe of (burst ? this.enemiesOf(caster, tier) : [target])) {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
       if (dist(target.pos, foe.pos) - foe.radius > colRadius) continue;
       if (foe !== target && !this.lineOfFire(target.pos, foe.pos, tier)) continue;
@@ -85720,8 +86441,8 @@ export class World {
         pkt.amounts[dt]! *= mult;
       }
       pkt.tags.add('telluric');
-      pkt.tags.add('aoe');
-      pkt.sourceName = 'Flux Collapse';
+      if (burst) pkt.tags.add('aoe');
+      pkt.sourceName = name;
       pkt.redirected = true;
       pkt.assaultGuaranteed = true;
 
@@ -85730,7 +86451,7 @@ export class World {
       const fluxPool = res.total + fluxShield;
       if (res.total > 0) {
         if (Math.round(fluxPool) >= 1) {
-          this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
+          this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: caster,
@@ -85738,10 +86459,10 @@ export class World {
         } else {
           void rand(-10, 10);
         }
-        foe.damagePoise(foe.maxPoise() * 0.14 * Math.min(2, gainStat), caster);
+        if (burst) foe.damagePoise(foe.maxPoise() * .06 * Math.min(2,gainStat),caster);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(fluxPool) >= 1) {
-        this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos,
+        this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -85751,7 +86472,7 @@ export class World {
       }
     }
 
-    this.fireFerricHaloSplinter(caster, target.pos, tier);
+
   }
 
   private fireFerricHaloSplinter(owner: Actor, at: Vec2, tier: number): void {
@@ -85779,282 +86500,13 @@ export class World {
     this.resolveHit(owner, hInst, best, splinterMult, 1, undefined, undefined, undefined, undefined, undefined, tier);
   }
 
-  private deployTerrella(
-    caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: TelluricSpec,
-    aim: Vec2, useMult: number, aoeScale: number, tier: number, _color: string,
-    flatBonus?: Partial<Record<DamageType, number>>,
-    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
-  ): Vec2 {
-    const tags = skillContextTags(inst.def, grantedTags(inst));
-    const extra = instanceMods(inst);
-    const rangeStat = Math.max(0.25, caster.sheet.get('telluricRange', tags, extra));
-    if (rangeStat > 1) noteSupportStat(caster, inst, 'telluricRange', this.time, tags);
-    const bonusPoles = Math.max(0, Math.round(caster.sheet.get('telluricMaxPoles', tags, extra)));
-    if (bonusPoles > 0) noteSupportStat(caster, inst, 'telluricMaxPoles', this.time, tags);
-    const bonusCon = Math.max(0, Math.round(caster.sheet.get('constructMaxCount', tags, extra)));
-    const maxActive = terrellaCapacity(d.maxActive ?? 1, bonusPoles, bonusCon);
-
-    const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
-    const isTaunt = !!d.taunt || caster.sheet.get('constructTaunt', tags, extra) > 0;
-    const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
-      || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
-
-    const existing = this.activeTerrellasOf(caster, tier, inst.def.id);
-
-    // Choose pole: when 1+ Terrella already stands (Twin-Sphere Gimbal) or spec.pole === 'alternate',
-    // automatically pick the underrepresented pole so 2 spheres form a live Bipolar Pinch Gate!
-    let chosenPole: TelluricPole;
-    if (existing.length > 0) {
-      const borealCount = existing.filter(e => e.construct?.terrellaPole === 'boreal_pole').length;
-      const australCount = existing.length - borealCount;
-      chosenPole = borealCount <= australCount ? 'boreal_pole' : 'austral_pole';
-    } else if (spec.pole === 'alternate') {
-      caster.dipolarFlip = !caster.dipolarFlip;
-      chosenPole = caster.dipolarFlip ? 'boreal_pole' : 'austral_pole';
-    } else {
-      chosenPole = spec.pole;
-    }
-
-    const placeCap = (d.placeRange ?? 420) * rangeStat;
-    const rawDist = dist(originPos, aim);
-    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
-    const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
-    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
-      ? this.clipShot(originPos, wantDest, tier)
-      : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
-    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
-    let reused: Actor | null = null;
-    if (existing.length >= maxActive) {
-      if (hasDeathPayload || existing[0]?.garden?.growth) {
-        while (existing.length >= maxActive) {
-          const evicted = existing.shift();
-          if (evicted) this.kill(evicted, true, undefined, evicted.garden?.growth ? 'expire' : undefined);
-        }
-      } else {
-        reused = existing.shift() ?? null;
-        while (existing.length >= maxActive) {
-          const extraOld = existing.shift();
-          if (extraOld) this.kill(extraOld, true);
-        }
-      }
-    }
-
-    const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
-    if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
-    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.15) / rateStat);
-
-    let spawned: Actor | null = reused;
-    if (reused && reused.construct) {
-      const idx = this.actors.indexOf(reused);
-      if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
-      reused.summonInst = inst;
-      reused.lifespan = d.duration * caster.sheet.get('effectDuration', tags, extra);
-      this.plantObjectGarden(reused, caster, inst, dest);
-      reused.sheet.setSource('parentSkill', instanceInnateMods(inst));
-      reused.sheet.setSource('owner', [
-        mod('damage', 'more', caster.sheet.get('minionDamage', tags, extra) - 1),
-        mod('life', 'more', caster.sheet.get('minionLife', tags, extra) - 1),
-      ]);
-      reused.construct.terrellaPulseAt = Math.min(
-        reused.construct.terrellaPulseAt ?? (this.time + pInterval),
-        this.time + pInterval,
-      );
-    } else {
-      const spawnDef: ConstructDelivery = {
-        ...d,
-        life: d.life ?? 100,
-        maxActive: 99,
-        invulnerable: !isBreakable && !isTaunt,
-      };
-      spawned = this.spawnConstruct(caster, inst, spawnDef, dest, undefined, dest, 1, tier);
-      if (spawned?.construct) {
-        spawned.construct.terrellaPulseAt = this.time + Math.min(0.45, pInterval);
-      }
-    }
-    if (spawned && spawned.construct) {
-      spawned.pos = vec(dest.x, dest.y);
-      spawned.facing = ang;
-      spawned.color = chosenPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-      spawned.construct.terrellaPole = chosenPole;
-      spawned.construct.constructUseMult = useMult;
-      spawned.construct.constructFlatBonus = flatBonus;
-      if (reused) this.attachObjectTethers(spawned, inst, caster);
-
-      const gainStat = Math.max(0.2, caster.sheet.get('telluricGain', tags, extra));
-      if (gainStat > 1) noteSupportStat(caster, inst, 'telluricGain', this.time, tags);
-      const arrRadius = (spec.fieldRadius ?? 135) * 0.72 * Math.max(0.25, aoeScale);
-      const shape = caster.sheet.get('aoeShape', tags, extra);
-      const durScale = caster.sheet.get('effectDuration', tags, extra);
-      const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
-      const power = caster.sheet.get('statusMagnitude', tags, extra);
-
-      this.flashes.push({
-        fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
-        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
-        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
-      });
-      const pinchSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
-      for (const peer of this.activeTerrellasOf(caster, tier)) {
-        if (peer !== spawned && peer.construct?.terrellaPole && peer.construct.terrellaPole !== chosenPole
-          && dist(spawned.pos, peer.pos) <= pinchSpan) {
-          this.flashes.push(mechanicLink('telluricPinchLink', spawned, peer));
-        }
-      }
-      for (const foe of this.enemiesOf(caster, tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
-          (bp) => this.lineOfFire(spawned.pos, bp, tier));
-        if (!nb) continue;
-        noteBodyHit(foe, nb.seg);
-        this.resolveHit(caster, inst, foe, useMult * gainStat, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
-        if (!foe.dead) {
-          this.prepareTelluricPoleApplication(caster, inst, foe, chosenPole, tags, extra, tier, 0);
-          foe.applyStatus(chosenPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
-        }
-      }
-      if (reused) {
-        const vgBurst = spawned.construct.fx?.burst;
-        if (vgBurst) {
-          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
-          for (const foe of this.enemiesOf(spawned, tier)) {
-            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
-            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
-          }
-          this.flashes.push({
-            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
-            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
-            color: spawned.color, life: 0.25, maxLife: 0.25,
-          });
-        }
-      }
-      this.spawnAftershocks(caster, inst, spawned.pos, arrRadius, shape, undefined, tier);
-      this.strikeSurfaces(caster, spawned.pos, arrRadius, undefined, undefined, tier);
-      this.armPillarPulseZone(caster, inst, spawned.pos, arrRadius, shape, ang, useMult * gainStat, tier, spawned.color);
-      this.eachPillarCascadePoint(caster, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
-        const cascMult = useMult * gainStat * stepMult;
-        this.flashes.push({
-          fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
-          pos: vec(clamped.x, clamped.y), radius: arrRadius,
-          color: spawned.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
-        });
-        for (const foe of this.enemiesOf(caster, tier)) {
-          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
-            (bp) => this.lineOfFire(clamped, bp, tier));
-          if (!nb) continue;
-          noteBodyHit(foe, nb.seg);
-          this.resolveHit(caster, inst, foe, cascMult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
-        }
-        this.spawnAftershocks(caster, inst, clamped, arrRadius, shape, undefined, tier);
-        this.armPillarPulseZone(caster, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned.color);
-      });
-      return vec(spawned.pos.x, spawned.pos.y);
-    }
-    return dest;
-  }
-
-  private updateTerrellaConstruct(terrella: Actor, spec: TelluricSpec, dt: number): void {
-    void dt;
-    const owner = terrella.owner;
-    const inst = terrella.summonInst;
-    const st = terrella.construct;
-    if (!owner || owner.dead || !inst || !st) return;
-
-    const pole = st.terrellaPole ?? (spec.pole === 'austral_pole' ? 'austral_pole' : 'boreal_pole');
-    st.terrellaPole = pole;
-    terrella.color = pole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-
-    const tags = skillContextTags(inst.def, grantedTags(inst));
-    const extra = instanceMods(inst);
-    const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
-    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
-    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.15) / rateStat);
-    st.terrellaPulseAt ??= this.time + pInterval;
-
-    if (this.time >= st.terrellaPulseAt) {
-      st.terrellaPulseAt = this.time + pInterval;
-      const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
-      const rangeStat = Math.max(0.25, owner.sheet.get('telluricRange', tags, extra));
-      const gainStat = Math.max(0.2, owner.sheet.get('telluricGain', tags, extra));
-      const durScale = owner.sheet.get('effectDuration', tags, extra);
-      const shape = owner.sheet.get('aoeShape', tags, extra);
-      const phase = this.skillOcclusion(owner, inst) === 'free';
-      const stacksBonus = Math.round(owner.sheet.get('ailmentStacks', tags, extra));
-      const power = owner.sheet.get('statusMagnitude', tags, extra);
-      const cUseMult = st.constructUseMult ?? 1;
-      const cFlat = st.constructFlatBonus;
-      const pulseR = (spec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-      const pulseMult = (spec.pulseScale ?? 0.5) * gainStat * cUseMult;
-
-      let hitAny = false;
-      for (const foe of this.enemiesOf(owner, terrella.tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        const nb = inAoeBody(terrella.pos, pulseR, shape, terrella.facing, foe, undefined,
-          (bp) => phase || this.lineOfFire(terrella.pos, bp, terrella.tier));
-        if (!nb) continue;
-        noteBodyHit(foe, nb.seg);
-        this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, terrella.tier);
-        if (!foe.dead) {
-          // Builds same-pole stacks (1 -> 2 -> 3+) on single-sphere setups, AND flips
-          // opposite poles for autonomous Flux Collapses inside a Twin-Terrella Pinch Gate!
-          this.prepareTelluricPoleApplication(owner, inst, foe, pole, tags, extra, terrella.tier, 0);
-          foe.applyStatus(pole, 0, durScale, owner.name, { casterId: owner.id, stacksBonus, power });
-        }
-        hitAny = true;
-      }
-      const pinchSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
-      for (const peer of this.activeTerrellasOf(owner, terrella.tier)) {
-        if (peer !== terrella && peer.construct?.terrellaPole && peer.construct.terrellaPole !== pole
-          && dist(terrella.pos, peer.pos) <= pinchSpan && terrella.id < peer.id) {
-          this.flashes.push(mechanicLink('telluricPinchLink', terrella, peer));
-        }
-      }
-      if (hitAny) {
-        this.flashes.push({
-          fx: mechanicBurst('constructPulse'), recoveryCueTier: terrella.tier,
-          pos: vec(terrella.pos.x, terrella.pos.y), radius: pulseR,
-          color: terrella.color, life: 0.2, maxLife: 0.2, shape, facing: terrella.facing,
-        });
-        this.spawnAftershocks(owner, inst, terrella.pos, pulseR, shape, undefined, terrella.tier);
-        this.presenceMoment(terrella, 'pulse');
-      }
-    }
-  }
-
   private steerProjectileInTelluricField(p: World['projectiles'][number], dt: number): void {
     if (p.caster.dead || p.projectileOrbit) return;
     const rootOwner = p.caster.owner ?? p.caster;
     if (rootOwner.dead) return;
     const pTier = p.tier ?? 0;
 
-    // 1. Friendly Lodestar Terrella Rail-Boost: projectiles passing near an active Terrella
-    //    accelerate (1.32x speed) and gain rail-induced damage once per Terrella!
-    this.syncProjActorScratches(false);
-    const terrellas = this.projTerrellasScratch;
-    for (let ti = 0; ti < terrellas.length; ti++) {
-      const c = terrellas[ti];
-      if (c === p.caster || c.dead || !c.construct?.terrellaPole || c.owner !== rootOwner || c.tier !== pTier) continue;
-      if (p.telluricVisits?.has(c.id) || !c.summonInst) continue;
-      const tSpec = instanceTelluric(c.summonInst);
-      if (tSpec?.kind !== 'terrella') continue;
-      const tTags = skillContextTags(c.summonInst.def, grantedTags(c.summonInst));
-      const tExtra = instanceMods(c.summonInst);
-      const tRange = Math.max(0.25, rootOwner.sheet.get('telluricRange', tTags, tExtra));
-      const railRad = Math.min(95, (tSpec.fieldRadius ?? 145) * 0.45 * tRange);
-      if (!this.projTouches(p, c.pos.x, c.pos.y, railRad)) continue;
-      (p.telluricVisits ??= new Set()).add(c.id);
-      const tGain = Math.max(0.2, rootOwner.sheet.get('telluricGain', tTags, tExtra));
-      p.speed *= TELLURIC_CFG.terrellaRailSpeedMult;
-      p.mult *= 1 + (TELLURIC_CFG.terrellaRailDmgMult - 1) * tGain;
-      this.flashes.push({
-        fx: mechanicBurst('telluricRepel'), recoveryCueTier: pTier,
-        pos: vec(c.pos.x, c.pos.y), radius: c.radius + 14,
-        color: c.color, life: 0.16, maxLife: 0.16,
-      });
-    }
+    this.magnetism.steer(p, dt);
 
     // 2. Lorentz Magnetic Homing: Siderite Lance / telluric flights curve onto opposite-pole prey!
     const lSpec = instanceTelluric(p.inst);
@@ -86068,7 +86520,7 @@ export class World {
     let bestFoe: Actor | null = null;
     let bestD = seekSpan;
     for (const foe of this.enemiesOf(p.caster, pTier)) {
-      if (foe.dead || foe.invulnerable || p.hits.has(foe.id)) continue;
+      if (foe.tier !== pTier || foe.dead || foe.invulnerable || p.hits.has(foe.id)) continue;
       if (!foe.statuses.some(s => s.id === wantPole)) continue;
       const dd = dist(p.pos, foe.pos);
       if (dd >= bestD) continue;
@@ -86168,9 +86620,12 @@ export class World {
         ?? a.owner
         ?? this.player;
       if (!applier || applier.dead) continue;
-      const inst = a.construct?.terrellaPole ? a.summonInst : a.telluricInst;
+      const field = this.magnetism.brands.get(a);
+      const inst = field?.pole ? field.inst : a.telluricInst;
       bodies.push({ actor: a, pole: pInfo.pole, stacks: pInfo.stacks, applier, inst });
     }
+    const previousContacts = this.magneticContacts;
+    this.magneticContacts = new Set();
     if (bodies.length < 2) return;
 
     for (let i = 0; i < bodies.length; i++) {
@@ -86184,6 +86639,14 @@ export class World {
 
         const authEntry = A.actor.construct ? A : (B.actor.construct ? B : A);
         const owner = authEntry.applier;
+        if (this.seamlessSurfaceActive && (A.actor.team !== B.actor.team || owner.team === 'enemy')) {
+          const aPlayerInSanc = A.actor.team === 'player' && this.seamlessIsSanctuaryAt(A.actor.pos.x, A.actor.pos.y);
+          const bPlayerInSanc = B.actor.team === 'player' && this.seamlessIsSanctuaryAt(B.actor.pos.x, B.actor.pos.y);
+          const hostileInvolved = (A.actor.team === 'enemy' && A.actor.defId !== 'training_dummy')
+            || (B.actor.team === 'enemy' && B.actor.defId !== 'training_dummy')
+            || (owner.team === 'enemy' && owner.defId !== 'training_dummy');
+          if (hostileInvolved && (aPlayerInSanc || bPlayerInSanc)) continue;
+        }
         const inst = authEntry.inst;
         const tags = inst ? skillContextTags(inst.def, grantedTags(inst)) : new Set<SkillTag>(['telluric']);
         const extra = inst ? instanceMods(inst) : undefined;
@@ -86194,10 +86657,10 @@ export class World {
 
         const maxSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
         const d = dist(A.actor.pos, B.actor.pos);
-        if (d > maxSpan || d < 0.01) continue;
+        if (d > maxSpan || !this.lineOfFire(A.actor.pos,B.actor.pos,A.actor.tier)) continue;
 
         const stackScale = 1 + 0.14 * Math.max(0, A.stacks + B.stacks - 2);
-        const hasTerrella = Boolean(A.actor.construct?.terrellaPole || B.actor.construct?.terrellaPole);
+        const hasTerrella = Boolean(this.magnetism.brands.get(A.actor)?.pole || this.magnetism.brands.get(B.actor)?.pole);
         const baseStrength = (hasTerrella ? TELLURIC_CFG.terrellaImpulse : TELLURIC_CFG.pairImpulse) * forceStat * stackScale;
 
         if (A.pole === B.pole) {
@@ -86227,7 +86690,9 @@ export class World {
           this.flashes.push(mechanicLink('telluricAttractLink', A.actor, B.actor));
 
           const contact = A.actor.radius + B.actor.radius + TELLURIC_CFG.clashSlack;
-          if (d <= contact && this.time >= A.actor.telluricClashUntil && this.time >= B.actor.telluricClashUntil) {
+          const pair = Math.min(A.actor.id,B.actor.id) + '/' + Math.max(A.actor.id,B.actor.id);
+          if (d <= contact || (d <= contact + 3 && previousContacts.has(pair))) this.magneticContacts.add(pair);
+          if (d <= contact && !previousContacts.has(pair) && this.time >= A.actor.telluricClashUntil && this.time >= B.actor.telluricClashUntil) {
             A.actor.telluricClashUntil = this.time + TELLURIC_CFG.clashIcdSec;
             B.actor.telluricClashUntil = this.time + TELLURIC_CFG.clashIcdSec;
             this.detonateBipolarClash(owner, inst, A.actor, B.actor, A.stacks + B.stacks, tags, extra, A.actor.tier);
@@ -86267,7 +86732,7 @@ export class World {
 
     for (const foe of this.enemiesOf(owner, tier)) {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-      if (dist(mid, foe.pos) - foe.radius > clashR) continue;
+      if (dist(mid, foe.pos) - foe.radius > clashR || !this.lineOfFire(mid,foe.pos,tier)) continue;
 
       const vs = vsArmed ? victimTags(foe, owner, { time: this.time }) : undefined;
       let pkt: DamagePacket;
@@ -86278,7 +86743,7 @@ export class World {
         }
         pkt.tags.add('telluric');
         pkt.tags.add('aoe');
-        pkt.sourceName = 'Bipolar Clash';
+        pkt.sourceName = 'Flux Collapse';
         pkt.redirected = true;
         pkt.assaultGuaranteed = true;
       } else {
@@ -86290,7 +86755,7 @@ export class World {
         };
         applyConversion(owner, amounts, fbTags, extraArr);
         pkt = {
-          amounts, crit: false, tags: fbTags, sourceName: 'Bipolar Clash',
+          amounts, crit: false, tags: fbTags, sourceName: 'Flux Collapse',
           extra: extraArr, redirected: true, assaultGuaranteed: true,
         };
       }
@@ -86300,7 +86765,7 @@ export class World {
       const clashPool = res.total + clashShield;
       if (res.total > 0) {
         if (Math.round(clashPool) >= 1) {
-          this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos, undefined, {
+          this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: owner,
@@ -86311,7 +86776,7 @@ export class World {
         foe.damagePoise(foe.maxPoise() * 0.18 * Math.min(2.2, impStat), owner);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(clashPool) >= 1) {
-        this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos,
+        this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -86320,7 +86785,8 @@ export class World {
           });
       }
     }
-    this.fireFerricHaloSplinter(owner, mid, tier);
+    this.fireFerricHaloSplinter(owner,mid,tier);
+    this.magnetism.collect(mid, tier);
   }
 
   private executeTelluricCommand(
@@ -86343,8 +86809,6 @@ export class World {
     const shape = caster.sheet.get('aoeShape', tags, extra);
     const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
     const power = caster.sheet.get('statusMagnitude', tags, extra);
-    const lord = caster.construct && caster.owner ? caster.owner : caster;
-
     const maxReach = fx.range * rangeStat;
     const burstR = fx.burstRadius * Math.max(0.25, aoeScale);
     const rawDist = dist(originPos, aim);
@@ -86356,51 +86820,19 @@ export class World {
     const clippedFocal = fx.mode === 'expel' || this.skillOcclusion(caster, inst) !== 'blocked'
       ? wantFocal
       : this.clipShot(originPos, wantFocal, tier);
-    const focalPt = this.clampPos(clippedFocal, 12, undefined, { tier });
+    const focalPt = this.clampPos(clippedFocal, 12, undefined, { tier, mover: caster });
     const baseImp = (fx.impulse ?? 140) * 0.55 * forceStat;
 
-    const resolveAtPoint = (pt: Vec2, multScale: number): void => {
-      let poleCount = 0;
-      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, 250 * rangeStat) : burstR;
-
-      // Active Terrellas respond to Telluric Commands:
-      // - 'invert' flips their Boreal <-> Austral polarity (and jolts Unmoored spheres),
-      // - 'expel' rail-launches Unmoored spheres outward like magnetized bowling balls,
-      // - 'converge' draws Unmoored spheres inward to the meridian focal point!
-      for (const t of this.activeTerrellasOf(lord, tier)) {
-        const reachCheck = fx.mode === 'invert' ? burstR * 1.35 : scanR;
-        if (dist(pt, t.pos) > reachCheck) continue;
-        if (fx.mode === 'invert' && t.construct?.terrellaPole) {
-          t.construct.terrellaPole = oppositeTelluricPole(t.construct.terrellaPole);
-          t.color = t.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-          if (t.construct.massed) {
-            const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-            const joltDir = t.construct.terrellaPole === 'boreal_pole'
-              ? (dist(pt, t.pos) > 4 ? angleTo(pt, t.pos) : ang)
-              : (dist(t.pos, pt) > 4 ? angleTo(t.pos, pt) : ang + Math.PI);
-            this.pushActor(t, joltDir, baseImp * 0.9 * tMass, caster, inst);
-          }
-        } else if (fx.mode === 'expel' && t.construct?.massed) {
-          const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-          const outDir = dist(originPos, t.pos) > 2 ? angleTo(originPos, t.pos) : ang;
-          this.pushActor(t, outDir, baseImp * 1.45 * tMass, caster, inst);
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-        } else if (fx.mode === 'converge' && t.construct?.massed) {
-          const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-          const inDir = dist(t.pos, pt) > 2 ? angleTo(t.pos, pt) : ang + Math.PI;
-          this.pushActor(t, inDir, Math.min(baseImp * 1.15, dist(t.pos, pt)) * tMass, caster, inst);
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-        }
-      }
+    const landAtPoint = (pt: Vec2, multScale: number, meridian?: Meridian): void => {
+      const convergeReach = tags.has('ultimate') ? maxReach : 90 * rangeStat;
+      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, convergeReach) : burstR;
 
       const affected: { foe: Actor; hadPole: TelluricPole | null; stacks: number }[] = [];
       for (const foe of this.enemiesOf(caster, tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        if (fx.mode === 'converge') {
+        if (foe.dead || foe.tier !== tier || foe.invulnerable || foe.construct?.breakable) continue;
+        if (meridian) {
+          if (!bodyWhere(foe,(p,r)=>meridianContains(meridian,pt,scanR,this.time,p,r) && this.lineOfFire(pt,p,tier))) continue;
+        } else if (fx.mode === 'converge') {
           if (dist(pt, foe.pos) - foe.radius > scanR) continue;
         } else {
           const nb = inAoeBody(pt, scanR, shape, ang, foe, undefined,
@@ -86408,14 +86840,12 @@ export class World {
           if (!nb) continue;
         }
         const pInfo = this.activePoleOf(foe);
-        if (pInfo) poleCount++;
         affected.push({ foe, hadPole: pInfo?.pole ?? null, stacks: pInfo?.stacks ?? 0 });
       }
 
-      const bonusMult = 1 + TELLURIC_CFG.declinationBonusPerExtra * Math.max(0, poleCount - 1);
-      const hitMult = useMult * fx.damageScale * bonusMult * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
+      const hitMult = useMult * fx.damageScale * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
 
-      this.flashes.push({
+      this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time },
         fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
         pos: vec(pt.x, pt.y), radius: burstR,
         color, life: 0.3, maxLife: 0.3, shape, facing: ang,
@@ -86430,7 +86860,7 @@ export class World {
               const step = Math.min(toPt - 6, 130 * Math.max(0.5, forceStat));
               const dir = angleTo(foe.pos, pt);
               const clipped = this.clipShot(foe.pos, vec(foe.pos.x + Math.cos(dir) * step, foe.pos.y + Math.sin(dir) * step), tier);
-              foe.pos = this.clampPos(clipped, foe.radius, undefined, { mover: foe });
+              foe.pos = this.clampPos(clipped, foe.radius, foe.pos, { mover: foe });
             }
           }
           if (dist(pt, foe.pos) - foe.radius <= burstR) {
@@ -86443,13 +86873,14 @@ export class World {
             this.pushActor(foe, outDir, baseImp * (hadPole ? 1.35 : 0.85), caster, inst);
           }
         } else {
-          // 'invert': detonate Declination Shockwave, trigger Flux Collapse on pole-stamped
-          // victims while flipping Boreal <-> Austral keeping full stacks, and launch along reversed field lines!
+          // Preserve existing stacks on reversal. Give a neutral body its first pole.
           const nextPole: TelluricPole = hadPole
             ? oppositeTelluricPole(hadPole)
-            : ((lord.dipolarFlip = !lord.dipolarFlip) ? 'boreal_pole' : 'austral_pole');
+            : (chance(.5) ? 'boreal_pole' : 'austral_pole');
           this.resolveHit(caster, inst, foe, hitMult * (hadPole ? 1 + 0.15 * stacks : 0.85), 0, flatBonus, undefined, undefined, undefined, undefined, tier);
           if (!foe.dead) {
+            const field = this.magnetism.brands.get(foe);
+            if (field?.pole) field.pole = nextPole;
             if (hadPole) {
               this.prepareTelluricPoleApplication(caster, inst, foe, nextPole, tags, extra, tier, 0);
             }
@@ -86457,7 +86888,7 @@ export class World {
               foe.telluricInst = inst;
               const keepStacks = Math.max(1, stacks);
               for (let k = 0; k < keepStacks; k++) {
-                foe.applyStatus(nextPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
+                this.withStatusArt(caster,inst,foe,()=>foe.applyStatus(nextPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power }));
               }
               const pushDir = nextPole === 'boreal_pole'
                 ? (dist(pt, foe.pos) > 4 ? angleTo(pt, foe.pos) : ang)
@@ -86469,7 +86900,16 @@ export class World {
       }
 
       this.spawnAftershocks(caster, inst, pt, burstR, shape, undefined, tier);
-      this.strikeSurfaces(caster, pt, burstR, undefined, undefined, tier);
+      const reaches = (p:Vec2,r:number) => (meridian ? meridianContains(meridian,pt,burstR,this.time,p,r)
+        : inAoe(pt,burstR,shape,ang,p,r)) && this.lineOfFire(pt,p,tier);
+      this.strikeCompassSparks(caster,inst,tier,reaches,flatBonus);
+      this.strikeSurfaces(caster,pt,burstR * meridianReach(meridian),reaches,undefined,tier);
+    };
+    const resolveAtPoint = (pt:Vec2, mult:number) => {
+      const meridian = castMeridian(inst, this.time, .28, ang, shape);
+      if (!meridian) return landAtPoint(pt,mult);
+      this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian),inst.def.id);
+      this.noteFieldMorph(inst);
     };
 
     resolveAtPoint(focalPt, 1);
@@ -86506,6 +86946,162 @@ export class World {
     return m && !m.dead && m.caparisonSteed && m.owner === rider ? m : null;
   }
 
+  private gallopsThrough(body: Actor, obstacle: Actor): boolean {
+    const mount = body.caparisonSteed ? body : this.riddenMountOf(body);
+    const state = mount?.caparisonSteed;
+    if (!mount || !state) return false;
+    return state.phase === 'approaching' || state.phase === 'leaving' || (state.phase === 'ridden' &&
+      state.speed >= CAPARISON_CFG.trampleMinSpeed && obstacle.team !== mount.team && obstacle.radius <= mount.radius * 1.5);
+  }
+
+  private meleeIntent = new WeakMap<Actor, { inst: SkillInstance; target: Actor; at: number }>();
+  private readonly counterCandidates: Actor[] = [];
+  private counterReady = new WeakMap<Actor, number>();
+
+  private counterStance(rate: number): AuraDelivery {
+    return { type: 'aura', mode: 'toggle', aura: { radius: 0 }, upkeep: { manaPerSec: rate } };
+  }
+
+  private intendedMeleeTarget(caster: Actor, inst: SkillInstance, aim: Vec2): Actor | undefined {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'melee' && !(d.type === 'cone' && inst.def.tags.includes('melee'))) return;
+    const target = caster.aiTargetId !== undefined ? this.actorById(caster.aiTargetId)
+      : this.actorsNear(aim.x, aim.y, 18, this.counterCandidates).find(e => e.team !== caster.team && e.activeAuras.size && dist(e.pos, aim) <= e.radius + 8);
+    if (!target || !target.activeAuras.size || !this.hostileTo(caster, target) || target.dead || !sameStory(caster, target) || dist(target.pos, aim) > target.radius + 12) return;
+    const reach = (caster.radius + d.range) * caster.sheet.get('meleeReach', skillContextTags(inst), instanceMods(inst));
+    if (dist(caster.pos, target.pos) <= reach + target.radius + 12 && this.lineOfFire(caster.pos, target.pos, caster.tier)) return target;
+  }
+
+  /** Shared release for ordinary shots and the off-screen crossbow. The caller owns the cast and shot count. */
+  fireProjectilePattern(caster: Actor, inst: SkillInstance, origin: Vec2, aim: Vec2, facing: number, count: number,
+    launch: { tier: number; mult: number; flat?: Partial<Record<DamageType, number>>; depth?: number; aimBearer?: Actor },
+    castPos = origin, constellation = false): void {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'projectile') return;
+    const tags = skillContextTags(inst), extra = instanceMods(inst);
+    const get = (stat: string) => caster.sheet.get(stat, tags, extra);
+    const nova = Math.round(get('projNova'));
+    if (nova > 0) {
+      const total = count + nova;
+      for (let i = 0; i < total; i++) this.spawnProjectile(caster, inst, origin, facing + i / total * Math.PI * 2, launch);
+      return;
+    }
+    const style = get('fireSalvo') > 0 ? 'salvo' : get('fireVolley') > 0 ? 'volley' : (d.fire ?? 'fan');
+    if (style === 'salvo') {
+      this.spawnProjectile(caster, inst, origin, facing, launch);
+      if (count > 1) {
+        const interval = Math.max(.03, (d.salvoInterval ?? .09) / caster.speedFactor(inst));
+        const fixedOrigin = origin === caster.pos ? null : { ...origin };
+        this.pendingSalvos.push({ ...launch, caster, inst, aim: { ...aim }, origin: fixedOrigin,
+          tier: fixedOrigin ? launch.tier : undefined, shots: count - 1, timer: interval, interval });
+      }
+      return;
+    }
+    if (style === 'volley') {
+      const gap = (d.volleySpacing ?? 34) * get('volleySpacing');
+      const perp = facing + Math.PI / 2;
+      for (let i = 0; i < count; i++) {
+        const rank = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
+        const at = this.clampPos(vec(origin.x + Math.cos(perp) * gap * rank, origin.y + Math.sin(perp) * gap * rank),
+          d.radius, undefined, { tier: launch.tier });
+        this.spawnProjectile(caster, inst, at, facing, launch);
+      }
+      return;
+    }
+    if (d.ring) {
+      const phase = d.ring.phaseJitter === false ? 0 : rand(0, 2 * Math.PI / count);
+      for (let i = 0; i < count; i++) this.spawnProjectile(caster, inst, origin, facing + i / count * Math.PI * 2 + phase, launch);
+      return;
+    }
+    let spreadDeg = d.spreadDeg ?? 14;
+    if (d.spreadByAim) {
+      const f = Math.min(1, dist(castPos, aim) / Math.max(1, d.spreadByAim.range));
+      spreadDeg = d.spreadByAim.near + (d.spreadByAim.far - d.spreadByAim.near) * f;
+    }
+    const spread = spreadDeg * Math.PI / 180 * get('spreadAngle');
+    const targets = constellation ? this.celestial.starTargets(caster, origin, launch.tier, d.range) : undefined;
+    for (let i = 0; i < count; i++) {
+      if (constellation) {
+        this.celestial.launchStar(caster, inst, origin, facing, i, count, launch.tier, launch.mult, launch.flat, targets);
+      } else {
+        const off = count === 1 ? 0 : (i / (count - 1) - .5) * spread;
+        this.spawnProjectile(caster, inst, origin, facing + off, { ...launch, dest: { ...aim } });
+      }
+    }
+  }
+
+  private fireParthianCounter(rider: Actor, attacker: Actor): void {
+    if (rider.dead || attacker.dead || !sameStory(rider, attacker) || !this.hostileTo(rider, attacker) ||
+      (this.counterReady.get(rider) ?? 0) > this.time) return;
+    const aura = [...rider.activeAuras.values()].find(a => instanceCaparison(a.inst)?.counterUpkeep);
+    if (!aura) return;
+    this.counterReady.set(rider, this.time + 0.45);
+    const inst = aura.inst, d = instanceDelivery(inst);
+    if (d.type !== 'projectile') return;
+    this.saddleInk.crossbow(rider, inst);
+    const angle = angleTo(rider.pos, attacker.pos);
+    const tags = skillContextTags(inst), extra = instanceMods(inst);
+    const count = Math.max(1, rollCount(d.count, Math.round(rider.sheet.get('projectileCount', tags, extra))));
+    const power = rider.sheet.get('caparisonGain', tags, extra);
+    if (count > 1 && rider.sheet.get('fireSalvo', tags, extra) > 0) {
+      this.spawnProjectile(rider, inst, { ...rider.pos }, angle, { tier: rider.tier, mult: power });
+      const interval = Math.max(0.03, (d.salvoInterval ?? 0.09) / rider.speedFactor(inst));
+      this.pendingSalvos.push({ caster: rider, inst, aim: { ...attacker.pos }, origin: null, shots: count - 1, timer: interval, interval, mult: power });
+      return;
+    }
+    const spread = (d.spreadDeg ?? 0) * Math.PI / 180 * rider.sheet.get('spreadAngle', tags, extra);
+    for (let n = 0; n < count; n++) {
+      const offset = count > 1 ? (n / (count - 1) - 0.5) * spread : 0;
+      this.spawnProjectile(rider, inst, { ...rider.pos }, angle + offset,
+        { tier: rider.tier, mult: power });
+    }
+  }
+
+  private lancePass(caster: Actor, inst: SkillInstance, from: Vec2, facing: number, tier: number, mult: number,
+    sweep: boolean, hits: Set<number>, flat?: Partial<Record<DamageType, number>>): void {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'melee') return;
+    const tags = skillContextTags(inst), extra = instanceMods(inst);
+    const reach = (caster.radius + d.range) * caster.sheet.get('meleeReach', tags, extra);
+    const force = caster.sheet.get('trampleForce', tags, extra);
+    const width = 3 * caster.sheet.get('aoeRadius', tags, extra);
+    for (const offset of sweep ? [-0.22, 0, 0.22] : [0]) {
+      const angle = facing + offset;
+      const tip = vec(from.x + Math.cos(angle) * reach, from.y + Math.sin(angle) * reach);
+      const end = this.clipShot(from, tip, tier);
+      this.flashes.push({ pos: { ...from }, facing: angle, radius: dist(from, end), taper: [width, 0.6], fx: skillStrikeVoice(inst.def.id),
+        color: inst.def.color, life: sweep ? 0.14 : 0.055, maxLife: sweep ? 0.14 : 0.055, recoveryCueTier: tier });
+      for (const enemy of this.enemiesOf(caster, tier)) {
+        if (enemy.dead || enemy.tier !== tier || hits.has(enemy.id)) continue;
+        const body = nearestBody(enemy, end);
+        if (pointSegDist(body.pos.x, body.pos.y, from.x, from.y, end.x, end.y) > width + body.r
+          || !this.lineOfFire(from, body.pos, tier)) continue;
+        hits.add(enemy.id);
+        noteBodyHit(enemy, body.seg);
+        this.resolveHit(caster, inst, enemy, mult, 0, flat, false, false, undefined, from, tier);
+        if (force > 1 && !enemy.dead) {
+          this.pushActor(enemy, angle, 14 * (force - 1), caster, inst);
+          noteSupportStat(caster, inst, 'trampleForce', this.time);
+        }
+      }
+    }
+  }
+
+  saddleAim(caster: Actor, inst: SkillInstance, aim: Vec2): Vec2 {
+    const mount = this.riddenMountOf(caster);
+    if (!mount || instanceCaparison(inst)?.counterUpkeep) return aim;
+    const delivery = instanceDelivery(inst);
+    const half = delivery.type === 'projectile' || (delivery.type === 'cone' && (delivery.beamFx || delivery.rayPath)) ? 55
+      : delivery.type === 'melee' || delivery.type === 'cone' ? 105 : 0;
+    if (!half) return aim;
+    const heading = mount.caparisonSteed?.heading ?? mount.facing;
+    const delta = angleDiff(heading, angleTo(caster.pos, aim));
+    const arc = half * Math.PI / 180;
+    if (Math.abs(delta) <= arc) return aim;
+    const angle = heading + clamp(delta, -arc, arc), distance = dist(caster.pos, aim);
+    return vec(caster.pos.x + Math.cos(angle) * distance, caster.pos.y + Math.sin(angle) * distance);
+  }
+
   /** Edge-to-point distance honoring both `actor` and its ridden mount's ground hull. */
   private footprintEdgeDist(actor: Actor, at: Vec2): number {
     const dRider = dist(at, actor.pos) - actor.radius;
@@ -86532,7 +87128,7 @@ export class World {
     const steedInst = m.caparisonSteed && m.owner === rider ? m.caparisonSteed.inst : undefined;
     if (steedInst) {
       for (const tm of instanceTreeMods(steedInst) ?? []) {
-        if (tm.stat === 'bardingIntercept' || tm.stat === 'saddleStride' || tm.stat === 'stirrupPoise' || tm.stat === 'saddleCastMobility') {
+        if (tm.stat === 'bardingIntercept' || tm.stat === 'mountHandling' || tm.stat === 'saddleStride' || tm.stat === 'stirrupPoise' || tm.stat === 'saddleCastMobility') {
           saddleTreeMods.push(tm);
         }
       }
@@ -86541,13 +87137,13 @@ export class World {
       if (!sk || sk === steedInst) continue;
       if (!sk.def.tags.includes('caparison') && !sk.def.caparison) continue;
       for (const tm of instanceTreeMods(sk) ?? []) {
-        if (tm.stat === 'bardingIntercept' || tm.stat === 'saddleStride' || tm.stat === 'stirrupPoise') {
+        if (tm.stat === 'bardingIntercept' || tm.stat === 'mountHandling' || tm.stat === 'saddleStride' || tm.stat === 'stirrupPoise') {
           saddleTreeMods.push(tm);
         }
       }
     }
     const saddleKey = saddleTreeMods.length
-      ? saddleTreeMods.map(tm => `${tm.stat}:${tm.kind}:${tm.value}`).join('|')
+      ? saddleTreeMods.map(tm => `${tm.stat}:${tm.kind}:${tm.value}:${tm.when ?? ''}:${tm.tags?.join(',') ?? ''}`).join('|')
       : '';
     if (this.caparisonSaddleMemo.get(rider) !== saddleKey) {
       this.caparisonSaddleMemo.set(rider, saddleKey);
@@ -86555,12 +87151,16 @@ export class World {
       else rider.sheet.removeSource('caparison_saddle');
     }
 
-    (rider.lifeDamageInterceptors ??= new Map()).set('caparison', (incoming: number, event?: { packet?: { resourceHit?: boolean; redirected?: boolean } }) => {
+    const hooks: NonNullable<Actor['lifeDamageInterceptors']> = rider.lifeDamageInterceptors ??= new Map();
+    hooks.set('caparison', (incoming, event) => {
       if (incoming <= 0 || event?.packet?.resourceHit || event?.packet?.redirected) return incoming;
       const steed = rider.mountId !== undefined ? this.actorById(rider.mountId) : undefined;
       if (!steed || steed.dead || steed.life <= 0 || steed.team !== rider.team) return incoming;
       const bonus = rider.sheet.get('bardingIntercept');
-      const baseShare = steed.caparisonSteed?.bardingShare ?? 0;
+      const saddle = steed.caparisonSteed;
+      const baseShare = saddle?.borrowed
+        ? (socketSpec(saddle.inst, 'peytral') ? SADDLE_INK.woundShare : 0)
+        : saddle?.bardingShare ?? 0;
       const share = baseShare > 0 || bonus > 0 ? resolveBardingShare(baseShare, bonus) : 0;
       if (share <= 0) return incoming;
       if (bonus > 0 && steed.caparisonSteed && steed.owner === rider) {
@@ -86568,6 +87168,9 @@ export class World {
       }
       const rawDiverted = incoming * share;
       if (rawDiverted <= 0) return incoming;
+      // A borrowed saddle has a living companion underneath it. Explicit barding
+      // shares wounds with that body and respects its revival shelter.
+      if (saddle?.borrowed) return incoming - this.companionBonds.shareWound(rider, steed, rawDiverted, event);
       if (steed.plies > 0) {
         if (rawDiverted >= plyFloorOf(steed)) {
           steed.plies = Math.max(0, steed.plies - 1);
@@ -86589,6 +87192,14 @@ export class World {
         steed.ward -= wUsed;
         remain -= wUsed;
         absorbed += wUsed;
+      }
+      if (steed.caparisonSteed?.phase === 'ridden' && steed.lifespan > 0 && remain > 0) {
+        const wear = (0.55 + incoming / Math.max(1, rider.maxLife()) * 12) * (remain / rawDiverted) / Math.sqrt(rider.sheet.get('mountHandling'));
+        const fraction = Math.min(1, steed.lifespan / wear);
+        steed.lifespan -= wear * fraction;
+        steed.hitFlash = 0.12;
+        if (steed.lifespan <= 0.001) this.departSteed(steed);
+        return incoming - absorbed - remain * fraction;
       }
       const lifeDiverted = Math.min(remain, steed.life);
       if (lifeDiverted > 0) {
@@ -86617,7 +87228,7 @@ export class World {
     // Dismiss rival Caparison steed species owned by caster so swapping Courser <-> Howdah is seamless.
     for (const other of [...this.actors]) {
       if (other !== minion && !other.dead && other.caparisonSteed && other.owner === caster && other.sourceSkillId !== inst.def.id) {
-        this.kill(other, true);
+        this.departSteed(other);
       }
     }
     if (caster.mountId !== undefined) {
@@ -86636,9 +87247,25 @@ export class World {
     }
     const extraSeats = (capSpec.extraSeats ?? 0) + supSeats;
     const outriderId = capSpec.outriderId ?? supOutrider;
+    const approaching = !caster.dead && caster.mountId === undefined && !capSpec.jawMode
+      && !this.actors.some(a => a !== minion && !a.dead && a.owner === caster && a.caparisonSteed?.phase === 'approaching');
+    if (approaching) {
+      const frame = this.viewRectFor(caster);
+      const back = caster.facing + Math.PI;
+      const vx = Math.cos(back), vy = Math.sin(back);
+      const xEdge = vx < 0 ? frame.x : frame.x + frame.w, yEdge = vy < 0 ? frame.y : frame.y + frame.h;
+      const reach = Math.max(0, Math.min(Math.abs(vx) > 0.001 ? (xEdge - caster.pos.x) / vx : Infinity,
+        Math.abs(vy) > 0.001 ? (yEdge - caster.pos.y) / vy : Infinity)) + minion.radius * 2;
+      minion.pos = vec(caster.pos.x + Math.cos(back) * reach, caster.pos.y + Math.sin(back) * reach);
+    }
+    const plated = !!socketSpec(inst, 'peytral');
+    if (plated) minion.lifespan *= SADDLE_INK.platedCapacity;
+    minion.lifespanTotal = minion.lifespan;
     minion.caparisonSteed = {
+      phase: approaching ? 'approaching' : 'companion', heading: caster.facing,
+      speed: 0, lastPos: { ...minion.pos }, hoofDistance: 0, hoofSide: false,
       inst,
-      bardingShare: capSpec.bardingShare ?? 0.25,
+      plated, bardingShare: (capSpec.bardingShare ?? 0.25) + (plated ? SADDLE_INK.woundShare : 0),
       jawAt: this.time + Math.min(0.45, capSpec.jawInterval ?? 1.2),
       trampleHits: new Map(),
       extraSeats,
@@ -86647,16 +87274,19 @@ export class World {
       summonFlatBonus,
     };
     minion.mountPaired = true;
+    if (approaching) { minion.untargetable = true; return; }
     if (caster.mountId === undefined && !caster.dead) {
       minion.pos.x = caster.pos.x;
       minion.pos.y = caster.pos.y;
       minion.facing = caster.facing;
       if (this.mountSeatRider(caster, minion)) {
+        minion.caparisonSteed.phase = 'ridden';
+        minion.caparisonSteed.lastPos = { ...minion.pos };
         this.syncCaparisonBarding(caster);
         caster.refreshConditions();
       }
     }
-    if (extraSeats > 0 && outriderId && MONSTERS[outriderId]) {
+    if (minion.caparisonSteed.phase === 'ridden' && extraSeats > 0 && outriderId && MONSTERS[outriderId]) {
       const slot = minion.defId ? MONSTERS[minion.defId]?.mountSlot : undefined;
       for (let k = 0; k < extraSeats; k++) {
         if (this.mountFreeSeat(minion, slot) < 0) break;
@@ -86677,7 +87307,9 @@ export class World {
 
   /** Steer a player-bridled Caparison steed directly from the rider's WASD / stick intent. */
   private steerCaparisonSteed(rider: Actor, steed: Actor, dx: number, dy: number, dt: number): void {
-    if (steed.dash || steed.leap || steed.isStunned() || steed.anchored || steed.dead) return;
+    const state = steed.caparisonSteed!;
+    const reins = state.borrowed?.reins ?? (instanceCaparison(state.inst)?.jawMode === 'furnace' ? HOWDAH_REINS : COURSER_REINS);
+    if (dt <= 0 || steed.dash || steed.leap || rider.leap || steed.isStunned() || steed.anchored || steed.dead) return;
     for (const s of rider.statuses) {
       if (STATUS_DEFS[s.id]?.invertMove) { dx = -dx; dy = -dy; break; }
     }
@@ -86688,12 +87320,10 @@ export class World {
       const rm = ch?.rampMove ? rampValue(ch.rampMove, rider.casting.channelTime ?? 0) : 0;
       channelFactor = Math.max(0, Math.min(ch?.rampMove ? 1.6 : 1,
         base + this.channelMobility(rider, rider.casting.inst) + rm));
-      if (channelFactor <= 0) return;
     } else if (rider.casting?.mode === 'guard') {
       channelFactor = instanceGuard(rider.casting.inst)?.moveFactor ?? 0.55;
     } else if (rider.casting) {
       channelFactor = this.castMoveFactor(rider, rider.casting.inst);
-      if (channelFactor <= 0) return;
     }
     for (const au of rider.activeAuras.values()) {
       const ad = au.inst.def.delivery;
@@ -86706,8 +87336,19 @@ export class World {
       if (gf <= 0) return;
       channelFactor *= gf;
     }
-    const len = Math.hypot(dx, dy);
-    if (len < 0.001) return;
+    const input = Math.min(1, Math.hypot(dx, dy));
+    const handling = rider.sheet.get('mountHandling');
+    if (state.spurRemaining) {
+      const rotation = Math.sign(state.spurRemaining) * Math.min(Math.abs(state.spurRemaining), dt * 6.5 * handling);
+      state.heading += rotation;
+      state.spurRemaining -= rotation;
+    } else if (input > 0.01) {
+      const delta = angleDiff(state.heading, Math.atan2(dy, dx));
+      const rate = reins.turn * handling * dt;
+      state.heading += clamp(delta, -rate, rate);
+    }
+    dx = Math.cos(state.heading);
+    dy = Math.sin(state.heading);
     const capSpec = steed.caparisonSteed ? instanceCaparison(steed.caparisonSteed.inst) : undefined;
     const sc = rider.stanceRead();
     const saddleStride = rider.sheet.get('saddleStride', sc?.tags, sc?.extra);
@@ -86718,16 +87359,19 @@ export class World {
     let windScale = 1;
     const gale = this.windAt(steed.pos, steed.tier);
     if (gale) {
-      const dot = (dx / len) * gale.x + (dy / len) * gale.y;
-      windScale = clamp(
-        1 + dot * (dot < 0 ? WIND_CFG.headwind : WIND_CFG.tailwind),
-        WIND_CFG.minScale, WIND_CFG.maxScale);
+      const dot = dx * gale.x + dy * gale.y;
+      windScale = clamp(1 + dot * (dot < 0 ? WIND_CFG.headwind : WIND_CFG.tailwind), WIND_CFG.minScale, WIND_CFG.maxScale);
     }
     const steedSnow = this.seamlessSurfaceActive ? this.seamlessSnowCoverAt(steed.pos.x, steed.pos.y) : this.snowCover;
     const snowScale = this.sailing ? 1 : 1 - steedSnow * SNOW_CFG.slowAtFull;
-    const riderPace = rider.sheet.get('moveSpeed', sc?.tags, sc?.extra) * (1 + (capSpec?.saddleStrideBonus ?? 0.12));
-    const baseSpeed = Math.max(steed.sheet.get('moveSpeed'), riderPace);
-    const speed = baseSpeed * saddleStride * channelFactor * regionScale * windScale * snowScale;
+    const riderPace = rider.sheet.get('moveSpeed', sc?.tags, sc?.extra) * (1 + (capSpec?.saddleStrideBonus ?? 0));
+    const top = Math.max(steed.sheet.get('moveSpeed'), riderPace) * saddleStride * reins.pace * regionScale * windScale * snowScale;
+    const wanted = top * Math.max(reins.idlePace, channelFactor * input);
+    const step = top * handling * (wanted > state.speed ? reins.accelerate : reins.brake) * dt;
+    state.speed += clamp(wanted - state.speed, -step, step);
+    steed.facing = state.heading;
+    const speed = state.speed;
+    if (speed < 0.01) { steed.vel = vec(); return; }
     const traction = clamp(Math.min(rider.sheet.get('traction'), steed.sheet.get('traction')), 0.05, 1);
 
     steed.lastMoveAt = this.time;
@@ -86736,24 +87380,25 @@ export class World {
     rider.lastMoveAt = this.time;
     rider.idleFor = 0;
     rider.plantFor = 0;
-    rider.moveAcc += speed * dt;
-    this.markSeatActed(rider);
-    this.markSeatMoved(rider);
+    if (input > 0.01) {
+      this.markSeatActed(rider);
+      this.markSeatMoved(rider);
+    }
 
     const disp = (this.devNoclip && rider === this.player) || steed.flying ? NOCLIP_DISP
       : this.levitating(steed) ? LEVITATE_DISP : undefined;
     const sx = steed.pos.x, sy = steed.pos.y;
     if (traction >= 0.999) {
-      steed.vel.x = (dx / len) * speed;
-      steed.vel.y = (dy / len) * speed;
+      steed.vel.x = dx * speed;
+      steed.vel.y = dy * speed;
       this.steppedClamp(steed, vec(
-        steed.pos.x + (dx / len) * speed * dt,
-        steed.pos.y + (dy / len) * speed * dt,
+        steed.pos.x + dx * speed * dt,
+        steed.pos.y + dy * speed * dt,
       ), steed.pos, disp);
     } else {
       const blend = Math.min(1, dt * (1.5 + traction * 14));
-      steed.vel.x += ((dx / len) * speed - steed.vel.x) * blend;
-      steed.vel.y += ((dy / len) * speed - steed.vel.y) * blend;
+      steed.vel.x += (dx * speed - steed.vel.x) * blend;
+      steed.vel.y += (dy * speed - steed.vel.y) * blend;
       this.steppedClamp(steed, vec(steed.pos.x + steed.vel.x * dt, steed.pos.y + steed.vel.y * dt), steed.pos, disp);
     }
     // Immediately pin seated riders so same-frame casts/aims read the updated saddle position.
@@ -86767,6 +87412,8 @@ export class World {
       }
     }
     const movedDist = Math.hypot(steed.pos.x - sx, steed.pos.y - sy);
+    rider.moveAcc += movedDist;
+    if (movedDist < speed * dt * 0.1) state.speed = 0;
     if (rider.sheet.get('strideReach') > 0) rider.strideDist += movedDist;
     if (movedDist > 0 && (rider.gaugeReferenced('inertia') || rider.sheet.get('inertiaDischarge') > 0)) {
       rider.inertiaDist += movedDist * (1 + rider.sheet.get('inertiaGain'));
@@ -86792,8 +87439,8 @@ export class World {
     // Note: useMult already folded caparisonGain once in executeSkill — never double-dip!
     const slamMult = useMult * capSpec.steedSyncScale * (1 + Math.max(0, trampleF - 1) * 0.5);
     const foes = this.enemiesOf(caster);
-    for (const s of this.actors) {
-      if (s.dead || !s.caparisonSteed || s.owner !== caster) continue;
+    for (const s of this.awakeActorPool()) {
+      if (s.dead || !s.caparisonSteed || s.owner !== caster || s.caparisonSteed.phase === 'leaving' || s.caparisonSteed.phase === 'approaching') continue;
       if (!sameStory(caster, s) || dist(caster.pos, s.pos) > 360) continue;
       for (const foe of foes) {
         if (foe.dead || !sameStory(s, foe)) continue;
@@ -86843,20 +87490,133 @@ export class World {
     }
   }
 
+  /** Release only the temporary saddle and its hired crew. The bonded body survives. */
+  private restoreBridledCompanion(steed: Actor): void {
+    const saved = steed.caparisonSteed?.borrowed;
+    if (!saved) return;
+    steed.caparisonSteed = undefined;
+    steed.lifespan = saved.lifespan;
+    steed.lifespanTotal = saved.total;
+    steed.mountPaired = saved.mountPaired;
+    steed.vel = vec();
+    this.dismissSaddleGunners(steed);
+  }
+
+  private dismissSaddleGunners(steed: Actor): void {
+    for (const id of [...steed.riderIds ?? []]) {
+      const crew = this.actorById(id);
+      if (!crew || crew.lifelineId !== steed.id) continue;
+      this.mountUnlink(crew);
+      this.releaseContract(crew, false);
+      this.kill(crew, true);
+    }
+  }
+
+  /** Unseat the owner before the untargetable mount runs off the field. */
+  private departSteed(steed: Actor): void {
+    const st = steed.caparisonSteed;
+    if (!st || st.phase === 'leaving') return;
+    if (st.borrowed) {
+      if (steed.owner?.mountId === steed.id) this.mountUnlink(steed.owner);
+      else this.restoreBridledCompanion(steed);
+      return;
+    }
+    this.dismissSaddleGunners(steed);
+    st.phase = 'leaving';
+    st.departureTime = 0;
+    steed.lifespan = 0;
+    steed.untargetable = true;
+    steed.casting = null;
+    steed.dash = null;
+    if (steed.owner?.mountId === steed.id) this.mountUnlink(steed.owner);
+  }
+
   /** Tick Caparison steeds: barding sync, passive gallop trample, and autonomous jaw/furnace cadence. */
-  private updateCaparisons(_dt: number): void {
+  private updateCaparisons(dt: number): void {
     const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
       ? this.seamlessAwakeActors
       : this.actors;
     for (const s of pool) {
       if (s.dead || !s.caparisonSteed) continue;
       const owner = s.owner;
-      if (!owner || owner.dead) continue;
+      if (!owner) continue;
       const st = s.caparisonSteed;
       const inst = st.inst;
-      const capSpec = instanceCaparison(inst);
+      if (st.borrowed && (owner.dead || owner.downed || s.downed || s.companionDormant || !s.companion ||
+        this.companionBonds.host(s) !== inst || !socketSpec(inst, 'revivalBridle') ||
+        (owner.mountId !== undefined && owner.mountId !== s.id))) {
+        this.departSteed(s);
+        continue;
+      }
+      if (owner.dead) this.departSteed(s);
+      const capSpec: CaparisonSpec | undefined = st.borrowed ? { kind: 'steed' } : instanceCaparison(inst);
       if (!capSpec || capSpec.kind !== 'steed') continue;
 
+      if (st.phase === 'leaving') {
+        s.untargetable = true;
+        st.departureTime = (st.departureTime ?? 0) + dt;
+        const run = Math.max(280, s.sheet.get('moveSpeed') * 2) * dt;
+        s.pos.x += Math.cos(st.heading) * run;
+        s.pos.y += Math.sin(st.heading) * run;
+        s.facing = st.heading;
+        const f = this.viewRectFor(owner);
+        if (s.pos.x < f.x - s.radius || s.pos.y < f.y - s.radius || s.pos.x > f.x + f.w + s.radius
+          || s.pos.y > f.y + f.h + s.radius || st.departureTime > 6) {
+          this.releaseContract(s, false);
+          this.kill(s, true);
+        }
+        continue;
+      }
+      const plated = !!socketSpec(inst, 'peytral');
+      if (!st.borrowed && !!st.plated !== plated) {
+        const ratio = plated ? SADDLE_INK.platedCapacity : 1 / SADDLE_INK.platedCapacity;
+        s.lifespan *= ratio;
+        s.lifespanTotal *= ratio;
+        st.plated = plated;
+        st.bardingShare += (plated ? 1 : -1) * SADDLE_INK.woundShare;
+      }
+      if (st.phase === 'approaching') {
+        const gap = dist(s.pos, owner.pos);
+        s.tier = owner.tier;
+        st.heading = s.facing = angleTo(s.pos, owner.pos);
+        const step = Math.min(gap, Math.max(580, owner.sheet.get('moveSpeed') * 2.5) * dt);
+        s.pos.x += Math.cos(st.heading) * step;
+        s.pos.y += Math.sin(st.heading) * step;
+        st.lastPos = { ...s.pos };
+        if (gap - step > s.radius) continue;
+        s.pos = { ...owner.pos };
+        s.untargetable = false;
+        st.lastPos = { ...s.pos };
+        if (owner.mountId === undefined && this.mountSeatRider(owner, s)) {
+          st.phase = 'ridden';
+          this.syncCaparisonBarding(owner);
+          owner.refreshConditions();
+        } else if (st.borrowed) { this.restoreBridledCompanion(s); continue; }
+        else st.phase = 'companion';
+      }
+      if (st.phase === 'companion') st.heading = s.facing;
+      if (st.phase === 'ridden') {
+        this.steerCaparisonSteed(owner, s, st.intent?.x ?? 0, st.intent?.y ?? 0, dt * this.timeflow.actorScale(owner));
+        st.intent = undefined;
+      }
+      const previous = st.lastPos;
+      const traveled = dist(previous, s.pos);
+      // A blink or zone transition moves the seat without a hoof crossing the intervening ground.
+      const spd = traveled <= Math.max(55, 1000 * dt) ? traveled / Math.max(0.001, dt) : 0;
+      st.lastPos = { ...s.pos };
+      if (spd > 0) {
+        this.saddleInk.mounted(s, traveled);
+        st.hoofDistance += traveled;
+      }
+      const furnace = capSpec.jawMode === 'furnace';
+      if (st.hoofDistance >= (furnace ? 25 : 29)) {
+        st.hoofDistance = 0;
+        st.hoofSide = !st.hoofSide;
+        const side = s.radius * (st.hoofSide ? 0.52 : -0.52);
+        const pos = vec(s.pos.x - Math.sin(s.facing) * side, s.pos.y + Math.cos(s.facing) * side);
+        this.flashes.push({ pos, facing: s.facing, radius: furnace ? 5 : 3.5, color: inst.def.color,
+          life: 0.48, maxLife: 0.48, fx: furnace ? 'howdahTread' : 'courserHoof', recoveryCueTier: s.tier });
+      }
       // Reconcile dorsal outrider crew seats live when Twin-Seat Howdah or Arbalest Pulpit-Deck is socketed/unsocketed!
       let supSeats = 0;
       let supOutrider: string | undefined;
@@ -86866,7 +87626,7 @@ export class World {
           supOutrider ??= gs.def.caparisonOutrider.outriderId;
         }
       }
-      const liveExtraSeats = (capSpec.extraSeats ?? 0) + supSeats;
+      const liveExtraSeats = (capSpec.extraSeats ?? 0) + (st.phase === 'ridden' ? supSeats : 0);
       const liveOutriderId = capSpec.outriderId ?? supOutrider;
       st.extraSeats = liveExtraSeats;
       st.outriderId = liveOutriderId;
@@ -86887,6 +87647,7 @@ export class World {
         for (let k = seatedCrew.length; k < liveExtraSeats; k++) {
           if (this.mountFreeSeat(s, slot) < 0) break;
           const crew = this.spawnMinion(owner, inst, {
+            delivery: st.borrowed ? { type: 'summon', monsterId: liveOutriderId, count: 1, maxActive: 1 } : undefined,
             monsterId: liveOutriderId,
             pos: vec(s.pos.x, s.pos.y),
             noReplace: true,
@@ -86920,15 +87681,14 @@ export class World {
       const steedBuffMult = Math.max(0.2, liveSteedDmg / baseMinionDmg);
 
       // (A) Passive Gallop Trample while moving above CAPARISON_CFG.trampleMinSpeed
-      const spd = Math.max(Math.hypot(s.vel.x, s.vel.y), Math.hypot(s.velEst.x, s.velEst.y));
-      if (!s.dash && spd >= CAPARISON_CFG.trampleMinSpeed && (capSpec.trampleRadius ?? 0) > 0 && (capSpec.trampleScale ?? 0) > 0) {
+      if (!s.dash && spd >= (furnace ? 38 : CAPARISON_CFG.trampleMinSpeed) && (capSpec.trampleRadius ?? 0) > 0 && (capSpec.trampleScale ?? 0) > 0) {
         const trampleR = (capSpec.trampleRadius ?? 42) * aoeScale;
         const capGain = owner.sheet.get('caparisonGain', tags, extra);
         const trampleF = owner.sheet.get('trampleForce', tags, extra);
         let trampledAny = false;
         for (const foe of this.enemiesOf(owner)) {
           if (foe.dead || !sameStory(s, foe)) continue;
-          if (dist(s.pos, foe.pos) - foe.radius > trampleR) continue;
+          if (pointSegDist(foe.pos.x, foe.pos.y, previous.x, previous.y, s.pos.x, s.pos.y) > trampleR + foe.radius) continue;
           const prevAt = st.trampleHits.get(foe.id) ?? -99;
           if (prevAt + CAPARISON_CFG.trampleIcdSec > this.time) continue;
           st.trampleHits.set(foe.id, this.time);
@@ -86941,7 +87701,7 @@ export class World {
             this.applyCaparisonMinionStatuses(owner, inst, foe, tags, extra);
             foe.applyStatus('hoof_trampled', 0, 1, inst.def.name, { casterId: owner.id, skillId: inst.def.id });
             const pushAng = Math.atan2(foe.pos.y - s.pos.y, foe.pos.x - s.pos.x);
-            this.pushActor(foe, pushAng, 34 * trampleF, owner, inst);
+            this.pushActor(foe, pushAng, 9 * trampleF, owner, inst);
           }
         }
         if (trampledAny) {
@@ -86956,7 +87716,7 @@ export class World {
         }
       }
 
-      // (B) Autonomous Steed Forehoof Shockwave ('bite') or Slag-Furnace Nova ('furnace')
+      // (B) Specialized Steed Forehoof Shockwave ('bite') or Slag-Furnace Nova ('furnace')
       if (capSpec.jawInterval && capSpec.jawScale && this.time >= st.jawAt) {
         const baseDet = 520 * (s.defId ? (MONSTERS[s.defId]?.detection ?? 1) : 1);
         const detScale = Math.max(0.25, s.sheet.get('detectionRange') / Math.max(50, baseDet));
@@ -86985,7 +87745,7 @@ export class World {
                   foe.applyStatus('chill', 0, statusDur, inst.def.name, { casterId: owner.id, skillId: inst.def.id });
                 } else {
                   const propC = owner.sheet.get('dotPropagates', tags, extra);
-                  foe.applyStatus('burn', Math.max(4, 12 * capGain * mDmg * (1 - fireToCold)), statusDur, inst.def.name, {
+                  foe.applyStatus('burn', Math.max(1, 2.4 * capGain * mDmg * (1 - fireToCold)), statusDur, inst.def.name, {
                     casterId: owner.id,
                     skillId: inst.def.id,
                     propagates: (propC > 0 && chance(propC)) || undefined,
@@ -86998,7 +87758,7 @@ export class World {
             this.strikeSurfaces(owner, s.pos, Math.min(reach, 120));
             this.flashes.push({
               pos: vec(s.pos.x, s.pos.y),
-              radius: Math.min(reach, 145),
+              radius: reach,
               color: fireToCold >= 1 ? '#7ed4ff' : inst.def.color,
               life: 0.28, maxLife: 0.28,
               fx: mechanicBurst('caparisonFurnace'),
@@ -87064,20 +87824,7 @@ export class World {
 
     if (fx.mode === 'spur') {
       const lord = caster.construct && caster.owner ? caster.owner : caster;
-      let activeSteed = this.steeredCaparisonSteed(lord);
-      if (!activeSteed && lord.mountId === undefined && !lord.construct) {
-        for (const s of this.actors) {
-          if (s.dead || !s.caparisonSteed || s.owner !== lord) continue;
-          if (dist(lord.pos, s.pos) > CAPARISON_CFG.remountRange) continue;
-          const slot = s.defId ? MONSTERS[s.defId]?.mountSlot : undefined;
-          if (this.mountFreeSeat(s, slot) >= 0 && this.mountSeatRider(lord, s)) {
-            this.syncCaparisonBarding(lord);
-            lord.refreshConditions();
-            activeSteed = s;
-            break;
-          }
-        }
-      }
+      const activeSteed = this.steeredCaparisonSteed(lord);
       const rushExtra = (instanceTreeMods(inst) ?? []).filter(m =>
         m.stat === 'bardingIntercept' || m.stat === 'saddleStride' || m.stat === 'minionDamage');
       lord.addBuff({
@@ -87103,23 +87850,21 @@ export class World {
       }
       focalPt = activeSteed ? vec(activeSteed.pos.x, activeSteed.pos.y) : vec(caster.pos.x, caster.pos.y);
     } else {
-      // mode === 'vault': dynamic dismount-stampede, whistle-remount, or solo springboard!
+      // The rider springs backward. A released mount keeps its own heading.
       if (mountedSteed) {
         const launchOrigin = vec(mountedSteed.pos.x, mountedSteed.pos.y);
         const poise = Math.max(0, Math.min(0.85, caster.sheet.get('stirrupPoise', tags, extra)));
+        const forward = mountedSteed.caparisonSteed!.heading;
+        mountedSteed.caparisonSteed!.phase = 'companion';
         this.mountUnlink(caster);
         if (poise > 0) {
           noteSupportStat(caster, inst, 'stirrupPoise', this.time);
           caster.gainWard(CAPARISON_CFG.bailoutWardBase * poise);
         }
-        // Backflip rider safely away while sending the steed crashing forward toward aim!
-        caster.pos = this.clampPos(vec(
-          launchOrigin.x - Math.cos(ang) * 78,
-          launchOrigin.y - Math.sin(ang) * 78,
-        ), caster.radius, undefined, { tier });
-        const stampedeDist = Math.min(fx.range, Math.max(100, dist(launchOrigin, aim)));
-        mountedSteed.facing = ang;
-        mountedSteed.dash = { dir: ang, speed: 460, remaining: stampedeDist / 460 };
+        // The mount charges along its bearing as the rider leaps back from the aimed point.
+        this.steppedClamp(caster, vec(launchOrigin.x - Math.cos(ang) * 68, launchOrigin.y - Math.sin(ang) * 68), caster.pos);
+        mountedSteed.facing = forward;
+        mountedSteed.dash = { dir: forward, speed: 350, remaining: fx.range / 350 };
         (mountedSteed as Actor & { dashSkill?: SkillInstance }).dashSkill = inst;
         (mountedSteed as Actor & { dashHits?: Set<number> }).dashHits = new Set();
         (mountedSteed as Actor & { dashRider?: Actor }).dashRider = caster;
@@ -87139,57 +87884,19 @@ export class World {
           recoveryCueTier: tier,
         });
       } else {
-        let targetSteed: Actor | null = null;
-        let bestD = Infinity;
-        if (caster.mountId === undefined) {
-          for (const s of this.actors) {
-            if (s.dead || !s.caparisonSteed || s.owner !== caster) continue;
-            const d = dist(caster.pos, s.pos);
-            if (d > CAPARISON_CFG.remountRange || d >= bestD) continue;
-            const slot = s.defId ? MONSTERS[s.defId]?.mountSlot : undefined;
-            if (this.mountFreeSeat(s, slot) >= 0) {
-              bestD = d;
-              targetSteed = s;
-            }
-          }
-        }
-        if (targetSteed && this.mountSeatRider(caster, targetSteed)) {
-          const oldPos = vec(caster.pos.x, caster.pos.y);
-          this.syncCaparisonBarding(caster);
-          caster.refreshConditions();
-          const slot = targetSteed.defId ? MONSTERS[targetSteed.defId]?.mountSlot : undefined;
-          const sp = seatPos(targetSteed, slot, caster.mountSeat ?? 0);
-          caster.pos.x = sp.x;
-          caster.pos.y = sp.y;
-          focalPt = vec(targetSteed.pos.x, targetSteed.pos.y);
-          caster.addBuff({
-            type: 'buff',
-            id: 'cavalcade_rush',
-            duration: 3.5 * durScale,
-            mods: [mod('moveSpeed', 'increased', 0.22), mod('attackSpeed', 'increased', 0.14)],
-          });
-          this.flashes.push({
-            ...mechanicLink('caparisonReinsLink', { id: caster.id, pos: oldPos }, targetSteed, cosmeticColor ?? inst.def.color),
-            recoveryCueTier: tier,
-          });
-        } else {
-          // Solo cavalry springboard vault toward aim!
-          const hop = Math.min(fx.range, Math.max(48, dist(caster.pos, aim)));
-          caster.pos = this.clampPos(vec(
-            caster.pos.x + Math.cos(ang) * hop,
-            caster.pos.y + Math.sin(ang) * hop,
-          ), caster.radius, undefined, { tier });
-          focalPt = vec(caster.pos.x, caster.pos.y);
-          caster.addBuff({
-            type: 'buff',
-            id: 'cavalcade_rush',
-            duration: 3.0 * durScale,
-            mods: [mod('moveSpeed', 'increased', 0.20)],
-          });
-        }
+        const hop = Math.min(80, fx.range);
+        this.steppedClamp(caster, vec(caster.pos.x - Math.cos(ang) * hop, caster.pos.y - Math.sin(ang) * hop), caster.pos);
+        focalPt = { ...caster.pos };
       }
     }
 
+    if (fx.mode === 'vault') {
+      const landing = { ...caster.pos };
+      caster.pos = { ...departOrigin };
+      caster.leap = { from: { ...departOrigin }, dest: landing, total: 0.24, timer: 0.24,
+        radius: 0, inst, dmgMult: 0, wasUntargetable: caster.untargetable, vault: true };
+      caster.useLock = Math.max(caster.useLock, 0.24);
+    }
     const shape = caster.sheet.get('aoeShape', tags, extra);
     const phase = this.skillOcclusion(caster, inst) === 'free';
     const col = cosmeticColor ?? inst.def.color;
@@ -87326,13 +88033,14 @@ export class World {
     return out;
   }
 
-  /** Settle out-of-combat Syzygy needles smoothly toward the Meridian (0) after SYZYGY_CFG.decayDelaySec. */
+  /** Advance corona settling and keep ultimate Totality in sync with cleanses. */
   private updateSyzygyPendulums(dt: number): void {
     if (dt <= 0) return;
     const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
       ? this.seamlessAwakeActors
       : this.actors;
     for (const a of pool) {
+      this.celestial.tickActor(a, dt);
       if (a.dead) {
         a.syzygyNeedle = 0;
         a.syzygyIdleFor = 0;
@@ -87345,15 +88053,6 @@ export class World {
         a.syzygyTotalityUntil = this.time + totBuff.remaining;
       } else if (a.syzygyTotalityUntil > 0 && !totBuff) {
         a.syzygyTotalityUntil = 0;
-      }
-      if (a.syzygyNeedle === 0) continue;
-      a.syzygyIdleFor += dt;
-      if (a.syzygyIdleFor < SYZYGY_CFG.decayDelaySec) continue;
-      const step = SYZYGY_CFG.decayPerSec * dt;
-      if (Math.abs(a.syzygyNeedle) <= step) {
-        a.syzygyNeedle = 0;
-      } else {
-        a.syzygyNeedle -= Math.sign(a.syzygyNeedle) * step;
       }
     }
   }
@@ -87523,7 +88222,7 @@ export class World {
     for (const orrery of orreries) {
       const oInst = orrery.summonInst;
       const oSpec = oInst ? instanceSyzygy(oInst) : undefined;
-      if (!oInst || !oSpec) continue;
+      if (!oInst || !oSpec || oSpec.wellRadius) continue;
       const oTags = skillContextTags(oInst, grantedTags(oInst));
       const oExtra = instanceMods(oInst);
       const oGain = Math.max(0.2, owner.sheet.get('syzygyGain', oTags, oExtra));
@@ -87588,6 +88287,12 @@ export class World {
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
     const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
+    if (existing.length >= maxActive && socketSpec(inst, 'codicil')) {
+      const origin = { ...originPos };
+      this.writInk.queue(caster, inst, tier, dest, () => this.activeArmillariesOf(caster, tier, inst.def.id).length >= maxActive,
+        () => this.deployArmillaryOrrery(caster, inst, d, spec, dest, useMult, aoeScale, tier, cosmeticColor, flatBonus, origin, originFacing));
+      return dest;
+    }
     if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
@@ -87645,6 +88350,11 @@ export class World {
       spawned.construct.constructUseMult = useMult;
       spawned.construct.constructFlatBonus = flatBonus;
       if (reused) this.attachObjectTethers(spawned, inst, caster);
+      if (spec.wellRadius) {
+        if (reused) this.constructArrivalBurst(spawned,caster,inst);
+        this.celestial.registerWell(spawned,spec.wellRadius*aoeScale);
+        return dest;
+      }
 
       const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
       if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
@@ -87765,7 +88475,7 @@ export class World {
 
     // Feed counterweight swing toward the opposite of owner's live needle (priming rebounds without capping at ±100):
     const feedBase = spec.orreryFeed ?? 8;
-    if (feedBase > 0) {
+    if (feedBase > 0 && owner.syzygyOverload <= 0) {
       const feedDir = owner.syzygyNeedle > 0 ? -1 : owner.syzygyNeedle < 0 ? 1 : (pole === 'solar' ? 1 : -1);
       owner.syzygyNeedle = clamp(owner.syzygyNeedle + feedDir * feedBase * swingStat, -95, 95);
       if (hitAny) owner.syzygyIdleFor = 0;
@@ -87814,11 +88524,11 @@ export class World {
       : vec(originPos.x, originPos.y);
 
     // Invert the Syzygy needle straight across the Meridian (0) — or if cold-starting from 0
-    // with an Escapement Bridge (Bimetallic Escapement), kick-start an immediate Meridian swing!
+    // with Master Escapement, kick-start an immediate Meridian swing!
     const nextPole: SyzygyPole = prevNeedle > 0 ? 'lunar' : prevNeedle < 0 ? 'solar' : (caster.syzygyEscapementFlip ? 'lunar' : 'solar');
     if (prevNeedle === 0) caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
-    const coldStartBridge = prevNeedle === 0 && bridgeMode > 0;
-    caster.syzygyNeedle = coldStartBridge
+    const coldStartBridge = prevNeedle === 0 && bridgeMode >= 1.5;
+    if (caster.syzygyOverload <= 0) caster.syzygyNeedle = coldStartBridge
       ? clamp((nextPole === 'solar' ? 1 : -1) * Math.round(SYZYGY_CFG.bridgeSwing * swingStat), -95, 95)
       : -prevNeedle;
     caster.syzygyIdleFor = 0;
@@ -87886,7 +88596,7 @@ export class World {
       }
     }
 
-    // Crossing 0 from any non-zero offset (or cold-starting with Bimetallic Escapement / Eclipse) unleashes an Equinox Transit!
+    // Crossing 0 from any non-zero offset (or cold-starting with Master Escapement / Eclipse) unleashes an Equinox Transit!
     const isEclipseConsume = fx.mode === 'eclipse';
     if (absPrev > 0 || coldStartBridge || (isEclipseConsume && (fx.minEquivalentNeedle ?? 0) >= 50)) {
       this.triggerEquinoxTransit(caster, inst, originPos, focalPt, useMult, 1, aoeScale, tier, col, flatBonus, isEclipseConsume);
@@ -87895,7 +88605,7 @@ export class World {
     // Snapping from deep excursion (>= 72) or collapsing >= 3 Penumbra stacks (or Eclipse horizon swing) ignites Syzygy Totality!
     if (absPrev >= SYZYGY_CFG.culminateTotalityThreshold
       || (isEclipseConsume && (collapsedPenumbra >= 3 || absPrev >= 50 || (fx.minEquivalentNeedle ?? 0) >= 50))) {
-      caster.syzygyNeedle = 0;
+      if (caster.syzygyOverload <= 0) caster.syzygyNeedle = 0;
       this.triggerSyzygyTotality(caster, inst, nextPole, originPos, focalPt, useMult, aoeScale, tier, col, flatBonus, isEclipseConsume);
     }
 
@@ -87912,12 +88622,22 @@ export class World {
   // GLASSHOUSES OF THE CULTIVAR — Alchemical Arboriculture & Scion Grafting (engine/cultivars.ts)
   // ---------------------------------------------------------------------------
 
+  strikeCompassSparks(caster:Actor,inst:SkillInstance,tier:number,inside:(p:Vec2,r:number)=>boolean,
+    flat?:Partial<Record<DamageType,number>>, forced?:DamageType):void {
+    if (this.compassInk.hasSparks) this.compassInk.strikeSparks(caster,inst,tier,inside,
+      ()=>predominantDamageType(rollSkillDamage(caster,inst,flat,undefined,forced).amounts) === 'lightning');
+  }
+
   ruptureChiPoint(target: Actor, owner: Actor, flat: number): void {
+    this.compassHit(target,owner,flat,'physical','Rupture');
+  }
+
+  compassHit(target:Actor,owner:Actor,flat:number,type:DamageType,label:string):void {
     const before = target.life;
-    const damage = mitigateTyped(target, { physical: flat }, { attacker: owner });
+    const damage = mitigateTyped(target, { [type]: flat }, { attacker: owner });
     landLifeDamage(target, damage);
     this.recordIndirectDamage(target, owner, before);
-    this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Rupture', target.pos, undefined, { type: 'physical', attacker: owner });
+    this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, label, target.pos, undefined, { type, attacker: owner });
     if (target.life <= 0 && !target.dead) this.kill(target, false, owner);
   }
 
@@ -87927,6 +88647,7 @@ export class World {
   }
 
   private plantObjectGarden(body: Actor, owner: Actor, inst: SkillInstance, origin = body.pos): void {
+    if (body.construct && dist(body.pos,origin)>4) this.writInk.hazard(owner,inst,body,body.tier,body.pos);
     if (this.hasCordInscription(inst)) this.rigOwners.set(owner, this.time + 3);
     const tags = skillContextTags(inst), mods = instanceMods(inst);
     const stat = (name: string) => owner.sheet.get(name, tags, mods);
@@ -87956,11 +88677,15 @@ export class World {
       if (heal && ally.life < ally.maxLife()) ally.healBy(heal);
     }
     for (const b of this.unboundWrits) {
-      if (b.spec?.mode.kind !== 'ramp' || b.caster.dead || b.caster.team !== owner.team || b.tier !== tier
+      if (!writStageCap(b.spec) || b.settled || b.caster.dead || b.caster.team !== owner.team || b.tier !== tier
         || dist(pos, b.pos) > radius || !this.lineOfFire(pos, b.pos, tier)) continue;
       const tags = skillContextTags(b.inst), mods = instanceMods(b.inst);
       this.advanceWritStages(b, progress, tags, mods);
-      if (b.stages >= b.spec.mode.maxStages) this.detonateWritVerdict(b, tags, mods);
+      if (b.spec.mode.kind === 'tally' && b.host) (b.tallies ??= new Map()).set(b.host, b.stages);
+      if (b.spec.mode.kind === 'ramp' && b.stages >= b.spec.mode.maxStages) {
+        this.detonateWritVerdict(b, tags, mods);
+        if (!b.inst.def.ultimate) b.settled = true;
+      }
     }
   }
 
@@ -88209,6 +88934,14 @@ export class World {
     return { ...p.flat, [p.conductElem]: (p.flat?.[p.conductElem] ?? 0) + 5 + p.inst.level * 2 };
   }
 
+  private horologeSwing(caster: Actor, inst: SkillInstance, mult: number, flat?: Partial<Record<DamageType, number>>): void {
+    if (!this.skyInk.wind(caster)) return;
+    const type = this.dominantFieldElement(caster,inst,flat);
+    const amount = clamp(Math.round(caster.skillUseTime(inst) * 20), 1, 15);
+    this.celestial.drive(caster,inst,type === 'cold' || type === 'chaos' ? 'lunar' : 'solar',amount,'spell',mult);
+    noteSupportStat(caster,inst,'escapementBridge',this.time,skillContextTags(inst));
+  }
+
   private dominantFieldElement(caster: Actor, inst: SkillInstance, flat?: Partial<Record<DamageType, number>>, seedOnly = false): DamageType {
     if (inst.fieldElement) return inst.fieldElement;
     const { bands } = skillDamageBands(caster, inst, flat);
@@ -88239,7 +88972,7 @@ export class World {
     if (p.conductive || p.foliarElement) for (const field of this.zones) {
       if (!field.exploded || field.linger <= 0 || field.caster.team !== owner.team || (field.tier ?? field.caster.tier) !== tier
         || p.exchanged?.has(field)) continue;
-      if (!field.seg && pointSegDist(field.pos.x, field.pos.y, from.x, from.y, p.pos.x, p.pos.y) > aoeBoundRadius(field.radius + p.radius, field.shape)) continue;
+      if (!field.seg && pointSegDist(field.pos.x, field.pos.y, from.x, from.y, p.pos.x, p.pos.y) > aoeBoundRadius(field.radius + p.radius, field.shape) * meridianReach(field.meridian)) continue;
       const at = firstTouch(pt => this.zoneHas(field, pt, p.radius)
         && (!field.edge || dist(field.pos, pt) + p.radius >= field.edge * field.radius), field.radius + p.radius);
       if (at >= 0) contacts.push({ at, object: field });
@@ -88533,6 +89266,12 @@ export class World {
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
     const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: owner });
+    if (existing.length >= maxActive && socketSpec(inst, 'codicil')) {
+      const origin = { ...originPos };
+      this.writInk.queue(owner, inst, tier, dest, () => this.activeCultivarsOf(owner, tier, inst.def.id).length >= maxActive,
+        () => this.deployCultivarFlora(caster, inst, d, spec, dest, useMult, aoeScale, tier, cosmeticColor, flatBonus, origin, originFacing, inheritedElement));
+      return dest;
+    }
     if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
@@ -89643,6 +90382,12 @@ export class World {
     const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
       || owner.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
+    if (existing.length >= maxCount && socketSpec(inst,'codicil')) {
+      const origin={...originPos};
+      this.writInk.queue(owner,inst,tier,dest,()=>this.activeLeydenBellsOf(owner,undefined,inst.def.id).length>=maxCount,
+        ()=>this.deployLeydenBell(caster,inst,d,spec,dest,useMult,aoeScale,tier,cosmeticColor,flatBonus,origin,originFacing));
+      return dest;
+    }
     if (existing.length >= maxCount && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | undefined;
     if (existing.length >= maxCount) {
@@ -89666,7 +90411,7 @@ export class World {
       const idx = this.actors.indexOf(reused);
       if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
       reused.summonInst = inst;
-      this.plantObjectGarden(reused, owner, inst);
+      this.plantObjectGarden(reused, owner, inst, dest);
       reused.tier = tier;
       reused.lifespan = d.duration * durScale;
       reused.sheet.setSource('parentSkill', instanceInnateMods(inst));

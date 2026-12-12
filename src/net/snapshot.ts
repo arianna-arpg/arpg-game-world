@@ -1,7 +1,7 @@
 import type { MartialMark } from '../engine/martialInscriptions';
 import { SHRINES } from "../data/shrines";
 import { ALTARS } from "../data/shrines";
-import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
+import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, skillContextTags } from '../engine/skills';
 import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
 import { leydenCodeToElement, leydenElementToCode } from '../engine/leyden';
 import { isDoodadGround, SURVIVAL_DISTRESS_TAIL } from '../world/regions';
@@ -210,7 +210,7 @@ export interface ActorW {
    *  worn over the body; the client bakes them identically. */
   ep?: PartSpec[];
   rarity?: string;
-  syz?: [number, number];
+  syz?: [number, number, number?, number?];
   ley?: [number, number, number];
   /** BESPOKE GLASS CAGE (engine/bespokeUltimates.ts): [hp, maxHp, color] when encased. */
   gc?: [number, number, string];
@@ -258,7 +258,7 @@ export interface ActorW {
   con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number;
     cul?: [stage: number, strain: number, remaining?: number, total?: number]; ley?: number };
   fuse?: number;               // armed bomber fuse
-  leap?: { timer: number; total: number; vent?: number };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
+  leap?: { timer: number; total: number; vent?: number; vault?: true };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
   /** Snake/worm trailing segments. SEGMENT-FABRIC extras ride only when
    *  live (bosses, briefly): `ht` = hittable chain (solid draw + hitbox
    *  overlay truth), `wd` = torn-segment bitmask (torn draws/tests smaller),
@@ -268,7 +268,7 @@ export interface ActorW {
 
   tone?: import('../engine/stats').DamageType;
 
-  cap?: [string, number];
+  cap?: [string, number, NonNullable<Actor['caparisonSteed']>['phase']?, number?, number?, number?];
   /** Generic remaining & total lifespan for timed summons/constructs so co-op clients render lifetime bars. */
   lf?: [number, number];
 }
@@ -310,7 +310,7 @@ export interface CastW { leydenSequence?: import('../engine/leyden').LeydenSeque
 /** `a` = flight age (sim seconds): the deterministic phase clock the form
  *  painters roll on (wave crest, square tumble) — client and host draw the
  *  same curve the host's hit test sampled. */
-export interface ProjW { motionId?: number; auraRadius?: number; tier?: number; skillId?: string; reflectedCue?: true; orbPaint?: import('../engine/skills').OrbPaint; cosmeticProjectile?: string; cosmeticMotif?: CosmeticMotif; p: Vec2W; d: number; r: number; c: string; sh: string; a: number; }
+export interface ProjW { celestialRest?: true; motionId?: number; auraRadius?: number; tier?: number; skillId?: string; reflectedCue?: true; orbPaint?: import('../engine/skills').OrbPaint; cosmeticProjectile?: string; cosmeticMotif?: CosmeticMotif; p: Vec2W; d: number; r: number; c: string; sh: string; a: number; }
 /** A tether band, RENDER-ONLY on the client (the host owns the damage ticks). */
 export interface TetherW { bend?: {x:number;y:number}; motionId?: number; fromSeat?: string; toSeat?: string; ax: number; ay: number; bx: number; by: number; c: string; w: number;
   voice?: string; skillId?: string; age?: number; fade?: number; fromTier?: number; toTier?: number; }
@@ -337,7 +337,7 @@ export interface PickupW { s: string; l: string; c: string; n: number; born: num
  *  three absent (an old host, an unkeyed flash) = the classic ring, byte-
  *  identical to the pre-wire client. FlashW also carries shape, safe center,
  *  facing, arc and beam so skillBurstVoice and remote hit footprints agree. */
-export interface FlashW { taper?: [number, number]; motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
+export interface FlashW { meridian?: import('../engine/meridian').Meridian; taper?: [number, number]; motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
   summonPactCue?: SummonPactCue;
   doctrineCue?: import('../engine/battleDoctrineSpec').DoctrineCue;
   arcRad?: number; lightning?: LightningTrace;
@@ -625,6 +625,7 @@ export function applySeatMeta(world: World, seat: Seat, w: SeatMetaW): void {
 
 /** The full render-state replace a client draws each frame. */
 export interface StateSnapshot {
+  magneticMarks?: import('../engine/magneticField').MagneticMark[];
   martialMarks?: MartialMark[];
   skillFields?: SkillFieldVisual[];
   satellites?: import('../engine/satellites').SatelliteVisual[];
@@ -882,11 +883,12 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.extraParts?.length) w.ep = a.extraParts;
   if (a.rarity) w.rarity = a.rarity;
   if (a.tone) w.tone = a.tone;
-  if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100];
-  if (a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
+  if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100,
+    a.caparisonSteed.phase, Math.round(a.lifespan * 10) / 10, Math.round(a.lifespanTotal * 10) / 10, Math.round(a.caparisonSteed.speed)];
+  if (a.syzygyStars || a.syzygyOverload || a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality') || a.buffs.has('equinox_transit')) {
     const inTot = a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality');
-    const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : 0;
-    w.syz = [Math.round(a.syzygyNeedle), totCode];
+    const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : (a.buffs.has('equinox_transit') ? 2 : 0);
+    w.syz = [Math.round(a.syzygyNeedle), totCode, a.syzygyStars, a.syzygyOverload];
   }
   if (a.leydenCharges > 0 || (a.leydenWardCatchRadius > 0 && a.buffs.has('spell_sponge_ward'))) {
     const wardR = a.buffs.has('spell_sponge_ward') ? Math.round(a.leydenWardCatchRadius) : 0;
@@ -1029,22 +1031,9 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.bashArmAt !== undefined) cw.bashArmAt = cs.bashArmAt;
     w.cast = cw;
   }
-  if (a.activeAuras.size || (a.construct?.terrellaPole && a.summonInst) || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
+  if (a.activeAuras.size || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
     const auraRows: AuraW[] = [...a.activeAuras.values()].map(au => ({ skillId: au.inst.def.id,
       c: cosmeticSkillPaint(world, a, au.inst.def.id).color ?? au.inst.def.color, r: au.radius, sh: au.shape }));
-    if (a.construct?.terrellaPole && a.summonInst && a.owner) {
-      const tSpec = instanceTelluric(a.summonInst);
-      if (tSpec?.kind === 'terrella') {
-        const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
-        const tExtra = instanceMods(a.summonInst);
-        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
-        const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
-        const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
-        const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-        const c = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
-      }
-    }
     if (a.construct?.armillaryPole && a.summonInst && a.owner) {
       const oSpec = instanceSyzygy(a.summonInst);
       if (oSpec?.kind === 'orrery') {
@@ -1113,6 +1102,7 @@ function actorToW(a: Actor, world: World): ActorW {
     w.leap = a.leap.vent
       ? { timer: a.leap.timer, total: a.leap.total, vent: a.leap.vent.columnR }
       : { timer: a.leap.timer, total: a.leap.total };
+    if (a.leap.vault) w.leap.vault = true;
   }
   if (a.worm) {
     w.worm = { seg: a.worm.segments.map(v2), taper: a.worm.taper };
@@ -1200,9 +1190,10 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       return b ? [[c.id, packContainerBoard(b)] as const] : [];
     })),
     actors: world.actors.filter(a => !a.dead || a.isPlayerKind()).map(a => ({ ...actorToW(a, world), cosmeticKind: a.cosmeticKind, cosmeticLoadout: cosmeticLoadoutFor(world, a) })),
+    magneticMarks: world.magnetism.marks(),
     martialMarks: world.martial.marks(),
     skillFields: world.zones.map(z => skillFieldVisual(z, world.time)),
-    projectiles: world.projectiles.map(p => ({ motionId: flightMotionId(p), auraRadius: p.auraRadius, tier: p.tier ?? 0, skillId: p.skillVisualId ?? p.inst?.def.id, reflectedCue: p.parryDamage ? true : undefined, orbPaint: p.orbPaint ? { ...p.orbPaint } : undefined, p: v2(p.pos), d: p.dir, r: p.radius, c: p.color, sh: p.shape, a: p.age, cosmeticMotif: p.cosmeticMotif, cosmeticProjectile: p.cosmeticProjectile })),
+    projectiles: world.projectiles.map(p => ({ motionId: flightMotionId(p), celestialRest: p.bodyRest !== undefined || p.heldByDusk ? true : undefined, auraRadius: p.auraRadius, tier: p.tier ?? 0, skillId: p.skillVisualId ?? p.inst?.def.id, reflectedCue: p.parryDamage ? true : undefined, orbPaint: p.orbPaint ? { ...p.orbPaint } : undefined, p: v2(p.pos), d: p.dir, r: p.radius, c: p.color, sh: p.shape, a: p.age, cosmeticMotif: p.cosmeticMotif, cosmeticProjectile: p.cosmeticProjectile })),
     tethers: world.tethers.map(t => {
       const v = skillTetherVisual(t);
       return { motionId: visualMotionId(t), fromSeat: SEAT_OF(t.a), toSeat: SEAT_OF(t.b),
@@ -1251,7 +1242,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     pfd: world.pickupFeed.map(e => ({ s: e.seatId, l: e.label, c: e.color, n: e.count, born: e.bornAt })),
     recoveryCues: world.emergences.filter(e => e.recoveryCueTier !== undefined && e.life > 0).map(cloneRecoveryCue),
     mechanicFields: world.mechanicFields(),
-    flashes: world.flashes.map(f => ({ motionId: visualMotionId(f), fieldImpact: copyFieldImpact(f.fieldImpact), statusRelease: f.statusRelease && { ...f.statusRelease }, mechanicLink:f.mechanicLink && {...f.mechanicLink}, combatCue: f.combatCue ? { ...f.combatCue } : undefined, p: v2(f.pos), radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
+    flashes: world.flashes.map(f => ({ meridian: f.meridian, motionId: visualMotionId(f), fieldImpact: copyFieldImpact(f.fieldImpact), statusRelease: f.statusRelease && { ...f.statusRelease }, mechanicLink:f.mechanicLink && {...f.mechanicLink}, combatCue: f.combatCue ? { ...f.combatCue } : undefined, p: v2(f.pos), radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
       summonPactCue: cloneSummonPactCue(f.summonPactCue),
       doctrineCue: f.doctrineCue && { ...f.doctrineCue },
       shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, taper: f.taper, beam: f.beam,
@@ -1903,17 +1894,27 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }
     a.rarity = aw.rarity as Actor['rarity'];
     a.tone = aw.tone;
+    if (aw.cap) {
+      if (aw.cap[3] !== undefined) a.lifespan = aw.cap[3];
+      if (aw.cap[4] !== undefined) a.lifespanTotal = aw.cap[4];
+    }
     a.caparisonSteed = aw.cap && SKILLS[aw.cap[0]]
-      ? { inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
+      ? { phase: aw.cap[2] ?? 'ridden', speed: aw.cap[5] ?? 0, heading: a.facing, lastPos: { ...a.pos }, hoofSide: false, hoofDistance: 0, inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
       : undefined;
     if (aw.syz) {
+      a.syzygyStars = aw.syz[2] ?? 0; a.syzygyOverload = aw.syz[3] ?? 0;
       a.syzygyNeedle = aw.syz[0];
-      a.syzygyTotalityUntil = aw.syz[1] !== 0 ? world.time + 1.0 : 0;
-      a.syzygyTotalityPole = aw.syz[1] < 0 ? 'lunar' : aw.syz[1] > 0 ? 'solar' : undefined;
+      const isEquinox = aw.syz[1] === 2;
+      a.syzygyTotalityUntil = aw.syz[1] === 1 || aw.syz[1] === -1 ? world.time + 1.0 : 0;
+      a.syzygyTotalityPole = aw.syz[1] === -1 ? 'lunar' : aw.syz[1] === 1 ? 'solar' : undefined;
+      if (isEquinox) a.buffs.set('equinox_transit', { def: { type: 'buff', id: 'equinox_transit', duration: 1, mods: [] }, duration: 1, remaining: 1, stacks: 1 });
+      else a.buffs.delete('equinox_transit');
     } else {
+      a.syzygyStars = a.syzygyOverload = 0;
       a.syzygyNeedle = 0;
       a.syzygyTotalityUntil = 0;
       a.syzygyTotalityPole = undefined;
+      a.buffs.delete('equinox_transit');
     }
     if (aw.ley) {
       a.leydenCharges = aw.ley[0];
@@ -2025,7 +2026,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       : undefined;
     a.fuse = aw.fuse;
     a.leap = aw.leap
-      ? ({ timer: aw.leap.timer, total: aw.leap.total,
+      ? ({ timer: aw.leap.timer, total: aw.leap.total, vault: aw.leap.vault,
         vent: aw.leap.vent !== undefined ? { columnR: aw.leap.vent } : undefined } as unknown as LeapState)
       : undefined;
     if (aw.worm) {
@@ -2131,9 +2132,10 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
   world.creepers.visuals = (snap.creepers ?? []).map(v => ({ ...v, trail: v.trail.map(p => ({ ...p })) }));
   world.satellites.flights.visuals = (snap.satelliteFlights ?? []).map(v => ({ ...v, from: { ...v.from }, to: { ...v.to } }));
   if (currentRoom) {
+    world.magnetism.remote = snap.magneticMarks ?? [];
     world.martial.remoteMarks = snap.martialMarks ?? [];
     world.remoteSkillFields = sampleSkillFields(snap.skillFields ?? [], previous?.skillFields, alpha);
-    world.projectiles = sampleSurvivors(snap.projectiles, previous?.projectiles, alpha, flightPose).map(p => ({ auraRadius: p.auraRadius, tier: p.tier ?? 0, skillVisualId: p.skillId, reflectedCue: p.reflectedCue,
+    world.projectiles = sampleSurvivors(snap.projectiles, previous?.projectiles, alpha, flightPose).map(p => ({ bodyRest: p.celestialRest ? 1 : undefined, auraRadius: p.auraRadius, tier: p.tier ?? 0, skillVisualId: p.skillId, reflectedCue: p.reflectedCue,
       orbPaint: p.orbPaint ? { ...p.orbPaint } : undefined,
       pos: { x: p.p[0], y: p.p[1] }, dir: p.d, radius: p.r, color: p.c, shape: p.sh, age: p.a ?? 0, cosmeticMotif: p.cosmeticMotif,
       cosmeticProjectile: cosmeticStyle(COSMETIC_PROJECTILES, p.cosmeticProjectile) ? p.cosmeticProjectile : undefined,
@@ -2151,6 +2153,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       feedingCue: f.feedingCue ? { ...f.feedingCue, to: { ...f.feedingCue.to } } : undefined,
       companionCue: f.companionCue ? { ...f.companionCue, from: f.companionCue.from && { ...f.companionCue.from } } : undefined,
       projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier, doorId: f.doorId,
+      meridian: f.meridian,
       fieldImpact: copyFieldImpact(f.fieldImpact),
       defenseCue: f.defenseCue ? { ...f.defenseCue } : undefined, fx: f.fx, onGround: f.onGround?.slice(), cosmeticMotif: f.cosmeticMotif, departure: f.departure, bolt: f.bolt, meteor: f.meteor,
       shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, taper: f.taper, beam: f.beam })) as unknown as World['flashes'];
@@ -2509,6 +2512,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
     world.gestaltBeams = [];
     world.remoteCrucibleRims = undefined;
     world.martial.remoteMarks = undefined;
+    world.magnetism.remote = undefined;
   }
   world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined);
   world.syncClientSeamlessRegions(msg.arena.boundless ? msg.seamlessRegions : undefined, msg.mountedTopologyRev);

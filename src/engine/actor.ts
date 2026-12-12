@@ -146,6 +146,8 @@ export interface GainEvent {
 
 /** A cast in progress (also drives the cast bar above the actor's head). */
 export interface CastingState {
+  lanceHits?: Set<number>;
+  counterTarget?: Actor;
   /** Slot whose physical press opened this cast. */
   inputSlot?: number;
   leydenSequence?: import('./leyden').LeydenSequence;
@@ -445,10 +447,6 @@ export interface ConstructState {
   armatureCatenaryAt?: number;
   armaturePulseAt?: number;
   armatureOverchargeUntil?: number;
-  // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts):
-  terrellaPole?: import('./telluric').TelluricPole;
-  terrellaPulseAt?: number;
-
   constructUseMult?: number;
 
   constructFlatBonus?: Partial<Record<DamageType, number>>;
@@ -629,6 +627,7 @@ export interface LeapState {
   inst: SkillInstance;
   dmgMult: number;
   flatBonus?: Partial<Record<DamageType, number>>;
+  vault?: boolean;
   wasUntargetable: boolean;
   /** CAST HONESTY (LeapDelivery.telegraph): the landing ring is painted at
    *  `dest` for the whole flight — drawn where it WILL land, read by the
@@ -2136,6 +2135,11 @@ export class Actor {
   /** The DURATION each running cooldown was set with — the HUD's sweep
    *  denominator (an Apotheosis-imposed clock has def.cooldown 0). */
   cooldownTotals = new Map<string, number>();
+  rowelWindows = new Map<string, number>();
+  rowelReuses = new Set<string>();
+  rowelReady(inst: SkillInstance): boolean {
+    return this.cooldowns.has(inst.def.id) && this.rowelWindows.has(inst.def.id) && !!socketSpec(inst, 'rowel');
+  }
   /** High-water mark of `lifespan` — the denominator for hire-clock bars
    *  (the Amalgam's deterioration sliver). Self-maintained in updateTimers
    *  so no lifespan assignment site needs to remember it. */
@@ -2349,6 +2353,19 @@ export class Actor {
   };
   /** CAPARISON STEED STATE (engine/caparisons.ts): stamped on player-bridled war-steeds & howdah-colossi. */
   caparisonSteed?: {
+    phase: 'approaching' | 'ridden' | 'companion' | 'leaving';
+    heading: number;
+    /** Restore this bonded body when its temporary saddle is released. */
+    borrowed?: { lifespan: number; total: number; mountPaired: boolean; reins: import('./caparisons').ReinsProfile };
+    plated?: boolean;
+    caltropDistance?: number;
+    spurRemaining?: number;
+    speed: number;
+    intent?: Vec2;
+    lastPos: Vec2;
+    hoofDistance: number;
+    hoofSide: boolean;
+    departureTime?: number;
     inst: SkillInstance;
     bardingShare: number;
     jawAt: number;
@@ -2360,13 +2377,16 @@ export class Actor {
   };
   /** SCALES OF THE SYZYGY (engine/syzygy.ts): live Solar/Lunar pendulum needle in [-100, +100] (0 = Meridian). */
   syzygyNeedle = 0;
+  syzygyOverload = 0;
+  syzygyStars = 0;
+  syzygyStarMana = 0;
   /** Seconds elapsed since this actor last drove the Syzygy pendulum. */
   syzygyIdleFor = 0;
   /** World-time deadline until which Corona/Umbra Syzygy Totality remains active. */
   syzygyTotalityUntil = 0;
   /** Which pole ('solar' | 'lunar') ignited the current or most recent Syzygy Totality. */
   syzygyTotalityPole?: 'solar' | 'lunar';
-  /** Alternation toggle for 'alternate' Syzygy arts and Bimetallic Escapement (`escapementBridge >= 2`). */
+  /** Alternation toggle for 'alternate' Syzygy arts and Master Escapement (`escapementBridge >= 2`). */
   syzygyEscapementFlip = false;
   /** Armillary Escapement construct alternation state (`construct` actor field). */
   armillaryFlip = false;
@@ -2906,10 +2926,15 @@ export class Actor {
    *  poised colossus holds its ground; break the bar and it moves. */
   effectiveWeight(): number {
     let w = this.sheet.get('weight');
+    if (this.bracedForStrike()) w *= 2;
     if (this.poise > 0 && !this.poiseBroken) {
       w *= 1 + this.poise * DEFENSE_CFG.weight.perPoise;
     }
     return Math.max(DEFENSE_CFG.weight.min, w);
+  }
+
+  bracedForStrike(): boolean {
+    return !!this.casting && !!socketSpec(this.casting.inst, 'castBallast');
   }
 
   /** Optional runtime observer of actual landed healing, including silent
@@ -3602,6 +3627,11 @@ export class Actor {
     this.sheet.setSource(key, mods);
   }
 
+  /** Scoped to the resolving hit so nested casts retain their own source. */
+  statusArt?: { owner: Actor; inst: SkillInstance };
+  writDeparture?: (target: Actor, status: ActiveStatus) => void;
+  statusReceipt?: (target: Actor, id: string, casterId?: number) => void;
+
   /** World-owned interception before any status effects land. */
   statusRelay?: (target: Actor, args: Parameters<Actor['applyStatus']>) => boolean;
 
@@ -3781,6 +3811,7 @@ export class Actor {
           ? def.mods.map(m => ({ ...m, value: m.value * power }))
           : def.mods);
       }
+      if (!def.beneficial) this.statusReceipt?.(this,id,opts?.casterId);
       opts?.transfer?.accepted(this);
       return true;
     }
@@ -3824,6 +3855,9 @@ export class Actor {
         }
       }
     }
+    const rejected = (def.stackPolicy === 'strongest' && !fixedFuse && !banking && dps <= (previousDps ?? 0))
+      || (def.independentStacks && existing.stacks === previousStacks);
+    if (!def.beneficial && !rejected) this.statusReceipt?.(this,id,opts?.casterId);
     opts?.transfer?.accepted(this);
     return true;
   }
@@ -4114,6 +4148,7 @@ export class Actor {
     const index = this.statuses.indexOf(status);
     if (index < 0) return;
     this.statuses.splice(index, 1);
+    this.writDeparture?.(this,status);
     if (!this.statuses.some(s => s.id === status.id)) this.sheet.removeSource('status:' + status.id);
   }
 
@@ -4125,7 +4160,8 @@ export class Actor {
     let any = false;
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       if (this.statuses[i].id !== id) continue;
-      this.statuses.splice(i, 1);
+      const [ended]=this.statuses.splice(i, 1);
+      this.writDeparture?.(this,ended);
       any = true;
     }
     if (any && !this.statuses.some(o => o.id === id)) {
@@ -4141,6 +4177,7 @@ export class Actor {
       const s = this.statuses[i];
       if (STATUS_DEFS[s.id]?.beneficial) continue;
       this.statuses.splice(i, 1);
+      this.writDeparture?.(this,s);
       if (!this.statuses.some(o => o.id === s.id)) this.sheet.removeSource('status:' + s.id);
       stripped++;
     }
@@ -4158,6 +4195,7 @@ export class Actor {
    *  timeflow bend omit it (defaults to dt). */
   updateTimers(dt: number, chronoDt = dt,
     onDotTick?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => void,
+    shareDot?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => number,
   ): Partial<Record<DamageType | 'untyped', number>> | null {
     tickProcCues(this, chronoDt);
     tickRestoreGains(this, chronoDt);
@@ -4359,9 +4397,13 @@ export class Actor {
     // (hasTaggedMods is cached per source generation — null-cost until a
     // tag-scoped recovery grant actually exists).
     const cdr = this.sheet.get('cooldownRecovery');
+    for (const [id, time] of this.rowelWindows) {
+      if (time <= dt || !this.cooldowns.has(id)) this.rowelWindows.delete(id);
+      else this.rowelWindows.set(id, time - dt);
+    }
     const taggedCdr = this.sheet.hasTaggedMods('cooldownRecovery');
     for (const [id, t] of this.cooldowns) {
-      const rate = this.cooldownTickRate(id, cdr, taggedCdr);
+      const rate = id.startsWith('fevered_clause:') ? 1 : this.cooldownTickRate(id, cdr, taggedCdr);
       const left = t - dt * rate;
       if (left <= 0) this.cooldowns.delete(id); else this.cooldowns.set(id, left);
     }
@@ -4450,7 +4492,11 @@ export class Actor {
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       const s = this.statuses[i];
       // Chrono statuses expire on the unbent clock (see chronoDt above).
-      const statusDt = STATUS_DEFS[s.id]?.timeScale !== undefined ? chronoDt : dt;
+      const advance = Math.min(s.remaining,s.advance ?? 0);
+      const advancedStacks = advance && (s.stackTimes?.reduce((sum,t)=>sum+Math.min(t,advance),0) ?? advance*s.stacks);
+      const priorProgress = s.total ? Math.max(0,1-s.remaining/s.total) : 0;
+      s.advance = undefined;
+      const statusDt = (STATUS_DEFS[s.id]?.timeScale !== undefined ? chronoDt : dt) + advance;
       if (s.stackTimes) {
         const previousStacks = s.stacks;
         let kept = 0, remaining = 0;
@@ -4473,7 +4519,10 @@ export class Actor {
           const prog = Math.min(1, Math.max(0, 1 - s.remaining / s.total));
           curve = sdef.dpsCurve === 'ramp' ? 2 * prog : 2 * (1 - prog);
         }
-        const tick = s.dps * s.stacks * curve * dt;
+        const midpoint = s.total ? Math.min(1,priorProgress+advance/(2*s.total)) : 0;
+        const advancedCurve = sdef?.dpsCurve==='ramp'?2*midpoint:sdef?.dpsCurve==='taper'?2*(1-midpoint):1;
+        const rawTick = s.dps * (s.stacks * curve * dt + advancedStacks*advancedCurve);
+        const tick = shareDot?.(s,rawTick,key) ?? rawTick;
         dot ??= {};
         dot[key] = (dot[key] ?? 0) + tick;
         onDotTick?.(s, tick, key);
@@ -5376,13 +5425,14 @@ export class Actor {
     // already-paid bank through the clock (gatherReleasable holds the
     // whole law; a fresh or thin-bank press while cooling stays refused).
     if (this.skillRecoveryLocks.has(inst.def.id)) return false;
-    if (this.cooldowns.has(inst.def.id) && !this.gatherReleasable(inst)) return false;
+    if (this.cooldowns.has(inst.def.id) && !this.gatherReleasable(inst) && !this.rowelReady(inst)) return false;
     // Guard-locked skills (Transgression) demand a raised stance.
     if (inst.def.requiresGuard && this.casting?.mode !== 'guard') return false;
     // Toggling an active aura OFF must always be possible, even at 0 mana —
     // EXCEPT an overdrive toggle with debt outstanding: the mortgage LOCKS
     // until the pool is repaid ("I need this NOW" has a bill).
     const d0 = inst.def.delivery;
+    if (inst.def.caparison?.counterUpkeep && this.activeAuras.has(inst.def.id)) return true;
     if (d0.type === 'aura' && d0.mode === 'toggle' && this.activeAuras.has(inst.def.id)) {
       if (d0.overdrive && (this.overdrive[d0.overdrive.lane]?.debt ?? 0) > 0) return false;
       // Life-locked toggles (Berserk) hold fast while the host is healthy.

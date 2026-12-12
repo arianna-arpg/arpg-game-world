@@ -2275,6 +2275,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Knockback and trample impulse scalar for cavalry charges, gallop tramples, and vault shockwaves. */
   trampleForce:         { label: 'Trample & Tilt Impulse', base: 1, min: 0.2, percent: true },
   /** Movement speed multiplier applied to player-bridled Caparison steeds while their owner holds the saddle. */
+  mountHandling:        { label: 'Mount Handling', base: 1, min: 0.25, percent: true },
   saddleStride:         { label: 'Bridled Gallop Speed', base: 1, min: 0.4, percent: true },
   /** Reduction to Unhorsed daze duration and bail-out Ward scaling when dismounting or having a steed slain underneath you. */
   stirrupPoise:         { label: 'Stirrup Seat-Fastness', base: 0, min: 0, max: 0.85, percent: true },
@@ -2289,7 +2290,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Multiplier on Equinox Transit (0-crossing) shockwave damage, ward, mana restore, and synchronized Armillary beams. */
   equinoxBurst:         { label: 'Equinox Transit Potency', base: 1, min: 0, percent: true },
   /** Additional Counterweight Rebound damage bonus at full opposing excursion when casting across the Meridian. */
-  counterweightBonus:   { label: 'Counterweight Rebound Bonus', base: 0, min: 0, max: 2, percent: true },
+  counterweightBonus:   { label: 'Meridian Crossing Damage', base: 0, min: 0, max: 2, percent: true },
   /** Multiplier on the duration and haste of Syzygy Totality (±100 Corona/Umbra overdrive). */
   totalityDuration:     { label: 'Syzygy Totality Duration', base: 1, min: 0.4, percent: true },
   /** Modular Escapement Bridge: 1 = bridges non-Syzygy elemental/physical strikes into Solar/Lunar swings; 2 = alternates +Solar and −Lunar per cast. */

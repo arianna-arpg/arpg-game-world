@@ -12,7 +12,6 @@ import { gateOpen } from './buffPresentation';
 import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
 import { WRIT_CFG } from './writs';
-import { terrellaCapacity } from './telluric';
 import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
 import type { Actor } from './actor';
@@ -92,7 +91,7 @@ function fittedView(gem:SupportInstance) {
   const vein=def.rollBase && spawnVeinOf(def.rollBase,rolled), totem=mods.some(m=>m.stat==='castAsTotem');
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
-    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
+    mods.some(m=>m.stat==='constructMaxCount' || m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
   return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
     lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
@@ -172,6 +171,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
   let needsBodyCensus = false;
   let needsZoneCensus = false;
   let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}:${actor.leydenCharges}|`;
+  for (const [foe,b] of world.magnetism.brands) if (b.caster===actor) s+=foe.id+',';
   if (actor.charges.size > 0) {
     for (const [id, c] of actor.charges) s += `${id}=${c},`;
   }
@@ -242,6 +242,8 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     if (includeReadout && instanceUseCharges(inst)) {
       s += `:UC${actor.skillChargeState.get(inst.def.id)?.count ?? -1}`;
     }
+    if (socketSpec(inst,'feveredClause')) s+=':beat'+Math.ceil((actor.cooldowns.get('fevered_clause:'+inst.def.id)??0)*10);
+    if (socketSpec(inst,'codicil')) s+=':fold'+Number(world.writInk.queued(actor,inst));
     if (hasCdRole) {
       const rem = actor.cooldowns.get(world.slotFaceOf(actor, inst).id) ?? 0;
       s += `:CD${rem > 0 ? Math.ceil(rem * 10) : 0}`;
@@ -351,10 +353,10 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
   if (d.curseField?.mode==='ground' && instanceCurseField(inst)===d.curseField)
     population(census('patch',actor,host),1,'Active cursed ground');
   const tags=skillContextTags(inst.def,grantedTags(inst)), extra=instanceMods(inst);
-  if (view.mods.some(m=>m.stat==='writMaxCount')) {
+  if (view.mods.some(m=>m.stat==='writMaxCount' || m.stat==='constructMaxCount')) {
     const wSpec=instanceWrit(inst);
     if (wSpec) {
-      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)));
+      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)+actor.sheet.get('constructMaxCount',tags,extra)));
       const count=world.unboundWrits.reduce((n,b)=>n+(b.caster===actor && b.inst?.def.id===host ? 1 : 0),0);
       population(count,cap,'Active Writs from this art');
     }
@@ -366,18 +368,17 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
       population(census('construct',actor,host),cap,'Active Armatures in this art’s roster');
     }
   }
-  if (view.mods.some(m=>m.stat==='telluricMaxPoles')) {
-    const del=instanceDelivery(inst);
-    if (del.type==='construct' && instanceTelluric(inst)?.kind==='terrella') {
-      const cap=terrellaCapacity(del.maxActive ?? 1,Math.max(0,Math.round(actor.sheet.get('telluricMaxPoles',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
-      population(census('construct',actor,host),cap,'Active Terrellas in this art’s roster');
-    }
+  if (view.mods.some(m=>m.stat==='telluricMaxPoles') && instanceTelluric(inst)?.kind==='terrella') {
+    const cap = Math.max(1,1 + Math.round(actor.sheet.get('telluricMaxPoles',tags,extra)));
+    const count = [...world.magnetism.brands.values()].filter(b=>b.caster===actor && b.inst.def.id===host).length;
+    population(count,cap,'Enemies carrying this Lodestar brand');
   }
   if (d.caparisonOutrider) {
     const cSpec=instanceCaparison(inst);
-    if (cSpec?.kind==='steed') {
-      const cap=(cSpec.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
-      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
+    if (cSpec?.kind==='steed' || hostSockets(inst).some(s=>s.def.revivalBridle)) {
+      const cap=(cSpec?.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
+      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined &&
+        a.sourceSkillId===inst.def.id && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
       population(count,cap,'Mounted outriders');
     }
   }
@@ -433,6 +434,11 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       mark.readout=held+' / '+cap+' charges';
     }
     const reading=(meter:SupportReading['meter'],readout:string)=>addReading(mark,{meter,readout:includeReadout ? readout : '',counter:d.presentation?.counter});
+    if (d.feveredClause) {
+      const left=actor.cooldowns.get('fevered_clause:'+inst.def.id)??0;
+      reading({count:4-left,cap:4},left>0?'Next advance in '+left.toFixed(1)+'s':'Advance ready');
+    }
+    if (d.codicil) reading({count:Number(world.writInk.queued(actor,inst)),cap:1},'Waiting placement');
     if (d.selfStack && d.selfStack===instanceSelfStack(inst)) {
       const pile=world.selfStacksOf(inst);
       if (pile) reading({count:pile.count,cap:pile.max},'Art stacks');

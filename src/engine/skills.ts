@@ -36,7 +36,7 @@ import type { ConjureGrant } from './flux';
 import type { ChronoSpec } from './timeflow';
 import type { UltimateSpec } from './ultimates';
 import type { ThrongSourceRow, ThrongSpec } from './throng';
-import type { WritSpec } from './writs';
+import { writStageCap, type WritSpec } from './writs';
 import type { OpticSpec } from './optics';
 import type { ArmatureSpec } from './armatures';
 import type { TelluricCommandEffect, TelluricSpec } from './telluric';
@@ -3813,6 +3813,8 @@ export interface DamageEffect { type: 'damage'; }
 /** Chance to apply a status ailment to targets hit. */
 export interface StatusEffect {
   type: 'status';
+  /** Applied by a landed hit even when the casting origin is self. */
+  hitOnly?: boolean;
   status: string;         // id in STATUS_DEFS
   chance: number;         // 0..1, before the caster's statusChance stat
   /** For DoTs: fraction of the hit's damage dealt per second. For others, potency. */
@@ -6231,6 +6233,15 @@ export function treePickOpen(inst: SkillInstance): boolean {
 // ---------------------------------------------------------------------------
 
 export interface SupportDef {
+  feveredClause?: true;
+  counterseal?: true;
+  codicil?: true;
+  splitSeal?: true;
+  bailiff?: true;
+  verdict?: true;
+  sameWrit?: true;
+  successor?: true;
+  passWire?: true;
   inverseStages?: true;
   polishedFace?: true;
   parallelCut?: true;
@@ -6239,6 +6250,22 @@ export interface SupportDef {
   bankGuide?: true;
   focalEmber?: true;
   glintBore?: true;
+  hookedStar?: true;
+  vergePause?: true;
+  coronaBeads?: true;
+  fieldSustain?: true;
+  colliderPair?: true;
+  coilCadence?: true;
+  carryImpulse?: true;
+  sparkGap?: true;
+  /** Local field geometry. Stretches multiply along/across the cast axis.
+   * Unwind contributions add turns and released length (in field radii). */
+  fieldMorph?: {
+    stretch?: { along: number; across: number };
+    unwind?: { turns: number; length: number };
+  };
+  fluxImprint?: true;
+  railGate?: true;
   cordEyelet?: true;
   cordBarbs?: true;
   trailingSkein?: true;
@@ -6678,6 +6705,11 @@ export interface SupportDef {
   /** Twin-Seat Howdah graft: equips summoned Caparison steeds/howdahs with an
    *  extra dorsal turret seat staffed by an autonomous Clockwork Outrider. */
   caparisonOutrider?: { extraSeats: number; outriderId: string };
+  peytral?: true;
+  rowel?: true;
+  castBallast?: true;
+  shoeCaltrops?: true;
+  revivalBridle?: true;
   /** ULTIMATE GAUGE GRAFT (Soul-Priced Pact / Hour of the Martyr): grafts a
    *  GaugeSpec onto a gauge-less host Ultimate — either converting its base
    *  cooldown into a pure event-fed Soul Gauge (`!cooldownPer`) or attaching a
@@ -6796,11 +6828,15 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 
 /** A skill as OWNED by an actor: definition + level + socketed supports. */
 export interface SkillInstance {
+  /** Host of a cast-specific counterseal, for socket changes and field cleanup. */
+  writSource?: SkillInstance;
   /** Charges committed to this cast copy by a successful manual tap sequence. */
   leydenPaid?: number;
   guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  barrageIndex?: { next: number };
+  railCast?: boolean;
   opticalUse?: number;
   prismComponent?: DamageType;
   summonSchools?: string[];
@@ -6973,7 +7009,7 @@ export interface SkillInstance {
     /** CONTAGION lineage (ContagionSpec): this release-cast's generation
      *  and the actors the chain has already infected (the shared set rides
      *  the whole lineage — the wave only travels outward). */
-    contagion?: { gen: number; seen: Set<number> };
+    contagion?: { gen: number; seen: Set<number>; from?: {x:number;y:number} };
     /** THE THRONG (transient source clocks, reset on load): the hit-fed
      *  gauge (0..100), the next mote condensation time, the onCrit icd
      *  stamp, and the trickle brood's next-body time (undefined = the
@@ -7038,6 +7074,7 @@ const SUPPORT_IDENTITY_FIELD_LIST = [
  *  of these never forwards to minions — whole-gem, no field surgery. It
  *  still sockets and works the summon skill itself by the ordinary rules. */
 const MINION_SEAT_BOUND_FIELD_LIST = [
+  'feveredClause', 'successor', 'bailiff',
   'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming', 'martialChain', 'chiPoint',
   'curseOnHit', 'curseField', 'auraDuration', 'reserveLife',
   'gate', 'chargeCost',
@@ -7064,8 +7101,8 @@ const MINION_SEAT_BOUND_FIELD_LIST = [
   // throng body would be dead weight, and throng bodies take no forwarded
   // gems anyway (the no-crew-forwarding law).
   'throngSource',
-  // Dorsal outrider crew is minted once by the keeper at steed summon time.
-  'caparisonOutrider',
+  // Saddle and bond inscriptions serve the host. A bridled beast reads its keeper's gunner directly.
+  'caparisonOutrider', 'peytral', 'rowel', 'castBallast', 'shoeCaltrops', 'revivalBridle',
   // Ultimate-scoped gauge conversion belongs to the seat's Ultimate bar.
   'ultimateGauge',
 ] as const satisfies readonly (keyof SupportDef)[];
@@ -7081,7 +7118,10 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  below is compile-checked: adding a SupportDef field without deciding
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
+  'counterseal', 'sameWrit', 'codicil', 'verdict', 'passWire', 'splitSeal',
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
+  'hookedStar', 'vergePause', 'coronaBeads', 'fieldSustain', 'colliderPair',
+  'coilCadence', 'carryImpulse', 'sparkGap', 'fieldMorph', 'fluxImprint', 'railGate',
   'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
@@ -7276,6 +7316,33 @@ function placedVessel(inst: SkillInstance): boolean {
   return hostSockets(inst).some(s => s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0));
 }
 
+/** A finite native surface whose repeated damage belongs to the field itself. */
+export function isTickingGround(inst: SkillInstance): boolean {
+  const d = instanceDelivery(inst);
+  return d.type === 'ground' && (d.lingerDuration ?? 0) > 0 && Number.isFinite(d.tickInterval ?? .5)
+    && !d.hitOnce && !d.strobe && !d.emit && !d.domain && instanceEffects(inst).some(fx => fx.type === 'damage');
+}
+
+export function isCrossbowHost(tags: readonly SkillTag[]): boolean {
+  return tags.includes('projectile') && tags.includes('attack') && !tags.includes('spell');
+}
+
+/** Pure so socket admission and restored, previously legal sockets agree before the instance memo exists. */
+function saddleHostFits(inst: SkillInstance, tags: readonly SkillTag[], lane?: string): boolean {
+  const steed = inst.def.caparison?.kind === 'steed';
+  const bonded = inst.def.effects.some(f => f.type === 'tame');
+  const rideable = steed || (bonded && socketsWithGrafts(inst).some(g => g?.def.revivalBridle));
+  switch (lane) {
+    case 'bond': return bonded;
+    case 'armour': return bonded || steed;
+    case 'movement': return steed || tags.includes('movement');
+    case 'horseshoes': return tags.includes('movement') || rideable;
+    case 'strike': return tags.includes('melee') && (inst.def.useTime > 0 || !!inst.def.channel);
+    case 'gunner': return rideable || isCrossbowHost(tags);
+    default: return false;
+  }
+}
+
 export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
   /** Autonomous aimed casters whose action clocks inherit constructCastRate.
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
@@ -7295,6 +7362,34 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
     || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
+  areaMorph: inst => {
+    const d = instanceDelivery(inst);
+    const fitsShape = (shape: number) => shape === AOE_SHAPE.circle || shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle;
+    if (instanceMods(inst).some(m => m.stat === 'aoeShape' && !fitsShape(m.value)) || instanceWrit(inst)) return false;
+    if (d.type === 'projectile') return !!d.explode;
+    if (d.type === 'nova') return !d.edgeOnly;
+    return d.type === 'ground' && fitsShape(AOE_SHAPE[d.shape ?? 'circle']) && !d.fissure && !d.line && !d.sweep
+      && !d.innerFraction && !d.fillFrom && !d.hitOnce && !instanceEffects(inst).some(e => e.type === 'conjure' || e.type === 'vent' || e.type === 'kindle');
+  },
+  hostileImprint: inst => instanceEffects(inst).some(e => (e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial)
+      || (e.type === 'telluricCommand' && e.mode === 'invert'))
+    || instanceTelluric(inst)?.kind === 'filings'
+    || attackSequenceStatuses(inst).some(id => !STATUS_DEFS[id]?.beneficial)
+    || hostSockets(inst).some(s => s.def.mods.some(m => m.stat.startsWith('apply_') && m.value > 0 && !STATUS_DEFS[m.stat.slice(6)]?.beneficial)),
+  beadedRim: inst => {
+    const d = instanceDelivery(inst);
+    if (inst.def.id === 'ferrofluid_meniscus') return true;
+    if (hostSockets(inst).some(s => s.def.fieldMorph?.unwind) && mechanismHolds('areaMorph',inst)) return true;
+    const curved = instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value === AOE_SHAPE.crescent);
+    if (d.type === 'melee') return instanceMods(inst).some(m => m.stat === 'meleeSweep' && m.value > 0);
+    if (d.type === 'cone') return !!d.edgeOnly;
+    if (d.type === 'nova') return !!d.edgeOnly || curved;
+    return d.type === 'ground' && (!!d.innerFraction || !!d.fillFrom || d.shape === 'crescent' || inst.def.syzygy?.kind === 'vespers' || curved);
+  },
+  tickingGround: inst => {
+    if (socketSpec(inst,'healField') || socketSpec(inst,'zoneEmit')) return false;
+    return isTickingGround(inst) || instanceMods(inst).some(m => m.stat === 'lingerField' && m.value > 0);
+  },
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
   glasswork: (inst, mode) => {
     const d = instanceDelivery(inst);
@@ -7308,6 +7403,29 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     if (mode === 'bore') return flight || fixture;
     return fixture;
   },
+  constructOrWrit: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.placedConstruct(inst),
+  queuePlacement: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.riggedPlacement(inst),
+  departureSeal: inst => !!instanceWrit(inst) || SUPPORT_MECHANISMS.placedConstruct(inst)
+    || instanceTelluric(inst)?.kind === 'terrella' || inst.def.tags.includes('curse') && instanceEffects(inst).some(e => e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial),
+  countersealable: inst => !!instanceWrit(inst) || instanceTelluric(inst)?.kind === 'terrella' || SUPPORT_MECHANISMS.affliction(inst)
+    || SUPPORT_MECHANISMS.strikes(inst) && instanceEffects(inst).some(e => e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial),
+  periodicWarrant: inst => {
+    const writ = instanceWrit(inst), d = instanceDelivery(inst);
+    if (writ) return writ.mode.kind !== 'wax';
+    return instanceTelluric(inst)?.kind === 'terrella' || SUPPORT_MECHANISMS.affliction(inst)
+      || instanceEffects(inst).some(e=>e.type==='status' && !!STATUS_DEFS[e.status]?.zapNearby)
+      || d.type === 'ground' && !d.sweep && isTickingGround(inst) && !socketSpec(inst,'healField');
+  },
+  verdictStrike: inst => {
+    const d = instanceDelivery(inst);
+    return !instanceWrit(inst) && !(d.type === 'ground' && d.lingerDuration && !d.hitOnce) && SUPPORT_MECHANISMS.strikes(inst);
+  },
+  jumpEffect: inst => !!instanceWrit(inst) || !!instanceContagion(inst) || !!socketSpec(inst,'spreadOnHit')
+    || instanceEffects(inst).some(e=>e.type==='spreadStatus' || e.type==='status' && !!STATUS_DEFS[e.status]?.zapNearby
+      || e.type==='heal' && ((e.chain??0)>0 || [...(inst.def.innateMods??[]), ...instanceMods(inst)].some(m=>m.stat==='chainCount' && m.value>0)))
+    || SUPPORT_MECHANISMS.affliction(inst) && (instanceEffects(inst).some(e => e.type === 'status' && STATUS_DEFS[e.status]?.propagateOnDeath)
+      || instanceMods(inst).some(m => m.stat === 'dotPropagates' && m.value > 0))
+    || instanceDelivery(inst).type === 'projectile' && [...(inst.def.innateMods ?? []), ...instanceMods(inst)].some(m => m.stat === 'chainCount' && m.value > 0),
   placedConstruct: inst => {
     const d = instanceDelivery(inst);
     return d.type === 'construct' && d.kind !== 'echo' && !instanceSummon(inst);
@@ -7338,7 +7456,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   stagedObject: inst => {
     const d = instanceDelivery(inst);
-    return !!instanceOvercharge(inst) || instanceWrit(inst)?.mode.kind === 'ramp' || (d.type === 'construct' &&
+    return !!instanceOvercharge(inst) || !!writStageCap(instanceWrit(inst)) || (d.type === 'construct' &&
       (!!d.healBurst || ['bulb', 'espalier', 'censer'].includes(instanceCultivar(inst)?.kind ?? '')));
   },
   periodicConstruct: inst => {
@@ -7574,6 +7692,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   telluricConstruct: inst => inst.def.telluric?.kind === 'terrella',
   /** Player-bridled Caparison war-steed or howdah-colossus summons (SkillDef.caparison.kind === 'steed'). */
   caparisonSteed: inst => inst.def.caparison?.kind === 'steed',
+  saddleHost: (inst, lane) => saddleHostFits(inst, instanceBaseTags(inst), lane),
   /** Horological Armillary Escapement constructs (SkillDef.syzygy.kind === 'orrery'). */
   syzygyOrrery: inst => inst.def.syzygy?.kind === 'orrery',
   /** Native or Escapement-bridged Syzygy pendulum arts. */
@@ -7629,16 +7748,15 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
       || hostSockets(inst).some(s => s.def !== asking && s.def.tether !== undefined);
   },
-  /** Arts that shove, yank, hurl, or magnetically displace enemies (native or self-lifted via knockback/Dipolar Imprint). */
+  /** Arts that displace enemies through an impulse or a moving field. */
   shove: (inst, _param, asking) =>
-    !!instanceTelluric(inst)
-    || inst.def.tags.includes('telluric')
+    (instanceTelluric(inst)?.kind === 'lance' || instanceTelluric(inst)?.kind === 'maul')
+    || (instanceDelivery(inst).type === 'ground' && !!(instanceDelivery(inst) as GroundDelivery).pull)
     || inst.def.tags.includes('throw')
     || instanceEffects(inst).some(e => e.type === 'knockback' || e.type === 'pull' || e.type === 'grabThrow' || e.type === 'telluricCommand')
     || hostSockets(inst).some(s => s.def !== asking
-      && (s.def.grantsTags?.includes('telluric')
-        || [...s.def.mods, ...(s.def.perLevel ?? [])].some(m =>
-          (m.stat === 'knockback' && m.value > 0) || (m.stat === 'displaceForce' && m.value !== 0)))),
+      && [...s.def.mods, ...(s.def.perLevel ?? [])].some(m =>
+        (m.stat === 'knockback' && m.value > 0) || (m.stat === 'displaceForce' && m.value !== 0))),
   /** Directional aim-bearing strikes where AimSpec grafts (Wild Abandon,
    *  Alternating Strikes) rotate a real swing, cone, flight, lunge, or ground
    *  bearing; refuses radial/self/aura/construct/summon/target-locked skills. */
@@ -8471,6 +8589,8 @@ function getInstStructure(inst: SkillInstance): InstMemo {
         for (let i = 0; i < rawSockets.length; i++) {
           const s = rawSockets[i];
           if (!s || admitted[i] || !supportFitsTags(s.def, pool)) continue;
+          const saddle = s.def.requiresMechanisms?.find(m => m.startsWith('saddleHost:'));
+          if (saddle && !saddleHostFits(inst, baseTags, saddle.slice(11))) continue;
           admitted[i] = true;
           if (s.def.grantsTags) { pool.push(...s.def.grantsTags); grew = true; }
         }

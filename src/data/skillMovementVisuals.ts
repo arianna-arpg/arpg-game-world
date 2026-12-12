@@ -68,7 +68,6 @@ export const SKILL_MOVEMENTS: Readonly<Record<string, MovementProfile>> = {
   moon_severing_draw: p('dash', 'blade', 'rays', 5, 'split'),
   corrida_of_crimson_sand: p('dash', 'ribbon', 'blood', 5, 'coil'),
   eight_gate_cataclysm: p('leap', 'crater', 'flame', 6, 'drive'),
-  couched_lancetilt: { ...p('dash', 'ram', 'blades', 4, 'drive'), groundWake: true },
   prismatic_mirage_waltz: p('blink', 'shatter', 'rays', 5, 'split'),
   gloaming_nocturne: p('blink', 'slit', 'blood', 5, 'coil'),
   kiss_of_the_nightshade: p('dash', 'blade', 'spores', 5, 'coil'),

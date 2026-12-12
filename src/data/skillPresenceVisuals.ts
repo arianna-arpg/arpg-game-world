@@ -196,7 +196,6 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   iron_guignol: c('pylon', 'blades', 5, 'split'),
   porcelain_manikin: c('bell', 'ice', 5, 'rise'),
   forest_of_iron: s('shafts', 'blades', 7, 'fall'),
-  iron_terrella: c('orb', 'sparks', 5, 'coil'),
   citadel_of_raised_stone: c('rampart', 'shields', 8, 'rise'),
   banner_of_the_iron_hundred: c('banner', 'blades', 8, 'rise'),
   bastion_of_quills: c('pylon', 'teeth', 8, 'split'),

@@ -30,6 +30,12 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
+  feveredClause:['timing','target'], counterseal:['target','hit'], codicil:['field','sequence'], splitSeal:['field'],
+  bailiff:['field','target'], sameWrit:['target'], successor:['target','sequence'], passWire:['field'], verdict:['target','hit'],
+  peytral:['companion','wearer'], rowel:['timing'], castBallast:['wearer','cast'], shoeCaltrops:['field'], revivalBridle:['companion','recovery'],
+  hookedStar:['cast','flight'], vergePause:['flight'], coronaBeads:['field','hit'], fieldSustain:['field'], colliderPair:['sequence','flight'],
+  coilCadence:['sequence','flight'], carryImpulse:['target'], sparkGap:['field','hit'],
+  fieldMorph:['field'], fluxImprint:['target','hit'], railGate:['field','flight'],
   cordEyelet:['field'], cordBarbs:['field','target'], trailingSkein:['field'], snakeRig:['companion','sequence'], chosenProxy:['cast','companion'],
   inverseStages:['timing'], chargeFloor:['resource'], martialChain:['sequence'], vacuumAperture:['field'],
   guardRim:['field'], lightningWard:['recovery'], chiPoint:['field'],
@@ -51,7 +57,7 @@ export const FIELD_ROLES = {
   targeting:['cast'], turret:['companion'], cascade:['field','sequence'], pulse:['field','sequence'],
   followUp:['sequence'], zoneFollow:['field'], exposure:['target'], zoneGrow:['field'], zoneSizeOver:['field'],
   cadence:['timing'], variance:['cast'], sequel:['sequence'], contagion:['target'], pendulum:['cast'],
-  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], ultimateGauge:['resource'], grantsTags:['cast'],
+  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion','flight'], ultimateGauge:['resource'], grantsTags:['cast'],
 } as const satisfies Record<Exclude<keyof SupportDef,Metadata>,readonly SupportRole[]>;
 
 /** The proc trigger is one fact. Its recipient and payload are separate facts. */

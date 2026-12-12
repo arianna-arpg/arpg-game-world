@@ -1,11 +1,13 @@
-import { mechanicBurst } from '../data/mechanicVisuals';
+import { mechanicBurst, mechanicLink } from '../data/mechanicVisuals';
 import type { Actor } from './actor';
 import { buffWithSource } from './buffSource';
 import type { World } from './world';
 import type { Vec2 } from '../core/math';
 import { dist } from '../core/math';
 import { mod } from './stats';
-import { makeSkillInstance, type SkillInstance } from './skills';
+import { SADDLE_INK } from './caparisons';
+import { landLifeDamage, type LifeWoundEvent } from './damage';
+import { makeSkillInstance, socketSpec, type SkillInstance } from './skills';
 import { resolveMinionInheritance, applyMinionPlyBonus } from './minionInheritance';
 import { syncAttributeBequests } from './bequests';
 import { companionBondOf, companionLevelOf, COMPANION_CFG, type CompanionBondSpec, type CompanionSaved } from './companionSpec';
@@ -129,6 +131,10 @@ export class CompanionBonds {
     }
     const inherited = resolveMinionInheritance(owner, inst, beast.defId);
     const mods = dormant ? [] : [...inherited.ownerMods, ...(spec.beastMods ?? [])];
+    if (!dormant && socketSpec(inst, 'peytral')) {
+      mods.push(mod('life', 'more', SADDLE_INK.platedCapacity - 1));
+      this.armPeytral(owner);
+    }
     const combatMods = dormant ? [] : inherited.combatMods;
     const sig = JSON.stringify([mods, combatMods]);
     if (state.sheet !== sig) {
@@ -169,6 +175,42 @@ export class CompanionBonds {
       state.granted.delete(id); beast.cooldowns.delete(id);
     }
     beast.skills = [...state.native, ...[...state.granted].filter(([id]) => !state.native.some(s => s?.def.id === id)).map(([, s]) => s)];
+  }
+
+  /** A pack shares one plate. Choose the closest eligible body at the instant of the wound. */
+  private armPeytral(owner: Actor): void {
+    const hooks: NonNullable<Actor['lifeDamageInterceptors']> = owner.lifeDamageInterceptors ??= new Map();
+    if (hooks.has('bondPeytral')) return;
+    hooks.set('bondPeytral', (amount, event) => {
+      if (amount <= 0 || event?.packet?.resourceHit || event?.packet?.redirected) return amount;
+      let closest: Actor | undefined, distance = Infinity;
+      for (const [beast, state] of this.states) {
+        if (beast.owner !== owner || beast.dead || beast.downed || beast.companionDormant || !beast.companion ||
+          beast.tier !== owner.tier || !socketSpec(state.inst, 'peytral') || this.host(beast) !== state.inst) continue;
+        if (owner.mountId === beast.id) return amount; // the ridden companion combines plate and barding into one share
+        const gap = dist(beast.pos, owner.pos);
+        if (gap < distance) { distance = gap; closest = beast; }
+      }
+      if (!closest) return amount;
+      return amount - this.shareWound(owner, closest, amount * SADDLE_INK.woundShare, event);
+    });
+  }
+
+  /** A sheltered beast can cover its entire share even at low life. Only the beast receives its immunity. */
+  shareWound(owner: Actor, beast: Actor, owed: number, event?: LifeWoundEvent): number {
+    const share = beast.invulnerable ? owed : Math.min(beast.life, owed);
+    if (!beast.invulnerable) {
+      landLifeDamage(beast, share, event && {
+        attacker: event.attacker, packet: { ...event.packet, redirected: true }, intercepted: 0,
+      }, { effect: 'Shared wound', source: owner.name });
+      if (beast.life <= 0) this.w.kill(beast);
+    }
+    beast.hitFlash = .12;
+    if (this.w.time - beast.caparisonLinkAt >= .2) {
+      beast.caparisonLinkAt = this.w.time;
+      this.w.flashes.push(mechanicLink('caparisonReinsLink', owner, beast));
+    }
+    return share;
   }
 
   refresh(): void {

@@ -196,13 +196,12 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   }
   check('All sampled Pillar #1-#7 gear & Reliquary affixes stay gated on fresh account & open statelessly', true);
 
-  // Slot-graft gating: un-unlocked Pillar support (`slotgraft_1_scale_peytral`) is gated until BOTH
-  // the support AND at least one 'caparison' Art are unlocked!
+  // The plate also serves ordinary companion bonds. Its graft follows the support unlock.
   const capGraft = ITEM_AFFIXES['slotgraft_1_scale_peytral'];
   assert.ok(capGraft);
   assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), false);
   freshAcc.unlockedSupports.add('scale_peytral');
-  assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), false, 'Support alone still waits for a Caparison Art');
+  assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), true, 'A discovered plate also serves non-Caparison companion builds');
   freshAcc.unlockedSkills.add('bridled_destrier');
   freshAcc.explicitSkillUnlocks.add('bridled_destrier');
   check('Unlocking bridled_destrier opens Caparison gear/relic affixes & slotgraft_1_scale_peytral while keeping other 4 Pillars gated',
@@ -316,23 +315,23 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       `writs=${w.unboundWrits.length}, mults=${w.unboundWrits.map(b => (b.useMult ?? 1).toFixed(2)).join(',')}`);
     step(w, 1.8);
     check('Cross-Pillar (Armature × Writ): The single player Writ binds its selected enemy',
-      foeA.life < foeA.maxLife() && foeB.life === foeB.maxLife());
+      w.unboundWrits[0]?.host === foeA && w.unboundWrits[0].stages > 0 && foeB.life === foeB.maxLife());
   }
 
-  // (B) Caparison × Writ: Outrider's Bridle Fulgur Writ scales Writ toll damage with gallop speed!
+  // (B) A steed carries the caster; a Writ retains its own damage rules.
   {
     const runGallopWrit = (gallop: boolean) => {
       const w = makeArena(9710);
       w.player.pos = vec(500, 500);
       const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
-      const writ = makeSkillInstance(SKILLS.fulgur_writ, 12, 2);
-      writ.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
+      const writ = makeSkillInstance(SKILLS.tolling_writ, 12, 2);
       w.player.skills = [courser, writ];
       w.executeSkill(w.player, courser, vec(500, 500));
+      for (let tick = 0; tick < 140 && w.player.mountId === undefined; tick++) w.update(0.05);
       const st = w.steeredCaparisonSteed(w.player)!;
       st.caparisonSteed!.jawAt = w.time + 99;
       w.update(0.01);
-      st.vel = gallop ? vec(320, 0) : vec(0, 0);
+      st.caparisonSteed!.speed = gallop ? 320 : 0;
       const foe = spawnDummy(w, 660, 500);
       const hp0 = foe.life;
       seedGlobalRandom(9711);
@@ -345,42 +344,38 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     };
     const wStill = runGallopWrit(false);
     const wGallop = runGallopWrit(true);
-    check("Cross-Pillar (Caparison × Writ): Outrider's Bridle amplifies Living Writ tolls at gallop speed",
-      wStill > 0 && wGallop > wStill * 1.25,
+    check("Cross-Pillar (Caparison × Writ): mounted Living Writ tolls stay independent of gallop speed",
+      wStill > 0 && Math.abs(wGallop-wStill)<1,
       `still=${wStill.toFixed(1)}, gallop=${wGallop.toFixed(1)}`);
   }
 
-  // (C) Optics × Telluric: Achromatic Prism splits Siderite Lance & independent telluricVisits rail-boosts all split siblings!
+  // Refracted projectiles retain their individual colors and bend toward the same branded host.
   {
-    const w = makeArena(9720);
-    w.player.pos = vec(380, 500);
-    const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
-    const terrella = makeSkillInstance(SKILLS.iron_terrella, 12, 2);
-    terrella.sockets[0] = { def: SUPPORTS.twin_terrellas, level: 3 };
-    w.player.sheet.setSource('spectrum', [mod('addedCold', 'flat', 8), mod('addedFire', 'flat', 8)]);
-    const lance = makeSkillInstance(SKILLS.siderite_lance, 12, 2);
-    w.player.skills = [prism, terrella, lance];
-    // Terrella #1 BEFORE Prism (initializes p.telluricVisits!), Prism in middle, Terrella #2 AFTER Prism!
-    w.executeSkill(w.player, terrella, vec(450, 500));
-    w.executeSkill(w.player, prism, vec(540, 500));
-    w.activeOpticsOf(w.player)[0].facing = Math.PI / 2 - .001;
-    w.executeSkill(w.player, terrella, vec(630, 500));
-    // Keep Terrellas from pulsing foes directly during flight check
-    for (const c of w.actors) if (c.construct) c.construct.terrellaPulseAt = w.time + 99;
-    const fTop = spawnDummy(w, 680, 473);
-    const fMid = spawnDummy(w, 680, 500);
-    const fBot = spawnDummy(w, 680, 527);
-    w.executeSkill(w.player, lance, vec(540, 500));
-    let multiBoosted = 0;
-    for (let i = 0; i < 30; i++) {
-      w.update(0.02);
-      const boosted = w.projectiles.filter(p => (p.telluricVisits?.size ?? 0) >= 2).length;
-      if (boosted > multiBoosted) multiBoosted = boosted;
+    const w = makeArena(9720), player=w.player;
+    player.pos=vec(380,500);
+    const prism=makeSkillInstance(SKILLS.achromatic_prism,12,2);
+    const brand=makeSkillInstance(SKILLS.iron_terrella,12,2);
+    const lance=makeSkillInstance(SKILLS.siderite_lance,12,2);
+    player.sheet.setSource('spectrum',[mod('addedFire','flat',8)]);
+    player.skills=[prism,brand,lance];
+    w.executeSkill(player,prism,vec(465,500));
+    const pane=w.activeOpticsOf(player)[0];
+    pane.facing=0;
+    const carrier=spawnDummy(w,460,552);
+    assert.ok(w.useSkill(player,brand,carrier.pos));step(w,.7);
+    w.spawnProjectile(player,lance,vec(pane.pos.x-6,pane.pos.y),0);
+    let split=false,curved=false;
+    for(let n=0;n<40;n++) {
+      w.update(.01);
+      const siblings=w.projectiles.filter(p=>p.inst.prismComponent);
+      if(siblings.length>1)split=true;
+      for(const shot of siblings){
+        const before=shot.dir;
+        w.magnetism.steer(shot,.01);
+        if(shot.dir!==before)curved=true;
+      }
     }
-    const polarizedCount = [fTop, fMid, fBot].filter(f => f.statuses.some(s => s.id === 'boreal_pole')).length;
-    check('Cross-Pillar (Optics × Telluric): Prism-split Siderite Lances clone telluricVisits so multiple split rays rail-boost & polarize foes',
-      multiBoosted >= 2 && polarizedCount >= 2,
-      `multiBoosted=${multiBoosted}, polarizedFoes=${polarizedCount}`);
+    check('Prism splits magnetic flights and the branded carrier attracts their independent paths',split && curved);
   }
 
   // (D) Armature × Caparison: Mounted Curtain Transposition swaps entire Steed + Rider + Dorsal Outrider with Manikin!
@@ -428,6 +423,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   const cinderWrit = makeSkillInstance(SKILLS.cinder_writ, 12, 2);
   wTransit.player.skills = [courser, cinderWrit];
   wTransit.executeSkill(wTransit.player, courser, vec(500, 500));
+  for (let tick = 0; tick < 140 && wTransit.player.mountId === undefined; tick++) wTransit.update(0.05);
   const foeZ1 = spawnDummy(wTransit, 560, 500);
   wTransit.executeSkill(wTransit.player, cinderWrit, vec(560, 500));
   step(wTransit, 0.2);
@@ -456,14 +452,14 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   wRespec.meta.knownSkills.set('ferric_annulus', respecHalo);
   wRespec.player.skills = [respecWrit, respecHalo];
   wRespec.executeSkill(wRespec.player, respecWrit, vec(560, 500));
-  wRespec.executeSkill(wRespec.player, respecHalo, vec(500, 500));
-  assert.ok(wRespec.unboundWrits.length === 1 && !!wRespec.player.ferricHalo);
+  wRespec.magnetism.collect(wRespec.player.pos,0);
+  assert.ok(wRespec.unboundWrits.length === 1 && wRespec.magnetism.count(wRespec.player)>0);
   wRespec.pickTreeNode('fulgur_writ', 'forking_arraignment');
   wRespec.pickTreeNode('ferric_annulus', 'razor_shrapnel_gyre');
-  check('Tree allocation (clearTreeFields) immediately retires pre-respec Living Writs and Ferric Annulus halos',
-    !wRespec.unboundWrits.length && !wRespec.player.ferricHalo);
+  check('Tree allocation (clearTreeFields) immediately retires pre-respec Living Writs and banked Ferric filings',
+    !wRespec.unboundWrits.length && wRespec.magnetism.count(wRespec.player)===0);
 
-  // (27) Hotbar unbind (bindSkill) immediately retires active Living Writs and Ferric Annulus halos (anti-snapshot)
+  // (27) Hotbar unbind (bindSkill) immediately retires active Living Writs and banked Ferric filings (anti-snapshot)
   const wUnequip = makeArena(9744);
   wUnequip.player.pos = vec(500, 500);
   const barWrit = makeSkillInstance(SKILLS.fulgur_writ, 12, 2);
@@ -472,12 +468,12 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   wUnequip.meta.knownSkills.set('ferric_annulus', barHalo);
   wUnequip.player.skills = [barWrit, barHalo, null, null, null, null, null, null];
   wUnequip.executeSkill(wUnequip.player, barWrit, vec(560, 500));
-  wUnequip.executeSkill(wUnequip.player, barHalo, vec(500, 500));
-  assert.ok(wUnequip.unboundWrits.length === 1 && !!wUnequip.player.ferricHalo);
+  wUnequip.magnetism.collect(wUnequip.player.pos,0);
+  assert.ok(wUnequip.unboundWrits.length === 1 && wUnequip.magnetism.count(wUnequip.player)>0);
   wUnequip.bindSkill(0, null);
   wUnequip.bindSkill(1, null);
-  check('Unbinding Writ or Ferric Annulus from hotbar immediately retires active scrolls and orbiting shrapnel halo',
-    !wUnequip.unboundWrits.length && !wUnequip.player.ferricHalo);
+  check('Unbinding Writ or Ferric Annulus from hotbar immediately retires active scrolls and banked filings',
+    !wUnequip.unboundWrits.length && wUnequip.magnetism.count(wUnequip.player)===0);
 
   // (28) Live dorsal Clockwork Outrider boarding & retirement when socketing/unsocketing Twin-Seat Howdah while mounted
   const wLiveSeat = makeArena(9746);
@@ -485,6 +481,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   const liveCourser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
   wLiveSeat.player.skills = [liveCourser];
   wLiveSeat.executeSkill(wLiveSeat.player, liveCourser, vec(500, 500));
+  for (let tick = 0; tick < 140 && wLiveSeat.player.mountId === undefined; tick++) wLiveSeat.update(0.05);
   step(wLiveSeat, 0.1);
   const countOutriders = () => wLiveSeat.actors.filter(a => !a.dead && a.defId === 'caparison_arbalist' && a.owner === wLiveSeat.player).length;
   const beforeSocket = countOutriders();
@@ -528,16 +525,17 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const kind = SKILLS[id].leyden?.kind;
     const demonstrated = kind === 'step' ? travel >= 50 && rep.dealt === 0
       : kind === 'riposte' ? !!opponent && opponent.life < openingLife && sw.player.leydenCharges > 0
+      : SKILLS[id].caparison?.counterUpkeep ? !!opponent && opponent.life < openingLife
       : rep.dealt > 0;
     if (rep.casts <= 0 || !demonstrated) {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 50 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
-    allPillarSkillIds.length === 50 && showcaseFailures.length === 0,
-    showcaseFailures.length ? showcaseFailures.join(', ') : '50/50 active');
+  check('All 54 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
+    allPillarSkillIds.length === 54 && showcaseFailures.length === 0,
+    showcaseFailures.length ? showcaseFailures.join(', ') : `${allPillarSkillIds.length} active`);
 
-  // (30) All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
+  // (30) Check the graph, exact-cover budget and overrides of every Pillar tree.
   const ALLOWED_PILLAR_OVER = new Set([
     'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
@@ -576,33 +574,35 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       if (n.graft && !SUPPORTS[n.graft.support]) treeErrors.push(`${id}/${nid}:graft.${n.graft.support}`);
     }
   }
-  check('All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
-    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '750/750 nodes clean');
+  check('All Pillar specialization trees satisfy graph, budget and override checks',
+    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : `${allPillarSkillIds.length * 15} nodes clean`);
 
-  // (31) Cross-Pillar (Optics × Syzygy × Caparison): Mounted rider fires Heliacal Ray (+Outrider's Bridle) through Achromatic Prism -> splits into 3 solar rays while driving Syzygy Pendulum!
+  // A mounted Sun carries its fire and lightning components through a nearby prism.
   {
     const wCross = makeArena(9760);
     wCross.player.pos = vec(450, 500);
     const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
     const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
-    ray.sockets[0] = { def: SUPPORTS.outrider_reins, level: 4 };
     wCross.player.skills = [courser, prism, ray];
     wCross.executeSkill(wCross.player, courser, vec(450, 500));
-    wCross.executeSkill(wCross.player, prism, vec(560, 500));
-    wCross.activeOpticsOf(wCross.player)[0].facing = Math.PI / 2 - .001;
-    const foeCenter = spawnDummy(wCross, 690, 512);
-    const foeTop = spawnDummy(wCross, 680, 488);
-    wCross.executeSkill(wCross.player, ray, vec(560, 500));
-    step(wCross, 0.55);
-    check("Cross-Pillar (Optics × Syzygy × Caparison): Mounted Heliacal Ray (+Outrider's Bridle) splits through Achromatic Prism & drives Syzygy needle",
-      wCross.player.syzygyNeedle === 38
-      && wCross.player.mountId !== undefined
-      && foeCenter.life < foeCenter.maxLife()
-      && foeTop.life < foeTop.maxLife());
+    for (let tick = 0; tick < 140 && wCross.player.mountId === undefined; tick++) wCross.update(0.05);
+    wCross.executeSkill(wCross.player, prism, vec(515, 500));
+    const pane = wCross.activeOpticsOf(wCross.player)[0];
+    pane.facing = 0;
+    const foe = spawnDummy(wCross, 458, 505);
+    wCross.executeSkill(wCross.player, ray, pane.pos);
+    assert.equal(wCross.player.syzygyNeedle, 25);
+    step(wCross, 1, .01);
+    const refractedSuns = wCross.projectiles.filter(p => p.bodyPole === 'solar' && p.opticVisits?.has(pane.id));
+    const elements = new Set(refractedSuns.map(p => p.inst.prismComponent));
+    check("Mounted Heliacal Sun splits into solar bodies dealing fire and lightning",
+      wCross.player.mountId !== undefined && elements.has('fire') && elements.has('lightning')
+      && refractedSuns.some(p => p.hits.has(foe.id)) && foe.life < foe.maxLife(),
+      JSON.stringify(refractedSuns.map(p => [p.inst.prismComponent, p.pos, [...p.hits.keys()]])));
   }
 
-  // (32) Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray refracting off Silvered Speculum brushes Rootstock Bulb -> grafts Pyre-Briar Scion while advancing Syzygy Pendulum!
+  // A Sun imprints the bulb on its way to a nearby mirror and reflects back through the lane.
   {
     const wGarden = makeArena(9770);
     wGarden.player.pos = vec(450, 500);
@@ -611,14 +611,17 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
     ray.sockets[0] = { def: SUPPORTS.alchemical_mulch, level: 1 };
     wGarden.player.skills = [speculum, bulb, ray];
-    const foe = spawnDummy(wGarden, 383, 500);
-    wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
+    const foe = spawnDummy(wGarden, 473, 500);
+    wGarden.executeSkill(wGarden.player, speculum, vec(515, 500));
+    const mirror = wGarden.activeOpticsOf(wGarden.player)[0];
+    mirror.facing = 0;
     wGarden.executeSkill(wGarden.player, bulb, vec(500, 500));
     wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
-    step(wGarden, 1.3);
+    assert.equal(wGarden.player.syzygyNeedle, 25);
+    step(wGarden, 1.3, .01);
     const flora = wGarden.activeCultivarsOf(wGarden.player)[0]!;
-    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray imprints fire along its flight and drives the Syzygy needle',
-      wGarden.player.syzygyNeedle === 38
+    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Sun imprints fire on Rootstock, reflects, and drives the needle',
+      wGarden.player.syzygyNeedle > 0 && wGarden.projectiles.some(p => p.opticVisits?.has(mirror.id))
       && supportFitsInst(SUPPORTS.alchemical_mulch, ray)
       && flora.construct?.cultivarStrain === 'pyre_thorn'
       && (flora.construct.cultivarGrowth ?? 0) < .68

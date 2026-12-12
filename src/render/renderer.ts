@@ -1,3 +1,4 @@
+import { drawWritSeal } from './vis/writSeal';
 import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
@@ -77,7 +78,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
@@ -247,6 +248,8 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
+import { drawCompassMark, meridianOutline, shapeMeridian } from './vis/compassInk';
+import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -1353,7 +1356,7 @@ export class Renderer {
           continue;
         }
         if (!f.projectileEnd && !f.lightning && !f.movement && !f.companionCue && !f.feedingCue) {
-          const basePad = Math.max((f.radius || 0) * 2.5, 96) + 24;
+          const basePad = Math.max((f.radius || 0) * Math.max(2.5, meridianReach(f.meridian)), 96) + 24;
           const padX = basePad + (f.meteor ? 160 : 0);
           const topPad = basePad + (f.bolt || f.meteor || f.fx ? 560 : 0);
           if (f.pos.x + padX < fx0 || f.pos.x - padX > fx1
@@ -1365,7 +1368,12 @@ export class Renderer {
         if (f.lightning?.discharge && f.lightning.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.movement && f.movement.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
-        this.drawTerrainFlash(f, world);
+        if (f.meridian) {
+          ctx.save();
+          shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time,f.color,f.life / f.maxLife);
+          this.drawTerrainFlash(f, world);
+          ctx.restore();
+        } else this.drawTerrainFlash(f, world);
       }
     }
     this.drawCompanionCues(world);
@@ -1417,6 +1425,81 @@ export class Renderer {
         ctx.translate(-body.pos.x, -body.pos.y);
         ctx.globalAlpha *= 1 - .22 * depth;
         this.drawActor(body, world, true);
+        ctx.restore();
+      }
+      const markZScale = this.zoom;
+      const canCullMarks = !!(this.canvas && this.cam && markZScale > 0 && this.canvas.width > 0 && this.canvas.height > 0);
+      const mShake = Math.abs(world.shake ?? 0);
+      const mvx0 = canCullMarks ? this.cam.x - mShake : -Infinity;
+      const mvy0 = canCullMarks ? this.cam.y - mShake : -Infinity;
+      const mvx1 = canCullMarks ? this.cam.x + this.canvas.width / markZScale + mShake : Infinity;
+      const mvy1 = canCullMarks ? this.cam.y + this.canvas.height / markZScale + mShake : Infinity;
+      for (const mark of world.magnetism.marks()) {
+        const p = mark.points[0];
+        if (!p || !this.companionCuePointVisible(p,mark.tier,world)) continue;
+        if (canCullMarks) {
+          const mExt = Math.abs(mark.size ?? 24) * (mark.meridian ? meridianReach(mark.meridian) : 1) + 36;
+          let minX = p.x, maxX = p.x, minY = p.y, maxY = p.y;
+          for (let pi = 1; pi < mark.points.length; pi++) {
+            const q = mark.points[pi];
+            if (q.x < minX) minX = q.x;
+            if (q.x > maxX) maxX = q.x;
+            if (q.y < minY) minY = q.y;
+            if (q.y > maxY) maxY = q.y;
+          }
+          if (maxX + mExt < mvx0 || minX - mExt > mvx1 || maxY + mExt < mvy0 || minY - mExt > mvy1) continue;
+        }
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle = mark.color;
+        ctx.beginPath();
+        if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
+          const radius = mark.size!;
+          shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = .55;
+          ctx.beginPath();
+          this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
+          ctx.stroke();
+          ctx.globalAlpha = .13; ctx.fill();
+          ctx.globalAlpha = 1;
+          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
+            facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+            exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+          ctx.restore();
+          continue;
+        }
+        if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
+          drawWritSeal(ctx, mark, world.time);
+          ctx.restore();
+          continue;
+        }
+        if (drawCompassMark(ctx,mark,world.time)) { ctx.restore(); continue; }
+        if (mark.kind === 'field') {
+          ctx.lineWidth = 1.4;
+          for (let i=0;i<3;i++) {
+            const dir = world.time * 1.4 + i * Math.PI * 2/3;
+            ctx.beginPath(); ctx.arc(p.x,p.y,mark.size!,dir,dir+.72); ctx.stroke();
+            ctx.beginPath(); ctx.arc(p.x,p.y,8,dir-.7,dir+.55); ctx.stroke();
+          }
+        } else {
+          ctx.moveTo(p.x,p.y);
+          for (const q of mark.points.slice(1)) ctx.lineTo(q.x,q.y);
+          if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
+            ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
+            ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
+            if (mark.kind==='current') {
+              const tip=mark.points[1];
+              ctx.beginPath();ctx.arc(tip.x,tip.y,2.8,0,Math.PI*2);ctx.fill();
+            }
+          } else {
+            ctx.closePath(); ctx.globalAlpha = mark.kind === 'cut' ? .75 : mark.kind === 'material' ? .69 : .18;
+            ctx.fill();
+            if (mark.kind === 'rim') {
+              ctx.globalAlpha=.8; ctx.beginPath();
+              ctx.moveTo(mark.points[1].x,mark.points[1].y); ctx.lineTo(mark.points[2].x,mark.points[2].y); ctx.stroke();
+            }
+          }
+        }
         ctx.restore();
       }
       for (const mark of world.martial.marks()) {
@@ -6080,7 +6163,7 @@ export class Renderer {
         const tier = rz.tier ?? rz.caster.tier ?? 0;
         if (!rz.hitAll && !this.companionCuePointVisible(rz.pos, tier, world)) continue;
         if (canCull) {
-          const ext = rz.radius * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = rz.radius * meridianReach(rz.meridian) * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = rz.pos.x - ext, maxX = rz.pos.x + ext;
           let minY = rz.pos.y - ext - rz.radius * 0.7, maxY = rz.pos.y + ext;
           if (rz.seg) {
@@ -6101,6 +6184,7 @@ export class Renderer {
         scratch.pos = rz.pos;
         scratch.radius = rz.radius;
         scratch.color = rz.color;
+        scratch.meridian = rz.meridian;
         scratch.shape = rz.shape;
         scratch.facing = rz.facing;
         scratch.delay = rz.delay;
@@ -6127,7 +6211,7 @@ export class Renderer {
       if (remote) {
         if (!z.hitAll && !this.companionCuePointVisible(z.pos, z.tier, world)) continue;
         if (canCull) {
-          const ext = z.radius * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = z.radius * meridianReach(z.meridian) * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = z.pos.x - ext, maxX = z.pos.x + ext;
           let minY = z.pos.y - ext - z.radius * 0.7, maxY = z.pos.y + ext;
           if (z.seg) {
@@ -6199,6 +6283,10 @@ export class Renderer {
         ctx.globalAlpha = 1;
         drawSkillField(ctx, z, world.time);
         continue;
+      }
+      if (z.meridian) {
+        ctx.save();
+        shapeMeridian(ctx,z.pos,z.radius,z.meridian,world.time,z.color);
       }
       ctx.beginPath();
       this.traceAoe(z.pos.x, z.pos.y, z.radius, z.shape, z.facing, z.arcRad);
@@ -6314,21 +6402,6 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       }
-      // ARMED PULSE (GroundDelivery.pulse): dormant ground CHARGES — a
-      // warning ring at the pulse's TRUE reach (radius × radiusMult, the
-      // honest-telegraph rule) stands faint the whole dormancy and
-      // brightens through the last 0.45s before the beat, in the lighter
-      // shade of the skill's own color (the armed-fissure grammar, disc
-      // edition — never a palette hijack).
-      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
-        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
-        ctx.beginPath();
-        this.traceAoe(z.pos.x, z.pos.y, z.radius * z.pulse.radiusMult, z.shape, z.facing, z.arcRad);
-        ctx.strokeStyle = shade(z.color, 0.45);
-        ctx.globalAlpha = 0.14 + 0.55 * g;
-        ctx.lineWidth = 1.5 + 2.5 * g;
-        ctx.stroke();
-      }
       ctx.globalAlpha = 1;
       if (z.onGround && isCellWalkField(world.walk) && (world.player?.tier ?? 0) === z.tier) {
         const cells = groundedCellsIn(world.walk, z.pos, z.radius, z.onGround);
@@ -6345,10 +6418,27 @@ export class Renderer {
         }
         ctx.restore();
       } else drawSkillField(ctx, z, world.time);
+      if (z.meridian) ctx.restore();
+      // Trace the next beat at its own radius, outside the opening slam's ink mask.
+      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
+        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
+        const radius = z.radius * z.pulse.radiusMult;
+        ctx.save();
+        ctx.strokeStyle = shade(z.color, 0.45);
+        ctx.globalAlpha = 0.14 + 0.55 * g;
+        ctx.lineWidth = 1.5 + 2.5 * g;
+        if (z.meridian) ctx.stroke(meridianOutline(z.meridian, world.time, z.pos, radius));
+        else {
+          ctx.beginPath();
+          this.traceAoe(z.pos.x, z.pos.y, radius, z.shape, z.facing, z.arcRad);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
-  private flashInView(f: { movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; bolt?: boolean; meteor?: boolean }, shake = 0): boolean {
+  private flashInView(f: { meridian?: import('../engine/meridian').Meridian; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; bolt?: boolean; meteor?: boolean }, shake = 0): boolean {
     const zScale = this.zoom;
     if (!this.canvas || !this.cam || !(zScale > 0) || this.canvas.width <= 0 || this.canvas.height <= 0) return true;
     const pad = 8 + Math.abs(shake);
@@ -6370,7 +6460,7 @@ export class Renderer {
       }
       return !(maxX + mPad < vx0 || minX - mPad > vx1 || maxY + mPad < vy0 || minY - mPad > vy1);
     }
-    const ext = Math.max(f.radius * 2.2, 48) + 24;
+    const ext = Math.max(f.radius * Math.max(2.2, meridianReach(f.meridian)), 48) + 24;
     let minX = f.pos.x - ext - (f.meteor ? 160 : 0), maxX = f.pos.x + ext;
     let minY = f.pos.y - ext - (f.bolt ? 550 : f.meteor ? 490 : 0), maxY = f.pos.y + ext;
     if (f.feedingCue) {
@@ -6503,6 +6593,22 @@ export class Renderer {
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.fx === 'horseshoeCaltrop') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.globalAlpha *= Math.min(1, t * 6);
+      ctx.beginPath(); ctx.moveTo(-6, 3); ctx.lineTo(-1, 0); ctx.lineTo(-2, -6);
+      ctx.lineTo(1, -1); ctx.lineTo(6, 2); ctx.lineTo(1, 2); ctx.lineTo(-2, 5); ctx.closePath();
+      ctx.fillStyle = '#413c37'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = f.color; ctx.stroke();
+      ctx.restore(); return;
+    }
+    if (f.fx === 'courserHoof' || f.fx === 'howdahTread') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.strokeStyle = f.color; ctx.globalAlpha *= t * 0.68; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (f.fx === 'courserHoof') ctx.ellipse(0, 0, f.radius, f.radius * 0.72, 0, -2.2, 2.2);
+      else for (const x of [-2, 1.5]) { ctx.moveTo(x, -f.radius); ctx.lineTo(x + 1, f.radius); }
+      ctx.stroke(); ctx.restore(); return;
+    }
     if (f.taper) {
       ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
       ctx.globalAlpha *= t; ctx.fillStyle = f.color;
@@ -7173,6 +7279,15 @@ export class Renderer {
     // A LIVE TRAVERSAL owns the traveler's pose: the geyser's rise swells the
     // body toward the camera over its pinned, thinning shadow; the fall
     // shrinks and spins it away into the hole (engine/traversal.ts eases).
+    if (a.bracedForStrike()) {
+      ctx.save(); ctx.strokeStyle = '#d8ba74'; ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        const heel = side * a.radius * .7;
+        ctx.beginPath(); ctx.moveTo(heel, a.radius * .45); ctx.lineTo(heel + side * 4, a.radius * .75);
+        ctx.lineTo(heel + side * 9, a.radius * .75); ctx.stroke();
+      }
+      ctx.restore();
+    }
     const tpose = a === world.player && world.traversal ? traversalPose(world.traversal) : null;
     // Grounding: the soft contact shadow under every body — drawn BEFORE the
     // leap swell so an airborne leaper's shadow stays put while the body rises.
@@ -7208,12 +7323,20 @@ export class Renderer {
       ctx.translate(0, -(7 + Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2));
     }
     // Airborne leapers swell along the arc.
+    const saddle = a.caparisonSteed ? a : a.mountId !== undefined ? world.riddenMountOf(a) : null;
+    if (saddle?.caparisonSteed && (saddle.caparisonSteed.phase === 'approaching' || saddle.caparisonSteed.speed > 5)) {
+      const heavy = saddle.defId === 'cinder_howdah';
+      const beat = Math.sin(world.time * (heavy ? 8 : 15) + saddle.id);
+      const weight = saddle.caparisonSteed.phase === 'approaching' ? 1 : Math.min(1, saddle.caparisonSteed.speed / 150);
+      ctx.translate(0, -(heavy ? 1.5 : 3.4) * weight * Math.max(0, beat));
+    }
     if (a.leap) {
       const t = 1 - a.leap.timer / a.leap.total;
       const s = 1 + 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
       // THE VENT-RIDE (LeapState.vent): the body RIDES THE COLUMN — lifted
       // screen-up along the arc (the traversal rise's lift, combat scale)
       // over its grounded shadow, so the flight reads as a launch, not a hop.
+      if (a.leap.vault) ctx.translate(0, -10 * Math.sin(Math.PI * t));
       if (a.leap.vent) ctx.translate(0, -VIS_CFG.ventRide.lift * Math.sin(Math.PI * Math.min(1, Math.max(0, t))));
       ctx.scale(s, s);
     }
@@ -8043,16 +8166,17 @@ export class Renderer {
     }
     // Cultivars keep the same clock width as their bodies grow.
     const isCultivar = a.construct?.cultivarStage !== undefined;
-    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && getReveal() > .05) {
+    const localRide = a.caparisonSteed?.phase === 'ridden' && a.owner === world.player;
+    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && (localRide || getReveal() > .05)) {
       const bw = isCultivar ? 30 : a.radius * 2.2;
       const fill = bw * clamp(a.remainingLifespan(world.time) / a.lifespanTotal, 0, 1);
       if (useMeterLayout) {
         this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 5.5, w: bw, h: 2.5 }, () => {
-          ctx.fillStyle = '#b8a0e0';
+          ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
           ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
         });
       } else {
-        ctx.fillStyle = '#b8a0e0';
+        ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
         ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
       }
     }
@@ -8272,32 +8396,6 @@ export class Renderer {
             linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
         }
       }
-      if (a.construct?.terrellaPole && a.summonInst && a.owner) {
-        const tSpec = instanceTelluric(a.summonInst);
-        if (tSpec?.kind === 'terrella') {
-          const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
-          const tExtra = instanceMods(a.summonInst);
-          const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
-          const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
-          const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
-          const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-          const color = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-          const pulse = 0.06 + 0.02 * Math.sin(t * 3.4);
-          ctx.globalAlpha = pulse;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
-          ctx.fill();
-          ctx.globalAlpha = 0.36;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          drawSkillField(ctx, { skillId: a.summonInst.def.id, pos: a.pos, radius: r,
-            color, shape, facing: a.facing, delay: 0, exploded: true,
-            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
-        }
-      }
       if (a.construct?.armillaryPole && a.summonInst && a.owner) {
         const oSpec = instanceSyzygy(a.summonInst);
         if (oSpec?.kind === 'orrery') {
@@ -8486,9 +8584,19 @@ export class Renderer {
       }
       const syzNeedle = a.syzygyNeedle ?? 0;
       const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');
-      if (!a.dead && (syzNeedle !== 0 || hasLiveTotality)) {
+      if (!a.dead && a.syzygyStars) {
+        ctx.save();
+        ctx.fillStyle = '#ffdfa2';
+        for (let i=0;i<a.syzygyStars;i++) {
+          const ang=t*.6+i*Math.PI*2/a.syzygyStars;
+          const x=a.pos.x+Math.cos(ang)*(a.radius+6), y=a.pos.y+Math.sin(ang)*(a.radius+6);
+          ctx.beginPath(); ctx.moveTo(x,y-3.6); ctx.lineTo(x+2.1,y); ctx.lineTo(x,y+3.6); ctx.lineTo(x-2.1,y); ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (!a.dead && (syzNeedle !== 0 || a.syzygyOverload || hasLiveTotality || a.buffs?.has('equinox_transit'))) {
         const frac = Math.max(-1, Math.min(1, syzNeedle / 100));
-        const inTot = hasLiveTotality;
+        const inTot = hasLiveTotality || !!a.buffs?.has('equinox_transit');
         const dialR = (a.radius ?? 14) + 11;
         const meridianAng = Math.PI * 0.5;
         const halfSpan = Math.PI * 0.42;
@@ -8501,6 +8609,13 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(a.pos.x, a.pos.y, dialR, meridianAng - halfSpan, meridianAng + halfSpan);
         ctx.stroke();
+        // Each graduation is one unmodified Solar or Lunar spell.
+        for (const point of [-1,-.75,-.5,-.25,.25,.5,.75,1]) {
+          const angle=meridianAng-point*halfSpan, cs=Math.cos(angle), sn=Math.sin(angle);
+          ctx.strokeStyle=point<0?'#92b9ff':'#ffd17b'; ctx.beginPath();
+          ctx.moveTo(a.pos.x+cs*(dialR-2),a.pos.y+sn*(dialR-2));
+          ctx.lineTo(a.pos.x+cs*(dialR+2),a.pos.y+sn*(dialR+2)); ctx.stroke();
+        }
         // Meridian zero notch:
         ctx.beginPath();
         ctx.moveTo(a.pos.x, a.pos.y + dialR - 3);
@@ -8527,7 +8642,7 @@ export class Renderer {
         }
         // Syzygy Totality Corona / Umbra eclipse halo:
         if (inTot) {
-          const totCol = a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
+          const totCol = !hasLiveTotality ? '#ffedb8' : a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
           const haloR = (a.radius ?? 14) + 15 + 1.5 * Math.sin(t * 7);
           ctx.globalAlpha = 0.34 + 0.1 * Math.sin(t * 7);
           ctx.strokeStyle = totCol;
@@ -9389,6 +9504,7 @@ export class Renderer {
     const edgePad = 1 + 2 / this.zoom + Math.max(0, world.shake);
     for (const p of world.projectiles) {
       if (!this.companionCuePointVisible(p.pos, p.tier ?? 0, world)) continue;
+      if (!p.cosmeticProjectile && (p.celestialTrap || p.bodyRest !== undefined || p.heldByDusk || p.skillVisualId === 'meridian_sunder')) continue;
       const reflectedCue = !!p.parryDamage || !!p.reflectedCue;
       const bodyReach = Math.max(p.radius, reflectedCue ? 3 : 0) * Math.max(reachScale, cosmeticProjectileExtent(p.cosmeticProjectile), reflectedCue ? COMBAT_CUE_CFG.reflectedScale : 0);
       const reach = Math.max(bodyReach, p.auraRadius ?? 0) + edgePad;
@@ -10104,7 +10220,12 @@ export class Renderer {
         // Apotheosis-imposed cooldown sweeps too, not just innate ones).
         const cd = p.cooldowns.get(face.id);
         const cdTotal = p.cooldownTotals.get(face.id) ?? face.cooldown;
-        if (cd !== undefined && cdTotal > 0) {
+        if (cd !== undefined && cdTotal > 0 && face === def && p.rowelReady(inst)) {
+          const remaining = (p.rowelWindows.get(face.id) ?? 0) / 3;
+          ctx.strokeStyle = '#ffdc91'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x + slot / 2, by + slot / 2, slot / 2 - 3, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * remaining);
+          ctx.stroke();
+        } else if (cd !== undefined && cdTotal > 0) {
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           const frac = clamp(cd / cdTotal, 0, 1);
           ctx.fillRect(x + 4, by + 4, slot - 8, (slot - 8) * frac);
@@ -10159,6 +10280,10 @@ export class Renderer {
           if (grant) {
             if(slot>=VIS_CFG.buffMagazine.minFaceWidth) drawSupportCounter(ctx,grant,{count:bank.count,cap},{x:x+2,y:by+1,w:Math.min(32,slot-14),h:15},cosmeticHotbarStyle);
           } else drawCountSeal(ctx,x+9,by+8,7,bank.count,'#ffe86a',cap);
+        }
+        if (def.telluric?.kind === 'filings') {
+          const count = world.magnetism.count(p);
+          drawCountSeal(ctx,x+9,by+8,7,count,'#e3cb93',6);
         }
         // UNLEASH SEAL tics (World.unleashSealsOf): banked ghost-repeats as
         // small diamonds along the BOTTOM edge — bright = a seal ready to

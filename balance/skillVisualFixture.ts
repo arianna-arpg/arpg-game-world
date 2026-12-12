@@ -2,9 +2,21 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { SKILLS } from '../src/data/skills';
 import { makeSkillInstance, type SkillDef } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
+import { starBucket } from '../src/engine/celestialArts';
 import { makeSimWorld } from '../src/sim/arena';
 
 const seed = 78211;
+/** Exercise the countershot through an aimed melee attack and a real dodge. */
+export function triggerCountershot(w: ReturnType<typeof makeSimWorld>, attacker: typeof w.player) {
+  const rider = w.player;
+  attacker.aiTargetId = rider.id;
+  attacker.pos = { x: rider.pos.x + 28, y: rider.pos.y };
+  const previousDodge = rider.slipstreamDodgeLeft;
+  rider.slipstreamDodgeLeft = 1;
+  w.executeSkill(attacker, makeSkillInstance(SKILLS.claw), { ...rider.pos });
+  rider.slipstreamDodgeLeft = previousDodge;
+}
+
 export function arena() {
   seedGlobalRandom(seed);
   const w = makeSimWorld('warrior', seed), p = w.player;
@@ -29,6 +41,7 @@ export function prepareSkill(def: SkillDef) {
   const needs = def.targeting?.requiresStatus;
   for (const status of typeof needs === 'string' ? [needs] : needs ?? []) target.applyStatus(status, 1, 3, 'visual-course');
   p.skills = [inst]; w.meta.knownSkills.set(def.id, inst);
+  if (def.syzygy?.kind === 'stars') w.celestial.bank(p, starBucket(inst));
   if (def.pool) p.pools.set(def.pool.id, def.pool.cap);
   if (def.invokes) p.runes = ['rime', 'rime'];
   if (d.type === 'detonate' || def.effects.some(fx => fx.type === 'shatterConstructs')) {

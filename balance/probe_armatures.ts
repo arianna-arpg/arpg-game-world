@@ -632,7 +632,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     ['iron_guignol', 'quicksilver_joints'],
     ['iron_guignol', 'conductive_wire'],
     ['iron_guignol', 'siphoning_strand'],
-    ['iron_terrella', 'overwound_mechanism'],
+    ['flame_totem', 'overwound_mechanism'],
   ];
   for (const [skillId, supId] of pairs) {
     const row = census.rows.find(r => r.skillId === skillId && r.supportId === supId);
@@ -646,4 +646,27 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   }
 }
 
+
+
+{
+  for (const [id, ailment] of [['reel_the_strings','bleed'],['voltaic_caryatid','shock']]) {
+    const w=makeArena(661),p=w.player,inst=makeSkillInstance(SKILLS[id]);
+    p.skills=[inst];
+    for (let i=0;i<20;i++) w.executeSkill(p,inst,{x:p.pos.x+32,y:p.pos.y});
+    check(id+' cannot afflict the caster on an empty cast',!p.statuses.some(s=>s.id===ailment));
+    step(w,9);
+    const foe=spawnFoe(w,24);
+    p.sheet.setSource('hit_rider_probe',[mod('statusChance','flat',1)]);
+    if (id==='reel_the_strings') {
+      assert.ok(w.useSkill(p,inst,foe.pos,true));
+      for(let i=0;i<70;i++){
+        w.applyInputs(new Map([[w.localSeat.id,{dx:0,dy:0,aim:foe.pos,edge:[],held:[true]}]]),.02);
+        w.update(.02);
+      }
+    } else {
+      for(let i=0;i<12;i++){w.executeSkill(p,inst,foe.pos);step(w,.12);}
+    }
+    check(id+' still afflicts enemies struck by the wire',foe.statuses.some(s=>s.id===ailment) && !p.statuses.some(s=>s.id===ailment));
+  }
+}
 console.log(`\nALL ${passed}/${passed} ARMATURE CHECKS PASSED!`);

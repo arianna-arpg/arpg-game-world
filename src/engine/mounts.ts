@@ -104,7 +104,7 @@ export function seatPos(
   steed: { pos: Vec2; facing: number; radius: number },
   slot: MountSlotSpec | undefined, idx: number,
 ): { x: number; y: number } {
-  const s = slot?.seats?.[idx];
+  const s = slot?.seats?.[idx] ?? (idx > 0 ? { dx: -.7, dy: .28 } : undefined);
   if (!s) {
     // Legacy geometry, verbatim: straight above by offsetY px (or 0.9r).
     return { x: steed.pos.x, y: steed.pos.y - (slot?.offsetY ?? steed.radius * MOUNT_CFG.defaultLift) };

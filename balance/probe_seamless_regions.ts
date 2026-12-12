@@ -2809,6 +2809,111 @@ try {
           check('R20.2 Puppeteer Porcelain Manikin redirection survives background Seamless region staging and Curtain Transposition preserves TiledWalkField',
             puppetSurvivedStaging && walkKeptTiled,
             `puppetStaging=${puppetSurvivedStaging} walkTiled=${walkKeptTiled}`);
+
+          // 21.1 Telluric, Syzygy & Living Writ Inscriptions survive background Seamless region staging (`if (!staging)`)
+          w19Reload.player.pos = vec(bankBasePos.x, bankBasePos.y);
+          const brandFoe = w19Reload.createMonster('zombie', 3, 'enemy');
+          brandFoe.homeRegionId = needlesId;
+          brandFoe.pos = vec(bankBasePos.x + 48, bankBasePos.y);
+          brandFoe.life = 9000;
+          w19Reload.actors.push(brandFoe);
+          const terrellaInst = makeSkillGem(SKILLS.iron_terrella, 5, 'common');
+          w19Reload.magnetism.brand(w19Reload.player, terrellaInst, brandFoe, 1);
+          const heliacalInst = makeSkillGem(SKILLS.heliacal_vesper, 5, 'common');
+          w19Reload.executeSkill(w19Reload.player, heliacalInst, vec(bankBasePos.x + 80, bankBasePos.y));
+          const codicilTotem = makeSkillInstance(SKILLS.porcelain_manikin, 5, 1);
+          codicilTotem.sockets[0] = { def: SUPPORTS.codicil_array, level: 3 };
+          w19Reload.writInk.queue(w19Reload.player, codicilTotem, 0, vec(bankBasePos.x + 30, bankBasePos.y), () => true, () => {});
+          const needleBeforeStage = w19Reload.player.syzygyNeedle;
+          sc19b.ensureMounted(HUB_ZONE);
+          sc19b.remountRegionInPlace(HUB_ZONE);
+          const brandKept = w19Reload.magnetism.brands.has(brandFoe);
+          const queueKept = w19Reload.writInk.queued(w19Reload.player, codicilTotem);
+          const syzygyKept = needleBeforeStage > 0 && w19Reload.player.syzygyNeedle === needleBeforeStage;
+          brandFoe.dead = true;
+          w19Reload.writInk.forget(w19Reload.player, codicilTotem);
+          check('R21.1 Background Seamless region staging preserves live MagneticField brands, WritInscriptions codicil queues, and Syzygy corona state',
+            brandKept && queueKept && syzygyKept,
+            `brandKept=${brandKept} queueKept=${queueKept} syzygyKept=${syzygyKept}`);
+
+          // 21.2 Sanctuary gate dissolves hostile Solar Luminaries (`heliacal_vesper`) instead of leaving stationary suns inside Lastlight
+          sc19b.ensureMounted(START_ZONE);
+          const townSeat21 = sc19b.seatOf(START_ZONE)!;
+          let sancInside: Vec2 | null = null;
+          let sancOutside: Vec2 | null = null;
+          for (let dx = -20; dx <= townSeat21.w + 420 && (!sancInside || !sancOutside); dx += 24) {
+            const tx = townSeat21.originPx.x + dx;
+            const ty = townSeat21.originPx.y + townSeat21.h * 0.5;
+            if (!sc19b.walk.isWalkable(tx, ty)) continue;
+            if (w19Reload.seamlessIsSanctuaryAt(tx, ty)) sancInside = vec(tx, ty);
+            else if (sancInside) sancOutside = vec(tx, ty);
+          }
+          let hostileSunBlocked = false;
+          if (sancInside && sancOutside) {
+            const raider = w19Reload.createMonster('zombie', 4, 'enemy');
+            raider.pos = vec(sancOutside.x, sancOutside.y);
+            w19Reload.actors.push(raider);
+            const beforeProj = new Set(w19Reload.projectiles);
+            const enemySunInst = makeSkillGem(SKILLS.heliacal_vesper, 5, 'common');
+            w19Reload.executeSkill(raider, enemySunInst, sancInside);
+            for (let k = 0; k < 24; k++) w19Reload.update(0.05);
+            const leakedRestingSun = w19Reload.projectiles.some(p =>
+              !beforeProj.has(p) && p.caster === raider && w19Reload.seamlessIsSanctuaryAt(p.pos.x, p.pos.y));
+            const clippedTrace = w19Reload.clipHostileOutsideSanctuary('enemy', sancOutside, sancInside);
+            hostileSunBlocked = !leakedRestingSun && !w19Reload.seamlessIsSanctuaryAt(clippedTrace.x, clippedTrace.y);
+            raider.dead = true;
+          }
+          check('R21.2 Lastlight Sanctuary gate dissolves hostile Heliacal Sun projectiles without leaving resting luminaries inside Sanctuary',
+            hostileSunBlocked,
+            `sancFound=${!!(sancInside && sancOutside)} blocked=${hostileSunBlocked}`);
+
+          // 21.3 Caparison `mountUnlink` resets `caparisonSaddleMemo` across repeated rides & `unmountSeamlessRegionCombatFields` prunes anchored Counterwound Ribbons
+          w19Reload.player.pos = vec(bankBasePos.x, bankBasePos.y);
+          const steedInst = makeSkillGem(SKILLS.bridled_destrier, 5, 'common');
+          steedInst.treeNodes = ['cataphract_barding', 'riveted_peytral'];
+          w19Reload.player.skills[0] = steedInst;
+          const baseBarding = w19Reload.player.sheet.get('bardingIntercept');
+          const steed1 = w19Reload.createMonster('caparison_destrier', 5, 'player');
+          steed1.owner = w19Reload.player;
+          steed1.pos = vec(bankBasePos.x, bankBasePos.y);
+          steed1.caparisonSteed = {
+            phase: 'ridden', speed: 0, heading: 0, lastPos: { ...steed1.pos }, hoofSide: false, hoofDistance: 0,
+            inst: steedInst, bardingShare: 0.46, jawAt: -999, trampleHits: new Map(), extraSeats: 0,
+          };
+          w19Reload.actors.push(steed1);
+          w19Reload.mountSeatRider(w19Reload.player, steed1);
+          const ride1Barding = w19Reload.player.sheet.get('bardingIntercept');
+          w19Reload.mountUnlink(w19Reload.player);
+          const unmountedBarding = w19Reload.player.sheet.get('bardingIntercept');
+          const steed2 = w19Reload.createMonster('caparison_destrier', 5, 'player');
+          steed2.owner = w19Reload.player;
+          steed2.pos = vec(bankBasePos.x, bankBasePos.y);
+          steed2.caparisonSteed = {
+            phase: 'ridden', speed: 0, heading: 0, lastPos: { ...steed2.pos }, hoofSide: false, hoofDistance: 0,
+            inst: steedInst, bardingShare: 0.46, jawAt: -999, trampleHits: new Map(), extraSeats: 0,
+          };
+          w19Reload.actors.push(steed2);
+          w19Reload.mountSeatRider(w19Reload.player, steed2);
+          const ride2Barding = w19Reload.player.sheet.get('bardingIntercept');
+          w19Reload.mountUnlink(w19Reload.player);
+          steed1.dead = true;
+          steed2.dead = true;
+          const saddleReapplied = ride1Barding > baseBarding + 0.15 && Math.abs(unmountedBarding - baseBarding) < 1e-6 && Math.abs(ride2Barding - ride1Barding) < 1e-6;
+
+          const ribbonZonePos = vec(nSeat19.originPx.x + 420, nSeat19.originPx.y + 420);
+          const ribbonZone: (typeof w19Reload.zones)[number] = {
+            pos: ribbonZonePos, radius: 60, caster: w19Reload.player, inst: spellInst, color: '#ff8844',
+            tier: 0, delay: 0, exploded: true, linger: 4, tickInterval: 0.5, tickTimer: 0.5,
+            shape: 0, facing: 0, dmgMult: 1, depth: 0, follow: true,
+            meridian: { start: w19Reload.time, span: 4, bearing: 0, shape: 0, facing: 0, along: 1, across: 1, turns: 1, length: 180 },
+          };
+          w19Reload.zones.push(ribbonZone);
+          w19Reload.writInk.queue(w19Reload.player, codicilTotem, 0, ribbonZonePos, () => true, () => {});
+          w19Reload.unmountSeamlessRegionCombatFields(needlesId);
+          const ribbonAndQueuePruned = !w19Reload.zones.includes(ribbonZone) && !w19Reload.writInk.queued(w19Reload.player, codicilTotem);
+          check('R21.3 Caparison mountUnlink resets caparisonSaddleMemo for subsequent rides and region unmount prunes anchored Counterwound Ribbons & codicil queues',
+            saddleReapplied && ribbonAndQueuePruned,
+            `ride1=${ride1Barding.toFixed(2)} off=${unmountedBarding.toFixed(2)} ride2=${ride2Barding.toFixed(2)} pruned=${ribbonAndQueuePruned}`);
         }
       }
     }

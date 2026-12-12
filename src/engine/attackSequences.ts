@@ -261,12 +261,12 @@ export class AttackSequences {
     const critical = sd.dotType && Math.random() < s.owner.sheet.get('dotCrit', tags, extra) * s.owner.sheet.get('critChance', tags, extra);
     if (critical) dps *= s.owner.sheet.get('critMulti', tags, extra);
     const rupture = sd.dotType ? dps * sd.duration * duration * s.owner.sheet.get('dotRupture', tags, extra) : amount * power;
-    target.applyStatus(id, dps, duration, inst.def.name, { casterId: s.owner.id, sourceKey, holdDischarge,
+    this.w.withStatusArt(s.owner,inst,target,()=>target.applyStatus(id, dps, duration, inst.def.name, { casterId: s.owner.id, sourceKey, holdDischarge,
       crit: critical || undefined,
       rupture: rupture > 0 ? rupture : undefined, ruptureType: sd.element,
       stacksBonus: Math.round(s.owner.sheet.get('ailmentStacks', tags, extra)),
       leech: s.owner.sheet.get('dotLeech_' + id, tags, extra),
-      propagates: Math.random() < s.owner.sheet.get('dotPropagates', tags, extra) });
+      propagates: Math.random() < s.owner.sheet.get('dotPropagates', tags, extra) }));
   }
 
   update(dt: number): void {
