@@ -380,6 +380,8 @@ export interface SeatW {
   survival?: Record<string, number>;
   /** Per-bar-slot Ultimate or socketed gauge state ([fill, lockLeft]), keyed by skillId when non-zero. */
   gauges?: Record<string, [number, number]>;
+  /** Active skill cooldowns ([remainingSec, totalSec]) for the owning client's hotbar, omitted when none are cooling. */
+  cooldowns?: Record<string, [number, number]>;
 }
 
 // --- per-seat META wire (Layer 2: the build/progression the client UI reads) ---
@@ -1521,6 +1523,17 @@ function seatW(s: Seat, world: World): SeatW {
     const lock = Math.round(Math.max(0, inst.state?.gaugeLock ?? 0) * 100) / 100;
     if (fill > 0 || lock > 0) (gauges ??= {})[inst.def.id] = [fill, lock];
   }
+  let cooldowns: Record<string, [number, number]> | undefined;
+  if (a.cooldowns.size > 0) {
+    for (const [id, left] of a.cooldowns) {
+      if (!(left > 0)) continue;
+      const rem = Math.round(left * 100) / 100;
+      if (rem <= 0) continue;
+      const totRaw = a.cooldownTotals.get(id) ?? SKILLS[id]?.cooldown ?? left;
+      const tot = Math.round(Math.max(rem, totRaw) * 100) / 100;
+      (cooldowns ??= {})[id] = [rem, tot];
+    }
+  }
   return {
     astrolabe: s.merc ? undefined : world.starAstrolabeUnlocked(s) && (world.starAstrolabeRefusal(s) ?? true),
     pos: v2(a.pos),
@@ -1538,6 +1551,7 @@ function seatW(s: Seat, world: World): SeatW {
     ...(a.sheet.get('traction') < 0.999 ? { slippery: true } : {}),
     ...(surv ? { survival: surv } : {}),
     ...(gauges ? { gauges } : {}),
+    ...(cooldowns ? { cooldowns } : {}),
   };
 }
 
@@ -2305,6 +2319,17 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       const st = (inst.state ??= {});
       st.gauge = row ? row[0] : 0;
       st.gaugeLock = row && row[1] > 0 ? row[1] : undefined;
+    }
+    if (me.cooldowns) {
+      for (const k of [...p.cooldowns.keys()]) {
+        if (!(k in me.cooldowns)) p.cooldowns.delete(k);
+      }
+      for (const [k, [rem, tot]] of Object.entries(me.cooldowns)) {
+        p.cooldowns.set(k, rem);
+        p.cooldownTotals.set(k, tot);
+      }
+    } else if (p.cooldowns.size) {
+      p.cooldowns.clear();
     }
     // Environmental-survival meters: rebuild the own hero's map from the wire
     // so the registry-driven HUD bars (breath, light) draw exactly as on the
