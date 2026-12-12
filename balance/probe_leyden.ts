@@ -456,9 +456,11 @@ function inscribe(id: string, ...supportIds: string[]) {
   const host = spawnDummy(w,560,400);
   w.executeSkill(hero,writArt,host.pos);
   const writ = w.unboundWrits.find(b => b.inst === writArt)!;
-  assert.equal(writ.stages,5);
+  const mode = writArt.def.writ!.mode;
+  assert.ok(mode.kind === 'ramp');
+  assert.equal(writ.stages,mode.maxStages);
   step(w,1.1);
-  assert.ok(writ.stages < 5);
+  assert.ok(writ.stages < mode.maxStages);
   const over = inscribe('firebolt','overcharge','overcharged_filament');
   hero.skills[2] = over;
   assert.ok(w.useSkill(hero,over,vec(550,400),true));
