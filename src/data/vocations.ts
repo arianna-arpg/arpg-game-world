@@ -614,7 +614,7 @@ const PLAGUELORD: VocationDef = {
     { id: 's3', name: 'Hexweaver', description: '12% increased art effect duration', kind: 'small', ...PLAGUELORD_LAYOUT.s3, mods: [mod('effectDuration', 'increased', 0.12)], links: ['root'] },
     { id: 'n1', name: 'Virulence', description: '30% increased chaos ailment magnitude; spells have +15% chance to Poison', kind: 'notable', ...PLAGUELORD_LAYOUT.n1, mods: [mod('statusMagnitude', 'increased', 0.3, ['chaos']), mod('apply_poison', 'flat', 0.15, ['spell'])], links: ['s1'] },
     { id: 'n2', name: 'Legion of the Rot', description: 'Minions have 20% chance to Poison on hit; +1 maximum minion', kind: 'notable', ...PLAGUELORD_LAYOUT.n2, mods: [mod('minionApply_poison', 'flat', 0.2), mod('minionMaxCount', 'flat', 1)], links: ['s1', 's3'] },
-    { id: 'n3', name: 'Dread Liturgy', description: '15% increased damage against Despairing enemies; spells have 15% chance to Weaken', kind: 'notable', ...PLAGUELORD_LAYOUT.n3, mods: [mod('damageVs_despair', 'flat', 0.15), mod('apply_weaken', 'flat', 0.15, ['spell'])], links: ['s3', 's2'] },
+    { id: 'n3', name: 'Dread Liturgy', description: '15% increased damage against enemies afflicted with Desolation; spells have 15% chance to Weaken', kind: 'notable', ...PLAGUELORD_LAYOUT.n3, mods: [mod('damageVs_despair', 'flat', 0.15), mod('apply_weaken', 'flat', 0.15, ['spell'])], links: ['s3', 's2'] },
     { id: 'n4', name: 'Bone Harvest', description: '8% of poison damage leeched as life; 20% increased minion life', kind: 'notable', ...PLAGUELORD_LAYOUT.n4, mods: [mod('dotLeech_poison', 'flat', 0.08), mod('minionLife', 'increased', 0.2)], links: ['s2'] },
     { id: 'k1', name: 'Epidemic', description: '+2 chaos ailment stacks; 15% more chaos ailment magnitude', kind: 'keystone', ...PLAGUELORD_LAYOUT.k1, mods: [mod('ailmentStacks', 'flat', 2, ['chaos']), mod('statusMagnitude', 'more', 0.15, ['chaos'])], links: ['n2', 'n3'] },
   ],
@@ -886,9 +886,9 @@ const SPELLBLADE: VocationDef = {
     { id: 's2', name: 'Sigil Discipline', description: '12% increased spell damage', kind: 'small', ...SPELLBLADE_LAYOUT.s2, mods: [mod('damage', 'increased', 0.12, ['spell'])], links: ['root'] },
     { id: 's3', name: 'Measured Breath', description: '6% increased attack and cast speed', kind: 'small', ...SPELLBLADE_LAYOUT.s3, mods: [mod('attackSpeed', 'increased', 0.06), mod('castSpeed', 'increased', 0.06)], links: ['root'] },
     { id: 'n1', name: 'Blade-and-Vein', description: 'Alternating between attacks and spells grants 10% increased attack and cast speed for 3 seconds, stacking up to 3 times.', kind: 'notable', ...SPELLBLADE_LAYOUT.n1, mods: [mod('combo_spellblade_weave', 'flat', 1)], links: ['s1', 's3'] },
-    { id: 'n2', name: 'Woven Steel', description: '15% increased damage after using two different arts in a row.', kind: 'notable', ...SPELLBLADE_LAYOUT.n2, mods: [mod('damage', 'increased', 0.15, undefined, 'comboVaried')], links: ['s1'] },
+    { id: 'n2', name: 'Woven Steel', description: '15% increased damage while your last three casts were different arts.', kind: 'notable', ...SPELLBLADE_LAYOUT.n2, mods: [mod('damage', 'increased', 0.15, undefined, 'comboVaried')], links: ['s1'] },
     { id: 'n3', name: 'Long Measure', description: '25% increased sequence timing window; 10% increased art effect duration.', kind: 'notable', ...SPELLBLADE_LAYOUT.n3, mods: [mod('comboWindow', 'increased', 0.25), mod('effectDuration', 'increased', 0.1)], links: ['s3', 's2'] },
-    { id: 'n4', name: 'Counterpoint Guard', description: '10% less damage taken after using two different arts in a row.', kind: 'notable', ...SPELLBLADE_LAYOUT.n4, mods: [mod('damageTaken', 'more', -0.1, undefined, 'comboVaried')], links: ['s2'] },
+    { id: 'n4', name: 'Counterpoint Guard', description: '10% less damage taken while your last three casts were different arts.', kind: 'notable', ...SPELLBLADE_LAYOUT.n4, mods: [mod('damageTaken', 'more', -0.1, undefined, 'comboVaried')], links: ['s2'] },
     { id: 'k1', name: 'The Unbroken Measure', description: '50% more sequence timing window; 10% increased mana cost.', kind: 'keystone', ...SPELLBLADE_LAYOUT.k1, mods: [mod('comboWindow', 'more', 0.5), mod('manaCost', 'increased', 0.1)], links: ['n1', 'n3'] },
   ],
   quest: {
@@ -1326,7 +1326,7 @@ const HARBORWARDEN: VocationDef = {
     { id: 'n1', name: 'Fair Company', description: 'Contracted mercenaries no longer increase enemy scaling.', kind: 'notable', ...HARBORWARDEN_LAYOUT.n1, mods: [mod('mercEase', 'flat', 1)], links: ['s1'] },
     { id: 'n2', name: 'Iron Company', description: 'Your hired blades gain 20% increased life and damage', kind: 'notable', ...HARBORWARDEN_LAYOUT.n2, mods: [mod('mercVigor', 'flat', 0.2)], links: ['s1', 's3'] },
     { id: 'n3', name: 'Shared Purse', description: 'Hires cost a further 15% less; 10% increased armor', kind: 'notable', ...HARBORWARDEN_LAYOUT.n3, mods: [mod('mercHireDiscount', 'flat', 0.15), mod('armor', 'increased', 0.1)], links: ['s3', 's2'] },
-    { id: 'n4', name: "Warden's Table", description: '+30 maximum life; +2 life regeneration per second. The harbor feeds its warden', kind: 'notable', ...HARBORWARDEN_LAYOUT.n4, mods: [mod('life', 'flat', 30), mod('lifeRegen', 'flat', 2)], links: ['s2'] },
+    { id: 'n4', name: "Warden's Table", description: '+30 maximum life; +2 life regeneration per second.', kind: 'notable', ...HARBORWARDEN_LAYOUT.n4, mods: [mod('life', 'flat', 30), mod('lifeRegen', 'flat', 2)], links: ['s2'] },
     { id: 'k1', name: 'The Free Company', description: 'Allows you to field a second contracted mercenary alongside your first', kind: 'keystone', ...HARBORWARDEN_LAYOUT.k1, mods: [mod('mercRetinue', 'flat', 1)], links: ['n1', 'n2'] },
   ],
   quest: {
@@ -1610,7 +1610,7 @@ const THORNWALL: VocationDef = {
     { id: 's2', name: 'Set Footing', description: '15% increased armor', kind: 'small', ...THORNWALL_LAYOUT.s2, mods: [mod('armor', 'increased', 0.15)], links: ['root'] },
     { id: 's3', name: 'Deep Roots', description: '+30 maximum life', kind: 'small', ...THORNWALL_LAYOUT.s3, mods: [mod('life', 'flat', 30)], links: ['root'] },
     { id: 'n1', name: 'Bristling Ledger', description: '+30 thorns; 10% increased armor', kind: 'notable', ...THORNWALL_LAYOUT.n1, mods: [mod('thorns', 'flat', 30), mod('armor', 'increased', 0.1)], links: ['s1'] },
-    { id: 'n2', name: 'Barbed Answer', description: 'Melee hits: 20% chance to Root. Stand still and be billed', kind: 'notable', ...THORNWALL_LAYOUT.n2, mods: [mod('apply_rooted', 'flat', 0.2, ['melee'])], links: ['s1', 's2'] },
+    { id: 'n2', name: 'Barbed Answer', description: 'Melee hits have a 20% chance to Root.', kind: 'notable', ...THORNWALL_LAYOUT.n2, mods: [mod('apply_rooted', 'flat', 0.2, ['melee'])], links: ['s1', 's2'] },
     { id: 'n3', name: 'Paid in Kind', description: '25% increased damage against Rooted enemies', kind: 'notable', ...THORNWALL_LAYOUT.n3, mods: [mod('damageVs_rooted', 'flat', 0.25)], links: ['s2', 's3'] },
     { id: 'n4', name: 'Living Palisade', description: '+3 life regeneration per second; 15% increased stagger window', kind: 'notable', ...THORNWALL_LAYOUT.n4, mods: [mod('lifeRegen', 'flat', 3), mod('staggerWindow', 'increased', 0.15)], links: ['s3'] },
     { id: 'k1', name: 'The Wall Collects', description: '+60 thorns; 15% increased armor; +30 maximum life', kind: 'keystone', ...THORNWALL_LAYOUT.k1, mods: [mod('thorns', 'flat', 60), mod('armor', 'increased', 0.15), mod('life', 'flat', 30)], links: ['n2', 'n3'] },
@@ -1652,7 +1652,7 @@ const IMPALER: VocationDef = {
     { id: 'n2', name: 'Fencepost Doctrine', description: '30% increased damage against Rooted enemies', kind: 'notable', ...IMPALER_LAYOUT.n2, mods: [mod('damageVs_rooted', 'flat', 0.3)], links: ['s1', 's2'] },
     { id: 'n3', name: 'Wrenching Recall', description: '15% increased projectile damage; 10% increased attack speed', kind: 'notable', ...IMPALER_LAYOUT.n3, mods: [mod('damage', 'increased', 0.15, ['projectile']), mod('attackSpeed', 'increased', 0.1)], links: ['s2', 's3'] },
     { id: 'n4', name: 'Skewer the Charge', description: '+30 knockback strength; 15% increased stagger window', kind: 'notable', ...IMPALER_LAYOUT.n4, mods: [mod('knockback', 'flat', 30), mod('staggerWindow', 'increased', 0.15)], links: ['s3'] },
-    { id: 'k1', name: 'The Harvest Comes Home', description: '20% more projectile damage against Rooted enemies... and everything else pays 10% more', kind: 'keystone', ...IMPALER_LAYOUT.k1, mods: [mod('damageVs_rooted', 'flat', 0.2), mod('damage', 'more', 0.1, ['projectile'])], links: ['n2', 'n3'] },
+    { id: 'k1', name: 'The Harvest Comes Home', description: '10% more projectile damage; 20% increased damage against Rooted enemies.', kind: 'keystone', ...IMPALER_LAYOUT.k1, mods: [mod('damageVs_rooted', 'flat', 0.2), mod('damage', 'more', 0.1, ['projectile'])], links: ['n2', 'n3'] },
   ],
   quest: {
     steps: [
@@ -1738,10 +1738,10 @@ const BANNERLORD: VocationDef = {
     { id: 's2', name: 'Standard-Bearer\'s Arm', description: '12% increased damage', kind: 'small', ...BANNERLORD_LAYOUT.s2, mods: [mod('damage', 'increased', 0.12)], links: ['root'] },
     { id: 's3', name: 'Command Presence', description: '+20 insight; +20 maximum life', kind: 'small', ...BANNERLORD_LAYOUT.s3, mods: [mod('insight', 'flat', 20), mod('life', 'flat', 20)], links: ['root'] },
     { id: 'n1', name: 'The Colors Hold', description: '15% increased armor; 15% increased stagger window', kind: 'notable', ...BANNERLORD_LAYOUT.n1, mods: [mod('armor', 'increased', 0.15), mod('staggerWindow', 'increased', 0.15)], links: ['s3'] },
-    { id: 'n2', name: 'Named and Doomed', description: 'Warcries: 25% chance to apply Vulnerable. What the voice singles out, the field finishes', kind: 'notable', ...BANNERLORD_LAYOUT.n2, mods: [mod('apply_vulnerable', 'flat', 0.25, ['warcry'])], links: ['s1', 's2'] },
+    { id: 'n2', name: 'Named and Doomed', description: 'Warcries have a 25% chance to apply Vulnerable.', kind: 'notable', ...BANNERLORD_LAYOUT.n2, mods: [mod('apply_vulnerable', 'flat', 0.25, ['warcry'])], links: ['s1', 's2'] },
     { id: 'n3', name: 'Rout Arithmetic', description: '25% increased damage against Vulnerable enemies', kind: 'notable', ...BANNERLORD_LAYOUT.n3, mods: [mod('damageVs_vulnerable', 'flat', 0.25)], links: ['s2'] },
     { id: 'n4', name: 'Longer Reveille', description: '20% increased warcry cooldown recovery; +15 insight', kind: 'notable', ...BANNERLORD_LAYOUT.n4, mods: [mod('cooldownRecovery', 'increased', 0.2, ['warcry']), mod('insight', 'flat', 15)], links: ['s1'] },
-    { id: 'k1', name: 'The Field Believes', description: '15% more damage; +30 insight. Presence, weaponized', kind: 'keystone', ...BANNERLORD_LAYOUT.k1, mods: [mod('damage', 'more', 0.15), mod('insight', 'flat', 30)], links: ['n2', 'n3'] },
+    { id: 'k1', name: 'The Field Believes', description: '15% more damage; +30 maximum insight.', kind: 'keystone', ...BANNERLORD_LAYOUT.k1, mods: [mod('damage', 'more', 0.15), mod('insight', 'flat', 30)], links: ['n2', 'n3'] },
   ],
   quest: {
     steps: [
@@ -1814,11 +1814,11 @@ const VEILWEAVER: VocationDef = {
     { id: 's1', name: 'Soft Footfall', description: '15% increased evasion', kind: 'small', ...VEILWEAVER_LAYOUT.s1, mods: [mod('evasion', 'increased', 0.15)], links: ['root'] },
     { id: 's2', name: 'Patter', description: '10% increased cast speed', kind: 'small', ...VEILWEAVER_LAYOUT.s2, mods: [mod('castSpeed', 'increased', 0.1)], links: ['root'] },
     { id: 's3', name: 'Slipping Silhouette', description: '6% increased movement speed', kind: 'small', ...VEILWEAVER_LAYOUT.s3, mods: [mod('moveSpeed', 'increased', 0.06)], links: ['root'] },
-    { id: 'n1', name: 'Turned Ankle, Turned Mind', description: 'Hits: 15% chance to Disorient. The crowd loses the thread', kind: 'notable', ...VEILWEAVER_LAYOUT.n1, mods: [mod('apply_disoriented', 'flat', 0.15)], links: ['s2'] },
+    { id: 'n1', name: 'Turned Ankle, Turned Mind', description: 'Hits have a 15% chance to apply Disoriented.', kind: 'notable', ...VEILWEAVER_LAYOUT.n1, mods: [mod('apply_disoriented', 'flat', 0.15)], links: ['s2'] },
     { id: 'n2', name: 'Smoke Ledger', description: '20% increased evasion; 15% increased status magnitude', kind: 'notable', ...VEILWEAVER_LAYOUT.n2, mods: [mod('evasion', 'increased', 0.2), mod('statusMagnitude', 'increased', 0.15)], links: ['s1', 's2'] },
     { id: 'n3', name: 'Exit, Pursued by Nothing', description: '8% increased movement speed; 10% increased evasion', kind: 'notable', ...VEILWEAVER_LAYOUT.n3, mods: [mod('moveSpeed', 'increased', 0.08), mod('evasion', 'increased', 0.1)], links: ['s3'] },
     { id: 'n4', name: 'Punish the Lunge', description: '25% increased damage against Disoriented enemies', kind: 'notable', ...VEILWEAVER_LAYOUT.n4, mods: [mod('damageVs_disoriented', 'flat', 0.25)], links: ['s1', 's3'] },
-    { id: 'k1', name: 'The House Always Misses', description: '15% more damage against Disoriented enemies; 15% increased evasion', kind: 'keystone', ...VEILWEAVER_LAYOUT.k1, mods: [mod('damageVs_disoriented', 'flat', 0.15), mod('damage', 'more', 0.1), mod('evasion', 'increased', 0.15)], links: ['n2', 'n4'] },
+    { id: 'k1', name: 'The House Always Misses', description: '10% more damage; 15% increased damage against Disoriented enemies; 15% increased evasion.', kind: 'keystone', ...VEILWEAVER_LAYOUT.k1, mods: [mod('damageVs_disoriented', 'flat', 0.15), mod('damage', 'more', 0.1), mod('evasion', 'increased', 0.15)], links: ['n2', 'n4'] },
   ],
   quest: {
     steps: [

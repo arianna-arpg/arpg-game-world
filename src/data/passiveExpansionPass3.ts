@@ -131,7 +131,7 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Banked Shot', '10% increased projectile speed; 8% increased projectile damage.', m('projectileSpeed', 'increased', 0.10), m('damage', 'increased', 0.08, ['projectile'])),
       n('a', 'small', 'Gathering Velocity', '+0.25 projectile acceleration; 8% increased projectile damage.', m('projAccel', 'flat', 0.25), m('damage', 'increased', 0.08, ['projectile'])),
       n('b', 'small', 'Splinter Inheritance', '15% child flight inheritance for split projectiles; 8% increased projectile damage.', m('projInherit', 'flat', 0.15), m('damage', 'increased', 0.08, ['projectile'])),
-      n('', 'notable', 'Carom Geometry', '+1 screen-edge projectile rebound with refreshed range; +1 terrain ricochet; +0.45 projectile acceleration.', m('projFrameBounce', 'flat', 1), m('projBounce', 'flat', 1), m('projAccel', 'flat', 0.45)),
+      n('', 'notable', 'Carom Geometry', '+1 vision-edge projectile rebound with refreshed range; +1 terrain ricochet; +0.45 projectile acceleration.', m('projFrameBounce', 'flat', 1), m('projBounce', 'flat', 1), m('projAccel', 'flat', 0.45)),
       n('tailA', 'notable', 'Shatter Cascade', 'Projectile shrapnel re-triggers on each chain or fork; 30% child flight inheritance; 12% increased projectile damage.', m('projReShatter', 'flat', 1), m('projInherit', 'flat', 0.30), m('damage', 'increased', 0.12, ['projectile'])),
       n('tailB', 'notable', 'Guided Marionette', 'In-flight projectiles steer toward your cursor (+1.8 guided turn rate); 15% increased projectile speed; 10% increased projectile damage.', m('guidePower', 'flat', 1.8), m('projectileSpeed', 'increased', 0.15), m('damage', 'increased', 0.10, ['projectile'])),
     ],

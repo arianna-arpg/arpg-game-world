@@ -4498,7 +4498,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   // frame-rebound lane re-arms range + hit ledger per rebound.
   mirrored_bounds: {
     id: 'mirrored_bounds', name: 'Mirrored Bounds',
-    description: "Projectiles from inscribed arts rebound off the edge of the screen up to 2 times, refreshing their flight range on each rebound.",
+    description: "Projectiles from inscribed arts rebound off the edge of your vision up to 2 times, refreshing their flight range on each rebound.",
     color: '#8ad0e8', requiresTags: ['projectile'],
     mods: [mod('projFrameBounce', 'flat', 2)],
     perLevel: [mod('projFrameBounce', 'flat', 1)],

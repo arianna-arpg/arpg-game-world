@@ -11,6 +11,7 @@ import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './support
 import { gateOpen } from './buffPresentation';
 import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
+import { conditionLabel, formatGaugeThreshold, gaugeLabel } from './items';
 import { WRIT_CFG } from './writs';
 import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
@@ -520,7 +521,13 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       if (facts) {
         const active=view.gates.filter(m=>gateOpen(actor.sheet,m));
         mark.lit=active.length>0;
-        const conditions=new Set(active.map(m=>m.when ?? (m.unless?'without '+m.unless:m.gauge)).filter(Boolean));
+        const conditions=new Set(active.map(m=>m.when
+          ? conditionLabel(m.when)
+          : m.unless
+            ? 'unless '+conditionLabel(m.unless)
+            : m.gauge
+              ? (m.gaugeAt!==undefined ? formatGaugeThreshold(m.gauge,m.gaugeAt) : gaugeLabel(m.gauge))
+              : '').filter(Boolean));
         facts.push(mark.lit?'Active · '+[...conditions].join(', '):'Condition unmet');
       } else {
         mark.lit=view.gates.some(m=>gateOpen(actor.sheet,m));

@@ -18,7 +18,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p11_str_juggernaut_roll', wedge: 'str', theme: 'impact', shape: 'keystoneTail', pass: 11,
     nodes: [
-      n('entry', 'small', 'Battering Gait', 'Moving continuously crushes nearby enemies for 6 (+1.5 per level) physical impact damage (0.35s per-target ICD).', m('trampleContactDps', 'flat', 6), g('trampleContactDps', 'flat', 1.5, 'level')),
+      n('entry', 'small', 'Battering Gait', 'Moving continuously crushes nearby enemies for 6 (+1.5 per level) physical impact damage (0.35s cooldown per target).', m('trampleContactDps', 'flat', 6), g('trampleContactDps', 'flat', 1.5, 'level')),
       n('a', 'small', 'Iron Momentum', '+6 (+1.5 per level) Rolling Contact Trample damage; 4% increased movement speed.', m('trampleContactDps', 'flat', 6), g('trampleContactDps', 'flat', 1.5, 'level'), m('moveSpeed', 'increased', 0.04)),
       n('b', 'small', 'Shatter-Stride', '10% increased poise damage; 10% increased armor.', m('poiseDamage', 'increased', 0.10), m('armor', 'increased', 0.10)),
       n('', 'notable', 'Stone Juggernaut', '+10 (+2.5 per level) Rolling Contact Trample damage with knockback and poise break; 16% increased armor while moving.', m('trampleContactDps', 'flat', 10), g('trampleContactDps', 'flat', 2.5, 'level'), m('armor', 'increased', 0.16, undefined, 'moving')),
@@ -74,7 +74,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p11_fin_wicker_decoy', wedge: 'fin', theme: 'guile', shape: 'fork', pass: 11,
     nodes: [
-      n('entry', 'small', 'Straw Substitute', 'Evading or using a movement art (3.5s ICD) leaves a taunting Wicker Decoy that bursts after 1.4s for 8 (+2 per level) physical damage and grants 1.5s concealment.', m('evadeDecoyBurst', 'flat', 8), g('evadeDecoyBurst', 'flat', 2.0, 'level')),
+      n('entry', 'small', 'Straw Substitute', 'Evading or using a movement art (3.5s cooldown) leaves a taunting Wicker Decoy that bursts after 1.4s for 8 (+2 per level) physical damage and grants 1.5s concealment.', m('evadeDecoyBurst', 'flat', 8), g('evadeDecoyBurst', 'flat', 2.0, 'level')),
       n('a', 'small', 'Hidden Needles', '+8 (+2 per level) Wicker Decoy blade detonation damage; 8% increased evasion.', m('evadeDecoyBurst', 'flat', 8), g('evadeDecoyBurst', 'flat', 2.0, 'level'), m('evasion', 'increased', 0.08)),
       n('b', 'small', 'Briar Snare', '10% increased area of effect; +10% ambush damage.', m('aoeRadius', 'increased', 0.10), m('ambushBonus', 'flat', 0.10)),
       n('', 'notable', 'Wicker Effigy', '+14 (+3.5 per level) Wicker Decoy blade detonation damage; decoys gently pull nearby foes inward and grant 1.5s of Shadow Concealment (+25% ambush & phasing).', m('evadeDecoyBurst', 'flat', 14), g('evadeDecoyBurst', 'flat', 3.5, 'level')),
@@ -132,7 +132,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p11_cha_tempest_rain', wedge: 'cha', theme: 'lightning', shape: 'fork', pass: 11,
     nodes: [
-      n('entry', 'small', 'Gathering Mist', 'Casting a Cold, Lightning, Song, or Storm art (4s ICD) conjures a 4s Squall Cloud pulsing 6 (+1.5 per level) damage to foes and mending allies inside.', m('tempestMendPulse', 'flat', 6), g('tempestMendPulse', 'flat', 1.5, 'level')),
+      n('entry', 'small', 'Gathering Mist', 'Casting a Cold, Lightning, Song, or Storm art (4s cooldown) conjures a 4s Squall Cloud pulsing 6 (+1.5 per level) damage to foes and mending allies inside.', m('tempestMendPulse', 'flat', 6), g('tempestMendPulse', 'flat', 1.5, 'level')),
       n('a', 'small', 'Silver Rain', '+6 (+1.5 per level) Squall Cloud zap and mend power; 8% increased healing power.', m('tempestMendPulse', 'flat', 6), g('tempestMendPulse', 'flat', 1.5, 'level'), m('healPower', 'increased', 0.08)),
       n('b', 'small', 'Charged Front', '10% increased area of effect; 8% increased cold and lightning damage.', m('aoeRadius', 'increased', 0.10), m('damage', 'increased', 0.08, ['cold']), m('damage', 'increased', 0.08, ['lightning'])),
       n('', 'notable', 'Gathering Squall', '+12 (+3 per level) Squall Cloud pulse power; clouds zap enemies for split cold and lightning damage while mending you, allies, and minions for 55% of their pulse.', m('tempestMendPulse', 'flat', 12), g('tempestMendPulse', 'flat', 3.0, 'level')),

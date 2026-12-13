@@ -76,7 +76,7 @@ function relicRow(i: ItemInstance, operation: string, label: string): string {
     <details data-relic-details="item:${i.uid}"><summary data-tip="item" data-item-uid="${i.uid}" style="color:${d.color}">${esc(i.name)}${i.locked ? ' · Locked' : ''}</summary>
       <div class="relic-caption">${d.linesHtml}</div></details>
     <div class="relic-row-actions"><button type="button" data-relic-operation="${operation}" data-relic-uid="${i.uid}">${label}</button>
-    ${operation === 'withdraw' ? `<button type="button" class="relic-release" data-relic-release="${i.uid}" title="${copy.releaseTitle}" aria-label="Release ${esc(i.name)} permanently" ${i.locked ? 'disabled' : ''}>${copy.release}</button>` : ''}</div></div>`;
+    ${operation === 'withdraw' ? `<button type="button" class="relic-release" data-relic-release="${i.uid}" title="${esc(copy.releaseTitle)}" aria-label="Release ${esc(i.name)} permanently" ${i.locked ? 'disabled' : ''}>${copy.release}</button>` : ''}</div></div>`;
 }
 
 export function oracleReliquaryResultsHtml(w: World, seat: Seat, query: string, page = 0): string {
@@ -124,7 +124,7 @@ export function oracleReliquaryHtml(w: World, seat: Seat, query: string, page = 
   return `<section class="relic-storage">
     <div class="relic-section-heading"><h3>${copy.storageTitle}</h3><span class="relic-caption">${entries.length} stored</span></div>
     <p class="relic-caption">${copy.storageHintShort}</p>
-    ${w.account.ledger[RELIQUARY_CFG.attunement] ? '' : `<button type="button" data-oracle-attune title="${copy.attuneHint}">${copy.attune}</button>`}
+    ${w.account.ledger[RELIQUARY_CFG.attunement] ? '' : `<button type="button" data-oracle-attune title="${esc(copy.attuneHint)}">${copy.attune}</button>`}
     <input class="relic-search" data-relic-search aria-label="Search stored Relics" placeholder="${copy.search}" value="${esc(query)}">
     ${oracleReliquaryResultsHtml(w, seat, query, page)}
   </section>`;

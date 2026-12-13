@@ -39,6 +39,166 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function cap(s) { var str = String(s == null ? '' : s); return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''; }
+  function humanWords(s) {
+    return String(s == null ? '' : s)
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .trim()
+      .toLowerCase();
+  }
+  var TAG_LABEL = {
+    'cast:instant': 'instant-cast',
+    'cast:timed': 'cast-time',
+    'cast:channel': 'channeled',
+    'cast:held': 'held',
+  };
+  function formatTag(t) {
+    var s = String(t == null ? '' : t);
+    if (TAG_LABEL[s]) return TAG_LABEL[s];
+    if (s.indexOf('body:') === 0 || s.indexOf('minion:') === 0) {
+      var slug = s.slice(s.indexOf(':') + 1);
+      return slug === 'skeletal_mage' ? 'skeleton mage' : humanWords(slug);
+    }
+    if (s.indexOf('satellite:') === 0 || s.indexOf('aurora:') === 0 || s.indexOf('creeper:') === 0) {
+      var parts = s.split(':');
+      return humanWords(parts[1]) + ' ' + parts[0];
+    }
+    if (s.indexOf('vs:') === 0) return 'against ' + humanWords(s.slice(3)) + ' enemies';
+    if (s.indexOf(':') !== -1) {
+      var kv = s.split(':');
+      return humanWords(kv[1]) + ' ' + humanWords(kv[0]);
+    }
+    return /[_]|[a-z][A-Z]/.test(s) ? humanWords(s) : s;
+  }
+  var DELIVERY_LABEL = {
+    detonateProjectile: 'detonate projectile',
+  };
+  function formatDelivery(d) {
+    if (!d) return d;
+    return DELIVERY_LABEL[d] || (/[_]|[a-z][A-Z]/.test(d) ? humanWords(d) : d);
+  }
+  var MECHANISM_LABEL = {
+    strikes: 'hit-dealing art',
+    cooldown: 'art with a cooldown',
+    periodicConstruct: 'periodically acting construct',
+    awaitRelease: 'held-release art',
+    affliction: 'damaging-ailment art',
+    'affliction:bleed': 'bleed-applying art',
+    'affliction:burn': 'burn-applying art',
+    triggerable: 'triggerable active art',
+    channelFinish: 'channeled art with a release finale',
+    gatherable: 'power-gathering art',
+    longCast: 'cast-time art',
+    statusCurse: 'status-applying curse',
+    guard: 'guard stance art',
+    guardCastable: 'art usable while guarding',
+    surface: 'ground-surface art',
+    'surface:standing': 'lingering ground surface',
+    'surface:directional': 'directional ground surface',
+    brim: 'gauge-filling art',
+    engagement: 'sustained aura, summon, or guard stance',
+    'flight:mints': 'munition-generating projectile',
+    'flight:spends': 'munition-spending projectile',
+    'flight:children': 'splitting or sub-projectile art',
+    'status:doom': 'Doom-applying art',
+    'status:stacking': 'stacking-status art',
+    'status:power': 'scalable-status art',
+    landing: 'targeted-landing art',
+    'barCast:overcharge': 'overcharge art',
+    'barCast:timing': 'timed-release art',
+    dome: 'protective dome art',
+    'pour:surge': 'instant-recovery flask',
+    'pour:settle': 'recovery-over-time flask',
+    resourceCost: 'art with a Mana or Life cost',
+    'minionLifecycle:respawn': 'respawning companion or minion',
+    'minionLifecycle:decay': 'temporary minion',
+    spawnedObject: 'object- or construct-placing art',
+    turnLimited: 'turn-limited channel or dash',
+    aimable: 'aimed art',
+    castTime: 'art with a cast or attack time',
+    fuse: 'delayed-detonation art',
+    unleashable: 'seal-repeatable spell',
+    meleeSwing: 'melee swing attack',
+    'meleeSwing:arc': 'sweeping arc melee attack',
+    totemable: 'totem-castable art',
+    steerable: 'steerable projectile or beam',
+    offeringBuff: 'corpse-offering art',
+    bankless: 'art without innate charge banks',
+    'bankless:munition': 'art without innate munition banks',
+    embed: 'impaling or embedding projectile',
+    displaces: 'knockback or displacement art',
+    shove: 'shoving or knocking art',
+    writ: 'Living Writ art',
+    optic: 'Catoptric Optic art',
+    beam: 'beam art',
+    armature: 'Bone Armature art',
+    armatureProjectable: 'projectable Armature art',
+    tether: 'tethering art',
+    telluricConstruct: 'Telluric Lodestar construct',
+    caparisonSteed: 'Caparison steed or mount art',
+    cultivar: 'Cultivar Alchemy art',
+    leyden: 'Leyden Crucible art',
+    leydenCatchHost: 'Leyden projectile-catching art',
+    ultimateGauge: 'gauge-fueled Ultimate art',
+    ultimateDuration: 'sustained-presence Ultimate art',
+    'exclusive:trigger': 'one trigger inscription per art',
+    'exclusive:fissurePath': 'one fissure-path inscription per art',
+    'exclusive:curseField': 'one curse-field inscription per art',
+    'exclusive:auraReserve': 'one reservation inscription per art',
+    'exclusive:cadence': 'one cadence inscription per art',
+    'exclusive:aoeShape': 'one area-shape inscription per art',
+    'exclusive:aim': 'one aim-behavior inscription per art',
+    'exclusive:trail': 'one wake-trail inscription per art',
+    'exclusive:projReturn': 'one projectile-return inscription per art',
+    'exclusive:ultimateGauge': 'one Ultimate-gauge inscription per art',
+    movableWorkshop: 'autonomous casting construct',
+    constructOrWrit: 'placed construct or Living Writ art',
+    periodicWarrant: 'ticking Writ, ailment, or ground art',
+    countersealable: 'ailment-, debuff-, or Writ-applying art',
+    queuePlacement: 'placed construct or Living Writ art',
+    departureSeal: 'placed construct, Living Writ, or curse art',
+    verdictStrike: 'direct hit-dealing art',
+    jumpEffect: 'chaining, spreading, or Writ art',
+    'glasswork:fixture': 'stationary construct or Catoptric Optic art',
+    'glasswork:cut': 'piercing projectile art',
+    'glasswork:array': 'aimed stationary construct or Optic art',
+    'glasswork:solar': 'projectile or beam art',
+    'glasswork:bore': 'projectile, Optic, or stationary construct art',
+    riggableCord: 'tether, Armature, or cord-linked art',
+    riggedPlacement: 'single-body placed construct',
+    puppetSubject: 'summon or placed construct',
+    projectileFlight: 'projectile art',
+    areaMorph: 'circular, square, or triangular area art',
+    hostileImprint: 'debuff- or ailment-applying art',
+    placedConstruct: 'placed construct art',
+    'saddleHost:armour': 'steed or tamed companion art',
+    'saddleHost:movement': 'steed or movement art',
+    'saddleHost:strike': 'cast-time or channeled melee art',
+    'saddleHost:horseshoes': 'movement or rideable mount art',
+    'saddleHost:bond': 'tamed companion art',
+    'saddleHost:gunner': 'projectile attack or rideable mount art',
+    beadedRim: 'ring-, crescent-, or rim-shaped area art',
+    tickingGround: 'lingering damage-over-time ground art',
+    activeStrike: 'attack or spell art',
+    stagedObject: 'staged construct, Writ, or overcharge art',
+    stationaryObject: 'stationary construct art',
+    timedObject: 'timed construct, summon, Writ, or lingering ground art',
+    martialStrike: 'melee, cone, or sweeping strike art',
+    'martialStrike:chain': 'unchained melee or cone strike art',
+    'martialStrike:chi': 'melee, cone, sweep, or projectile art',
+    chargeConsumer: 'charge-spending art',
+  };
+  function formatMechanism(name) {
+    var s = String(name == null ? '' : name);
+    if (MECHANISM_LABEL[s]) return MECHANISM_LABEL[s];
+    if (s.indexOf('exclusive:') === 0) return 'one ' + humanWords(s.slice(10)) + ' inscription per art';
+    if (s.indexOf(':') !== -1) {
+      var kv = s.split(':');
+      return humanWords(kv[1]) + ' ' + humanWords(kv[0]);
+    }
+    return humanWords(s);
+  }
   function accent(e) {
     var c = e.color || (e.raw && e.raw.color);
     if (typeof c === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return c;
@@ -283,7 +443,8 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
   function facetGroup(title, setName, vals, cls) {
     var set = state[setName];
     return '<details class="grp" open><summary>' + esc(title) + '<span data-filter-count="' + setName + '"></span><span class="filter-chevron" aria-hidden="true"></span></summary><div class="facet" role="group" aria-label="' + esc(title) + '">' + vals.map(function (v) {
-      return '<button type="button" class="' + cls + '" data-set="' + setName + '" data-val="' + esc(v) + '" aria-pressed="' + set.has(v) + '">' + esc(v) + '</button>';
+      var label = setName === 'tags' ? formatTag(v) : v;
+      return '<button type="button" class="' + cls + '" data-set="' + setName + '" data-val="' + esc(v) + '" aria-pressed="' + set.has(v) + '">' + esc(label) + '</button>';
     }).join('') + '</div></details>';
   }
 
@@ -336,7 +497,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
   });
   function card(e) {
     var ac = accent(e);
-    var tags = (e.tags || []).slice(0, 4).map(function (t) { return '<span class="t">' + esc(t) + '</span>'; }).join('');
+    var tags = (e.tags || []).slice(0, 4).map(function (t) { return '<span class="t">' + esc(formatTag(t)) + '</span>'; }).join('');
     var meta = cardMeta(e);
     if (e.type === 'skill') {
       var source = skillAcquisition(e);
@@ -362,16 +523,20 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
 
   function compatibilityHTML(e) {
     var rules = supportRules(e), lines = [];
-    lines.push('<b>Art tags:</b> ' + (rules.requiresTags.length ? 'any of ' + rules.requiresTags.map(esc).join(', ') : 'no tag requirement'));
-    if (rules.excludeTags.length) lines.push('<b>Excludes:</b> ' + rules.excludeTags.map(esc).join(', '));
-    if (rules.requiresMechanisms.length) lines.push('<b>Also needs:</b> ' + rules.requiresMechanisms.map(function (name) { return esc(name.replace(/_/g, ' ')); }).join(', '));
+    lines.push('<b>Art tags:</b> ' + (rules.requiresTags.length ? 'any of ' + rules.requiresTags.map(function (t) { return esc(formatTag(t)); }).join(', ') : 'no tag requirement'));
+    if (rules.excludeTags.length) lines.push('<b>Excludes:</b> ' + rules.excludeTags.map(function (t) { return esc(formatTag(t)); }).join(', '));
+    if (rules.requiresMechanisms.length) lines.push('<b>Also needs:</b> ' + rules.requiresMechanisms.map(function (name) { return esc(formatMechanism(name)); }).join(', '));
     return '<p class="compatibility">' + lines.join('<br>') + '</p>';
+  }
+  function skillLabel(id) {
+    var skill = find('skill', id);
+    return skill ? skill.name : cap(humanWords(id));
   }
   function cardDescription(e) {
     var text = e.description ? '<p>' + esc(e.description) + '</p>' : '';
     if (e.type === 'support') text += compatibilityHTML(e);
     if (e.type === 'unique') text += '<ul>' + (e.mods || []).map(function (mod) { return '<li>' + esc(mod.text) + '</li>'; }).join('') + '</ul>' + (e.flavor ? '<p>' + esc(e.flavor) + '</p>' : '');
-    if (e.type === 'monster' && e.skills && e.skills.length) text += '<p>Arts: ' + e.skills.map(function (id) { var skill = find('skill', id); return esc(skill ? skill.name : id); }).join(', ') + '.</p>';
+    if (e.type === 'monster' && e.skills && e.skills.length) text += '<p>Arts: ' + e.skills.map(function (id) { return esc(skillLabel(id)); }).join(', ') + '.</p>';
     return text;
   }
 
@@ -519,14 +684,14 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
     function badges(arr) { return '<div class="badges">' + arr.map(function (x) { return '<span class="badge">' + esc(x) + '</span>'; }).join('') + '</div>'; }
 
     row('ID', '<span class="mono">' + esc(e.id) + '</span>');
-    if(e.type==='unique'){row('Base',esc(e.baseName||''));row('Category',esc(e.category||''));row('Minimum item level',e.minIlvl);}
-    if (e.tags && e.tags.length) row('Tags', badges(e.tags));
+    if(e.type==='unique'){row('Base',esc(e.baseName||''));row('Category',esc(cap(humanWords(e.category||''))));row('Minimum item level',e.minIlvl);}
+    if (e.tags && e.tags.length) row('Tags', badges(e.tags.map(formatTag)));
     if (e.type === 'skill' || e.type === 'support') {
       if (e.damageTypes && e.damageTypes.length) row('Damage types', badges(e.damageTypes));
       row('Mana cost', e.manaCost); row('Cooldown', e.cooldown != null ? e.cooldown + 's' : null);
-      row('Use time', e.useTime != null ? e.useTime + 's' : null); row('Cast mode', e.castMode);
-      row('Delivery', e.delivery);
-      if (e.requirements) row('Requirements', badges(Object.keys(e.requirements).map(function (k) { return k + ' ' + e.requirements[k]; })));
+      row('Use time', e.useTime != null ? e.useTime + 's' : null); row('Cast mode', formatDelivery(e.castMode));
+      row('Delivery', formatDelivery(e.delivery));
+      if (e.requirements) row('Requirements', badges(Object.keys(e.requirements).map(function (k) { return cap(k) + ' ' + e.requirements[k]; })));
       if (e.type === 'skill') {
         var source = skillAcquisition(e);
         row('Acquisition', source.learnable ? 'Learnable Art Memory' : 'Not directly learnable — retained for creatures, possession and other mechanics.');
@@ -534,12 +699,12 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
       }
     }
     if (e.type === 'monster') {
-      row('Faction', e.faction); row('AI', e.aiType); row('Life', e.life); row('Move speed', e.moveSpeed);
-      row('XP', e.xp); if (e.boss) row('Type', 'Boss'); if (e.skills && e.skills.length) row('Arts', badges(e.skills));
+      row('Faction', e.faction ? cap(humanWords(e.faction)) : null); row('AI', e.aiType ? cap(humanWords(e.aiType)) : null); row('Life', e.life); row('Move speed', e.moveSpeed);
+      row('XP', e.xp); if (e.boss) row('Type', 'Boss'); if (e.skills && e.skills.length) row('Arts', badges(e.skills.map(skillLabel)));
     }
     if (e.type === 'class') {
-      if (e.attributes) row('Attributes', badges(Object.keys(e.attributes).map(function (k) { return k + ' ' + e.attributes[k]; })));
-      if (e.skills && e.skills.length) row('Signature arts', badges(e.skills));
+      if (e.attributes) row('Attributes', badges(Object.keys(e.attributes).map(function (k) { return cap(k) + ' ' + e.attributes[k]; })));
+      if (e.skills && e.skills.length) row('Signature arts', badges(e.skills.map(skillLabel)));
     }
 
     // The monster itself, drawn by the game's own painters; the drawer leads

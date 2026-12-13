@@ -231,7 +231,7 @@ export class ContainerPane {
         ${lessonCharm ? `<button type="button" data-reliquary-lesson-seat="${lessonCharm.uid}">Seat ${esc(lessonCharm.name)}</button>`
           : `<p>${RELIC_COPY.lessonMissing}</p>`}
       </div>` : ''}<div class="relic-board-caption"><span>${held.length} ${held.length === 1 ? 'Relic' : 'Relics'} equipped</span><span>${sealed > 0 ? `${sealed} cells sealed` : 'All cells unlocked'}</span></div>`;
-      const lowerHtml = `<div class="relic-return" data-drop="containerUnseat:${esc(id)}" title="${RELIC_COPY.returnTitle}">↓ ${RELIC_COPY.returnHint}</div>
+      const lowerHtml = `<div class="relic-return" data-drop="containerUnseat:${esc(id)}" title="${esc(RELIC_COPY.returnTitle)}">↓ ${RELIC_COPY.returnHint}</div>
       <p class="relic-caption">${RELIC_COPY.equipHint}</p>
       ${reliquaryRulesHtml(this.host.world(), this.host.lockHintHtml())}`;
 

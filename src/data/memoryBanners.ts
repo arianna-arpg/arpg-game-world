@@ -645,7 +645,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
     cadence: 'weekly',
     title: 'Horizon of the Longbow',
     subtitle: 'Ranger Volleys, Piercing Arrows & Mirage Archers',
-    blurb: 'Command the far edge of the screen with disciplined bowcraft, phantom fletcher echoes, splitting volleys, and wind-guided marksmanship.',
+    blurb: 'Command the far horizon with disciplined bowcraft, phantom fletcher echoes, splitting volleys, and wind-guided marksmanship.',
     tag: 'Weekly Banner',
     motif: 'mirage',
     palette: { accent: '#88d99c', secondary: '#e8cf87', glow: '#6bc4823d', surface: '#142219' },

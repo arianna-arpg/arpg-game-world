@@ -1,7 +1,7 @@
 import { worldMoment } from './worldMoments';
 import { HIVECALL_MONSTERS } from './hivecall';
 import type { SpeechAttention } from './speechAttention';
-﻿// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 // THE BESTIARY.
 //
 // Monsters are data: base stats + innate modifiers + a list of skill ids

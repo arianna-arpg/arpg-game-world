@@ -59,8 +59,14 @@
     return spread;
   }
 
+  function humanPill(s) {
+    return String(s == null ? '' : s)
+      .replace(/_/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase();
+  }
   function pills(arr, max) {
-    return (arr || []).slice(0, max || 8).map(function (t) { return '<span class="hwdk-pill">' + esc(t) + '</span>'; }).join('');
+    return (arr || []).slice(0, max || 8).map(function (t) { return '<span class="hwdk-pill">' + esc(humanPill(t)) + '</span>'; }).join('');
   }
   function section(label, body) {
     return body ? '<div class="hwdk-row"><span class="hwdk-k">' + esc(label) + '</span><span class="hwdk-v">' + body + '</span></div>' : '';

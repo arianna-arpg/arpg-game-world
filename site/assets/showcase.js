@@ -20,6 +20,34 @@
   var UNIQUE_COLOR = '#c98b3c';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function cap(s) { var str = String(s == null ? '' : s); return str ? str.charAt(0).toUpperCase() + str.slice(1) : ''; }
+  function humanWords(s) {
+    return String(s == null ? '' : s)
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .trim()
+      .toLowerCase();
+  }
+  function formatTag(t) {
+    var s = String(t == null ? '' : t);
+    if (s === 'cast:instant') return 'instant-cast';
+    if (s === 'cast:timed') return 'cast-time';
+    if (s === 'cast:channel') return 'channeled';
+    if (s === 'cast:held') return 'held';
+    if (s.indexOf('body:') === 0 || s.indexOf('minion:') === 0) {
+      var slug = s.slice(s.indexOf(':') + 1);
+      return slug === 'skeletal_mage' ? 'skeleton mage' : humanWords(slug);
+    }
+    if (s.indexOf('satellite:') === 0 || s.indexOf('aurora:') === 0 || s.indexOf('creeper:') === 0) {
+      var parts = s.split(':');
+      return humanWords(parts[1]) + ' ' + parts[0];
+    }
+    if (s.indexOf(':') !== -1) {
+      var kv = s.split(':');
+      return humanWords(kv[1]) + ' ' + humanWords(kv[0]);
+    }
+    return /[_]|[a-z][A-Z]/.test(s) ? humanWords(s) : s;
+  }
   function fetchJSON(name) {
     return fetch(DATA_DIR + name + '.json', { cache: 'no-cache' })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -137,15 +165,15 @@
       }).join('') + '</span>';
     }
     function pills(arr) {
-      return (arr || []).slice(0, 6).map(function (t) { return '<span class="hwsc-pill">' + esc(t) + '</span>'; }).join('');
+      return (arr || []).slice(0, 6).map(function (t) { return '<span class="hwsc-pill">' + esc(formatTag(t)) + '</span>'; }).join('');
     }
     function statRow(e) {
       var bits = [];
       if (e.manaCost != null) bits.push('<b>' + e.manaCost + '</b> mana');
       if (e.cooldown) bits.push('<b>' + e.cooldown + 's</b> cd');
       if (e.useTime != null) bits.push('<b>' + e.useTime + 's</b> use');
-      if (e.castMode && e.castMode !== 'default') bits.push(esc(e.castMode));
-      if (e.delivery) bits.push(esc(e.delivery));
+      if (e.castMode && e.castMode !== 'default') bits.push(esc(formatTag(e.castMode)));
+      if (e.delivery) bits.push(esc(formatTag(e.delivery)));
       return bits.length ? '<div class="hwsc-stats">' + bits.join('<span class="hwsc-sep">·</span>') + '</div>' : '';
     }
     function tipHTML(e, type) {
@@ -166,9 +194,9 @@
       var elline = (type === 'skill') ? elDots(e.damageTypes) : '';
       var tagline = (e.tags && e.tags.length) ? '<div class="hwsc-tags">' + pills(e.tags) + elline + '</div>' : elline;
       var reqs = (e.requirements && Object.keys(e.requirements).length)
-        ? '<div class="hwsc-req">Requires ' + Object.keys(e.requirements).map(function (k) { return esc(k) + ' ' + esc(e.requirements[k]); }).join(', ') + '</div>' : '';
+        ? '<div class="hwsc-req">Requires ' + Object.keys(e.requirements).map(function (k) { return esc(cap(k)) + ' ' + esc(e.requirements[k]); }).join(', ') + '</div>' : '';
       var attaches = (type === 'support' && e.raw && e.raw.requiresTags && e.raw.requiresTags.length)
-        ? '<div class="hwsc-req">Inscribes ' + esc(e.raw.requiresTags.join(' / ')) + ' arts</div>' : '';
+        ? '<div class="hwsc-req">Inscribes ' + esc(e.raw.requiresTags.map(formatTag).join(' / ')) + ' arts</div>' : '';
       return head + tagline + (type === 'skill' ? statRow(e) : '') +
         (e.description ? '<div class="hwsc-desc">' + esc(e.description) + '</div>' : '') + reqs + attaches;
     }

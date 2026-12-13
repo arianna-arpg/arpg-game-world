@@ -765,7 +765,7 @@ export const ULTIMATE_TREES_PASS4: Record<string, SkillTreeSpec> = {
   // =========================================================================
   astral_conjunction: tree([
     fu(n('ac_syzygy_singularity', 'Syzygy Pinpoint Singularity',
-      'Cycles all 18 astral meteors directly across standing enemies in a tight high-impact convergence (hitRadius 68, scatter 12) and collapses a delayed Astral Syzygy Black-Star well at the target.',
+      'Cycles all 18 astral meteors directly across standing enemies in a tight high-impact convergence (68 impact radius, 12 scatter) and collapses a delayed Astral Syzygy Black-Star well at the target.',
       [mod('regicide', 'flat', 0.25)],
       {
         storm: {
@@ -794,7 +794,7 @@ export const ULTIMATE_TREES_PASS4: Record<string, SkillTreeSpec> = {
         'ac_starlit_mantle', { mods: [mod('castSpeed', 'increased', 0.25), mod('manaRegen', 'flat', 12)] })],
   ], [
     buff(n('ac_celestial_canopy', 'Celestial Vault Canopy',
-      'Expands the alignment into a 24-meteor room-wide vault-canopy (areaRadius 295) raining across foes in reach while shedding 6 Elemental Remnants and extending Starlit Mantle to allies with 18% less damage taken.',
+      'Expands the alignment into a 24-meteor room-wide vault-canopy (295 area radius) raining across foes in reach while shedding 6 Elemental Remnants and extending Starlit Mantle to allies with 18% less damage taken.',
       [mod('gaugeGain', 'increased', 0.25)],
       {
         storm: {

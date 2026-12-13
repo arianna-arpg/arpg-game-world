@@ -443,11 +443,11 @@ export const STAT_DEFS: Record<string, StatDef> = {
   life:           { label: 'Maximum Life', base: 20, min: 1 },
   lifeRegen:      { label: 'Life Regeneration /s', base: 0.6 },
   /** Fraction of MAXIMUM life regenerated per second (adds to flat lifeRegen). */
-  lifeRegenPct:   { label: 'Life Regeneration %', base: 0, min: 0, percent: true },
+  lifeRegenPct:   { label: 'Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   mana:           { label: 'Maximum Mana', base: 30, min: 0 },
   manaRegen:      { label: 'Mana Regeneration /s', base: 2 },
   /** Fraction of MAXIMUM mana regenerated per second (adds to flat manaRegen). */
-  manaRegenPct:   { label: 'Mana Regeneration %', base: 0, min: 0, percent: true },
+  manaRegenPct:   { label: 'Maximum Mana Regeneration /s', base: 0, min: 0, percent: true },
   /** THE ACTOR'S OWN 'lowLife' line as a stat (base LOW_LIFE_FRAC): where
    *  "on low life" begins for THIS body. Flat mods shift the wearer's line
    *  (a pact belt that counts you low at half); minion-lane mods shift a
@@ -550,7 +550,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   poise:          { label: 'Maximum Poise', base: 0, min: 0 },
   /** Fraction of max poise recovered per second — the rate of both the
    *  broken-bar recovery climb and the out-of-combat calm refill. */
-  poiseRegenPct:  { label: 'Poise Recovery %', base: 0.25, min: 0, percent: true },
+  poiseRegenPct:  { label: 'Poise Recovery Rate', base: 0.25, min: 0, percent: true },
   /** Seconds after the BREAK before the recovery climb begins (stamped
    *  once, at the break — never reset by further hits). 0 is legal:
    *  "recovery begins the instant your poise breaks" is an investment. */
@@ -673,7 +673,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
    *  lean at base: an uninvested pool runs dry in the first exchange and
    *  stays functionally dry — investment in the pool raises the ABSOLUTE
    *  refill with it, which is what buys sustained weaving. */
-  insightRegenPct:{ label: 'Insight Recovery %', base: 0.12, min: 0, percent: true },
+  insightRegenPct:{ label: 'Insight Recovery Rate', base: 0.12, min: 0, percent: true },
   /** Seconds the reduction takes to taper to zero after stopping. */
   insightTaper:   { label: 'Insight Taper Time', base: 2.5, min: 0.1 },
   /** Damage avoided per point of insight spent. */
@@ -700,7 +700,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   enduranceDR:    { label: 'Endurance Damage Reduction', base: 0.2, min: 0, max: 0.6, percent: true },
   /** Fraction of max endurance recovered per second (after the delay) —
    *  deliberately lean: fortify effects are the real refill. */
-  enduranceRegenPct: { label: 'Endurance Recovery %', base: 0.08, min: 0, percent: true },
+  enduranceRegenPct: { label: 'Endurance Recovery Rate', base: 0.08, min: 0, percent: true },
   /** Seconds after spending endurance before recovery begins. */
   enduranceRegenDelay: { label: 'Endurance Recovery Delay', base: 2.5, min: 0.2 },
 
@@ -815,6 +815,10 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** > 0: no body collision at all — walks THROUGH actors (and they through
    *  it). Hits and targeting are unaffected; this is substance, not stealth. */
   phasing:        { label: 'Phasing', base: 0, min: 0 },
+  /** > 0: body floats clear of chasms and ground hazards while walls still hold. */
+  levitation:     { label: 'Levitation', base: 0, min: 0 },
+  /** > 0: carried warmth that wards off mountain windchill as if beside a fire. */
+  windchillWard:  { label: 'Windchill Shelter', base: 0, min: 0 },
 
   /** While holding energy shield (es > 0), damage over time is reduced by
    *  this fraction — the INVESTABLE lever toward "ES shrugs DoT" at 100%. */
@@ -1482,7 +1486,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // minionDamage pattern, so gems/passives split by skill or tag freely:
   // "skeletons heal, Revive minions don't" is a tag filter, not code).
   minionRegen:    { label: 'Minion Life Regeneration', base: 0 },
-  minionRegenPct: { label: 'Minion Life Regeneration %', base: 0, min: 0, percent: true },
+  minionRegenPct: { label: 'Minion Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   /** THE REGEN RATE (the third minion-regen lane): a multiplier on the crew's
    *  WHOLE regeneration — the bake forwards (value − 1) as an 'increased'
    *  modifier on BOTH minion lanes (flat lifeRegen and lifeRegenPct), so base
@@ -1496,7 +1500,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // so a support socketed into ONE summon blesses only its own).
   /** On a minion's DEATH: your other minions heal this fraction of the
    *  deceased's maximum life (the flock closes over the wound). */
-  minionDeathHeal: { label: 'Minion Death Heal %', base: 0, min: 0, percent: true },
+  minionDeathHeal: { label: 'Minion Death Heal Share', base: 0, min: 0, percent: true },
   /** Flat companion to minionDeathHeal. */
   minionDeathHealFlat: { label: 'Minion Death Heal', base: 0, min: 0 },
   /** > 0: a minion's DURATION LAPSE counts as a DEATH — expiry fires every
