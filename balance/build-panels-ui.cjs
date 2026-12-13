@@ -406,6 +406,214 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({type:'mouseUp',...rackToBagPts.to,button:'left',clickCount:1}); await wait(160);
   const landedHs = await js(`(()=>{const it=__game.world().localSeat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');return it?{x:it.x,y:it.y}:null;})()`);
   assert.deepEqual(landedHs, {x:rackToBagPts.tx, y:rackToBagPts.ty}, 'Dragging rack Art onto bag grid unlearns into aimed cell');
+  // Unified lower-pane Art & Inscription UX:
+  // 1) Quick-click expanded header collapses and collapsed row expands without arming drag.
+  // 2) Dragging an Art card (even starting on its skill-tree title link and releasing over a target card's socket column)
+  //    hot-swaps hotbar slots without opening the skill tree or toggling collapse.
+  // 3) Bidirectional lower-card <-> top-rack swaps (collapsed card -> empty rack seat, and top-rack seat -> collapsed card).
+  // 4) Right-click while carrying cancels the carry without unlearning/unsocketing under the cursor.
+  // 5) Right-clicking an inscribed inscription (expanded capsule and collapsed mini medallion) unsockets it,
+  //    and a follow-up right-click on the emptied socket well never unlearns the parent Art.
+  // 6) Multi-socket whole-Art drop upgrades a matching inscription in place.
+  // 7) Dragging a lower Art card onto a bag cell unlearns into that aimed cell, and right-clicking a lower Art card unlearns to bag.
+  const dragPoints = async (from, to) => {
+   win.webContents.sendInputEvent({type:'mouseMove',...from});
+   win.webContents.sendInputEvent({type:'mouseDown',...from,button:'left',clickCount:1});
+   win.webContents.sendInputEvent({type:'mouseMove',...to}); await wait(80);
+   win.webContents.sendInputEvent({type:'mouseUp',...to,button:'left',clickCount:1}); await wait(140);
+  };
+  const rightClickAt = async (pt) => {
+   win.webContents.sendInputEvent({type:'mouseMove',...pt});
+   win.webContents.sendInputEvent({type:'mouseDown',...pt,button:'right',clickCount:1});
+   win.webContents.sendInputEvent({type:'mouseUp',...pt,button:'right',clickCount:1}); await wait(90);
+  };
+  const unifiedSetup = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat;
+   const hsItem=seat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');
+   w.learnSkill(hsItem.uid,seat,1);
+   const st=__game.ui.artsStateByMeta.get(seat.meta);
+   st.expanded.add('cleave'); st.expanded.add('heavy_strike');
+   __game.ui.refreshInventory();
+   const hsHead=document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"] [data-arts-head-collapse]');
+   hsHead.scrollIntoView({block:'nearest'});
+   const hr=hsHead.getBoundingClientRect();
+   return {iconPt:{x:Math.round(hr.x+44),y:Math.round(hr.y+18)}};
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...unifiedSetup.iconPt});
+  win.webContents.sendInputEvent({type:'mouseDown',...unifiedSetup.iconPt,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',...unifiedSetup.iconPt,button:'left',clickCount:1}); await wait(80);
+  assert.equal(await js(`document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"]').classList.contains('is-collapsed')`), true,
+   'Quick-clicking expanded card header collapses it cleanly');
+  const collapsedRowPt = await js(`(()=>{
+   const row=document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"] [data-arts-row-expand]');
+   const r=row.getBoundingClientRect();
+   return {x:Math.round(r.x+44),y:Math.round(r.y+r.height/2)};
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...collapsedRowPt});
+  win.webContents.sendInputEvent({type:'mouseDown',...collapsedRowPt,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',...collapsedRowPt,button:'left',clickCount:1}); await wait(80);
+  assert.equal(await js(`document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"]').classList.contains('is-expanded')`), true,
+   'Quick-clicking collapsed card row expands it cleanly');
+  assert.equal(await js(`document.body.classList.contains('dnd-active')`), false);
+
+  // Drag Cleave's lower card starting right on its skill-tree title link and drop over Heavy Strike's right inscription column:
+  const cardToCardPts = await js(`(()=>{
+   const titleBtn=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"] .name [data-treeopen="cleave"]');
+   const dstCol=document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"] .arts-col-ins');
+   titleBtn.scrollIntoView({block:'nearest'}); dstCol.scrollIntoView({block:'nearest'});
+   const sr=titleBtn.getBoundingClientRect(), dr=dstCol.getBoundingClientRect();
+   return {
+    from:{x:Math.round(sr.x+sr.width/2),y:Math.round(sr.y+sr.height/2)},
+    to:{x:Math.round(dr.x+dr.width/2),y:Math.round(dr.y+dr.height/2)}
+   };
+  })()`);
+  await dragPoints(cardToCardPts.from, cardToCardPts.to);
+  const afterCardSwap = await js(`(()=>{
+   const hero=__game.world().seatHero(__game.world().localSeat);
+   return {
+    slot0:hero.skills[0]?.def.id??null,
+    slot1:hero.skills[1]?.def.id??null,
+    front:__game.ui.folio.bookFor('skills').front,
+    cardOrder:[...document.querySelectorAll('#skills-panel .arts-card[data-skill-id]')].map(e=>e.dataset.skillId),
+    bothExpanded:['heavy_strike','cleave'].every(id=>document.querySelector('#skills-panel .arts-card[data-skill-id="'+id+'"]').classList.contains('is-expanded'))
+   };
+  })()`);
+  assert.equal(afterCardSwap.slot0, 'heavy_strike', 'Card-to-card drag moved Heavy Strike to slot 0');
+  assert.equal(afterCardSwap.slot1, 'cleave', 'Card-to-card drag moved Cleave to slot 1');
+  assert.equal(afterCardSwap.front, 'skills', 'Dragging from title link did not open the skill tree');
+  assert.equal(afterCardSwap.bothExpanded, true, 'Dragging did not toggle card collapse state');
+  assert.equal(afterCardSwap.cardOrder[0], 'heavy_strike');
+  assert.equal(afterCardSwap.cardOrder[1], 'cleave');
+
+  // Collapse Cleave, drag collapsed card UP into empty top-rack seat 5, then drag top-rack seat 0 DOWN onto Cleave's collapsed card:
+  const cardToRackPts = await js(`(()=>{
+   document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"] [data-arts-toggle]').click();
+   const card=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]');
+   const seat5=document.querySelector('#skills-panel [data-drop="rackSeat:5"]');
+   card.scrollIntoView({block:'nearest'});
+   const cr=card.getBoundingClientRect(), rr=seat5.getBoundingClientRect();
+   return {
+    from:{x:Math.round(cr.x+22),y:Math.round(cr.y+cr.height/2)},
+    to:{x:Math.round(rr.x+rr.width/2),y:Math.round(rr.y+rr.height/2)}
+   };
+  })()`);
+  await dragPoints(cardToRackPts.from, cardToRackPts.to);
+  assert.equal(await js(`__game.world().seatHero(__game.world().localSeat).skills[5]?.def.id`), 'cleave',
+   'Collapsed lower Art card dragged into empty top-rack seat 5 binds there');
+  assert.equal(await js(`document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]').classList.contains('is-collapsed')`), true,
+   'Dragging collapsed card did not expand it');
+
+  const rackToCardPts = await js(`(()=>{
+   const seat0=document.querySelector('#skills-panel [data-drag="rackSeat:0"]');
+   const card=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]');
+   card.scrollIntoView({block:'nearest'});
+   const sr=seat0.getBoundingClientRect(), cr=card.getBoundingClientRect();
+   return {
+    from:{x:Math.round(sr.x+12),y:Math.round(sr.y+34)},
+    to:{x:Math.round(cr.x+60),y:Math.round(cr.y+cr.height/2)}
+   };
+  })()`);
+  await dragPoints(rackToCardPts.from, rackToCardPts.to);
+  assert.deepEqual(await js(`(()=>{const h=__game.world().seatHero(__game.world().localSeat);return [h.skills[0]?.def.id??null,h.skills[5]?.def.id??null];})()`),
+   ['cleave', 'heavy_strike'], 'Dragging top-rack seat onto lower collapsed Art card swaps hotbar slots');
+
+  // Right-click while carrying an inscription cancels carry ONLY (never unlearns the Art beneath the cursor):
+  const cancelPts = await js(`(()=>{
+   const chip=document.querySelector('#skills-panel [data-drag="sockGem:heavy_strike:0"]');
+   const cleaveCard=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]');
+   chip.scrollIntoView({block:'nearest'}); cleaveCard.scrollIntoView({block:'nearest'});
+   const sr=chip.getBoundingClientRect(), cr=cleaveCard.getBoundingClientRect();
+   return {
+    lift:{x:Math.round(sr.x+12),y:Math.round(sr.y+sr.height/2)},
+    overArt:{x:Math.round(cr.x+50),y:Math.round(cr.y+cr.height/2)}
+   };
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...cancelPts.lift});
+  win.webContents.sendInputEvent({type:'mouseDown',...cancelPts.lift,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',...cancelPts.lift,button:'left',clickCount:1}); await wait(60);
+  assert.equal(await js(`document.body.classList.contains('dnd-active')`), true, 'Click-lifted inscription is active');
+  await rightClickAt(cancelPts.overArt);
+  assert.equal(await js(`document.body.classList.contains('dnd-active')`), false, 'Right-click cancelled carry');
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.has('cleave')`), true, 'Right-click cancel did not unlearn Cleave beneath cursor');
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.get('heavy_strike')?.sockets[0]?.def.id`), 'brutality', 'Cancelled inscription remained socketed');
+
+  // Right-clicking expanded inscribed inscription unsockets it to bag, and follow-up right-click on empty slot does NOT unlearn Art:
+  await rightClickAt(cancelPts.lift);
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.get('heavy_strike')?.sockets[0]`), null,
+   'Right-clicking expanded inscribed inscription unsockets it to bag');
+  assert(await js(`__game.world().localSeat.meta.items.some(i=>i.gem?.kind==='support'&&i.gem.supportId==='brutality')`),
+   'Right-click unsocketed inscription returned to bag');
+  const emptyWellPt = await js(`(()=>{
+   const well=document.querySelector('#skills-panel [data-drop="gemSlot:heavy_strike:0"]');
+   well.scrollIntoView({block:'nearest'});
+   const r=well.getBoundingClientRect();
+   return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+  })()`);
+  await rightClickAt(emptyWellPt);
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.has('heavy_strike')`), true,
+   'Right-clicking empty socket well does not unlearn parent Art');
+
+  // Multi-socket whole-Art duplicate upgrade + right-click unsocket from collapsed mini medallion:
+  const multiUpgradePts = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat, pool=w.supportDropPool(100);
+   const brutalBag=seat.meta.items.find(i=>i.gem?.kind==='support'&&i.gem.supportId==='brutality');
+   if(brutalBag) w.socketSupport(brutalBag.uid,'cleave',seat,0);
+   const brutalLv5=w.grantSupportGemItem(seat,{def:pool.find(d=>d.id==='brutality'),level:5});
+   __game.ui.refreshInventory();
+   const tile=document.querySelector('#inventory [data-tip="item"][data-item-uid="'+brutalLv5.uid+'"]');
+   const rack0=document.querySelector('#skills-panel [data-drop="rackSeat:0"]');
+   tile.scrollIntoView({block:'nearest'});
+   const tr=tile.getBoundingClientRect(), rr=rack0.getBoundingClientRect();
+   return {
+    from:{x:Math.round(tr.x+tr.width/2),y:Math.round(tr.y+tr.height/2)},
+    to:{x:Math.round(rr.x+12),y:Math.round(rr.y+34)}
+   };
+  })()`);
+  await dragPoints(multiUpgradePts.from, multiUpgradePts.to);
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.get('cleave')?.sockets[0]?.level`), 5,
+   'Dropping higher-level matching inscription onto multi-socket Art upgrades in place');
+  const miniSupPt = await js(`(()=>{
+   const mini=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"] .arts-mini-sup[data-socket="0"]');
+   mini.scrollIntoView({block:'nearest'});
+   const r=mini.getBoundingClientRect();
+   return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+  })()`);
+  await rightClickAt(miniSupPt);
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.get('cleave')?.sockets[0]`), null,
+   'Right-clicking collapsed mini inscription medallion unsockets it to bag');
+
+  // Drag lower Art card directly onto aimed bag cell to unlearn, then re-learn via drop onto lower card & right-click lower card to unlearn:
+  const cardToBagPts = await js(`(()=>{
+   const seat=__game.world().localSeat;
+   const card=document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"]');
+   const freeCell=[...document.querySelectorAll('#inventory [data-bag-grid]:not([data-container-grid]) [data-cell]')].find(c=>{
+    const [cx,cy]=c.dataset.cell.split(':').map(Number);
+    return !seat.meta.items.some(it=>it.x===cx&&it.y===cy);
+   });
+   card.scrollIntoView({block:'nearest'}); freeCell.scrollIntoView({block:'nearest'});
+   const cr=card.getBoundingClientRect(), fr=freeCell.getBoundingClientRect();
+   const [tx,ty]=freeCell.dataset.cell.split(':').map(Number);
+   return {tx,ty,from:{x:Math.round(cr.x+30),y:Math.round(cr.y+22)},to:{x:Math.round(fr.x+fr.width/2),y:Math.round(fr.y+fr.height/2)}};
+  })()`);
+  await dragPoints(cardToBagPts.from, cardToBagPts.to);
+  assert.deepEqual(await js(`(()=>{const it=__game.world().localSeat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');return it?{x:it.x,y:it.y}:null;})()`),
+   {x:cardToBagPts.tx, y:cardToBagPts.ty}, 'Dragging lower Art card onto bag grid unlearns into aimed cell');
+
+  const cardRightClickPt = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat;
+   const hsItem=seat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');
+   w.learnSkill(hsItem.uid,seat,1);
+   __game.ui.refreshInventory();
+   const card=document.querySelector('#skills-panel .arts-card[data-skill-id="heavy_strike"]');
+   card.scrollIntoView({block:'nearest'});
+   const r=card.getBoundingClientRect();
+   return {x:Math.round(r.x+36),y:Math.round(r.y+20)};
+  })()`);
+  await rightClickAt(cardRightClickPt);
+  assert.equal(await js(`__game.world().localSeat.meta.knownSkills.has('heavy_strike')`), false,
+   'Right-clicking lower Art card unlearns Art back into inventory');
+  assert(await js(`__game.world().localSeat.meta.items.some(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike')`),
+   'Unlearned lower Art card returned to inventory bag');
   await js(`document.querySelector('#tooltip').classList.add('hidden'); void 0`);
   await snap('build-panels-skills.png');
   await js(`document.querySelector('[data-passiveflap]').click(); void 0`); await wait(100);
