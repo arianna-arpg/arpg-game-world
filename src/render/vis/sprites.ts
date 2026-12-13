@@ -92,9 +92,9 @@ export function baked(key: string, w: number, h: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): HTMLCanvasElement {
   const hit = cache.get(key);
   if (hit) {
-    // Only pay Map delete+set LRU reordering once past 75% capacity (under that,
-    // eviction cannot fire, saving thousands of hash-table mutations per frame).
-    if (cache.size > ((VIS_CFG.sprite.maxEntries * 3) >> 2)) {
+    // Maintain LRU order once past half the swap floor so trimBakes(512 | 960)
+    // never evicts the oldest-inserted hot sprites (shadow, hero parts, HUD).
+    if (cache.size > (VIS_CFG.memory.spriteFloorOnSwap >> 1)) {
       cache.delete(key);
       cache.set(key, hit);
     }

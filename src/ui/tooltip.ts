@@ -255,7 +255,7 @@ const HINT_SKIP_CLASSES = [
   'inv-frame-chrome', 'inv-heading-ornament', 'inv-ribbon-inset',
 ];
 function shouldSkipHintScan(el: Element): boolean {
-  if (el.id === 'hotbar-tooltip') return true;
+  if (el.id === 'hotbar-tooltip' || el.id === 'tooltip' || el.classList.contains('inspection-tooltip')) return true;
   for (let i = 0; i < HINT_SKIP_CLASSES.length; i++) {
     if (el.classList.contains(HINT_SKIP_CLASSES[i])) return true;
   }
@@ -474,6 +474,7 @@ export function bindTooltips(
     let roSyncRaf = 0;
     const sync = () => { if (activeAnchor) syncTipAutoScroll(tip); };
     const scheduleRoSync = () => {
+      invalidateTipCache?.();
       if (roSyncRaf) return;
       roSyncRaf = requestAnimationFrame(() => { roSyncRaf = 0; sync(); });
     };
@@ -779,15 +780,22 @@ export function bindTooltips(
         : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);
       if (!c) { hide(); return; }
       if (activeTooltipOwner && activeTooltipOwner !== owner) activeHide?.();
-      if (cur !== el) {
-        cur?.classList.remove(TIP_ANCHOR_CLASS);
-        cur = el;
-        el.classList.add(TIP_ANCHOR_CLASS);
-        opts?.onAnchor?.(el);
-      }
+      const prevAnchor = cur;
+      const anchorChanged = prevAnchor !== el;
+      cur = el;
       stopTipAutoScroll(tip);
       setActiveAnchor(el, hide);
       render(el, c);
+      // Measure & place `#tooltip` BEFORE mutating `.tt-anchor` / `.route-neighbor`
+      // inside the 55,000-element `#tree-svg` so `getBoundingClientRect` never triggers
+      // a forced synchronous SVG style & layout pass!
+      place(e);
+      if (anchorChanged) {
+        prevAnchor?.classList.remove(TIP_ANCHOR_CLASS);
+        el.classList.add(TIP_ANCHOR_CLASS);
+        opts?.onAnchor?.(el);
+      }
+      return;
     }
     place(e);
   };

@@ -222,9 +222,47 @@ function dropChunkImg(img: HTMLCanvasElement | ImageBitmap | null): void {
   else releaseCanvas(img as HTMLCanvasElement);
 }
 
+interface PlaneGroundState {
+  chunks: Map<string, ChunkEntry>;
+  staticGroups: StaticGroup[];
+  staticArr: unknown;
+  staticLen: number;
+  staticRev: number;
+  prevBaked: Map<Doodad, { kind: string; x0: number; y0: number; x1: number; y1: number }>;
+  bedsPrimed: boolean;
+  bedsRev: number;
+  bedsDirty: { x0: number; y0: number; x1: number; y1: number; rev: number }[];
+  bedsFloodRev: number;
+}
+
+const aoStripMemo = new Map<string, HTMLCanvasElement>();
+
+function getAoStrip(dir: 'n' | 's' | 'e' | 'w'): HTMLCanvasElement {
+  let hit = aoStripMemo.get(dir);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  const horiz = dir === 'e' || dir === 'w';
+  c.width = horiz ? 32 : 1;
+  c.height = horiz ? 1 : 32;
+  const gCtx = c.getContext('2d')!;
+  const g = dir === 's'
+    ? gCtx.createLinearGradient(0, 0, 0, 32)
+    : dir === 'n'
+      ? gCtx.createLinearGradient(0, 32, 0, 0)
+      : dir === 'e'
+        ? gCtx.createLinearGradient(0, 0, 32, 0)
+        : gCtx.createLinearGradient(32, 0, 0, 0);
+  g.addColorStop(0, '#000000');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  gCtx.fillStyle = g;
+  gCtx.fillRect(0, 0, c.width, c.height);
+  aoStripMemo.set(dir, c);
+  return c;
+}
+
 export class GroundRenderer {
   private chunks = new Map<string, ChunkEntry>();
-  private seamlessPlaneChunks = new Map<unknown, Map<string, ChunkEntry>>();
+  private seamlessPlaneChunks = new Map<unknown, PlaneGroundState>();
   private seamlessEpoch = -1;
   private zoneRef: unknown = null;
   private seed = 0;
@@ -285,8 +323,8 @@ export class GroundRenderer {
 
   count(): number {
     let total = this.chunks.size;
-    for (const m of this.seamlessPlaneChunks.values()) {
-      if (m !== this.chunks) total += m.size;
+    for (const st of this.seamlessPlaneChunks.values()) {
+      if (st.chunks !== this.chunks) total += st.chunks.size;
     }
     return total;
   }
@@ -296,11 +334,57 @@ export class GroundRenderer {
     return (this.count() + (this.scratch && this.scratch.width > 0 ? 1 : 0)) * C * C * 4;
   }
 
+  private saveCurrentPlaneState(token: unknown): void {
+    this.seamlessPlaneChunks.set(token, {
+      chunks: this.chunks,
+      staticGroups: this.staticGroups,
+      staticArr: this.staticArr,
+      staticLen: this.staticLen,
+      staticRev: this.staticRev,
+      prevBaked: this.prevBaked,
+      bedsPrimed: this.bedsPrimed,
+      bedsRev: this.bedsRev,
+      bedsDirty: this.bedsDirty,
+      bedsFloodRev: this.bedsFloodRev,
+    });
+  }
+
+  private loadPlaneState(st: PlaneGroundState): void {
+    this.chunks = st.chunks;
+    this.staticGroups = st.staticGroups;
+    this.staticArr = st.staticArr;
+    this.staticLen = st.staticLen;
+    this.staticRev = st.staticRev;
+    this.prevBaked = st.prevBaked;
+    this.bedsPrimed = st.bedsPrimed;
+    this.bedsRev = st.bedsRev;
+    this.bedsDirty = st.bedsDirty;
+    this.bedsFloodRev = st.bedsFloodRev;
+  }
+
+  private makeFreshPlaneState(): PlaneGroundState {
+    return {
+      chunks: new Map(),
+      staticGroups: [],
+      staticArr: null,
+      staticLen: -1,
+      staticRev: -1,
+      prevBaked: new Map(),
+      bedsPrimed: false,
+      bedsRev: 0,
+      bedsDirty: [],
+      bedsFloodRev: 0,
+    };
+  }
+
   private dropAllPlaneCaches(): void {
-    for (const m of this.seamlessPlaneChunks.values()) {
-      if (m === this.chunks) continue;
-      for (const e of m.values()) dropChunkImg(e.img);
-      m.clear();
+    for (const st of this.seamlessPlaneChunks.values()) {
+      if (st.chunks === this.chunks) continue;
+      for (const e of st.chunks.values()) dropChunkImg(e.img);
+      st.chunks.clear();
+      st.prevBaked.clear();
+      st.staticGroups.length = 0;
+      st.bedsDirty.length = 0;
     }
     this.seamlessPlaneChunks.clear();
   }
@@ -356,18 +440,18 @@ export class GroundRenderer {
         : -1;
       if (curEpoch >= 0 && curEpoch === this.seamlessEpoch && typeof zKey === 'object' && zKey !== null) {
         if (typeof this.zoneRef === 'object' && this.zoneRef !== null) {
-          this.seamlessPlaneChunks.set(this.zoneRef, this.chunks);
+          this.saveCurrentPlaneState(this.zoneRef);
         }
-        let nextMap = this.seamlessPlaneChunks.get(zKey);
-        if (!nextMap) {
-          nextMap = new Map();
-          this.seamlessPlaneChunks.set(zKey, nextMap);
+        let nextState = this.seamlessPlaneChunks.get(zKey);
+        if (!nextState) {
+          nextState = this.makeFreshPlaneState();
+          this.seamlessPlaneChunks.set(zKey, nextState);
         } else {
           // LRU refresh so active Z-plane stays newest.
           this.seamlessPlaneChunks.delete(zKey);
-          this.seamlessPlaneChunks.set(zKey, nextMap);
+          this.seamlessPlaneChunks.set(zKey, nextState);
         }
-        this.chunks = nextMap;
+        this.loadPlaneState(nextState);
         const surfToken = world.seamless?.surfacePlane().groundCacheToken;
         while (this.seamlessPlaneChunks.size > 3) {
           let victim: unknown = undefined;
@@ -375,10 +459,13 @@ export class GroundRenderer {
             if (k !== zKey && k !== surfToken) { victim = k; break; }
           }
           if (victim === undefined) break;
-          const oldMap = this.seamlessPlaneChunks.get(victim);
-          if (oldMap) {
-            for (const e of oldMap.values()) dropChunkImg(e.img);
-            oldMap.clear();
+          const oldSt = this.seamlessPlaneChunks.get(victim);
+          if (oldSt) {
+            for (const e of oldSt.chunks.values()) dropChunkImg(e.img);
+            oldSt.chunks.clear();
+            oldSt.prevBaked.clear();
+            oldSt.staticGroups.length = 0;
+            oldSt.bedsDirty.length = 0;
           }
           this.seamlessPlaneChunks.delete(victim);
         }
@@ -389,9 +476,10 @@ export class GroundRenderer {
         this.dropAllPlaneCaches();
         for (const e of this.chunks.values()) dropChunkImg(e.img);
         this.chunks.clear();
+        this.loadPlaneState(this.makeFreshPlaneState());
         this.seamlessEpoch = curEpoch;
         if (curEpoch >= 0 && typeof zKey === 'object' && zKey !== null) {
-          this.seamlessPlaneChunks.set(zKey, this.chunks);
+          this.saveCurrentPlaneState(zKey);
         }
       }
       this.zoneEpoch++; // in-flight snapshots for the old zone land dead
@@ -400,11 +488,6 @@ export class GroundRenderer {
       this.seed = world.seamlessSurfaceActive
         ? (((world.manifest.seed >>> 0) % 99991) + 1)
         : strSeed(`${world.zone.id}|${world.zone.name}`);
-      // Re-arm the static gather for the new zone.
-      this.staticArr = null; this.staticLen = -1; this.staticRev = -1;
-      this.prevBaked.clear();
-      this.bedsDirty.length = 0;
-      this.bedsPrimed = false;
       this.blendMemo = null;
     }
     if (VIS_CFG.ground.bakeBlend || VIS_CFG.ground.bakeLiquidBody) this.syncStaticGroups(world);
@@ -768,7 +851,7 @@ export class GroundRenderer {
           const r = changed[i];
           const bx = Math.floor((r.x0 + r.x1) * 0.5 / 512);
           const by = Math.floor((r.y0 + r.y1) * 0.5 / 512);
-          const bk = (bx + 16384) * 32768 + (by + 16384);
+          const bk = (((bx + 16384) & 0x7fff) << 15) | ((by + 16384) & 0x7fff);
           const cur = bins.get(bk);
           if (cur) {
             if (r.x0 < cur.x0) cur.x0 = r.x0;
@@ -794,6 +877,8 @@ export class GroundRenderer {
    *  floor re-bakes into the same backing store instead of churning a fresh
    *  ~0.8MB canvas per rebake through the allocator (the GC-hitch tax). */
   private readonly chunkSeatsScratch: RegionSeatRect[] = [];
+  private readonly corridorSeatsScratch: RegionSeatRect[] = [];
+  private coarseWeightsBuf = new Float64Array(0);
 
   /** Resolve per-chunk primary theme + canonical multi-theme list in seamless
    *  surface mode (16-sample grid catches domain-warped ecotones; canonical theme
@@ -827,9 +912,14 @@ export class GroundRenderer {
       }
     }
     // Chunks outside all region seats (inside a transitional borderland corridor)
-    // pass `undefined` so `seamlessThemeWeightsAt` blends both seam endpoints smoothly
-    // across arbitrarily long country roads or canyon passes without 384px chunk pops.
-    const sampleSeats = chunkInsideSeat ? nearSeats : undefined;
+    // gather local seats within an expanded 2400px corridor halo instead of passing
+    // `undefined` (avoiding scanning all 200+ global world seats on every pixel!).
+    const corridorNear = !chunkInsideSeat && world.seamlessSeatsNearRect
+      ? world.seamlessSeatsNearRect(ox, oy, ox + C, oy + C, SEAMLESS_CFG.blendBandPx + 2400, this.corridorSeatsScratch)
+      : null;
+    const sampleSeats = chunkInsideSeat
+      ? nearSeats
+      : (corridorNear && corridorNear.length > 0 ? corridorNear : undefined);
     // Fast single-seat interior path: if only 1 seated region is within blend reach
     // (or the chunk sits strictly inside that seat's safe interior), skip all 16 samples!
     if (nearSeats && nearSeats.length === 1) {
@@ -1072,27 +1162,67 @@ export class GroundRenderer {
       };
 
       const nearSeats = resolved.nearSeats;
-      const fillWeights = (wx: number, wy: number): void => {
-        wArr.fill(0);
+      const specCount = specs.length;
+      const fillExactWeights = (wx: number, wy: number, dst: Float64Array, dstOff: number): void => {
+        for (let k = 0; k < specCount; k++) dst[dstOff + k] = 0;
         const ws = world.seamlessThemeWeightsAt!(wx, wy, undefined, nearSeats);
-        if (!ws || ws.count === 0) { wArr[0] = 1; return; }
+        if (!ws || ws.count === 0) { dst[dstOff] = 1; return; }
         let matchedSum = 0;
         for (let j = 0; j < ws.count; j++) {
           const w = ws.weights[j];
           if (w <= 0) continue;
           const tk = themeMetaOf(ws.themes[j]).key;
-          for (let k = 0; k < specs.length; k++) {
+          for (let k = 0; k < specCount; k++) {
             if (specs[k].key === tk) {
-              wArr[k] += w;
+              dst[dstOff + k] += w;
               matchedSum += w;
               break;
             }
           }
         }
-        if (matchedSum <= 0) wArr[0] = 1;
+        if (matchedSum <= 0) dst[dstOff] = 1;
         else if (Math.abs(matchedSum - 1) > 1e-4) {
           const inv = 1 / matchedSum;
-          for (let k = 0; k < specs.length; k++) wArr[k] *= inv;
+          for (let k = 0; k < specCount; k++) dst[dstOff + k] *= inv;
+        }
+      };
+
+      // Pre-sample domain-warped theme weights on a chunk-boundary-aligned 17×17
+      // coarse grid (24px steps for 384px chunks, 28px for 448px chunks) and
+      // bilinearly interpolate per mottle cell & speckle — 14–16× fewer 6-octave
+      // warp queries with bit-identical chunk-seam continuity and crisp full-res mottle!
+      const GRID_N = 16;
+      const GRID_V = GRID_N + 1;
+      const stepPx = C / GRID_N;
+      const invStep = GRID_N / C;
+      const needLen = GRID_V * GRID_V * specCount;
+      if (this.coarseWeightsBuf.length < needLen) {
+        this.coarseWeightsBuf = new Float64Array(Math.max(needLen, 17 * 17 * 6));
+      }
+      const cGrid = this.coarseWeightsBuf;
+      for (let vy = 0; vy < GRID_V; vy++) {
+        const wy = oy + vy * stepPx;
+        for (let vx = 0; vx < GRID_V; vx++) {
+          fillExactWeights(ox + vx * stepPx, wy, cGrid, (vy * GRID_V + vx) * specCount);
+        }
+      }
+      const fillWeights = (wx: number, wy: number): void => {
+        const fx = clamp((wx - ox) * invStep, 0, GRID_N);
+        const fy = clamp((wy - oy) * invStep, 0, GRID_N);
+        const ix0 = Math.min(GRID_N - 1, fx | 0);
+        const iy0 = Math.min(GRID_N - 1, fy | 0);
+        const tx = fx - ix0;
+        const ty = fy - iy0;
+        const w00 = (1 - tx) * (1 - ty);
+        const w10 = tx * (1 - ty);
+        const w01 = (1 - tx) * ty;
+        const w11 = tx * ty;
+        const o00 = (iy0 * GRID_V + ix0) * specCount;
+        const o10 = o00 + specCount;
+        const o01 = o00 + GRID_V * specCount;
+        const o11 = o01 + specCount;
+        for (let k = 0; k < specCount; k++) {
+          wArr[k] = cGrid[o00 + k] * w00 + cGrid[o10 + k] * w10 + cGrid[o01 + k] * w01 + cGrid[o11 + k] * w11;
         }
       };
 
@@ -1633,19 +1763,13 @@ export class GroundRenderer {
         if (openS) { ctx.fillStyle = bt.dark; ctx.fillRect(x, y + cell - bevel, cell, bevel); }
         if (openE) { ctx.fillStyle = bt.dark; ctx.fillRect(x + cell - bevel, y, bevel, cell); }
         ctx.globalAlpha = 1;
-        // Contact occlusion bleeding onto the neighboring FLOOR.
-        const ao = (fx: number, fy: number, fw: number, fh: number,
-          gx0: number, gy0: number, gx1: number, gy1: number): void => {
-          const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
-          g.addColorStop(0, withAlpha('#000000', CFG.aoAlpha));
-          g.addColorStop(1, withAlpha('#000000', 0));
-          ctx.fillStyle = g;
-          ctx.fillRect(fx, fy, fw, fh);
-        };
-        if (openS) ao(x, y + cell, cell, aoDepth, 0, y + cell, 0, y + cell + aoDepth);
-        if (openN) ao(x, y - aoDepth, cell, aoDepth, 0, y, 0, y - aoDepth);
-        if (openE) ao(x + cell, y, aoDepth, cell, x + cell, 0, x + cell + aoDepth, 0);
-        if (openW) ao(x - aoDepth, y, aoDepth, cell, x, 0, x - aoDepth, 0);
+        // Contact occlusion bleeding onto the neighboring FLOOR (pre-baked alpha strips, zero CanvasGradient allocs).
+        ctx.globalAlpha = CFG.aoAlpha;
+        if (openS) ctx.drawImage(getAoStrip('s'), x, y + cell, cell, aoDepth);
+        if (openN) ctx.drawImage(getAoStrip('n'), x, y - aoDepth, cell, aoDepth);
+        if (openE) ctx.drawImage(getAoStrip('e'), x + cell, y, aoDepth, cell);
+        if (openW) ctx.drawImage(getAoStrip('w'), x - aoDepth, y, aoDepth, cell);
+        ctx.globalAlpha = 1;
       }
     }
     // THE CLIFF READ (RegionVisualSpec.cliff, third pass): elevated tier
@@ -1670,26 +1794,22 @@ export class GroundRenderer {
           if (el === null || el >= myTier) return 0;       // wall or higher: no throw
           return myTier - el;
         };
-        const cast = (drop: number, south: boolean,
-          fx: number, fy: number, fw: number, fh: number,
-          lx0: number, ly0: number, lx1: number, ly1: number): void => {
-          const a = Math.min(0.34, (0.14 + 0.06 * drop) * (south ? 1.3 : 1));
-          const g = ctx.createLinearGradient(lx0, ly0, lx1, ly1);
-          g.addColorStop(0, withAlpha('#000000', a));
-          g.addColorStop(1, withAlpha('#000000', 0));
-          ctx.fillStyle = g;
-          ctx.fillRect(fx, fy, fw, fh);
+        const cast = (drop: number, south: boolean, dir: 'n' | 's' | 'e' | 'w',
+          fx: number, fy: number, fw: number, fh: number): void => {
+          ctx.globalAlpha = Math.min(0.34, (0.14 + 0.06 * drop) * (south ? 1.3 : 1));
+          ctx.drawImage(getAoStrip(dir), fx, fy, fw, fh);
         };
         const reachOf = (drop: number, south: boolean): number =>
           cell * (0.45 + 0.22 * Math.min(3, drop)) * (south ? 1.5 : 1);
         let d = dropAt(gx, gy + 1);
-        if (d) { const rr = reachOf(d, true); cast(d, true, x, y + cell, cell, rr, 0, y + cell, 0, y + cell + rr); }
+        if (d) { const rr = reachOf(d, true); cast(d, true, 's', x, y + cell, cell, rr); }
         d = dropAt(gx, gy - 1);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x, y - rr, cell, rr, 0, y, 0, y - rr); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'n', x, y - rr, cell, rr); }
         d = dropAt(gx + 1, gy);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x + cell, y, rr, cell, x + cell, 0, x + cell + rr, 0); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'e', x + cell, y, rr, cell); }
         d = dropAt(gx - 1, gy);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x - rr, y, rr, cell, x, 0, x - rr, 0); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'w', x - rr, y, rr, cell); }
+        ctx.globalAlpha = 1;
         ctx.fillStyle = withAlpha('#000000', 0.3);
         if (dropAt(gx, gy + 1)) ctx.fillRect(x, y + cell, cell + 0.6, 1.4);
         if (dropAt(gx, gy - 1)) ctx.fillRect(x, y - 1.4, cell + 0.6, 1.4);

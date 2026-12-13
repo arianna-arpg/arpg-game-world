@@ -2540,13 +2540,16 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
     // 3. Category II #5: Wild Alchemist's Stills & Witch-Pots (3-sip Flask Brew Infusers)
     if (site.kind === 'alchemist_still' && site.still && site.memoState < CURIO_MEMO_STATE.SPENT) {
       const { brewDef } = site.still;
-      const inRangeHands = hands.filter(
-        h => isActorIdleForDwell(h)
-          && sameStory(h, site.doodad)
-          && dist(h.pos, site.pos) <= CURIO_CFG.still.dwellRadius + h.radius
-          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
-      );
-      const drinker = inRangeHands.find(h => actorNeedsBrew(h, brewDef));
+      let anyInRange = false;
+      let drinker: Actor | undefined;
+      for (let hi = 0; hi < hands.length; hi++) {
+        const h = hands[hi];
+        if (!isActorIdleForDwell(h) || !sameStory(h, site.doodad)) continue;
+        if (dist(h.pos, site.pos) > CURIO_CFG.still.dwellRadius + h.radius) continue;
+        if (!host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier })) continue;
+        anyInRange = true;
+        if (!drinker && actorNeedsBrew(h, brewDef)) { drinker = h; break; }
+      }
       if (drinker) {
         site.dwell += dt;
         if (site.dwell >= CURIO_CFG.still.dwellSec) {
@@ -2599,7 +2602,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         }
       } else {
         site.dwell = Math.max(0, site.dwell - dt * 1.6);
-        if (inRangeHands.length > 0 && host.time - (site.still.lastFullShimmerAt ?? -Infinity) >= 2.6) {
+        if (anyInRange && host.time - (site.still.lastFullShimmerAt ?? -Infinity) >= 2.6) {
           site.still.lastFullShimmerAt = host.time;
           pushFlash(host, {
             fx: worldMoment('stillVapor'),
@@ -2617,13 +2620,16 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
     // 4. Category II #6: Battlefield Whetstones, Pitch-Oil Braziers & Frost-Anvils
     if (site.kind === 'weapon_rack' && site.rack && site.memoState < CURIO_MEMO_STATE.SPENT) {
       const { rackDef } = site.rack;
-      const inRangeHands = hands.filter(
-        h => isActorIdleForDwell(h)
-          && sameStory(h, site.doodad)
-          && dist(h.pos, site.pos) <= CURIO_CFG.rack.dwellRadius + h.radius
-          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
-      );
-      const bearer = inRangeHands.find(h => actorNeedsCoating(h, rackDef));
+      let anyInRange = false;
+      let bearer: Actor | undefined;
+      for (let hi = 0; hi < hands.length; hi++) {
+        const h = hands[hi];
+        if (!isActorIdleForDwell(h) || !sameStory(h, site.doodad)) continue;
+        if (dist(h.pos, site.pos) > CURIO_CFG.rack.dwellRadius + h.radius) continue;
+        if (!host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier })) continue;
+        anyInRange = true;
+        if (!bearer && actorNeedsCoating(h, rackDef)) { bearer = h; break; }
+      }
       if (bearer) {
         site.dwell += dt;
         if (site.dwell >= CURIO_CFG.rack.dwellSec) {
@@ -2675,7 +2681,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         }
       } else {
         site.dwell = Math.max(0, site.dwell - dt * 1.6);
-        if (inRangeHands.length > 0 && host.time - (site.rack.lastFullShimmerAt ?? -Infinity) >= 2.6) {
+        if (anyInRange && host.time - (site.rack.lastFullShimmerAt ?? -Infinity) >= 2.6) {
           site.rack.lastFullShimmerAt = host.time;
           pushFlash(host, {
             fx: worldMoment('rackGlint'),
@@ -2714,8 +2720,10 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         const doWarmRestore = hearth.warmPulseAcc >= 1.0;
         if (doWarmRestore) hearth.warmPulseAcc -= 1.0;
 
+        const warmBox = CURIO_CFG.hearth.warmRadius + 64;
         for (const a of host.actors) {
           if (a.dead || a.downed || a.team !== 'player') continue;
+          if (Math.abs(a.pos.x - site.pos.x) > warmBox || Math.abs(a.pos.y - site.pos.y) > warmBox) continue;
           if (!sameStory(a, site.doodad)) continue;
           if (dist(a.pos, site.pos) > CURIO_CFG.hearth.warmRadius + a.radius) continue;
 
@@ -2790,13 +2798,16 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
     if (site.kind === 'blood_chalice' && site.chalice && site.chalice.taps < CURIO_CFG.chalice.maxTaps) {
       const ch = site.chalice;
       if (host.time >= ch.cooldownUntil) {
-        const inRangeHands = hands.filter(
-          h => isActorIdleForDwell(h)
-            && sameStory(h, site.doodad)
-            && dist(h.pos, site.pos) <= CURIO_CFG.chalice.dwellRadius + h.radius
-            && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
-        );
-        const offerer = inRangeHands.find(h => h.life > h.maxLife() * CURIO_CFG.chalice.minSafeLifeFrac);
+        let anyInRange = false;
+        let offerer: Actor | undefined;
+        for (let hi = 0; hi < hands.length; hi++) {
+          const h = hands[hi];
+          if (!isActorIdleForDwell(h) || !sameStory(h, site.doodad)) continue;
+          if (dist(h.pos, site.pos) > CURIO_CFG.chalice.dwellRadius + h.radius) continue;
+          if (!host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier })) continue;
+          anyInRange = true;
+          if (h.life > h.maxLife() * CURIO_CFG.chalice.minSafeLifeFrac) { offerer = h; break; }
+        }
         if (offerer) {
           site.dwell += dt;
           if (site.dwell >= CURIO_CFG.chalice.dwellSec) {
@@ -2875,7 +2886,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           }
         } else {
           site.dwell = Math.max(0, site.dwell - dt * 1.6);
-          if (inRangeHands.length > 0 && host.time - (ch.lastRefusalShimmerAt ?? -Infinity) >= 2.2) {
+          if (anyInRange && host.time - (ch.lastRefusalShimmerAt ?? -Infinity) >= 2.2) {
             ch.lastRefusalShimmerAt = host.time;
             pushFlash(host, {
               fx: worldMoment('chaliceRefused'),

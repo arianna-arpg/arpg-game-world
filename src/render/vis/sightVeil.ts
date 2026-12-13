@@ -665,18 +665,59 @@ export class SightVeil {
     const hasConcealed = this.concealed.length > 0;
     const memo = this.sightBlockMemo;
     const heroEye = this.heroT + LOS_CFG.elev.eye;
-    for (let cy = y0; cy <= y1; cy++) {
-      const rowOff = (cy - y0) * w;
-      const wy = (cy + 0.5) * cs;
-      for (let cx = x0; cx <= x1; cx++) {
-        const wx = (cx + 0.5) * cs;
-        const rkId = g.regionAt(wx, wy);
-        let sb = memo.get(rkId);
-        if (!sb) { sb = sightBlockOf(rkId); memo.set(rkId, sb); }
-        if ((sb.b && (sb.e === null || heroEye < sb.e))
-          || (sb.hf !== undefined && this.heroT >= sb.hf)
-          || (hasConcealed && this.concealedAt(wx, wy))) {
-          solid[rowOff + (cx - x0)] = 1;
+    const fastG = g as CellWalkField & {
+      kindByteAtCell?(gx: number, gy: number): number;
+      occFlags?: Uint8Array;
+      occHanging?: Float64Array;
+      occTierElev?: Float64Array;
+    };
+    if (fastG.kindByteAtCell !== undefined && fastG.occFlags !== undefined) {
+      const occFlags = fastG.occFlags;
+      const occHanging = fastG.occHanging!;
+      const occTierElev = fastG.occTierElev!;
+      for (let cy = y0; cy <= y1; cy++) {
+        const rowOff = (cy - y0) * w;
+        for (let cx = x0; cx <= x1; cx++) {
+          const kb = fastG.kindByteAtCell(cx, cy);
+          const fl = occFlags[kb];
+          if (fl === 0) continue;
+          if (((fl & 2) !== 0 && ((fl & 8) === 0 || heroEye < occTierElev[kb]))
+            || ((fl & 4) !== 0 && this.heroT >= occHanging[kb])) {
+            solid[rowOff + (cx - x0)] = 1;
+          }
+        }
+      }
+    } else {
+      for (let cy = y0; cy <= y1; cy++) {
+        const rowOff = (cy - y0) * w;
+        const wy = (cy + 0.5) * cs;
+        for (let cx = x0; cx <= x1; cx++) {
+          const wx = (cx + 0.5) * cs;
+          const rkId = g.regionAt(wx, wy);
+          let sb = memo.get(rkId);
+          if (!sb) { sb = sightBlockOf(rkId); memo.set(rkId, sb); }
+          if ((sb.b && (sb.e === null || heroEye < sb.e))
+            || (sb.hf !== undefined && this.heroT >= sb.hf)) {
+            solid[rowOff + (cx - x0)] = 1;
+          }
+        }
+      }
+    }
+    if (hasConcealed) {
+      for (let ri = 0; ri < this.concealed.length; ri++) {
+        const r = this.concealed[ri];
+        const rx0 = Math.max(x0, Math.ceil(r.x / cs - 0.5));
+        const rx1 = Math.min(x1, Math.floor((r.x + r.w) / cs - 0.5));
+        const ry0 = Math.max(y0, Math.ceil(r.y / cs - 0.5));
+        const ry1 = Math.min(y1, Math.floor((r.y + r.h) / cs - 0.5));
+        for (let cy = ry0; cy <= ry1; cy++) {
+          const wy = (cy + 0.5) * cs;
+          if (wy < r.y || wy > r.y + r.h) continue;
+          const rowOff = (cy - y0) * w;
+          for (let cx = rx0; cx <= rx1; cx++) {
+            const wx = (cx + 0.5) * cs;
+            if (wx >= r.x && wx <= r.x + r.w) solid[rowOff + (cx - x0)] = 1;
+          }
         }
       }
     }

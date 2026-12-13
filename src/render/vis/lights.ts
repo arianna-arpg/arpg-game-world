@@ -217,9 +217,9 @@ export class LightLayer {
     const stacks = (world.seamlessSurfaceActive || world.zone.tiers?.interior) ? world.storeyedStructures() : [];
     this.ambient = this.ambientDark(world);
     let transientCount = 0;
-    // Fully lit scene → only bloom draws (intensity ≥ 0.25); dimmer lights
-    // can't render at all this frame, so don't collect (or march rays for) them.
-    const minIntensity = this.ambient <= 0.02 ? 0.25 : 0.01;
+    // Fully lit scene → only bloom draws (intensity > 0.25, since ramp at 0.25 is 0);
+    // dimmer lights can't render at all this frame, so don't collect (or march rays for) them.
+    const minIntensity = this.ambient <= 0.02 ? 0.255 : 0.01;
     // THE BREATHING LIGHT (LightSpec.radiance): reach + punch lerped on the
     // sky's radiance — nocturnal lamps swell as the light dies, diurnal
     // gleams the other way; under shelter the flat cave twilight holds them

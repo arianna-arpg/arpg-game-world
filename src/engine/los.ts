@@ -181,7 +181,34 @@ export const LOS_CFG = {
   elev: { eye: 0.62, doodadBand: 1 },
 };
 
-type RayGrid = Pick<CellWalkField, 'cellSize' | 'regionAt'>;
+type RayGrid = Pick<CellWalkField, 'cellSize' | 'regionAt'> & {
+  kindByteAtCell?(gx: number, gy: number): number;
+  occFlags?: Uint8Array;
+  occHanging?: Float64Array;
+  occTierElev?: Float64Array;
+};
+
+interface CachedKindOcc {
+  flags: number; // 1 = blocksShot, 2 = blocksSight, 4 = hasHanging, 8 = hasTierElev
+  hanging: number;
+  deck: number;
+}
+const kindOccMemo = new Map<string, CachedKindOcc>();
+
+function getKindOcc(id: string): CachedKindOcc {
+  let hit = kindOccMemo.get(id);
+  if (hit !== undefined) return hit;
+  const k = regionKind(id);
+  const deck = tierElevOf(id);
+  let flags = 0;
+  if (k?.blocksShot) flags |= 1;
+  if (k?.blocksSight) flags |= 2;
+  if (k?.hangingFrom !== undefined) flags |= 4;
+  if (deck !== null) flags |= 8;
+  hit = { flags, hanging: k?.hangingFrom ?? 0, deck: deck ?? 0 };
+  kindOccMemo.set(id, hit);
+  return hit;
+}
 
 const gridBandsA = new Float64Array(4);
 const gridBandsB = new Float64Array(4);
@@ -192,21 +219,39 @@ function gridCellHit(
   elev: RayElev | undefined, dh: number,
   opaqueCell?: (x: number, y: number) => boolean,
 ): number | null {
-  const wx = (x + 0.5) * cs, wy = (y + 0.5) * cs;
-  if (opaqueCell !== undefined && opaqueCell(wx, wy)) return enter;
-  const id = grid.regionAt(wx, wy), k = regionKind(id);
+  if (opaqueCell !== undefined) {
+    const wx = (x + 0.5) * cs, wy = (y + 0.5) * cs;
+    if (opaqueCell(wx, wy)) return enter;
+  }
+  const chBit = channel === 'shot' ? 1 : 2;
+  let flags = 0, hanging = 0, deck = 0;
+  if (grid.kindByteAtCell !== undefined && grid.occFlags !== undefined) {
+    const kb = grid.kindByteAtCell(x, y);
+    flags = grid.occFlags[kb];
+    if (flags === 0) return null;
+    if ((flags & (chBit | 4)) === 0) return null;
+    if ((flags & 4) !== 0) hanging = grid.occHanging![kb];
+    if ((flags & 8) !== 0) deck = grid.occTierElev![kb];
+  } else {
+    const id = grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
+    if (id === 'ground') return null;
+    const occ = getKindOcc(id);
+    flags = occ.flags;
+    if ((flags & (chBit | 4)) === 0) return null;
+    hanging = occ.hanging;
+    deck = occ.deck;
+  }
   let hit: number | null = null;
   const h0 = elev ? elev.from + dh * enter : 0;
   const h1 = elev ? elev.from + dh * exit : 0;
-  if (k?.hangingFrom !== undefined && elev) {
-    if (h0 >= k.hangingFrom) hit = enter;
-    else if (h1 > k.hangingFrom) hit = (k.hangingFrom - elev.from) / dh;
+  if ((flags & 4) !== 0 && elev) {
+    if (h0 >= hanging) hit = enter;
+    else if (h1 > hanging) hit = (hanging - elev.from) / dh;
   }
-  if (channel === 'shot' ? k?.blocksShot : k?.blocksSight) {
-    const deck = elev ? tierElevOf(id) : null;
-    if (deck === null || h0 < deck) return enter;
+  if ((flags & chBit) !== 0) {
+    if (!elev || (flags & 8) === 0 || h0 < deck) return enter;
     if (h1 < deck) {
-      const crossing = (deck - elev!.from) / dh;
+      const crossing = (deck - elev.from) / dh;
       hit = hit === null ? crossing : Math.min(hit, crossing);
     }
   }
@@ -219,21 +264,39 @@ function gridBandsAt(
   opaqueCell: ((x: number, y: number) => boolean) | undefined,
   out: Float64Array,
 ): number {
-  const wx = (x + 0.5) * cs, wy = (y + 0.5) * cs;
-  if (opaqueCell !== undefined && opaqueCell(wx, wy)) {
-    out[0] = -Infinity; out[1] = Infinity;
-    return 1;
+  if (opaqueCell !== undefined) {
+    const wx = (x + 0.5) * cs, wy = (y + 0.5) * cs;
+    if (opaqueCell(wx, wy)) {
+      out[0] = -Infinity; out[1] = Infinity;
+      return 1;
+    }
   }
-  const id = grid.regionAt(wx, wy), k = regionKind(id);
+  const chBit = channel === 'shot' ? 1 : 2;
+  let flags = 0, hanging = 0, deck = 0;
+  if (grid.kindByteAtCell !== undefined && grid.occFlags !== undefined) {
+    const kb = grid.kindByteAtCell(x, y);
+    flags = grid.occFlags[kb];
+    if ((flags & (chBit | 4)) === 0) return 0;
+    if ((flags & 4) !== 0) hanging = grid.occHanging![kb];
+    if ((flags & 8) !== 0) deck = grid.occTierElev![kb];
+  } else {
+    const id = grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
+    if (id === 'ground') return 0;
+    const occ = getKindOcc(id);
+    flags = occ.flags;
+    if ((flags & (chBit | 4)) === 0) return 0;
+    hanging = occ.hanging;
+    deck = occ.deck;
+  }
   let n = 0;
-  if (k?.hangingFrom !== undefined && elev) {
-    out[0] = k.hangingFrom; out[1] = Infinity;
+  if ((flags & 4) !== 0 && elev) {
+    out[0] = hanging; out[1] = Infinity;
     n = 1;
   }
-  if (channel === 'shot' ? k?.blocksShot : k?.blocksSight) {
+  if ((flags & chBit) !== 0) {
     const base = n * 2;
     out[base] = -Infinity;
-    out[base + 1] = (elev ? tierElevOf(id) : null) ?? Infinity;
+    out[base + 1] = (elev && (flags & 8) !== 0) ? deck : Infinity;
     n++;
   }
   return n;

@@ -132,11 +132,12 @@ export class LiveRefreshGuard {
 
     if (!ui.inventoryOpen && !ui.treeOpen) {
       this.lastInventorySig = null;
+    } else if (!ui.inventoryOpen && ui.treeOpen) {
+      this.lastInventorySig = null;
+      ui.refreshPassiveTreeLive();
     } else {
       const invPressHeld = ui.isInventoryPressHeld();
-      const hasMemFlash = typeof document !== 'undefined'
-        && typeof document.querySelector === 'function'
-        && document.querySelector('#inventory .memflash') !== null;
+      const hasMemFlash = ui.hasActiveMemFlash();
       const sig = this.computeInventorySig(ui, world);
       if (hasMemFlash || sig !== this.lastInventorySig) {
         if (!hasMemFlash && !invPressHeld) this.lastInventorySig = sig;

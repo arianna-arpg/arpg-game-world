@@ -17,7 +17,7 @@ import { DEFAULT_CELL, GridWalkField, PATH_SCALE, WALK_CFG } from './gridWalk';
 import { PATH_CFG, regionKind } from './regions';
 import type { PathProfile, WalkField } from './walk';
 import { clampToBounds, type Bounds } from './shape';
-import { tierFloorAt } from '../engine/tiers';
+import { tierElevOf, tierFloorAt } from '../engine/tiers';
 
 /** Narrow structural contract shared by finite GridWalkField and unbounded
  *  TiledWalkField for cell-accurate raycasts, wall-edge shadows, ground bakes,
@@ -69,11 +69,12 @@ export function cellWalkRectDirtySince(
 const CHUNK_SHIFT = 6; // 2^6 = 64 cells per chunk axis (1920px @ 30px/cell)
 const CHUNK_SIZE = 1 << CHUNK_SHIFT;
 const CHUNK_MASK = CHUNK_SIZE - 1;
-const CHUNK_OFF = 32768;
-
 function chunkKey(cx: number, cy: number): number {
-  return (cx + CHUNK_OFF) * 65536 + (cy + CHUNK_OFF);
+  return (((cx + 16384) & 0x7fff) << 15) | ((cy + 16384) & 0x7fff);
 }
+
+const DIRECT_CHUNK_MASK = 7;
+const DIRECT_CHUNK_SLOTS = 64;
 
 interface TileChunk {
   cx: number;
@@ -167,16 +168,22 @@ export class TiledWalkField implements CellWalkField {
   private navSyncedGrounds = -1;
 
   private chunks = new Map<number, TileChunk>();
+  private readonly chunkDirect: (TileChunk | undefined)[] = new Array(DIRECT_CHUNK_SLOTS).fill(undefined);
   private lastCk = -1;
   private lastCh: TileChunk | undefined = undefined;
   readonly defaultKind: string;
   private kindList: string[];
   private kindIdx: Map<string, number>;
   private kindWalkable: Uint8Array;
+  occFlags: Uint8Array;
+  occHanging: Float64Array;
+  occTierElev: Float64Array;
   private kindTierTables = new Map<number, { tab: Uint8Array; n: number }>();
   private compBuiltVer = -1;
   private compQueueX: number[] = [];
   private compQueueY: number[] = [];
+  private localBfsSeen = new Uint32Array(0);
+  private localBfsStamp = 0;
   private tierFieldViews = new Map<number, WalkField>();
   private tierCompBuiltVer = new Map<number, number>();
   private tierCompChunks = new Map<number, Map<number, Int32Array>>();
@@ -189,7 +196,6 @@ export class TiledWalkField implements CellWalkField {
   private profTables = new Map<string, { t: Uint8Array; n: number; uniform: boolean }>();
   private profIdx = new Map<string, number>();
   private distCache = new Map<number, WindowDistEntry>();
-  private lruClock = 0;
   private spareDistPool: Int32Array[] = [];
   private dialRing: number[][] = [];
   private scratchQ: number[] = [];
@@ -214,6 +220,36 @@ export class TiledWalkField implements CellWalkField {
     this.kindList = [this.defaultKind];
     this.kindIdx = new Map([[this.defaultKind, 0]]);
     this.kindWalkable = new Uint8Array([regionKind(this.defaultKind)?.walkable ? 1 : 0]);
+    this.occFlags = new Uint8Array(8);
+    this.occHanging = new Float64Array(8);
+    this.occTierElev = new Float64Array(8);
+    this.writeOccTables(0, this.defaultKind);
+  }
+
+  private writeOccTables(b: number, id: string): void {
+    if (b >= this.occFlags.length) {
+      let cap = Math.max(8, this.occFlags.length);
+      while (cap <= b) cap *= 2;
+      const nf = new Uint8Array(cap);
+      nf.set(this.occFlags);
+      this.occFlags = nf;
+      const nh = new Float64Array(cap);
+      nh.set(this.occHanging);
+      this.occHanging = nh;
+      const nt = new Float64Array(cap);
+      nt.set(this.occTierElev);
+      this.occTierElev = nt;
+    }
+    const rk = regionKind(id);
+    const deck = tierElevOf(id);
+    let flags = 0;
+    if (rk?.blocksShot) flags |= 1;
+    if (rk?.blocksSight) flags |= 2;
+    if (rk?.hangingFrom !== undefined) flags |= 4;
+    if (deck !== null) flags |= 8;
+    this.occFlags[b] = flags;
+    this.occHanging[b] = rk?.hangingFrom ?? 0;
+    this.occTierElev[b] = deck ?? 0;
   }
 
   get cellSize(): number { return this.cell; }
@@ -227,6 +263,7 @@ export class TiledWalkField implements CellWalkField {
 
   clear(): void {
     this.chunks.clear();
+    this.chunkDirect.fill(undefined);
     this.ownerChunks.clear();
     this.lastCk = -1;
     this.lastCh = undefined;
@@ -280,7 +317,7 @@ export class TiledWalkField implements CellWalkField {
     if (this.dirtyBatchDepth > 0) {
       const bx = Math.floor((ax0 + ax1) * 0.5 / 512);
       const by = Math.floor((ay0 + ay1) * 0.5 / 512);
-      const bk = (bx + 16384) * 32768 + (by + 16384);
+      const bk = (((bx + 16384) & 0x7fff) << 15) | ((by + 16384) & 0x7fff);
       const cur = this.dirtyBatchBins.get(bk);
       if (cur) {
         if (ax0 < cur.x0) cur.x0 = ax0;
@@ -314,6 +351,7 @@ export class TiledWalkField implements CellWalkField {
     nextW.set(this.kindWalkable);
     nextW[b] = regionKind(id)?.walkable ? 1 : 0;
     this.kindWalkable = nextW;
+    this.writeOccTables(b, id);
     return b;
   }
 
@@ -328,17 +366,27 @@ export class TiledWalkField implements CellWalkField {
   }
 
   private chunkAt(cx: number, cy: number): TileChunk | undefined {
+    const slot = ((cx & DIRECT_CHUNK_MASK) << 3) | (cy & DIRECT_CHUNK_MASK);
+    const hit = this.chunkDirect[slot];
+    if (hit !== undefined && hit.cx === cx && hit.cy === cy) return hit;
     const k = chunkKey(cx, cy);
     if (k === this.lastCk) return this.lastCh;
     const ch = this.chunks.get(k);
+    if (ch !== undefined) this.chunkDirect[slot] = ch;
     this.lastCk = k;
     this.lastCh = ch;
     return ch;
   }
 
   private ensureChunk(cx: number, cy: number): TileChunk {
+    const slot = ((cx & DIRECT_CHUNK_MASK) << 3) | (cy & DIRECT_CHUNK_MASK);
+    const hit = this.chunkDirect[slot];
+    if (hit !== undefined && hit.cx === cx && hit.cy === cy) return hit;
     const k = chunkKey(cx, cy);
-    if (k === this.lastCk && this.lastCh) return this.lastCh;
+    if (k === this.lastCk && this.lastCh) {
+      this.chunkDirect[slot] = this.lastCh;
+      return this.lastCh;
+    }
     let ch = this.chunks.get(k);
     if (!ch) {
       const len = CHUNK_SIZE * CHUNK_SIZE;
@@ -354,6 +402,7 @@ export class TiledWalkField implements CellWalkField {
       };
       this.chunks.set(k, ch);
     }
+    this.chunkDirect[slot] = ch;
     this.lastCk = k;
     this.lastCh = ch;
     return ch;
@@ -390,6 +439,12 @@ export class TiledWalkField implements CellWalkField {
   }
 
   private dropEmptyChunk(k: number): void {
+    const dead = this.chunks.get(k);
+    if (dead) {
+      const slot = ((dead.cx & DIRECT_CHUNK_MASK) << 3) | (dead.cy & DIRECT_CHUNK_MASK);
+      if (this.chunkDirect[slot] === dead) this.chunkDirect[slot] = undefined;
+      if (this.lastCh === dead) { this.lastCk = -1; this.lastCh = undefined; }
+    }
     this.chunks.delete(k);
     for (const compMap of this.tierCompChunks.values()) {
       compMap.delete(k);
@@ -892,7 +947,7 @@ export class TiledWalkField implements CellWalkField {
     return tier <= 0 ? this.snapToWalkable(p) : this.snapToTierFloor(p, tier);
   }
 
-  private kindByteAtCell(gx: number, gy: number): number {
+  kindByteAtCell(gx: number, gy: number): number {
     const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
     return ch ? ch.kind[((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK)] : 0;
   }
@@ -1072,6 +1127,114 @@ export class TiledWalkField implements CellWalkField {
     this.ensureComponents();
     const cA = chA.comp[liA];
     return cA > 0 && cA === chB.comp[liB];
+  }
+
+  /** Local region-bounded BFS from `hub` inside `[minX..maxX, minY..maxY]` that neither
+   *  triggers nor invalidates the global 150k-cell `ensureComponents()` flood-fill.
+   *  Returns `{ connected: true, nearest: null }` if `start` is reachable from `hub`,
+   *  or `{ connected: false, nearest }` with the closest cell on `hub`'s component
+   *  inside `[innerX0..innerX1, innerY0..innerY1]` owned by `ownerId`. */
+  nearestReachableFromHubInRect(
+    start: Vec2,
+    hub: Vec2,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    innerX0: number,
+    innerY0: number,
+    innerX1: number,
+    innerY1: number,
+    ownerId: string,
+  ): { connected: boolean; nearest: Vec2 | null } {
+    const cs = this.cell;
+    const sx = Math.floor(start.x / cs), sy = Math.floor(start.y / cs);
+    const hx = Math.floor(hub.x / cs), hy = Math.floor(hub.y / cs);
+    if (this.maskCell(sx, sy) !== 1 || this.maskCell(hx, hy) !== 1) {
+      return { connected: false, nearest: null };
+    }
+    if (sx === hx && sy === hy) return { connected: true, nearest: null };
+    if (this.compBuiltVer === this.version && this.reachable(start, hub)) {
+      return { connected: true, nearest: null };
+    }
+    const gx0 = Math.min(sx, hx, Math.floor(minX / cs));
+    const gx1 = Math.max(sx, hx, Math.floor(maxX / cs));
+    const gy0 = Math.min(sy, hy, Math.floor(minY / cs));
+    const gy1 = Math.max(sy, hy, Math.floor(maxY / cs));
+    const w = gx1 - gx0 + 1;
+    const h = gy1 - gy0 + 1;
+    const area = w * h;
+    if (area <= 0 || area > 262144) {
+      return { connected: this.reachable(start, hub), nearest: null };
+    }
+    if (this.localBfsSeen.length < area) {
+      this.localBfsSeen = new Uint32Array(Math.max(area, 16384));
+      this.localBfsStamp = 0;
+    }
+    let stamp = ++this.localBfsStamp;
+    if (stamp >= 0x7ffffffe) {
+      this.localBfsSeen.fill(0);
+      this.localBfsStamp = 1;
+      stamp = 1;
+    }
+    const seen = this.localBfsSeen;
+    const ownerIdx = this.regionIdx.get(ownerId) ?? -1;
+    const igx0 = Math.ceil((innerX0 - cs * 0.5) / cs);
+    const igx1 = Math.floor((innerX1 - cs * 0.5) / cs);
+    const igy0 = Math.ceil((innerY0 - cs * 0.5) / cs);
+    const igy1 = Math.floor((innerY1 - cs * 0.5) / cs);
+
+    const qx = this.compQueueX;
+    const qy = this.compQueueY;
+    qx.length = 0;
+    qy.length = 0;
+    seen[(hy - gy0) * w + (hx - gx0)] = stamp;
+    qx.push(hx);
+    qy.push(hy);
+
+    let bestD2 = Infinity;
+    let bestPx = 0, bestPy = 0;
+    let hasBest = false;
+
+    for (let head = 0; head < qx.length; head++) {
+      const gx = qx[head], gy = qy[head];
+      if (gx === sx && gy === sy) {
+        qx.length = 0;
+        qy.length = 0;
+        return { connected: true, nearest: null };
+      }
+      if (ownerIdx > 0 && gx >= igx0 && gx <= igx1 && gy >= igy0 && gy <= igy1) {
+        const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
+        const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
+        if (ch && ch.owner[li] === ownerIdx) {
+          const px = (gx + 0.5) * cs, py = (gy + 0.5) * cs;
+          const dx = px - start.x, dy = py - start.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestPx = px;
+            bestPy = py;
+            hasBest = true;
+          }
+        }
+      }
+      for (let di = 0; di < 8; di += 2) {
+        const nx = gx + DIRS_4[di], ny = gy + DIRS_4[di + 1];
+        if (nx < gx0 || nx > gx1 || ny < gy0 || ny > gy1) continue;
+        const si = (ny - gy0) * w + (nx - gx0);
+        if (seen[si] === stamp) continue;
+        const nch = this.chunkAt(nx >> CHUNK_SHIFT, ny >> CHUNK_SHIFT);
+        if (!nch) continue;
+        const nli = ((ny & CHUNK_MASK) << CHUNK_SHIFT) | (nx & CHUNK_MASK);
+        if (nch.mask[nli] !== 1) continue;
+        seen[si] = stamp;
+        qx.push(nx);
+        qy.push(ny);
+      }
+    }
+    qx.length = 0;
+    qy.length = 0;
+    return { connected: false, nearest: hasBest ? vec(bestPx, bestPy) : null };
   }
 
   private ensureTierComponents(tier: number): Map<number, Int32Array> {
@@ -1256,15 +1419,20 @@ export class TiledWalkField implements CellWalkField {
     return view;
   }
 
+  private distKeyOf(x: number, y: number, tail: number): number {
+    return ((x + 262144) * 524288 + (y + 262144)) * 2048 + tail;
+  }
+
   private windowDistanceTo(tx: number, ty: number, prof: PathProfile | null, tier: number): WindowDistEntry {
     const pidx = prof ? this.profileEntry(prof).idx : 0;
     const effVer = this.version + this.navVersion;
     const tail = (pidx & 255) * 8 + (tier & 7);
-    const keyOf = (x: number, y: number): number => ((x + 262144) * 524288 + (y + 262144)) * 2048 + tail;
-    const key = keyOf(tx, ty);
+    const key = this.distKeyOf(tx, ty, tail);
     const hit = this.distCache.get(key);
     if (hit) {
-      hit.lru = ++this.lruClock;
+      // O(1) exact LRU promotion via Map insertion order
+      this.distCache.delete(key);
+      this.distCache.set(key, hit);
       if (hit.v !== effVer
         && (this.refreshesLeft > 0 || this.tick - hit.t >= WALK_CFG.distMaxStaleTicks)) {
         this.refreshesLeft--;
@@ -1281,9 +1449,11 @@ export class TiledWalkField implements CellWalkField {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (dx === 0 && dy === 0) continue;
-          const near = this.distCache.get(keyOf(tx + dx, ty + dy));
+          const nKey = this.distKeyOf(tx + dx, ty + dy, tail);
+          const near = this.distCache.get(nKey);
           if (near && near.v === effVer) {
-            near.lru = ++this.lruClock;
+            this.distCache.delete(nKey);
+            this.distCache.set(nKey, near);
             return near;
           }
         }
@@ -1291,12 +1461,8 @@ export class TiledWalkField implements CellWalkField {
     }
     this.newBakesLeft--;
     if (this.distCache.size >= SEAMLESS_DIST_CACHE_MAX) {
-      let oldestKey = -1;
-      let oldestLru = Infinity;
-      for (const [k, v] of this.distCache) {
-        if (v.lru < oldestLru) { oldestLru = v.lru; oldestKey = k; }
-      }
-      if (oldestKey !== -1) {
+      const oldestKey = this.distCache.keys().next().value;
+      if (oldestKey !== undefined) {
         const old = this.distCache.get(oldestKey);
         this.distCache.delete(oldestKey);
         if (old && this.spareDistPool.length < SEAMLESS_DIST_CACHE_MAX) this.spareDistPool.push(old.d);
@@ -1309,7 +1475,7 @@ export class TiledWalkField implements CellWalkField {
       d,
       v: effVer,
       t: this.tick,
-      lru: ++this.lruClock,
+      lru: 0,
       p: prof,
       tier,
     };
@@ -1472,6 +1638,7 @@ export class TiledWalkField implements CellWalkField {
     f.kindWalkable = new Uint8Array(f.kindList.length);
     for (let i = 0; i < f.kindList.length; i++) {
       f.kindWalkable[i] = regionKind(f.kindList[i])?.walkable ? 1 : 0;
+      f.writeOccTables(i, f.kindList[i]);
     }
     f.regionList = p.regions.length > 0 ? p.regions.slice() : [''];
     f.regionIdx = new Map(f.regionList.map((r, i) => [r, i]));

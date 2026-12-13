@@ -7319,9 +7319,11 @@ export class World {
   /** True when two actors sit on opposite sides of an active locked Seamless gate
    *  (e.g. a barred Holdfast tollgate or uncommissioned Adventure Complex archway),
    *  quarantining cross-gate AI aggro while still allowing SightVeil window-shopping! */
-  isLockedSeamBetweenActors(a: Actor, b: Actor): boolean {
-    if (!this.seamlessSurfaceActive || !this.seamless) return false;
-    const rA = this.seamless.regionIdAt(a.pos.x, a.pos.y) ?? a.homeRegionId;
+  isLockedSeamBetweenActors(a: Actor, b: Actor, preResolvedRegionA?: string | null): boolean {
+    if (!this.seamlessSurfaceActive || !this.seamless || !this.seamless.hasMountedLockedGateOrPocket) return false;
+    const rA = preResolvedRegionA !== undefined
+      ? (preResolvedRegionA ?? a.homeRegionId)
+      : (this.seamless.regionIdAt(a.pos.x, a.pos.y) ?? a.homeRegionId);
     const rB = this.seamless.regionIdAt(b.pos.x, b.pos.y) ?? b.homeRegionId;
     if (!rA || !rB || rA === rB) return false;
     return this.seamless.isLockedSeamBetweenRegions(rA, rB);
@@ -7888,7 +7890,10 @@ export class World {
 
   rehydrateSeamlessEvaporating(): void {
     this.evaporating = this.doodads.filter(d => d.evap && !d.gone);
-    this.regrowing = this.regrowing.filter(d => !d.gone && this.doodads.includes(d));
+    if (this.regrowing.length > 0) {
+      const liveSet = new Set<Doodad>(this.doodads);
+      this.regrowing = this.regrowing.filter(d => !d.gone && liveSet.has(d));
+    }
   }
 
   installSeamlessCreep(field: CreepField, def: ZoneDef, seat: RegionSeatRect): void {
@@ -17234,18 +17239,28 @@ export class World {
     // the cadence every tell reads at, so huddle and drawn read agree.
     for (const a of this.actors) if (a.broodNear) a.broodNear = 0;
     for (const a of this.actors) {
-      if (a.dead || !a.defId) continue;
+      if (a.dead || a.seamlessSleep || !a.defId) continue;
       const ward = MONSTERS[a.defId]?.brain?.morale?.wardTo
         ?? (a.brain?.morale?.wardTo);
       if (!ward) { if (a.wardNear) a.wardNear = 0; continue; }
       const reach = ward.seek ?? PACK_CFG.ward.seek;
       let bd = Infinity;
       let best: Actor | undefined;
-      for (const o of this.actors) {
+      const near = this.actorsNear(a.pos.x, a.pos.y, reach + 64, this.packWardScratch);
+      for (let oi = 0; oi < near.length; oi++) {
+        const o = near[oi];
         if (o === a || o.dead || o.team !== a.team) continue;
         if (o.defId !== ward.kin && o.tag !== ward.kin && o.faction !== ward.kin) continue;
         const d = dist(a.pos, o.pos);
         if (d < bd) { bd = d; best = o; }
+      }
+      if (!best) {
+        for (const o of this.actors) {
+          if (o === a || o.dead || o.team !== a.team) continue;
+          if (o.defId !== ward.kin && o.tag !== ward.kin && o.faction !== ward.kin) continue;
+          const d = dist(a.pos, o.pos);
+          if (d < bd) { bd = d; best = o; }
+        }
       }
       // 1 while GATHERED (inside the huddle band), easing to 0 at the
       // search reach. Both halves key on this ONE threshold, so a
@@ -17261,11 +17276,13 @@ export class World {
     }
   }
 
+  private readonly packWardScratch: Actor[] = [];
+
   private updateTells(): void {
     const t = this.time;
     for (const a of this.actors) {
       const specs = a.tellSpecs;
-      if (!specs || a.dead || t < a.tellNextAt) continue;
+      if (!specs || a.dead || a.seamlessSleep || t < a.tellNextAt) continue;
       a.tellNextAt = t + TELL_CFG.sweepSec;
       let vals = a.tells;
       if (!vals || vals.length !== specs.length) {
@@ -39400,15 +39417,21 @@ export class World {
       else { pool.vx[i] *= -0.5; pool.vy[i] *= -0.5; }
     }
     // THE POOLED BITE + THE LATCH BOUNDARY, per victim.
-    const victims = this.liteVictimScratch;
-    victims.length = 0;
-    for (const a of this.actors) {
-      if (a.dead || a.downed || a.untargetable || a.passive || a.throngWild) continue;
-      if (isDormant(a)) continue;
-      victims.push(a);
+    const hasTeam0 = pool.liveTeam0 > 0;
+    const hasTeam1 = pool.liveTeam1 > 0;
+    if (hasTeam0 || hasTeam1 || this.liteHasTrample) {
+      const victims = this.liteVictimScratch;
+      victims.length = 0;
+      for (const a of this.actors) {
+        if (a.dead || a.seamlessSleep || a.downed || a.untargetable || a.passive || a.throngWild) continue;
+        const enemyTeamPresent = a.team === 'player' ? hasTeam0 : hasTeam1;
+        if (!enemyTeamPresent && !this.liteHasTrample) continue;
+        if (isDormant(a)) continue;
+        victims.push(a);
+      }
+      for (const v of victims) this.liteBiteVictim(v, t);
+      victims.length = 0;
     }
-    for (const v of victims) this.liteBiteVictim(v, t);
-    victims.length = 0;
     if (this.liteBeatAt.size > 512) this.liteBeatAt.clear();
   }
 
@@ -66589,6 +66612,11 @@ export class World {
     return this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : actors;
   }
 
+  private readonly seamlessAnchorSetScratch = new Set<Actor>();
+  private readonly seamlessAwakeMagicPacksScratch = new Set<number>();
+  private readonly seamlessAwakeEliteGroupsScratch = new Set<number>();
+  private readonly seamlessAwakeEliteOwnersScratch = new Set<number>();
+
   refreshSeamlessAwakeActorsNow(): void {
     const awake = this.seamlessAwakeActors;
     awake.length = 0;
@@ -66603,29 +66631,36 @@ export class World {
     const now = this.time;
     const partyIds = this.seamlessPartyIds;
     const anchors = this.seamlessWakeAnchorsScratch;
+    const anchorSet = this.seamlessAnchorSetScratch;
     partyIds.clear();
     anchors.length = 0;
+    anchorSet.clear();
     if (seamlessOn) {
       for (let si = 0; si < seatCount; si++) {
         const sa = this.seats[si].actor;
         partyIds.add(sa.id);
         anchors.push(sa);
+        anchorSet.add(sa);
       }
       for (let i = 0; i < this.actors.length; i++) {
         const pa = this.actors[i];
         if (!pa.dead && pa.team === 'player') {
           partyIds.add(pa.id);
           // Forward minions, totems/sentries, companions, and mercenaries wake nearby foes too!
-          if (!pa.passive && (!!pa.owner || pa.companion || pa.kind === 'mercenary') && !anchors.includes(pa)) {
+          if (!pa.passive && (!!pa.owner || pa.companion || pa.kind === 'mercenary') && !anchorSet.has(pa)) {
             anchors.push(pa);
+            anchorSet.add(pa);
           }
         }
       }
     }
     const anchorCount = anchors.length;
-    let awakeMagicPacks: Set<number> | null = null;
-    let awakeEliteGroups: Set<number> | null = null;
-    let awakeEliteOwners: Set<number> | null = null;
+    const awakeMagicPacks = this.seamlessAwakeMagicPacksScratch;
+    const awakeEliteGroups = this.seamlessAwakeEliteGroupsScratch;
+    const awakeEliteOwners = this.seamlessAwakeEliteOwnersScratch;
+    awakeMagicPacks.clear();
+    awakeEliteGroups.clear();
+    awakeEliteOwners.clear();
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.dead) { a.seamlessSleep = false; continue; }
@@ -66661,31 +66696,31 @@ export class World {
         awake.push(a);
         if (a.magicPack) {
           hasMagicPack = true;
-          if (seamlessOn) (awakeMagicPacks ??= new Set()).add(a.magicPack.id);
+          if (seamlessOn) awakeMagicPacks.add(a.magicPack.id);
         }
         if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) {
           hasEliteAffix = true;
           if (seamlessOn) {
-            if (a.eliteGroup) (awakeEliteGroups ??= new Set()).add(a.eliteGroup.id);
-            if (a.eliteAffixes?.length) (awakeEliteOwners ??= new Set()).add(a.id);
-            if (a.elitePropOwnerId !== undefined) (awakeEliteOwners ??= new Set()).add(a.elitePropOwnerId);
+            if (a.eliteGroup) awakeEliteGroups.add(a.eliteGroup.id);
+            if (a.eliteAffixes?.length) awakeEliteOwners.add(a.id);
+            if (a.elitePropOwnerId !== undefined) awakeEliteOwners.add(a.elitePropOwnerId);
           }
         }
         if (seamlessOn && a.magicPropPackId !== undefined) {
           hasMagicPack = true;
-          (awakeMagicPacks ??= new Set()).add(a.magicPropPackId);
+          awakeMagicPacks.add(a.magicPropPackId);
         }
         ensureMovementTether(a);
       }
     }
-    if (seamlessOn && (awakeMagicPacks || awakeEliteGroups || awakeEliteOwners)) {
+    if (seamlessOn && (awakeMagicPacks.size > 0 || awakeEliteGroups.size > 0 || awakeEliteOwners.size > 0)) {
       for (let i = 0; i < this.actors.length; i++) {
         const a = this.actors[i];
         if (a.dead || !a.seamlessSleep) continue;
-        const wakeMagic = !!(awakeMagicPacks && ((a.magicPack && awakeMagicPacks.has(a.magicPack.id))
-          || (a.magicPropPackId !== undefined && awakeMagicPacks.has(a.magicPropPackId))));
-        const wakeElite = !!((awakeEliteGroups && a.eliteGroup && awakeEliteGroups.has(a.eliteGroup.id))
-          || (awakeEliteOwners && (awakeEliteOwners.has(a.id) || (a.elitePropOwnerId !== undefined && awakeEliteOwners.has(a.elitePropOwnerId)))));
+        const wakeMagic = awakeMagicPacks.size > 0 && ((!!a.magicPack && awakeMagicPacks.has(a.magicPack.id))
+          || (a.magicPropPackId !== undefined && awakeMagicPacks.has(a.magicPropPackId)));
+        const wakeElite = (awakeEliteGroups.size > 0 && !!a.eliteGroup && awakeEliteGroups.has(a.eliteGroup.id))
+          || (awakeEliteOwners.size > 0 && (awakeEliteOwners.has(a.id) || (a.elitePropOwnerId !== undefined && awakeEliteOwners.has(a.elitePropOwnerId))));
         if (wakeMagic || wakeElite) {
           a.seamlessSleep = false;
           awake.push(a);
@@ -81529,7 +81564,7 @@ export class World {
               const cx = (gx + 0.5) * cell;
               const dx = cx - d.pos.x;
               if (dx * dx + dy2 > r2) continue;
-              const sk = (gx + 32768) * 65536 + (gy + 32768);
+              const sk = (((gx + 16384) & 0x7fff) << 15) | ((gy + 16384) & 0x7fff);
               if (seen.has(sk)) continue;
               seen.add(sk);
               if (!field.isWalkable(cx, cy)) continue;

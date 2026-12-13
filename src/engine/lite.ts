@@ -469,6 +469,8 @@ export class LitePool {
 
   used = 0;
   liveCount = 0;
+  liveTeam0 = 0;
+  liveTeam1 = 0;
   private readonly freeList: Int32Array;
   private freeTop = 0;
   private spawnSalt = 0;
@@ -479,6 +481,9 @@ export class LitePool {
   private boxX = 0;
   private boxY = 0;
   private heads: Int32Array = new Int32Array(0);
+  private readonly dirtyBuckets: Int32Array;
+  private dirtyCount = 0;
+  private headsAllClean = false;
   private readonly nexts: Int32Array;
   private readonly inBucket: Uint8Array;
   private readonly unbucketed: number[] = [];
@@ -504,6 +509,7 @@ export class LitePool {
     this.freeList = new Int32Array(cap);
     this.nexts = new Int32Array(cap);
     this.inBucket = new Uint8Array(cap);
+    this.dirtyBuckets = new Int32Array(cap);
   }
 
   get hasBuckets(): boolean {
@@ -525,12 +531,16 @@ export class LitePool {
     // after this frame's sweep, and a flight walks the buckets before the next;
     // a zeroed chain reads "row 0, whose next is row 0", a walk that never returns.
     this.heads.fill(-1);
+    this.dirtyCount = 0;
+    this.headsAllClean = true;
     this.inBucket.fill(0);
     this.unbucketed.length = 0;
     this.alive.fill(0);
     this.regionTag.fill(0);
     this.used = 0;
     this.liveCount = 0;
+    this.liveTeam0 = 0;
+    this.liveTeam1 = 0;
     this.freeTop = 0;
   }
 
@@ -561,6 +571,8 @@ export class LitePool {
     this.inBucket[i] = 0;
     this.unbucketed.push(i);
     this.liveCount++;
+    if (team === 1) this.liveTeam1++;
+    else this.liveTeam0++;
     return i;
   }
 
@@ -568,6 +580,8 @@ export class LitePool {
    *  business — the pool only recycles. */
   free(i: number): void {
     if (!this.alive[i]) return;
+    if (this.team[i] === 1) this.liveTeam1 = Math.max(0, this.liveTeam1 - 1);
+    else this.liveTeam0 = Math.max(0, this.liveTeam0 - 1);
     this.alive[i] = 0;
     this.regionTag[i] = 0;
     this.inBucket[i] = 0;
@@ -578,6 +592,17 @@ export class LitePool {
   /** Rebuild the bucket chains (O(n), once per sweep before queries). */
   rebuildBuckets(): void {
     this.unbucketed.length = 0;
+    if (!this.headsAllClean) {
+      for (let d = 0; d < this.dirtyCount; d++) {
+        this.heads[this.dirtyBuckets[d]] = -1;
+      }
+      this.dirtyCount = 0;
+      this.headsAllClean = true;
+    }
+    if (this.liveCount <= 0) {
+      for (let i = 0; i < this.used; i++) this.inBucket[i] = 0;
+      return;
+    }
     const g = LITE_CFG.grid;
     // Dynamically anchor (boxX, boxY) when rows live at negative or far-positive
     // seamless world coordinates; discrete 0..w×0..h zones keep (0, 0) untouched.
@@ -590,21 +615,22 @@ export class LitePool {
       if (rx > maxX) maxX = rx;
       if (ry > maxY) maxY = ry;
     }
-    if (minX <= maxX && (minX < 0 || minY < 0 || maxX >= this.cols * g || maxY >= this.rows * g)) {
+    if (minX <= maxX && (this.boxX !== 0 || this.boxY !== 0 || minX < 0 || minY < 0 || maxX >= this.cols * g || maxY >= this.rows * g)) {
       this.boxX = Math.floor(minX / g) * g;
       this.boxY = Math.floor(minY / g) * g;
-      const needCols = Math.min(512, Math.max(this.cols, Math.ceil((maxX - this.boxX) / g) + 1));
-      const needRows = Math.min(512, Math.max(this.rows, Math.ceil((maxY - this.boxY) / g) + 1));
-      this.cols = needCols;
-      this.rows = needRows;
-      if (this.heads.length < this.cols * this.rows) {
-        this.heads = new Int32Array(this.cols * this.rows);
+      this.cols = Math.min(512, Math.max(1, Math.ceil((maxX - this.boxX) / g) + 1));
+      this.rows = Math.min(512, Math.max(1, Math.ceil((maxY - this.boxY) / g) + 1));
+      const needLen = this.cols * this.rows;
+      if (this.heads.length < needLen) {
+        const nextHeads = new Int32Array(needLen);
+        nextHeads.fill(-1);
+        this.heads = nextHeads;
+        this.headsAllClean = true;
       }
     } else {
       this.boxX = 0;
       this.boxY = 0;
     }
-    this.heads.fill(-1, 0, this.cols * this.rows);
     const ox = this.boxX, oy = this.boxY;
     for (let i = 0; i < this.used; i++) {
       if (!this.alive[i]) continue;
@@ -612,10 +638,13 @@ export class LitePool {
       if (cx < 0) cx = 0; else if (cx >= this.cols) cx = this.cols - 1;
       if (cy < 0) cy = 0; else if (cy >= this.rows) cy = this.rows - 1;
       const c = cy * this.cols + cx;
-      this.nexts[i] = this.heads[c];
+      const prev = this.heads[c];
+      if (prev === -1) this.dirtyBuckets[this.dirtyCount++] = c;
+      this.nexts[i] = prev;
       this.heads[c] = i;
       this.inBucket[i] = 1;
     }
+    this.headsAllClean = this.dirtyCount === 0;
   }
 
   /** Visit live rows whose CENTER lies within `r + pad` of (cx, cy) — the

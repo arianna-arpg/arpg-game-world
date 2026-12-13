@@ -27,8 +27,7 @@ export const ACTOR_GRID_CFG = {
   slop: 96,
 };
 
-const KEY_OFF = 32768;
-const keyOf = (cx: number, cy: number): number => (cx + KEY_OFF) * 65536 + (cy + KEY_OFF);
+const keyOf = (cx: number, cy: number): number => (((cx + 16384) & 0x7fff) << 15) | ((cy + 16384) & 0x7fff);
 const byGridSeq = (a: Actor, b: Actor): number => a.gridSeq - b.gridSeq;
 
 export class ActorGrid {

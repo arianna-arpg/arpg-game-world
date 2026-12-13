@@ -20,7 +20,7 @@
 // Contract: docs/engine/skill-showcases.md.
 // ---------------------------------------------------------------------------
 
-import { SHOWCASE_CFG } from '../data/skillShowcase';
+import { SHOWCASE_CFG, SHOWCASE_SETUPS } from '../data/skillShowcase';
 import type { ShowcaseEngineApi, ShowcaseFrameInfo } from './engine';
 import type { ShowcaseAsyncWorkerClient } from './hostedWorkerBridge';
 import type { ShowcaseSpec } from './stage';
@@ -64,7 +64,7 @@ const specKey = (s: ShowcaseSpec): string =>
 /** One showcase element for HTML-string surfaces. `width` (CSS px) suits a
  *  shrink-wrapped box such as the tooltip; omit it to fill the container. */
 export function skillShowcaseMarkup(spec: ShowcaseSpec, opts: { width?: number; className?: string } = {}): string {
-  if (!SHOWCASE_CFG.enabled) return '';
+  if (!SHOWCASE_CFG.enabled || SHOWCASE_SETUPS[spec.skillId]?.skip) return '';
   const esc = (v: string): string => v.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const sup = (spec.supports ?? []).map(s => `${s.id}${s.level ? `:${s.level}` : ''}`).join(',');
   return `<div class="skill-showcase${opts.className ? ` ${esc(opts.className)}` : ''}" ${SHOWCASE_ATTR}="${esc(spec.skillId)}"`
@@ -306,20 +306,40 @@ function anyVisibleMount(): boolean {
   return false;
 }
 
+let settleTimer: number | null = null;
+
+function earliestSettleRemainingMs(now: number): number | null {
+  let best: number | null = null;
+  for (const m of mounts.values()) {
+    if (!m.visible || !m.host.isConnected || m.host.hasAttribute(EMPTY_ATTR)) continue;
+    const rem = Math.max(0, SETTLE_MS - (now - m.shownAt));
+    if (best === null || rem < best) best = rem;
+  }
+  return best;
+}
+
 function loop(now: number): void {
   raf = 0;
+  if (settleTimer !== null) { window.clearTimeout(settleTimer); settleTimer = null; }
   if (!anyVisibleMount()) {
     if (playing !== null) stopPlayback();
     scheduleIdle();
     return;
   }
   cancelIdle();
-  raf = requestAnimationFrame(loop);
   const dt = Math.min(100, last ? now - last : 0);
   last = now;
   const m = activeMount(now);
-  if (!m) return;
+  if (!m) {
+    const waitMs = earliestSettleRemainingMs(now);
+    if (waitMs !== null) {
+      settleTimer = window.setTimeout(() => { settleTimer = null; wake(); }, Math.max(4, Math.ceil(waitMs)));
+    }
+    return;
+  }
+  if (m.host.hasAttribute(EMPTY_ATTR)) return;
   if (!engine) { void bootEngine(); return; }
+  raf = requestAnimationFrame(loop);
 
   // ---- Off-thread Worker path (zero main-thread World/Renderer work) --------
   if (workerClient) {

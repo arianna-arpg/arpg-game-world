@@ -3481,8 +3481,29 @@ export class UI {
       + '</div>' + linesHtml + '</div>';
   }
 
+  private readonly skillTipCache = new Map<string, TooltipContent>();
+
   private equippedSkillTooltip(actor: Actor, inst: SkillInstance, extended: boolean, inspectable = true, seat?: Seat): TooltipContent {
     const d = inst.def;
+    let sockSig = '';
+    for (let i = 0; i < inst.sockets.length; i++) {
+      const s = inst.sockets[i];
+      sockSig += s ? `${s.def.id}@${s.level}:${s.rolled ? JSON.stringify(s.rolled) : ''},` : ',';
+    }
+    let graftSig = '';
+    if (seat?.wornGrafts?.length) {
+      for (let i = 0; i < seat.wornGrafts.length; i++) {
+        const g = seat.wornGrafts[i];
+        if (g.skillId === d.id) graftSig += `${g.def.id}@${g.level}:${g.state},`;
+      }
+    }
+    const cacheKey = inspectable
+      ? `${seat?.id ?? ''}|${actor.id}|${d.id}|${inst.level}|${inst.rarity ?? ''}|${empowermentRank(inst)}|${extended ? 1 : 0}|${actor.level}:${actor.sheet.revision}|${inst.grantedBy ?? ''}|${inst.attunedForm ?? ''}|${sockSig}|${graftSig}|${inst.treeNodes?.join(',') ?? ''}`
+      : '';
+    if (cacheKey) {
+      const hit = this.skillTipCache.get(cacheKey);
+      if (hit) return hit;
+    }
     const preview = previewSkill(actor, inst);
     const charge = this.chargeCostText(inst);
     // The tooltip's FIRST LINE names the picked branch (skill-mode trees,
@@ -3492,7 +3513,7 @@ export class UI {
     const linked = this.linkedInscriptionsHtml(actor, inst, inspectable, seat);
     const openSlotsNote = !linked.hasRows && inst.sockets.length > 0
       ? ` · 0/${inst.sockets.length} inscription${inst.sockets.length === 1 ? '' : 's'}` : '';
-    return {
+    const built: TooltipContent = {
       title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : artName(d.id,skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
       description: (inspectable ? mechanicProse(d.description, skillMechanics(d,inst)) : esc(d.description))
         + this.previewRowsHtml(preview.rows, extended, inspectable),
@@ -3501,6 +3522,13 @@ export class UI {
         + openSlotsNote + linked.html,
       wide: linked.hasRows || (extended && preview.hasDetail),
     };
+    if (cacheKey) {
+      if (this.skillTipCache.size >= 128) {
+        this.skillTipCache.delete(this.skillTipCache.keys().next().value!);
+      }
+      this.skillTipCache.set(cacheKey, built);
+    }
+    return built;
   }
 
   /** '4◆' cost chip for an essence price, colored + titled by the essence. */
@@ -5410,17 +5438,19 @@ export class UI {
       ?? (seat === this.getWorld().localSeat && !this.getWorld().clientActionHook
         ? this.getWorld().account.reliquary.items.find(i => i.uid === uid) ?? seat.meta.stash?.items.find(i => i.uid === uid) : undefined);
     if (!item) return null;
-    if (item.gem?.kind === 'support') {
-      return this.buildItemTooltipUncached(item, extended, seat, salv);
-    }
     const world = this.getWorld();
     const hero = world.seatHero(seat);
     const st = this.getSettings();
     const inBag = seat.meta.items.includes(item);
     const isWorn = !inBag && Object.values(seat.meta.equipped).includes(item);
     const seatNote = !item.gem && !item.mem ? this.containerPane.tooltipNote(item) : null;
+    const barSig = item.gem?.kind === 'support'
+      ? hero.skills.map(sk => sk ? `${sk.def.id}:${sk.sockets.map(s => s?.def.id ?? '').join('.')}` : '').join('/')
+      : '';
     const gemSig = item.gem
-      ? `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`
+      ? (item.gem.kind === 'support'
+        ? `sup:${item.gem.supportId}:${item.gem.level}:${item.gem.rolled ? JSON.stringify(item.gem.rolled) : ''}:${barSig}`
+        : `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`)
       : item.mem
         ? `m:${item.mem.length}`
         : `e:${item.rarity}:${item.craftedSockets ?? 0}:${item.sockets?.join(',') ?? ''}:${item.affixes.length}:${seatNote?.text ?? ''}`;
@@ -5792,6 +5822,21 @@ export class UI {
     };
   }
 
+  hasActiveMemFlash(): boolean {
+    return this.memFlash.size > 0;
+  }
+
+  refreshPassiveTreeLive(): void {
+    if (!this.treeOpen) return;
+    if (uiPressHeld(this.passiveTree)) return;
+    const w = this.getWorld(), seat = this.panelSeat(this.passiveTree);
+    const service = this.treeRealm === MAIN_REALM && !DEV.passiveTreeEditor && w.starAstrolabeUnlocked(seat)
+      ? w.starAstrolabeRefusal(seat) ?? '' : null;
+    if (service !== this.astrolabeService || this.passiveTreeArtStamp !== JSON.stringify(this.passiveTreeArtContext())) {
+      this.refreshTree();
+    }
+  }
+
   /** Automatic reads share the live-panel cadence. Compare each surface's
    *  markup separately, and defer while a press could lose its click target.
    *  Explicit actions retain their immediate refresh (including skill trees). */
@@ -5803,10 +5848,7 @@ export class UI {
     // A grant can arrive while this page is open. Refresh identities and their
     // nodes only when they change, after the existing held-press guard.
     if (live && this.treeOpen) {
-      const w = this.getWorld(), seat = this.panelSeat(this.passiveTree);
-      const service = this.treeRealm === MAIN_REALM && !DEV.passiveTreeEditor && w.starAstrolabeUnlocked(seat)
-        ? w.starAstrolabeRefusal(seat) ?? '' : null;
-      if (service !== this.astrolabeService || this.passiveTreeArtStamp !== JSON.stringify(this.passiveTreeArtContext())) this.refreshTree();
+      this.refreshPassiveTreeLive();
     }
     if (!this.inventoryOpen) return;
     // Explicit refreshes and click-lift carries still ride the drag fabric:
@@ -13536,16 +13578,35 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     return this.mapDragging || this.mapWashDragging || uiPressHeld(this.worldMap);
   }
 
+  private mapGraphCache: {
+    world: World;
+    key: string;
+    edgesAndStubs: string;
+    nodes: string;
+    cards: string;
+    veilClip: string;
+    shown: ZoneDef[];
+    known: ZoneDef[];
+    visibleSet: Set<string>;
+  } | null = null;
+  private mapMarkersByZone = new Map<string, ReturnType<typeof collectMarkers>>();
+  private mapMarkersSynced = false;
+
   /** State signature for LiveRefreshGuard's 0.5s periodic map/journal poll. */
   mapLiveSignature(world: World): string {
     const s = this.getSettings();
     let layersOff = '';
     for (const id of this.mapLayersOff) layersOff += id + ',';
-    const log = world.questLog();
-    let quests = `${log.active.length}/${log.completed.length}:`;
-    for (let i = 0; i < log.active.length; i++) {
-      const q = log.active[i];
-      quests += `${q.id}:${q.standing}:${q.line}:${q.ask ?? ''}:${q.target ?? ''};`;
+    let quests = '';
+    if (this.mapTab === 'quests') {
+      const log = world.questLog();
+      quests = `${log.active.length}/${log.completed.length}:`;
+      for (let i = 0; i < log.active.length; i++) {
+        const q = log.active[i];
+        quests += `${q.id}:${q.standing}:${q.line}:${q.ask ?? ''}:${q.target ?? ''};`;
+      }
+    } else {
+      quests = `${world.completedQuests.size}:${world.bountyHands?.length ?? 0}`;
     }
     return [
       this.mapTab,
@@ -13609,7 +13670,55 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // THE KNOWLEDGE LAW's one read for the chart (World.visible: walked, beside
     // walked ground, surveyed, told, heard of) — or THE DEV LENS, which sees all.
     const lens = MAP_LENS;
-    const visibleSet = new Set<string>();
+    const labelMode = this.getSettings().mapLabels;
+    const seamlessOffSurface = !!(world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0);
+    const overHostDef = this.seamlessOffSurfaceHost(world);
+    let graphHash = 0x811c9dc5;
+    for (let zi = 0; zi < zones.length; zi++) {
+      const z = zones[zi];
+      graphHash ^= (Math.round(z.map.x * 4) << 12) ^ Math.round(z.map.y * 4);
+      graphHash = Math.imul(graphHash, 0x01000193);
+      graphHash ^= (z.veiled ? 17 : 3) ^ (z.exits.length << 4) ^ ((z.searoutes?.length ?? 0) << 10) ^ ((z.underways?.length ?? 0) << 15);
+      graphHash = Math.imul(graphHash, 0x01000193);
+      if (z.harborhold) {
+        graphHash ^= z.harborhold.state.charCodeAt(0) ^ (z.harborhold.prosperity << 8);
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+      if (z.complex?.bountyPassage) {
+        graphHash ^= z.complex.bountyPassage.opened ? 97 : 41;
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+      for (let ei = 0; ei < z.exits.length; ei++) {
+        const e = z.exits[ei];
+        const locked = e.lock ? (world.sim.holdfastField?.isLocked(z.id, e.lock) ? 1 : 0) : 0;
+        graphHash ^= (e.to.length << 2) ^ locked ^ (e.to.charCodeAt(0) || 0);
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+    }
+    const graphCacheKey = `${dim}|${painted ? 1 : 0}|${labelMode}|${lens.omniscient ? 1 : 0}|${world.zone.id}|${overHostDef?.id ?? ''}|${world.seamless?.activeZ ?? 0}|${this.pinnedZone ?? ''}|${zones.length}|${visited.size}|${world.surveyed.size}|${world.discoveredWaypoints.size}|${world.completedObjectives.size}|${graphHash >>> 0}`;
+
+    let visibleSet: Set<string>;
+    let edgesAndStubs = '';
+    let nodes = '';
+    let cards = '';
+    let veilClip = '';
+    let shown: ZoneDef[];
+    let known: ZoneDef[];
+    const graphHit = this.mapGraphCache !== null
+      && this.mapGraphCache.world === world
+      && this.mapGraphCache.key === graphCacheKey;
+
+    if (graphHit) {
+      const g = this.mapGraphCache!;
+      visibleSet = g.visibleSet;
+      edgesAndStubs = g.edgesAndStubs;
+      nodes = g.nodes;
+      cards = g.cards;
+      veilClip = g.veilClip;
+      shown = g.shown;
+      known = g.known;
+    } else {
+    visibleSet = new Set<string>();
     for (const z of zones) {
       if (lens.omniscient || world.visible(z)) visibleSet.add(z.id);
     }
@@ -13768,11 +13877,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // Settings.mapLabels mode ('hover' = rise under the cursor; 'always' = the
     // classic full chart) — except pinLabel kinds (data/zoneKinds.ts — towns),
     // the pinned zone, and the zone you stand in, whose cards stay FIXED on.
-    const labelMode = this.getSettings().mapLabels;
-    const seamlessOffSurface = !!(world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0);
-    const overHostDef = this.seamlessOffSurfaceHost(world);
-    let nodes = '';
-    let cards = '';
     for (const z of zones) {
       if (!seen(z)) continue; // THE KNOWLEDGE LAW (World.visible) — or the dev lens
       const known = visited.has(z.id);
@@ -13885,6 +13989,30 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         ${showSub ? `<text x="${z.map.x}" y="${z.map.y + 38}" text-anchor="middle"
           font-size="9" fill="${kd ? kd.labelColor ?? '#8a8678' : bi ? bi.mapColor : '#8a8678'}">${esc(sub)}</text>` : ''}</g>`;
     }
+    edgesAndStubs = edges + stubs;
+    shown = zones.filter(z => visibleSet.has(z.id));
+    known = zones.filter(z => visited.has(z.id) && (z.dimension ?? 'surface') === dim);
+    const veilR = ATLAS_CFG.reveal.radius + ATLAS_CFG.reveal.feather;
+    veilClip = '';
+    if (!lens.omniscient) {
+      for (const z of shown) {
+        veilClip += `<circle cx="${z.map.x}" cy="${z.map.y}" r="${veilR}"/>`;
+        for (const b of z.berths ?? []) veilClip += `<circle cx="${b.x}" cy="${b.y}" r="${veilR}"/>`;
+      }
+    }
+    this.mapGraphCache = {
+      world,
+      key: graphCacheKey,
+      edgesAndStubs,
+      nodes,
+      cards,
+      veilClip,
+      shown,
+      known,
+      visibleSet,
+    };
+    }
+    const seen = (z: ZoneDef): boolean => visibleSet.has(z.id);
 
     // World-sim overlays: drifting weather fronts and faction territory.
     // Washes sit under the roads/nodes; contest badges ride on top. Territory
@@ -13892,7 +14020,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // SURFACE ONLY: the world-sim doesn't govern other dimensions (hell zones
     // never seed it — see chartFrontier), so its fronts/territory/biome wash
     // must not drift over the underworld tab.
-    const known = zones.filter(z => visited.has(z.id) && (z.dimension ?? 'surface') === dim);
     const hiddenLayers = new Set(this.mapLayersOff);
     if (painted) hiddenLayers.add('biomefield');
     const allLayers = world.sim.mapLayers(known, dim, hiddenLayers);
@@ -13974,7 +14101,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // through the ZONE PANE's marker fold (world/zoneInfo.ts) — never a
     // native tooltip fighting the hover card.
     this.mapBearings = [];
+    this.mapMarkersByZone.clear();
+    this.mapMarkersSynced = true;
     for (const m of collectMarkers(world)) {
+      if (m.zoneId) {
+        let bucket = this.mapMarkersByZone.get(m.zoneId);
+        if (!bucket) { bucket = []; this.mapMarkersByZone.set(m.zoneId, bucket); }
+        bucket.push(m);
+      }
       const node = m.zoneId ? world.zoneMap[m.zoneId] : undefined;
       if ((node?.dimension ?? m.dimension ?? 'surface') !== dim) continue;
       if (m.fog === 'charted' && (!node || !visited.has(node.id))) continue;
@@ -13983,7 +14117,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.mapBearings.push({ marker: m, ...at, unknown: !lens.omniscient && (node ? !seen(node) : !m.knownPosition) });
     }
 
-    const shown = zones.filter(z => seen(z));
     const home = zones.find(z => visited.has(z.id))?.map ?? { x: 0, y: 0 };
     const nextBox = explorationMapBounds(zones, visited, world.surveyed, home, lens.omniscient);
     if (lens.omniscient) for (const l of layers) for (const p of l.extent) {
@@ -13998,17 +14131,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     } else this.mapPan = { x: 0, y: 0 };
     this.mapBox = nextBox;
     this.mapBoxDimension = dim;
-    // THE VEIL CLIP: every overlay wash (weather, territory, the classic biome
-    // wash) is clipped to the known envelope — the same discs the painter's
-    // veil uses — unless the dev lens is omniscient.
-    const veilR = ATLAS_CFG.reveal.radius + ATLAS_CFG.reveal.feather;
-    let veilClip = '';
-    if (!lens.omniscient) {
-      for (const z of shown) {
-        veilClip += `<circle cx="${z.map.x}" cy="${z.map.y}" r="${veilR}"/>`;
-        for (const b of z.berths ?? []) veilClip += `<circle cx="${b.x}" cy="${b.y}" r="${veilR}"/>`;
-      }
-    }
 
     // Preserve side-box scroll when its live contents change.
     const prevAsideScroll = this.worldMap.querySelector<HTMLElement>('#map-aside')?.scrollTop ?? 0;
@@ -14060,15 +14182,21 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     if (section('map-chips', this.mapLayerChipsHtml(chipLayers, painted ? ATLAS_LAYER_CHIPS : []))) {
       this.wireMapTabs(this.worldMap.querySelector('#map-chips')!);
     }
-    section('map-veil-clip', veilClip);
-    const under = this.worldMap.querySelector('#map-under')!;
-    if (veilClip) under.setAttribute('clip-path', 'url(#map-veil-clip)');
-    else under.removeAttribute('clip-path');
+    if (rebuilt || !graphHit) {
+      section('map-veil-clip', veilClip);
+      const under = this.worldMap.querySelector('#map-under')!;
+      if (veilClip) under.setAttribute('clip-path', 'url(#map-veil-clip)');
+      else under.removeAttribute('clip-path');
+    }
     section('map-under', ocean + simUnder);
-    section('map-links', edges + stubs);
+    if (rebuilt || !graphHit) {
+      section('map-links', edgesAndStubs);
+    }
     section('map-over', simOver);
-    section('map-cards', cards);
-    section('map-nodes', nodes);
+    if (rebuilt || !graphHit) {
+      section('map-cards', cards);
+      section('map-nodes', nodes);
+    }
     this.syncMapLive(world, prevAsideScroll);
     if (rebuilt) this.wireMapControls();
   }
@@ -14607,7 +14735,11 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       + `<div class="zi-hint">${hintText}</div>`
       + (chips.length ? `<div class="zi-chips">${chips.join('')}</div>` : '');
 
-    const entries = zoneInfoFor(world, zoneId);
+    const entries = zoneInfoFor(
+      world,
+      zoneId,
+      this.mapMarkersSynced ? (this.mapMarkersByZone.get(zoneId) ?? []) : undefined,
+    );
     if (entries.length === 0) {
       const msg = charted ? 'Nothing of note here.'
         : scouted ? 'Scouted from afar; walk its ground to learn more.'

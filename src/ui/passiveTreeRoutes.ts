@@ -523,6 +523,8 @@ function getRouteHighlightIndex(svg: Element): RouteHighlightIndex {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const routeHoverRefs = new WeakMap<SVGElement, { face: SVGElement | null; band: SVGGElement | null }>();
+const nodeArtRefs = new WeakMap<Element, { art: SVGElement | null; band: SVGGElement | null }>();
 
 function syncHoverOverlay(svg: Element, idx: RouteHighlightIndex): void {
   const hoverSvg = svg.parentElement?.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
@@ -536,14 +538,21 @@ function syncHoverOverlay(svg: Element, idx: RouteHighlightIndex): void {
   const frag = document.createDocumentFragment();
   for (const routeEl of idx.activeRoutes) {
     if (routeEl.style.opacity === '0.1') continue; // dimmed by search lens
-    const face = routeEl.querySelector<SVGElement>('.passive-route-face, line[data-a]');
+    let refs = routeHoverRefs.get(routeEl);
+    if (!refs) {
+      refs = {
+        face: routeEl.querySelector<SVGElement>('.passive-route-face, line[data-a]'),
+        band: routeEl.closest<SVGGElement>('[data-star-band]'),
+      };
+      routeHoverRefs.set(routeEl, refs);
+    }
+    const { face, band } = refs;
     if (!face) continue;
     const clone = face.cloneNode(true) as SVGElement;
     clone.setAttribute('class', 'tree-hover-route-face');
     clone.setAttribute('fill', 'none');
     clone.setAttribute('stroke-linecap', 'round');
     clone.setAttribute('stroke-linejoin', 'round');
-    const band = routeEl.closest<SVGGElement>('[data-star-band]');
     if (band?.style.transform) {
       const wrap = document.createElementNS(SVG_NS, 'g');
       wrap.style.transform = band.style.transform;
@@ -554,15 +563,22 @@ function syncHoverOverlay(svg: Element, idx: RouteHighlightIndex): void {
     }
   }
   const activeCircle = idx.activeNode;
-  const visualGroup = activeCircle?.parentElement;
-  if (visualGroup?.classList.contains('passive-node-visual')) {
-    const art = visualGroup.querySelector<SVGElement>(':scope > .passive-node-art');
-    if (art) {
-      const artClone = art.cloneNode(true) as SVGElement;
-      const band = visualGroup.closest<SVGGElement>('[data-star-band]');
-      if (band?.style.transform) {
+  if (activeCircle) {
+    let nRefs = nodeArtRefs.get(activeCircle);
+    if (!nRefs) {
+      const visualGroup = activeCircle.parentElement;
+      const isVisual = !!visualGroup?.classList.contains('passive-node-visual');
+      nRefs = {
+        art: isVisual ? visualGroup!.querySelector<SVGElement>(':scope > .passive-node-art') : null,
+        band: isVisual ? visualGroup!.closest<SVGGElement>('[data-star-band]') : null,
+      };
+      nodeArtRefs.set(activeCircle, nRefs);
+    }
+    if (nRefs.art) {
+      const artClone = nRefs.art.cloneNode(true) as SVGElement;
+      if (nRefs.band?.style.transform) {
         const wrap = document.createElementNS(SVG_NS, 'g');
-        wrap.style.transform = band.style.transform;
+        wrap.style.transform = nRefs.band.style.transform;
         wrap.appendChild(artClone);
         frag.appendChild(wrap);
       } else {
@@ -595,11 +611,9 @@ export function highlightPassiveRoutes(root:Element,id?:string):void{
   const next=id||undefined;
   if(idx.activeId===next)return;
   for(const el of idx.activeRoutes)el.classList.remove('route-neighbor');
-  idx.activeNode?.classList.remove('route-origin');
   idx.activeId=next;
   idx.activeRoutes=next?(idx.routesByNode.get(next)??[]):[];
   idx.activeNode=next?idx.nodeById.get(next):undefined;
   for(const el of idx.activeRoutes)el.classList.add('route-neighbor');
-  idx.activeNode?.classList.add('route-origin');
   syncHoverOverlay(svg, idx);
 }

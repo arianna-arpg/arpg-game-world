@@ -280,6 +280,7 @@ export class CanopySlices {
    *  One crown spanning several local/pending chunks is submitted once. */
   private standInDrawn = new Set<Doodad>();
   private zoneRef: object | null = null;
+  private seamlessEpoch = -1;
   private arenaRef: { w: number; h: number; boundless?: boolean } | null = null;
   private frameNo = 0;
   private frameDt = 0;
@@ -295,13 +296,18 @@ export class CanopySlices {
     this.active.length = 0;
     this.standInDrawn.clear();
     const zKey = world.groundCacheToken ?? world.zone;
+    const sw = world as unknown as { seamlessSurfaceActive?: boolean; seamless?: { surfaceEpoch: number } };
+    const curEpoch = sw.seamlessSurfaceActive && sw.seamless ? sw.seamless.surfaceEpoch : -1;
     if (this.zoneRef !== zKey) {
       this.zoneRef = zKey;
-      for (const { g, ck } of this.lru.values()) {
-        const c = g.slices.get(ck);
-        if (c) { g.slices.delete(ck); this.recycle(c); }
+      if (!(curEpoch >= 0 && curEpoch === this.seamlessEpoch)) {
+        for (const { g, ck } of this.lru.values()) {
+          const c = g.slices.get(ck);
+          if (c) { g.slices.delete(ck); this.recycle(c); }
+        }
+        this.lru.clear();
       }
-      this.lru.clear();
+      this.seamlessEpoch = curEpoch;
     }
     this.arenaRef = world.arena;
   }
@@ -321,11 +327,14 @@ export class CanopySlices {
   }
 
   pruneStale(): void {
-    for (const [tok, { g, ck }] of this.lru) {
-      if (this.frameNo - g.frame > 180) {
-        const c = g.slices.get(ck);
-        if (c) { g.slices.delete(ck); this.recycle(c); }
-        this.lru.delete(tok);
+    const keepOffPlane = this.seamlessEpoch >= 0 && this.lru.size <= 32;
+    if (!keepOffPlane) {
+      for (const [tok, { g, ck }] of this.lru) {
+        if (this.frameNo - g.frame > 180) {
+          const c = g.slices.get(ck);
+          if (c) { g.slices.delete(ck); this.recycle(c); }
+          this.lru.delete(tok);
+        }
       }
     }
     while (this.pool.length > 8) releaseCanvas(this.pool.pop()!);
@@ -333,6 +342,7 @@ export class CanopySlices {
   }
 
   clear(releasePool = false): void {
+    this.seamlessEpoch = -1;
     for (const { g, ck } of this.lru.values()) {
       const c = g.slices.get(ck);
       if (c) {

@@ -848,6 +848,7 @@ export class Renderer {
   private stewardWorld: unknown = null;
   private stewardZone: unknown = null;
   private stewardSeamlessRev = -1;
+  private stewardSeamlessEpoch = -1;
   private camLockRelease = makeCameraLockRelease();
   private camLockZone: unknown = null;
 
@@ -982,16 +983,24 @@ export class Renderer {
     const seamlessRev = world.seamlessSurfaceActive && world.seamless
       ? world.seamless.mountedTopologyRev
       : world.clientMountedTopologyRev;
+    const seamlessEpoch = world.seamlessSurfaceActive && world.seamless
+      ? world.seamless.surfaceEpoch
+      : -1;
     if (this.stewardWorld !== world) {
       if (this.stewardWorld !== null) trimVisCaches('run');
       this.stewardWorld = world;
       this.stewardZone = zoneCacheKey;
       this.stewardSeamlessRev = seamlessRev;
+      this.stewardSeamlessEpoch = seamlessEpoch;
       boundary = true;
     } else if (this.stewardZone !== zoneCacheKey) {
+      const sameSeamlessSession = seamlessEpoch >= 0 && seamlessEpoch === this.stewardSeamlessEpoch;
       this.stewardZone = zoneCacheKey;
       this.stewardSeamlessRev = seamlessRev;
-      trimVisCaches('zone');
+      this.stewardSeamlessEpoch = seamlessEpoch;
+      // Switching Z-planes (`z = 0 <-> z = -1`) within the same Seamless session
+      // keeps warm surface/stratum caches intact instead of triggering a full zone wipe!
+      trimVisCaches(sameSeamlessSession ? 'region' : 'zone');
       boundary = true;
     } else if (seamlessRev !== this.stewardSeamlessRev) {
       this.stewardSeamlessRev = seamlessRev;
@@ -3533,7 +3542,9 @@ export class Renderer {
    *  is a handful of drawImages. */
   private snowChunks = new Map<string, { img: HTMLCanvasElement | null; cover: number }>();
   private snowZoneRef: unknown = null;
-  private snowTopoRev = -1;
+  private snowSeamlessEpoch = -1;
+  private readonly snowCoarseBuf = new Float64Array(25);
+  private readonly seenSeamsScratch = new Set<string>();
 
   private clearSnowChunks(): void {
     if (!this.snowChunks.size) return;
@@ -3564,11 +3575,13 @@ export class Renderer {
       }
     }
     const token = world.groundCacheToken ?? world.zone;
-    const topoRev = seamlessSnow ? world.seamless!.mountedTopologyRev : -1;
-    if (this.snowZoneRef !== token || this.snowTopoRev !== topoRev) {
+    const snowEpoch = seamlessSnow ? world.seamless!.surfaceEpoch : -1;
+    if (this.snowZoneRef !== token) {
       this.snowZoneRef = token;
-      this.snowTopoRev = topoRev;
-      this.clearSnowChunks();
+      if (!(snowEpoch >= 0 && snowEpoch === this.snowSeamlessEpoch)) {
+        this.clearSnowChunks();
+      }
+      this.snowSeamlessEpoch = snowEpoch;
     }
     if (cover <= 0.02 && !hasFrozenNeighbor) {
       if (!seamlessSnow) this.clearSnowChunks();
@@ -3588,9 +3601,9 @@ export class Renderer {
           ? Math.max(baseEffectiveCover, world.seamlessSnowCoverAt(cx * C + C * 0.5, cy * C + C * 0.5))
           : baseEffectiveCover;
         let e = this.snowChunks.get(key);
-        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 4)) {
+        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 2)) {
           if (e) { rebakes++; if (e.img) releaseCanvas(e.img); }
-          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover, world), cover: chunkCover };
+          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, chunkCover, world), cover: chunkCover };
           this.snowChunks.set(key, e);
           while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
             const oldest = this.snowChunks.keys().next().value;
@@ -3618,13 +3631,20 @@ export class Renderer {
     const gx0 = Math.floor(ox / cell) * cell, gy0 = Math.floor(oy / cell) * cell;
     let c: HTMLCanvasElement | null = null;
     let g: CanvasRenderingContext2D | null = null;
-    for (let wy = gy0; wy < oy + C; wy += cell) {
-      for (let wx = gx0; wx < ox + C; wx += cell) {
-        let localCover = cover;
-        if (seamless) {
-          const sx = wx + cell * 0.5, sy = wy + cell * 0.5;
+    const coarse = this.snowCoarseBuf;
+    const S_GRID = 4;
+    const S_VERTS = S_GRID + 1;
+    const sStep = C / S_GRID;
+    const invSStep = S_GRID / C;
+    if (seamless) {
+      let maxSample = 0;
+      for (let iy = 0; iy < S_VERTS; iy++) {
+        const sy = oy + iy * sStep;
+        for (let ix = 0; ix < S_VERTS; ix++) {
+          const sx = ox + ix * sStep;
           const regionSnow = world!.seamlessSnowCoverAt(sx, sy);
           const sample = world!.seamlessThemeAt(sx, sy, true);
+          let lc = regionSnow;
           if (sample) {
             const h0 = sample.primary.heat ?? 0.5;
             const h1 = sample.secondary ? (sample.secondary.heat ?? 0.5) : h0;
@@ -3633,12 +3653,29 @@ export class Renderer {
               ? SNOW_CFG.frozenBaseline * clamp((0.18 - heat) / 0.13, 0, 1)
               : 0;
             const meltScale = heat > 0.35 ? clamp(1 - (heat - 0.35) * 2.2, 0, 1) : 1;
-            localCover = Math.max(frozenFloor, regionSnow * meltScale);
-            if (localCover <= 0.02) continue;
-          } else {
-            localCover = regionSnow;
-            if (localCover <= 0.02) continue;
+            lc = Math.max(frozenFloor, regionSnow * meltScale);
           }
+          coarse[iy * S_VERTS + ix] = lc;
+          if (lc > maxSample) maxSample = lc;
+        }
+      }
+      if (maxSample <= 0.02) return null;
+    }
+    for (let wy = gy0; wy < oy + C; wy += cell) {
+      for (let wx = gx0; wx < ox + C; wx += cell) {
+        let localCover = cover;
+        if (seamless) {
+          const fx = clamp((wx + cell * 0.5 - ox) * invSStep, 0, S_GRID);
+          const fy = clamp((wy + cell * 0.5 - oy) * invSStep, 0, S_GRID);
+          const ix0 = Math.min(S_GRID - 1, fx | 0);
+          const iy0 = Math.min(S_GRID - 1, fy | 0);
+          const tx = fx - ix0, ty = fy - iy0;
+          const o00 = iy0 * S_VERTS + ix0;
+          localCover = coarse[o00] * (1 - tx) * (1 - ty)
+            + coarse[o00 + 1] * tx * (1 - ty)
+            + coarse[o00 + S_VERTS] * (1 - tx) * ty
+            + coarse[o00 + S_VERTS + 1] * tx * ty;
+          if (localCover <= 0.02) continue;
         }
         // Broad features (~200u) — DRIFTS, not a checkerboard of cells.
         const n = valueNoise(wx * 0.005, wy * 0.005, 77);
@@ -4170,7 +4207,8 @@ export class Renderer {
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.dead) continue;
-      if (a === p || a.worm || a.team === 'player' || a.glass || a.bankSight) {
+      if (a === p || a.worm || a.glass || a.bankSight
+        || (a.team === 'player' && (!!a.owner || a.isPlayerKind() || a.companion || a.kind === 'mercenary'))) {
         out.push(a);
         continue;
       }
@@ -5931,7 +5969,9 @@ export class Renderer {
     // SEAMLESS ROAD & SEALED SEAM LABELS: name sanctuary gates, mountain passes,
     // transitional borderland signposts, and barricaded locked seams without painting a discrete teleport ring!
     if (world.seamlessSurfaceActive && world.seamless) {
-      const seenSeams = new Set<string>();
+      const seenSeams = this.seenSeamsScratch;
+      seenSeams.clear();
+      let cachedAim: Vec2 | null | undefined = undefined;
       for (const zid of world.seamless.mounted.keys()) {
         for (const seam of world.seamless.atlas.seamsFor(zid)) {
           if (seenSeams.has(seam.key)) continue;
@@ -5948,9 +5988,77 @@ export class Renderer {
           const mouth = !seam.flush
             ? (dA <= dB ? seam.mouthA : seam.mouthB)
             : (seam.aId === otherId ? seam.mouthB : seam.mouthA);
-          if (!this.inViewWorld(mouth.x, mouth.y, 180)) continue;
+          const mouthInView = this.inViewWorld(mouth.x, mouth.y, 180);
+          const hasSecondBar = seam.locked && !seam.flush && dist(seam.mouthA, seam.mouthB) > 24;
+          const anyBarInView = seam.locked && (
+            this.inViewWorld(seam.mouthA.x, seam.mouthA.y, 180)
+            || (hasSecondBar && this.inViewWorld(seam.mouthB.x, seam.mouthB.y, 180))
+          );
+          if (!mouthInView && !anyBarInView) continue;
           const otherDef = world.zoneMap[otherId];
           if (!otherDef) continue;
+          if (seam.locked && anyBarInView) {
+            const gHw = seam.gateKind ? 68 : 82;
+            const isTimber = seam.gateKind === 'holdfast';
+            const gateSprite = baked(`seamGate|${isTimber ? 1 : 0}|${gHw}`, 24, gHw * 2 + 12, (gCtx) => {
+              gCtx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+              gCtx.fillRect(-9, -gHw - 4, 18, gHw * 2 + 8);
+              gCtx.fillStyle = isTimber ? '#4a3420' : '#26242c';
+              gCtx.strokeStyle = isTimber ? '#8a6642' : '#706c7a';
+              gCtx.lineWidth = 1.4;
+              for (const bx of [-5, 3]) {
+                gCtx.fillRect(bx, -gHw, 4, gHw * 2);
+                gCtx.strokeRect(bx, -gHw, 4, gHw * 2);
+              }
+              for (let s = -gHw + 8; s <= gHw - 8; s += 15) {
+                gCtx.fillStyle = isTimber ? '#5c4128' : '#32303a';
+                gCtx.fillRect(-8, s - 2.5, 16, 5);
+                gCtx.fillStyle = isTimber ? '#9e7850' : '#8c8898';
+                gCtx.fillRect(-7, s - 1.5, 14, 1.6);
+                gCtx.fillStyle = '#b4b0be';
+                gCtx.fillRect(-4, s - 1, 2, 2);
+                gCtx.fillRect(4, s - 1, 2, 2);
+              }
+            });
+            const drawMouthBar = (mPt: Vec2, side: string): void => {
+              if (!this.inViewWorld(mPt.x, mPt.y, gHw + 24)) return;
+              const isVert = side === 'e' || side === 'w';
+              const hw = 12;
+              const hh = gHw + 6;
+              if (isVert) {
+                ctx.drawImage(gateSprite, mPt.x - hw, mPt.y - hh, hw * 2, hh * 2);
+              } else {
+                ctx.save();
+                ctx.translate(mPt.x, mPt.y);
+                ctx.rotate(Math.PI * 0.5);
+                ctx.drawImage(gateSprite, -hw, -hh, hw * 2, hh * 2);
+                ctx.restore();
+              }
+            };
+            drawMouthBar(seam.mouthA, seam.sideOnA);
+            if (hasSecondBar) drawMouthBar(seam.mouthB, seam.sideOnB);
+            if (mouthInView) {
+              ctx.fillStyle = 'rgba(18, 18, 22, 0.82)';
+              ctx.fillRect(mouth.x - 9, mouth.y - 5, 18, 15);
+              ctx.strokeStyle = '#c2c0ca';
+              ctx.lineWidth = 2.2;
+              ctx.strokeRect(mouth.x - 7, mouth.y - 3, 14, 11);
+              ctx.beginPath();
+              ctx.arc(mouth.x, mouth.y - 4, 5, Math.PI, 0);
+              ctx.stroke();
+            }
+          }
+          if (!mouthInView) continue;
+          let shouldLabel = isPassOrGate;
+          if (!shouldLabel) {
+            if (cachedAim === undefined) {
+              cachedAim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
+            }
+            const caption = { x: mouth.x, y: mouth.y + 34 };
+            shouldLabel = destinationLabelVisible('near', cachedAim, mouth, caption, 38)
+              || this.couchAims.some(a => destinationLabelVisible('near', a, mouth, caption, 38));
+          }
+          if (!shouldLabel) continue;
           // THE ENTRY LAW: destination name is earned by visit or survey (and !veiled).
           const uncharted = !!otherDef.veiled || (!world.visited.has(otherId) && !world.surveyed.has(otherId));
           const sub = !uncharted && otherDef.objective.kind === 'waves' && otherDef.objective.waves === 0
@@ -5958,53 +6066,6 @@ export class Renderer {
           const baseLabel = uncharted ? `Uncharted · Lv ${otherDef.level}` : `${otherDef.name} · ${sub}`;
           const label = seam.locked ? `${baseLabel} — sealed` : baseLabel;
           const accent = seam.locked ? '#8a8a94' : (uncharted ? '#a8a096' : otherDef.theme.accent);
-          if (seam.locked) {
-            const drawMouthBar = (mPt: Vec2, side: string): void => {
-              if (!this.inViewWorld(mPt.x, mPt.y, 180)) return;
-              const isVert = side === 'e' || side === 'w';
-              const gHw = seam.gateKind ? 68 : 82;
-              const isTimber = seam.gateKind === 'holdfast';
-              ctx.save();
-              ctx.translate(mPt.x, mPt.y);
-              if (!isVert) ctx.rotate(Math.PI * 0.5);
-              // Ground contact shadow beneath the portcullis / timber toll-bar
-              ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-              ctx.fillRect(-9, -gHw - 4, 18, gHw * 2 + 8);
-              // Twin iron-strapped horizontal crossbeams (rotated into gate plane)
-              ctx.fillStyle = isTimber ? '#4a3420' : '#26242c';
-              ctx.strokeStyle = isTimber ? '#8a6642' : '#706c7a';
-              ctx.lineWidth = 1.4;
-              for (const bx of [-5, 3]) {
-                ctx.fillRect(bx, -gHw, 4, gHw * 2);
-                ctx.strokeRect(bx, -gHw, 4, gHw * 2);
-              }
-              // Spaced sight-permeable portcullis / toll pickets (open gaps let live terrain shine through!)
-              for (let s = -gHw + 8; s <= gHw - 8; s += 15) {
-                ctx.fillStyle = isTimber ? '#5c4128' : '#32303a';
-                ctx.fillRect(-8, s - 2.5, 16, 5);
-                ctx.fillStyle = isTimber ? '#9e7850' : '#8c8898';
-                ctx.fillRect(-7, s - 1.5, 14, 1.6);
-                // Forged iron rivet at each crossbeam intersection
-                ctx.fillStyle = '#b4b0be';
-                ctx.fillRect(-4, s - 1, 2, 2);
-                ctx.fillRect(4, s - 1, 2, 2);
-              }
-              ctx.restore();
-            };
-            drawMouthBar(seam.mouthA, seam.sideOnA);
-            if (!seam.flush && dist(seam.mouthA, seam.mouthB) > 24) {
-              drawMouthBar(seam.mouthB, seam.sideOnB);
-            }
-            // Central padlock glyph over the nearer gate mouth
-            ctx.fillStyle = 'rgba(18, 18, 22, 0.82)';
-            ctx.fillRect(mouth.x - 9, mouth.y - 5, 18, 15);
-            ctx.strokeStyle = '#c2c0ca';
-            ctx.lineWidth = 2.2;
-            ctx.strokeRect(mouth.x - 7, mouth.y - 3, 14, 11);
-            ctx.beginPath();
-            ctx.arc(mouth.x, mouth.y - 4, 5, Math.PI, 0);
-            ctx.stroke();
-          }
           if (isPassOrGate) {
             if (dist(world.player.pos, mouth) <= 175) {
               this.queueLabelAt(seam, mouth, mouth.x, mouth.y + 34, label, accent, { font: 'bold 12px Verdana' });
@@ -6012,13 +6073,7 @@ export class Renderer {
               this.queueDestinationLabel(seam, mouth, mouth.x, mouth.y + 34, label, accent, 42);
             }
           } else {
-            // Flush open border signposts stay quiet until hovered by aim/cursor.
-            const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
-            const caption = { x: mouth.x, y: mouth.y + 34 };
-            if (destinationLabelVisible('near', aim, mouth, caption, 38)
-              || this.couchAims.some(a => destinationLabelVisible('near', a, mouth, caption, 38))) {
-              this.queueLabelAt(seam, mouth, mouth.x, mouth.y + 34, label, accent, { font: 'bold 12px Verdana' });
-            }
+            this.queueLabelAt(seam, mouth, mouth.x, mouth.y + 34, label, accent, { font: 'bold 12px Verdana' });
           }
         }
       }
@@ -9792,7 +9847,7 @@ export class Renderer {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
         const txt = this.resolveText(t.text);
-        const fontSize = t.size * (t.popScale ?? 1);
+        const fontSize = Math.round(t.size * (t.popScale ?? 1) * 2) * 0.5;
         const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
         if (font !== lastFont) {
           ctx.font = font;

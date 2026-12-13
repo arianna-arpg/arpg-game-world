@@ -2231,6 +2231,8 @@ function acquireTarget(
     ? world.actorsNear(actor.pos.x, actor.pos.y, maxDetectBound, aiScanScratch)
     : world.actors;
   const sourceTier = actor.tier ?? 0;
+  const checkLockedSeam = world.seamlessSurfaceActive && !!world.seamless?.hasMountedLockedGateOrPocket;
+  const actorSeamlessReg = checkLockedSeam ? world.seamless!.regionIdAt(actor.pos.x, actor.pos.y) : undefined;
   for (let ri = 0; ri < roster.length; ri++) {
     const e = roster[ri];
     if (e.dead || e.untargetable || e.downed) continue;
@@ -2269,7 +2271,7 @@ function acquireTarget(
       Math.abs(angleDiff(actor.facing, angleTo(actor.pos, e.pos))) < arcHalf,
       rearMul);
     if (d > reach) continue;
-    if (world.seamlessSurfaceActive && world.isLockedSeamBetweenActors(actor, e)) continue;
+    if (checkLockedSeam && world.isLockedSeamBetweenActors(actor, e, actorSeamlessReg)) continue;
     if (losGated && !world.losCached(actor, e)) continue;
     if (e.taunt && d < tauntBest) { tauntBest = d; tauntTarget = e; }
     let score = scoreTarget(prefer, actor, e, d);

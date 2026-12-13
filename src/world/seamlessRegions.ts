@@ -455,6 +455,7 @@ export class SeamlessAtlasLayout {
   readonly seams = new Map<string, SeamCrossing>();
   private seamsByZone = new Map<string, SeamCrossing[]>();
   private corridorSeams: { seam: SeamCrossing; minX: number; minY: number; maxX: number; maxY: number }[] | null = null;
+  private lastEnsureTopoHash = -1;
   private worldSeed: number;
   private surfaceSeed: number;
 
@@ -473,6 +474,7 @@ export class SeamlessAtlasLayout {
     this.seams.clear();
     this.seamsByZone.clear();
     this.corridorSeams = null;
+    this.lastEnsureTopoHash = -1;
     this.zoneBlendMemo.clear();
   }
 
@@ -746,12 +748,86 @@ export class SeamlessAtlasLayout {
     return changed;
   }
 
+  private computeEnsureTopoHash(zoneMap: Record<string, ZoneDef>): number {
+    let h = 0x811c9dc5;
+    let count = 0;
+    for (const id in zoneMap) {
+      const z = zoneMap[id];
+      if (!z) continue;
+      count++;
+      let zh = id.length;
+      if (zh > 0) zh = Math.imul(zh ^ id.charCodeAt(0), 0x01000193) ^ id.charCodeAt(zh - 1);
+      zh = Math.imul(zh ^ (z.veiled ? 3 : 1), 0x01000193);
+      zh = Math.imul(zh ^ (z.seamlessSeat ? (z.seamlessSeat.w * 31 + z.seamlessSeat.h) : 0), 0x01000193);
+      zh = Math.imul(zh ^ ((z.size.w << 12) ^ z.size.h), 0x01000193);
+      const exs = z.exits;
+      zh = Math.imul(zh ^ exs.length, 0x01000193);
+      for (let i = 0; i < exs.length; i++) {
+        const to = exs[i].to;
+        const tl = to.length;
+        const tc = tl > 0 ? ((to.charCodeAt(0) << 8) ^ to.charCodeAt(tl - 1) ^ tl) : 0;
+        zh = Math.imul(zh ^ tc, 0x01000193);
+      }
+      // Commutative fold so object key enumeration order cannot perturb the hash
+      h = (h + (zh >>> 0)) | 0;
+    }
+    return ((Math.imul(h, 0x01000193) ^ count) >>> 0);
+  }
+
+  private syncExistingSeamLockState(
+    existing: SeamCrossing,
+    aDef: ZoneDef,
+    bDef: ZoneDef,
+    locked: boolean,
+  ): void {
+    existing.locked = locked;
+    if (!existing.gateKind) {
+      const hasHoldfast = aDef.exits.some(e => e.to === bDef.id && !!e.lock)
+        || bDef.exits.some(e => e.to === aDef.id && !!e.lock);
+      const hasBountyPassage = aDef.complex?.bountyPassage?.to === bDef.id
+        || bDef.complex?.bountyPassage?.to === aDef.id;
+      if (hasHoldfast) existing.gateKind = 'holdfast';
+      else if (hasBountyPassage) existing.gateKind = 'bounty_passage';
+      else if (locked) existing.gateKind = 'seal';
+    }
+    if (existing.style === 'sealed_gate' && !locked) {
+      existing.style = existing.gateKind ? 'chokepoint_pass' : this.rollUnlockedStyle(aDef, bDef, existing.key);
+      existing.archetype = resolveTransitionArchetype(aDef, bDef, existing.style);
+    } else if (locked && existing.style !== 'sanctuary_gate') {
+      existing.style = 'sealed_gate';
+    }
+  }
+
   /** Seat any newly charted surface ZoneDefs reachable from START_ZONE (or
    *  floating/directed surface zones) without moving already-seated regions.
    *  Uses concentric planar map-anchored multi-neighbor placement so shared
    *  borders align flush across graph cycles instead of drifting apart. */
   ensureSeats(zoneMap: Record<string, ZoneDef>, isLinkLocked?: (from: ZoneDef, e: ZoneExitDef, idx: number) => boolean): RegionSeatRect[] {
     const placedNew: RegionSeatRect[] = [];
+    if (this.seats.size > 0 && this.lastEnsureTopoHash >= 0 && this.computeEnsureTopoHash(zoneMap) === this.lastEnsureTopoHash) {
+      if (isLinkLocked) {
+        for (const existing of this.seams.values()) {
+          const aDef = zoneMap[existing.aId];
+          const bDef = zoneMap[existing.bId];
+          if (!aDef || !bDef) continue;
+          let locked = false;
+          for (let i = 0; i < aDef.exits.length; i++) {
+            const ex = aDef.exits[i];
+            if (ex.to === bDef.id && !ex.crossDim && isLinkLocked(aDef, ex, i)) { locked = true; break; }
+          }
+          if (!locked) {
+            for (let i = 0; i < bDef.exits.length; i++) {
+              const bx = bDef.exits[i];
+              if (bx.to === aDef.id && !bx.crossDim && isLinkLocked(bDef, bx, i)) { locked = true; break; }
+            }
+          }
+          if (locked !== existing.locked) {
+            this.syncExistingSeamLockState(existing, aDef, bDef, locked);
+          }
+        }
+      }
+      return placedNew;
+    }
     let townResized = false;
     const town = zoneMap[START_ZONE];
     if (town) siteZoneExits(town);
@@ -928,6 +1004,7 @@ export class SeamlessAtlasLayout {
 
     // Rebuild/update seam descriptors for all linked seated pairs.
     this.syncAllSeams(zoneMap, isLinkLocked, townResized ? true : placedNew);
+    this.lastEnsureTopoHash = this.computeEnsureTopoHash(zoneMap);
     return placedNew;
   }
 
@@ -993,22 +1070,7 @@ export class SeamlessAtlasLayout {
           }
           this.putSeam(pk, seam);
         } else {
-          existing.locked = locked;
-          if (!existing.gateKind) {
-            const hasHoldfast = aDef.exits.some(e => e.to === bDef.id && !!e.lock)
-              || bDef.exits.some(e => e.to === aId && !!e.lock);
-            const hasBountyPassage = aDef.complex?.bountyPassage?.to === bDef.id
-              || bDef.complex?.bountyPassage?.to === aId;
-            if (hasHoldfast) existing.gateKind = 'holdfast';
-            else if (hasBountyPassage) existing.gateKind = 'bounty_passage';
-            else if (locked) existing.gateKind = 'seal';
-          }
-          if (existing.style === 'sealed_gate' && !locked) {
-            existing.style = existing.gateKind ? 'chokepoint_pass' : this.rollUnlockedStyle(aDef, bDef, pk);
-            existing.archetype = resolveTransitionArchetype(aDef, bDef, existing.style);
-          } else if (locked && existing.style !== 'sanctuary_gate') {
-            existing.style = 'sealed_gate';
-          }
+          this.syncExistingSeamLockState(existing, aDef, bDef, locked);
           if (!existing.flush && (placedNew === true || (Array.isArray(placedNew) && placedNew.length > 0))) {
             const hitNew = placedNew === true || existing.corridorBlocked || placedNew.some(ns => {
               if (ns.zoneId === existing.aId || ns.zoneId === existing.bId) return false;
@@ -1436,10 +1498,12 @@ export class SeamlessAtlasLayout {
     };
 
     let bestX = 0, bestY = 0, bestScore = Infinity;
-    const tested = new Set<string>();
+    const tested = new Set<number>();
+    const snapUnit = SEAMLESS_CFG.snapPx;
     const consider = (x0: number, y0: number): void => {
       const sx = snapCell(x0), sy = snapCell(y0);
-      const k = `${sx},${sy}`;
+      const kx = Math.round(sx / snapUnit), ky = Math.round(sy / snapUnit);
+      const k = (((kx + 16384) & 0x7fff) << 15) | ((ky + 16384) & 0x7fff);
       if (tested.has(k)) return;
       tested.add(k);
       if (!free(sx, sy)) return;
@@ -2698,34 +2762,26 @@ export class SeamlessAtlasLayout {
     const startDepth = behindLockedGate ? thick + 66 : 18;
     const startPt = vec(mouth.x - outX * startDepth, mouth.y - outY * startDepth);
     if (!walk.isWalkable(startPt.x, startPt.y) || !walk.isWalkable(entryHub.x, entryHub.y)) return;
-    if (walk.reachable(startPt, entryHub)) return;
 
     const ix0 = seat.originPx.x + thick + 30;
     const iy0 = seat.originPx.y + thick + 30;
     const ix1 = seat.originPx.x + seat.w - thick - 30;
     const iy1 = seat.originPx.y + seat.h - thick - 30;
-    const qx = clamp(startPt.x, ix0, ix1);
-    const qy = clamp(startPt.y, iy0, iy1);
-    const maxR = Math.max(seat.w, seat.h);
-    let target: Vec2 | null = null;
-    for (let r = 60; r <= maxR && !target; r += 60) {
-      let bestD2 = Infinity;
-      for (let off = -r; off <= r; off += 60) {
-        const cands: [number, number][] = [
-          [qx + off, qy - r], [qx + off, qy + r],
-          [qx - r, qy + off], [qx + r, qy + off],
-        ];
-        for (let ci = 0; ci < 4; ci++) {
-          const px = cands[ci][0], py = cands[ci][1];
-          if (px < ix0 || px > ix1 || py < iy0 || py > iy1) continue;
-          if (!walk.isWalkable(px, py) || walk.ownerAt(px, py) !== ownerId) continue;
-          if (!walk.reachable(vec(px, py), entryHub)) continue;
-          const d2 = (px - startPt.x) * (px - startPt.x) + (py - startPt.y) * (py - startPt.y);
-          if (d2 < bestD2) { bestD2 = d2; target = vec(px, py); }
-        }
-      }
-    }
-    if (!target) target = entryHub;
+    const localReach = walk.nearestReachableFromHubInRect(
+      startPt,
+      entryHub,
+      seat.originPx.x - 160,
+      seat.originPx.y - 160,
+      seat.originPx.x + seat.w + 160,
+      seat.originPx.y + seat.h + 160,
+      ix0,
+      iy0,
+      ix1,
+      iy1,
+      ownerId,
+    );
+    if (localReach.connected) return;
+    const target: Vec2 = localReach.nearest ?? entryHub;
     const approachHw = Math.max(54, Math.min(72, Math.round(halfW * 0.72)));
     walk.carveCorridor(startPt.x, startPt.y, target.x, target.y, approachHw, 'ground', ownerId, true);
     if (liveDoodads && liveDoodads.length) {

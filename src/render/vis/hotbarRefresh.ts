@@ -58,10 +58,18 @@ function emptySlotMemory(): SlotMemory {
 
 const clamp01 = (n: number): number => (n <= 0 ? 0 : n >= 1 ? 1 : n);
 
+const refreshColorMemo = new Map<string, string>();
+
 /** Lift dark shadow/blood Art colors enough to read cleanly as light against
  *  the hotbar's dark frame while keeping bright elemental inks untouched. */
 export function hotbarRefreshColor(artColor: string, frameBg = '#101018'): string {
-  return contrastGuard(artColor, frameBg, VIS_CFG.hotbar.refresh.contrast, 'lighter');
+  const key = `${artColor}|${frameBg}`;
+  let hit = refreshColorMemo.get(key);
+  if (hit !== undefined) return hit;
+  hit = contrastGuard(artColor, frameBg, VIS_CFG.hotbar.refresh.contrast, 'lighter');
+  if (refreshColorMemo.size >= 128) refreshColorMemo.delete(refreshColorMemo.keys().next().value!);
+  refreshColorMemo.set(key, hit);
+  return hit;
 }
 
 /** Per-seat, zero-allocation render state machine that detects when a hotbar
@@ -476,6 +484,33 @@ function sampleHotbarHalfBorderPoint(
   return out;
 }
 
+const borderGlowSpriteMemo = new Map<string, HTMLCanvasElement>();
+
+function getBorderGlowSprite(coreColor: string, glowColor: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${coreColor}|${glowColor}`;
+  let hit = borderGlowSpriteMemo.get(key);
+  if (hit) return hit;
+  const size = 64;
+  const half = size * 0.5;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const gCtx = c.getContext('2d');
+  if (!gCtx || typeof gCtx.createRadialGradient !== 'function') return null;
+  const g = gCtx.createRadialGradient(half, half, 0, half, half, half);
+  g.addColorStop(0, withAlpha(coreColor, 0.48));
+  g.addColorStop(0.45, withAlpha(glowColor, 0.20));
+  g.addColorStop(1, withAlpha(glowColor, 0));
+  gCtx.fillStyle = g;
+  gCtx.beginPath();
+  gCtx.arc(half, half, half, 0, Math.PI * 2);
+  gCtx.fill();
+  if (borderGlowSpriteMemo.size >= 64) borderGlowSpriteMemo.delete(borderGlowSpriteMemo.keys().next().value!);
+  borderGlowSpriteMemo.set(key, c);
+  return c;
+}
+
 function drawEllipticalBorderGlow(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -487,7 +522,17 @@ function drawEllipticalBorderGlow(
   strength: number,
 ): void {
   if (strength <= 0.01 || rx <= 0.5 || ry <= 0.5) return;
-  if (typeof ctx.createRadialGradient === 'function' && typeof ctx.scale === 'function') {
+  const spr = typeof ctx.drawImage === 'function' && typeof ctx.scale === 'function'
+    ? getBorderGlowSprite(coreColor, glowColor)
+    : null;
+  if (spr) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.globalAlpha *= clamp01(strength);
+    ctx.drawImage(spr, -rx, -rx, rx * 2, rx * 2);
+    ctx.restore();
+  } else if (typeof ctx.createRadialGradient === 'function' && typeof ctx.scale === 'function') {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, ry / rx);

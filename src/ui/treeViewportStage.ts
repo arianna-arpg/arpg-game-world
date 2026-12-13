@@ -221,6 +221,17 @@ let enamelSheenPath: Path2D | null = null;
 let tearFieldLut: Float32Array | null = null;
 let mistTileCanvas: HTMLCanvasElement | null = null;
 let mistTileKey = '';
+let mistTilePattern: CanvasPattern | null = null;
+let erosionPoolW = 0;
+let erosionPoolH = 0;
+let erosionHoleImg: ImageData | null = null;
+let erosionRimImg: ImageData | null = null;
+let erosionArrival = new Uint8Array(0);
+let erosionSortedIdx = new Uint32Array(0);
+const erosionCounts = new Uint32Array(256);
+const erosionOffsets = new Uint32Array(257);
+const erosionBucketMinY = new Uint16Array(256);
+const erosionBucketMaxY = new Uint16Array(256);
 let colorParseCtx: CanvasRenderingContext2D | null = null;
 const packedColorCache = new Map<string, number>();
 
@@ -754,12 +765,15 @@ export class TreeViewportStage {
     }
 
     // Subtle atmospheric folio-parchment mist over newly uncovered territory
+    const prevKey = mistTileKey;
     const mistTile = ensureMistTile(surfaceColor, raisedColor);
     if (mistTile) {
-      const pattern = ctx.createPattern(mistTile, 'repeat');
-      if (pattern) {
+      if (!mistTilePattern || mistTileKey !== prevKey) {
+        mistTilePattern = ctx.createPattern(mistTile, 'repeat');
+      }
+      if (mistTilePattern) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = pattern;
+        ctx.fillStyle = mistTilePattern;
         ctx.fillRect(0, 0, W, H);
       }
     }
@@ -856,21 +870,35 @@ export class TreeViewportStage {
       return;
     }
 
-    const holeImg = holeCtx.createImageData(mw, mh);
-    const rimImg = rimCtx.createImageData(mw, mh);
+    if (!erosionHoleImg || !erosionRimImg || erosionPoolW !== mw || erosionPoolH !== mh) {
+      erosionPoolW = mw;
+      erosionPoolH = mh;
+      erosionHoleImg = holeCtx.createImageData(mw, mh);
+      erosionRimImg = rimCtx.createImageData(mw, mh);
+    }
+    const holeImg = erosionHoleImg;
+    const rimImg = erosionRimImg;
     const holeRgba = new Uint32Array(holeImg.data.buffer);
     const rimRgba = new Uint32Array(rimImg.data.buffer);
+    holeRgba.fill(0);
+    rimRgba.fill(0);
 
     const hasCore = ix1 > ix0 && iy1 > iy0;
     const maxSpan = hasCore
       ? Math.max(16, ix0, W - ix1, iy0, H - iy1)
       : Math.max(16, Math.hypot(W * 0.5, H * 0.5));
 
-    const arrival = new Uint8Array(total);
-    const counts = new Uint32Array(256);
-    const bucketMinY = new Uint16Array(256);
+    if (erosionArrival.length < total) {
+      erosionArrival = new Uint8Array(Math.max(total, 144_000));
+      erosionSortedIdx = new Uint32Array(Math.max(total, 144_000));
+    }
+    const arrival = erosionArrival;
+    const counts = erosionCounts;
+    counts.fill(0);
+    const bucketMinY = erosionBucketMinY;
     bucketMinY.fill(65535);
-    const bucketMaxY = new Uint16Array(256);
+    const bucketMaxY = erosionBucketMaxY;
+    bucketMaxY.fill(0);
     const tear = ensureTearField();
     let maxBucket = 1;
 
@@ -908,10 +936,11 @@ export class TreeViewportStage {
       }
     }
 
-    const offsets = new Uint32Array(257);
+    const offsets = erosionOffsets;
+    offsets[0] = 0;
     for (let b = 0; b < 256; b++) offsets[b + 1] = offsets[b] + counts[b];
     counts.set(offsets.subarray(0, 256));
-    const sortedIdx = new Uint32Array(total);
+    const sortedIdx = erosionSortedIdx;
     for (let i = 0; i < total; i++) sortedIdx[counts[arrival[i]]++] = i;
 
     const raisedCss = currentInterfaceTokens()['--inv-raised'] || '#132229';
