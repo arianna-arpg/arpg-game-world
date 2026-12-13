@@ -146,6 +146,7 @@ let carried: DragPayload | null = null;
 let mode: 'drag' | 'lift' = 'drag';
 let ghost: HTMLDivElement | null = null;
 let hoverEl: HTMLElement | null = null;
+let cursorEl: Element | null = null;
 let lastRawHit: Element | null | undefined = undefined;
 let pointerX = 0, pointerY = 0;
 let scrollHoverRaf = 0;
@@ -155,6 +156,8 @@ const markedCan = new Set<HTMLElement>();
 const markedSrc = new Set<HTMLElement>();
 /** Swallow the click the browser fires after a completed/cancelled drag. */
 let swallowClick = false;
+/** Swallow the contextmenu event that trails a right-click carry cancel. */
+let swallowContext = false;
 let installed = false;
 
 /** The payload currently in the air (either gesture), or null — for panels
@@ -196,9 +199,10 @@ function parseAttr(el: Element | null, attr: string): { el: HTMLElement; kind: s
  *  that control, never to the fabric. The source being such a control ITSELF
  *  (a doll-slot button) is fine — then the gesture is unambiguous. */
 const INNER_CONTROLS = 'button, input, select, textarea, a[href]';
-function ownedByInnerControl(target: EventTarget | null, sourceEl: HTMLElement): boolean {
-  const ctl = target instanceof Element ? target.closest(INNER_CONTROLS) : null;
-  return !!ctl && ctl !== sourceEl && sourceEl.contains(ctl);
+function ownedByInnerControl(target: EventTarget | null, sourceEl: HTMLElement, allowPass = false): boolean {
+  const ctl = target instanceof Element ? target.closest<HTMLElement>(INNER_CONTROLS) : null;
+  if (!ctl || ctl === sourceEl || !sourceEl.contains(ctl)) return false;
+  return !(allowPass && ctl.hasAttribute('data-drag-pass'));
 }
 
 /** Deduplicate background marks within a sweep. The hovered target and the drop read live state. */
@@ -219,10 +223,51 @@ function acceptingTarget(t: ReturnType<typeof parseAttr>): { def: DropTargetDef;
   return def?.accepts(carried, t.arg) ? { def, arg: t.arg, el: t.el } : null;
 }
 
+const PIERCE_BAG_KINDS = new Set([
+  'gearItem', 'relicTile', 'personalStashTile', 'bountyReward',
+  'sockGem', 'bagSockGem', 'rackSeat', 'artCard',
+]);
+const PIERCE_STASH_KINDS = new Set(['gearItem', 'relicTile', 'personalStashTile']);
+
+function isArtCarryPayload(p: DragPayload | null): boolean {
+  if (!p) return false;
+  if (p.kind === 'rackSeat' || p.kind === 'artCard' || p.kind === 'rackGrant') return true;
+  if (p.kind === 'gearItem') return !!(p.data as { isSkillGem?: boolean } | undefined)?.isSkillGem;
+  return false;
+}
+
+function shouldPierceHit(el: Element, p: DragPayload): boolean {
+  if (el.classList.contains('dnd-ghost') || el.closest('.dnd-ghost')) return true;
+  if (PIERCE_BAG_KINDS.has(p.kind) && el.closest('.bag-item-tile')) return true;
+  if (PIERCE_STASH_KINDS.has(p.kind) && el.closest('.stash-item-tile')) return true;
+  if (isArtCarryPayload(p) && el.closest('#skills-panel [data-drop^="gemSlot:"]')) return true;
+  return false;
+}
+
+function resolvePiercedHit(x: number, y: number, topRaw: Element | null): Element | null {
+  if (!carried || !topRaw || !shouldPierceHit(topRaw, carried)) return topRaw;
+  const stack = document.elementsFromPoint(x, y);
+  for (let i = 0; i < stack.length; i++) {
+    if (!shouldPierceHit(stack[i], carried)) return stack[i];
+  }
+  return topRaw;
+}
+
+function syncCursorEl(topRaw: Element | null): void {
+  const candidate = topRaw && !topRaw.classList.contains('panel') && topRaw.childElementCount <= 12
+    ? topRaw
+    : null;
+  if (cursorEl === candidate) return;
+  cursorEl?.removeAttribute('data-dnd-cursor');
+  cursorEl = candidate;
+  cursorEl?.setAttribute('data-dnd-cursor', '');
+}
+
 /** The accepting target under a viewport point, or null. */
 function targetAt(x: number, y: number): { def: DropTargetDef; arg: string; el: HTMLElement } | null {
   if (!carried) return null;
-  return acceptingTarget(parseAttr(document.elementFromPoint(x, y), 'data-drop'));
+  const raw = resolvePiercedHit(x, y, document.elementFromPoint(x, y));
+  return acceptingTarget(parseAttr(raw, 'data-drop'));
 }
 
 function activeDndRoots(): HTMLElement[] {
@@ -326,14 +371,19 @@ function markTargets(force: boolean): void {
 
 function hover(x: number, y: number, refresh = false): void {
   pointerX = x; pointerY = y;
-  const raw = document.elementFromPoint(x, y);
+  const topRaw = document.elementFromPoint(x, y);
+  syncCursorEl(topRaw);
+  const raw = resolvePiercedHit(x, y, topRaw);
   if (!refresh && raw === lastRawHit) return;
   lastRawHit = raw;
   const target = parseAttr(raw, 'data-drop');
   const hit = acceptingTarget(target);
-  if (hoverEl && hoverEl !== hit?.el) hoverEl.classList.remove('dnd-over');
+  if (hoverEl && hoverEl !== hit?.el) hoverEl.classList.remove('dnd-over', 'dnd-over-art');
   hoverEl = hit?.el ?? null;
-  hoverEl?.classList.add('dnd-over');
+  if (hoverEl) {
+    hoverEl.classList.add('dnd-over');
+    if (isArtCarryPayload(carried)) hoverEl.classList.add('dnd-over-art');
+  }
   ghost?.classList.toggle('miss', !hit);
   // Include refused targets so grids can paint the footprint that would be blocked.
   document.dispatchEvent(new CustomEvent('dndhover', { detail: target?.el ?? null }));
@@ -351,8 +401,10 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   domDirty = false;
   ghost?.remove();
   ghost = null;
-  hoverEl?.classList.remove('dnd-over');
+  hoverEl?.classList.remove('dnd-over', 'dnd-over-art');
   hoverEl = null;
+  cursorEl?.removeAttribute('data-dnd-cursor');
+  cursorEl = null;
   document.body.classList.remove('dnd-active');
   if (p) document.body.classList.remove(`dnd-kind-${p.kind}`);
   for (const el of markedCan) el.classList.remove('dnd-can');
@@ -428,14 +480,22 @@ function install(): void {
 
   document.addEventListener('pointerdown', (e) => {
     swallowClick = false;
+    swallowContext = false;
     if (carried) {
-      // Right-click while carrying = cancel (either gesture).
-      if (e.button === 2) { drop(null); e.preventDefault(); e.stopPropagation(); }
+      // Right-click while carrying = cancel (either gesture) and eat trailing contextmenu.
+      if (e.button === 2) {
+        drop(null);
+        swallowContext = true;
+        window.setTimeout(() => { swallowContext = false; }, 300);
+        e.preventDefault();
+        e.stopPropagation();
+      }
       return;
     }
     if (e.button !== 0 || inspectionGestureHeld()) return;
     const s = parseAttr(e.target as Element, 'data-drag');
-    if (s && SOURCES.has(s.kind) && !ownedByInnerControl(e.target, s.el)) {
+    const src = s ? SOURCES.get(s.kind) : undefined;
+    if (s && src && !ownedByInnerControl(e.target, s.el, !src.clickLift)) {
       armed = { ...s, x: e.clientX, y: e.clientY };
     }
   }, true);
@@ -465,8 +525,13 @@ function install(): void {
     // synthetic ups), so the swallow DECAYS rather than lying in wait for
     // some unrelated later click.
     swallowClick = true;
-    window.setTimeout(() => { swallowClick = false; }, 200);
+    window.setTimeout(() => { swallowClick = false; }, 0);
     drop(targetAt(e.clientX, e.clientY));
+  }, true);
+
+  document.addEventListener('pointercancel', () => {
+    armed = null;
+    if (carried && mode === 'drag') drop(null);
   }, true);
 
   document.addEventListener('scroll', () => {
@@ -523,7 +588,12 @@ function install(): void {
   }, true);
 
   document.addEventListener('contextmenu', (e) => {
-    if (carried) { drop(null); e.preventDefault(); }
+    if (carried || swallowContext) {
+      swallowContext = false;
+      if (carried) drop(null);
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }, true);
 
   window.addEventListener('blur', () => drop(null));

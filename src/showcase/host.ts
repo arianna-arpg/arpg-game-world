@@ -441,6 +441,7 @@ function handleOf(m: Mount): SkillShowcaseHandle {
       m.spec = spec; m.key = key; m.shownAt = performance.now();
       m.host.removeAttribute('data-showcase-ready');
       m.host.removeAttribute(EMPTY_ATTR);
+      if (m.canvas.width && m.canvas.height) m.ctx.clearRect(0, 0, m.canvas.width, m.canvas.height);
       wake();
     },
     dispose(): void {
@@ -503,16 +504,15 @@ export function installSkillShowcases(root: HTMLElement = document.body): void {
         continue;
       }
       r.addedNodes.forEach(n => {
-        if (!relevantSubtree(n)) return;
+        if (!n.isConnected || !relevantSubtree(n)) return;
         if (n.matches(sel)) adopt(n);
         n.querySelectorAll<HTMLElement>(sel).forEach(adopt);
       });
-      r.removedNodes.forEach(n => {
-        if (!relevantSubtree(n)) return;
-        const gone = n.matches(sel) ? [n] : [];
-        n.querySelectorAll<HTMLElement>(sel).forEach(e => gone.push(e));
-        for (const el of gone) if (!el.isConnected) { const m = mounts.get(el); if (m) handleOf(m).dispose(); }
-      });
+      if (mounts.size > 0 && r.removedNodes.length > 0) {
+        for (const [el, m] of mounts) {
+          if (!el.isConnected) handleOf(m).dispose();
+        }
+      }
     }
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: [SHOWCASE_ATTR, LEVEL_ATTR, SUPPORTS_ATTR] });
 }

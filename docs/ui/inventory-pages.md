@@ -66,15 +66,26 @@ Tree surfaces use the shared `skillTreeLinkHtml` presenter: the full tree summar
 learned Arts cards open the same page. Native buttons retain keyboard activation
 and focus cues without a separate Tree chip. Each tick keeps its own tooltip;
 opening the page never spends a point. Existing tree-level and Memory unlock gates
-apply to every surface. In the `2×4` top rack, left-clicking a seated Art expands
-and scrolls to its card below, right-clicking or pressing `✕` or dragging onto a
-bag grid cell unlearns it, and dragging between seats swaps or moves keybinds.
-Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine and a
-pinned `[⌄]`/`[⌃]` toggle button with a collapsible two-column layout: collapsed
-rows show a zero-reflow marquee title and mini socket medallions, while expanded
-cards show the full static title, live output preview, level-up and tree controls,
-and a top-anchored centered Inscription conduit. Carrying or hovering an
-Inscription silently masks incompatible Arts across the rack and card list.
+apply to every surface. The `2×4` top rack and the collapsible Arts cards below
+share one unified loadout and socket contract: dragging an Art from either a rack
+seat or a lower card (collapsed or expanded, including across its title link)
+onto any rack seat or lower card moves or hot-swaps keybinds without mistaking a
+drag for a click, dragging a learned Art from either surface onto a bag grid cell
+unlearns it there (or swaps with a bag Art Memory), and right-clicking a learned
+Art on either surface (or pressing `✕` in the rack) unlearns it to the pack.
+In the `2×4` top rack, left-clicking a seated Art expands and scrolls to its card
+below. Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine
+and a pinned `[⌄]`/`[⌃]` toggle button with a collapsible two-column layout
+(quick-clicking a collapsed row expands it, and quick-clicking an expanded card's
+header outside inner buttons collapses it): collapsed rows show a zero-reflow
+marquee title and mini socket medallions, while expanded cards show the full
+static title, live output preview, level-up and tree controls, and a top-anchored
+centered Inscription conduit. Inscribed Inscriptions support press-drag and
+click-lift across sockets, Art cards, rack seats, and bag cells (including
+in-place same-Inscription upgrades on multi-socket Arts), and right-clicking any
+inscribed Inscription unsockets it back to the pack without unlearning its Art.
+Carrying or hovering an Inscription silently masks incompatible Arts across the
+rack and card list.
 
 | Concern | Authority |
 | --- | --- |

@@ -625,8 +625,26 @@ export function bindTooltips(
     lastTipTop = NaN;
     if (html !== lastTipHtml || !tip.firstChild) {
       lastTipHtml = html;
+      const existingShowcase = html.includes('data-skill-showcase=')
+        ? tip.querySelector<HTMLElement>('.skill-showcase[data-skill-showcase]')
+        : null;
       if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
       else tip.innerHTML = html;
+      if (existingShowcase) {
+        const incoming = tip.querySelector<HTMLElement>('.skill-showcase[data-skill-showcase]');
+        if (incoming && incoming !== existingShowcase) {
+          existingShowcase.className = incoming.className;
+          const styleAttr = incoming.getAttribute('style');
+          if (styleAttr !== null) existingShowcase.setAttribute('style', styleAttr);
+          else existingShowcase.removeAttribute('style');
+          for (const attr of ['data-skill-showcase', 'data-showcase-level', 'data-showcase-supports']) {
+            const val = incoming.getAttribute(attr);
+            if (val !== null) existingShowcase.setAttribute(attr, val);
+            else existingShowcase.removeAttribute(attr);
+          }
+          incoming.replaceWith(existingShowcase);
+        }
+      }
     }
     const hasRolls = html.includes('tt-roll-range') && !!tip.querySelector('.tt-roll-range');
     tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());

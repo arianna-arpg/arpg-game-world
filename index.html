@@ -1513,14 +1513,7 @@
        too), red is refused. The hovered cell's own gold wash stands down for
        gear carries: the footprint IS the mark. */
     .dnd-ghost.bare { padding: 0; border: none; background: none; box-shadow: none; border-radius: 0; }
-    body.dnd-kind-gearItem .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-gearItem .stash-item-tile, body.dnd-kind-relicTile .stash-item-tile,
-    body.dnd-kind-relicTile .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-personalStashTile .stash-item-tile, body.dnd-kind-personalStashTile .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-bountyReward .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-sockGem .bag-item-tile, body.dnd-kind-bagSockGem .bag-item-tile, body.dnd-kind-rackSeat .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over,
-    body.dnd-kind-sockGem [data-cell].dnd-over, body.dnd-kind-bagSockGem [data-cell].dnd-over, body.dnd-kind-rackSeat [data-cell].dnd-over { outline: none; background: #16131d; }
+    [data-cell].dnd-over { outline: none; background: var(--inv-cell-fill, #16131d); }
     /* An overhanging preview ends at the board edge. The inventory frame owns scrolling. */
     [data-bag-grid]:has(> .bag-landing:not([hidden])) { overflow: clip; }
     .bag-landing { position: absolute; pointer-events: none; box-sizing: border-box; border-radius: 3px; z-index: 2; }
@@ -1542,15 +1535,9 @@
        but a full-viewport outline would be absurd — there, the ghost chip's
        lit/miss border IS the affordance. */
     #game.dnd-can, #game.dnd-over { outline: none; background: none; }
-    /* Scope grabbing cursor to interactive HTML surfaces without mutating body's
-       inherited cursor or walking #passive-tree's 50k+ SVG subtree. */
-    body.dnd-active #game,
-    body.dnd-active .panel:not(#passive-tree),
-    body.dnd-active .panel:not(#passive-tree) :is(button, a, select, summary, input, label, .bag-item-tile, .stash-item-tile, .dnd-can, .dnd-src, .dnd-over, .panel-x, .build-ribbon, .gem-chip, .skill-entry, .b-row),
-    body.dnd-active .folio-strip,
-    body.dnd-active .folio-strip button,
-    body.dnd-active #passive-tree > :is(.panel-x, h2, .tree-tools),
-    body.dnd-active #passive-tree .tree-tools :is(button, input, label) {
+    /* Point-scoped grabbing cursor on the hovered leaf element (`[data-dnd-cursor]`)
+       so drag lift/drop never invalidates thousands of panel or SVG descendants. */
+    [data-dnd-cursor] {
       cursor: var(--cursor-grabbing, grabbing) !important;
     }
     #account-screen {
