@@ -27,6 +27,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'vite';
 import { projectCollection } from './site-collection-data.mjs';
 import { projectVocationTrees } from './site-vocation-data.mjs';
 import { makeIconResolver } from './site-icon-data.mjs';
@@ -206,6 +207,17 @@ function normClass(c: Record<string, any>) {
 // make each hover surface a DIFFERENT set of facts — the variety the showcase
 // is built on. No `raw`: tilesets carry huge pack tables the site never needs.
 // ---------------------------------------------------------------------------
+const AMBIENT_FX_LABELS: Record<string, string> = {
+  heatHaze: 'heat haze',
+  sandDrift: 'sand drift',
+  seedDrift: 'seed drift',
+  overclouds: 'drifting clouds',
+};
+
+function formatAmbientFx(kind: string): string {
+  return AMBIENT_FX_LABELS[kind] ?? kind.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+}
+
 function normBiome(t: Record<string, any>, lore: Record<string, any>) {
   const theme = t.theme && typeof t.theme === 'object' ? t.theme : {};
   const l = (lore && lore[t.id]) || {};
@@ -217,7 +229,7 @@ function normBiome(t: Record<string, any>, lore: Record<string, any>) {
   if (theme.understory) fabrics.push('open sky');
   if (t.boundless) fabrics.push('boundless');
   const ambientFx = Array.isArray(theme.ambientFx)
-    ? uniqSorted(theme.ambientFx.map((f: any) => f && f.kind)) : [];
+    ? uniqSorted(theme.ambientFx.map((f: any) => f && f.kind && formatAmbientFx(String(f.kind)))) : [];
   return {
     id: t.id,
     title: l.title || titleize(t.id),
@@ -270,6 +282,22 @@ function normEvent(p: Record<string, any>) {
 // A unique line is {stat, kind, range:[lo,hi], local?, when?, tags?}; we
 // render the full [min–max] roll range (more evocative than a single roll).
 // ---------------------------------------------------------------------------
+function speakRangeText(text: string, stat: string, kind: string, lo: number, hi: number, fmt: Record<string, any>): string {
+  if (lo === hi && typeof fmt.speakLineText === 'function') {
+    return fmt.speakLineText(text, stat, kind, hi);
+  }
+  const minV = Math.min(lo, hi), maxV = Math.max(lo, hi);
+  const span = (a: string, b: string) => (a === b ? a : `${a}–${b}`);
+  const fmtVal = typeof fmt.formatStatValue === 'function'
+    ? (k: string, v: number) => String(fmt.formatStatValue(stat, k, v))
+    : (_k: string, v: number) => String(v);
+  return text
+    .replace(/\{v%\}/g, () => span(fmtVal('increased', minV), fmtVal('increased', maxV)))
+    .replace(/\{v0\}/g, () => span(String(Math.round(minV)), String(Math.round(maxV))))
+    .replace(/\{vf\}/g, () => span(String(Math.floor(minV)), String(Math.floor(maxV))))
+    .replace(/\{v\}/g, () => span(fmtVal(kind, minV), fmtVal(kind, maxV)));
+}
+
 function rangeLine(line: Record<string, any>, fmt: Record<string, any>): Record<string, any> {
   const lo = line.range?.[0] ?? line.value ?? 0;
   const hi = line.range?.[1] ?? line.value ?? lo;
@@ -277,10 +305,27 @@ function rangeLine(line: Record<string, any>, fmt: Record<string, any>): Record<
   const smallAbs = Math.min(aLo, aHi), bigAbs = Math.max(aLo, aHi);
   const signed = (lo + hi) < 0 ? -bigAbs : bigAbs;   // representative value → right +/−, increased/reduced
   let text: string;
-  if (typeof fmt.formatModLine !== 'function') {
+  if (typeof line.text === 'string' && line.text.trim()) {
+    text = speakRangeText(line.text, line.stat, line.kind, lo, hi, fmt);
+  } else if (typeof fmt.formatModLine !== 'function') {
     text = `${line.stat} ${lo}..${hi}`;              // degrade gracefully if the describer isn't importable
   } else if (lo === hi) {
     text = fmt.formatModLine(line, hi);
+  } else if (typeof line.stat === 'string' && line.stat.startsWith('skillgrant_') && line.kind === 'flat') {
+    const loLvl = Math.max(1, Math.floor(Math.min(lo, hi)));
+    const hiLvl = Math.max(1, Math.floor(Math.max(lo, hi)));
+    const full = String(fmt.formatModLine(line, hiLvl));
+    text = loLvl === hiLvl
+      ? full
+      : full
+        .replace(`Level ${hiLvl}`, `Level ${loLvl}–${hiLvl}`)
+        .replace(`+${hiLvl} levels`, `+${loLvl}–${hiLvl} levels`);
+  } else if (lo < 0 && hi < 0 && line.kind === 'flat') {
+    const minNeg = Math.min(lo, hi), maxNeg = Math.max(lo, hi);
+    const full = String(fmt.formatModLine(line, minNeg));
+    const minStr = String(fmt.formatStatValue(line.stat, 'flat', Math.abs(minNeg)));
+    const maxStr = String(fmt.formatStatValue(line.stat, 'flat', Math.abs(maxNeg)));
+    text = minStr === maxStr ? full : full.replace(`−${minStr}`, `−${minStr} to −${maxStr}`);
   } else {
     // formatModLine renders a 'link' value with kind 'more' (as a %) and an
     // 'override' with 'flat' — format the endpoints the SAME way, or the splice
@@ -289,7 +334,7 @@ function rangeLine(line: Record<string, any>, fmt: Record<string, any>): Record<
     const full = fmt.formatModLine(line, signed);     // e.g. "+7 Fire Damage"
     const bigStr = fmt.formatStatValue(line.stat, vkind, bigAbs);
     const smallStr = fmt.formatStatValue(line.stat, vkind, smallAbs);
-    text = full.replace(bigStr, `${smallStr}–${bigStr}`); // "+4–7 Fire Damage"
+    text = smallStr === bigStr ? full : full.replace(bigStr, `${smallStr}–${bigStr}`); // "+4–7 Fire Damage"
   }
   return {
     text, stat: line.stat, kind: line.kind, min: lo, max: hi,
@@ -298,15 +343,125 @@ function rangeLine(line: Record<string, any>, fmt: Record<string, any>): Record<
   };
 }
 
+function titleCaseId(id: string): string {
+  return id.split(/[_-]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function collapseChoiceTexts(texts: string[], optIds: string[], isFollowupLine: boolean): string | null {
+  if (texts.length === 0) return null;
+  if (texts.every((t) => t === texts[0])) return texts[0];
+
+  // 1. Option-ID token template match (e.g. fire / cold / lightning / chaos)
+  if (optIds.every((id) => /^[a-z]+$/i.test(id))) {
+    const templates = texts.map((t, i) => {
+      const escId = optIds[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`\\b${escId}\\b`, 'gi');
+      return re.test(t) ? t.replace(re, '{OPT}') : null;
+    });
+    if (templates.every((tpl) => tpl && tpl === templates[0])) {
+      const choicesLabel = `(${optIds.map(titleCaseId).join(' / ')})`;
+      let count = 0;
+      const collapsed = templates[0]!.replace(/\{OPT\}/g, () => {
+        count++;
+        if (isFollowupLine) return `matching ${choicesLabel}`;
+        return count === 1 ? choicesLabel : 'that';
+      });
+      return isFollowupLine ? collapsed : `Rolls one: ${collapsed}`;
+    }
+  }
+
+  // 2. Word-boundary common prefix + suffix factoring
+  let pref = texts[0];
+  for (const t of texts.slice(1)) {
+    let i = 0;
+    while (i < pref.length && i < t.length && pref[i] === t[i]) i++;
+    pref = pref.slice(0, i);
+  }
+  const lastBoundary = pref.lastIndexOf(' ');
+  pref = lastBoundary >= 0 ? pref.slice(0, lastBoundary + 1) : '';
+
+  let suff = texts[0].slice(pref.length);
+  for (const t of texts.slice(1)) {
+    const rem = t.slice(pref.length);
+    let i = 0;
+    while (i < suff.length && i < rem.length && suff[suff.length - 1 - i] === rem[rem.length - 1 - i]) i++;
+    suff = i > 0 ? suff.slice(suff.length - i) : '';
+  }
+  if (suff && !/^[\s,;.)]/.test(suff)) {
+    const nextSpace = suff.indexOf(' ');
+    suff = nextSpace >= 0 ? suff.slice(nextSpace) : '';
+  }
+
+  const middles = texts.map((t) => t.slice(pref.length, t.length - suff.length).trim());
+  if (middles.every((m) => m.length > 0 && m.length <= 48)) {
+    return `${isFollowupLine ? '' : 'Rolls one: '}${pref}(${middles.join(' / ')})${suff}`;
+  }
+  return null;
+}
+
+function choiceMods(u: Record<string, any>, fmt: Record<string, any>): Record<string, any>[] {
+  if (!Array.isArray(u.choices) || u.choices.length === 0) return [];
+  const groups = u.choices as Array<{ id: string; uniqueBy?: string; options: Array<{ id: string; weight: number; lines: any[] }> }>;
+
+  // Multi-slot combinatorial inscription pools (e.g. The Rote Hand)
+  const allNonEmptyLines = groups.flatMap((g) => g.options.flatMap((o) => o.lines ?? []));
+  if (
+    allNonEmptyLines.length > 16
+    && allNonEmptyLines.every((ln) => typeof ln.stat === 'string' && ln.stat.startsWith('slotgraft_'))
+  ) {
+    const minSlots = groups.filter((g) => !g.options.some((o) => !o.lines || o.lines.length === 0)).length;
+    const maxSlots = groups.length;
+    const sample = allNonEmptyLines[0];
+    const loLvl = Math.max(1, Math.floor(sample.range?.[0] ?? 1));
+    const hiLvl = Math.max(1, Math.floor(sample.range?.[1] ?? loLvl));
+    const lvlStr = loLvl === hiLvl ? String(loLvl) : `${loLvl}–${hiLvl}`;
+    const slotStr = minSlots === maxSlots ? `${maxSlots}` : `${Math.max(1, minSlots)}–${maxSlots}`;
+    return [{
+      text: `Inscribes ${slotStr} random Art ${maxSlots === 1 ? 'Slot' : 'Slots'} with a random Level ${lvlStr} Inscription`,
+      stat: sample.stat, kind: sample.kind, min: minSlots, max: maxSlots,
+      local: false, when: null, tags: null,
+    }];
+  }
+
+  const out: Record<string, any>[] = [];
+  for (const group of groups) {
+    const opts = (group.options ?? []).filter((o) => (o.weight ?? 1) > 0 && Array.isArray(o.lines) && o.lines.length > 0);
+    if (!opts.length) continue;
+    const lineCount = opts[0].lines.length;
+    if (opts.length <= 8 && opts.every((o) => o.lines.length === lineCount)) {
+      const optIds = opts.map((o) => String(o.id ?? ''));
+      for (let li = 0; li < lineCount; li++) {
+        const rendered = opts.map((o) => rangeLine(o.lines[li], fmt));
+        const collapsed = collapseChoiceTexts(rendered.map((r) => r.text), optIds, li > 0);
+        const sample = rendered[0];
+        out.push({
+          ...sample,
+          text: collapsed ?? `Rolls one: ${rendered.map((r) => r.text).join(' · ')}`,
+          tags: null,
+        });
+      }
+    } else {
+      const sample = rangeLine(opts[0].lines[0], fmt);
+      out.push({
+        ...sample,
+        text: `Rolls 1 of ${opts.length} random variant modifiers`,
+        tags: null,
+      });
+    }
+  }
+  return out;
+}
+
 function normUnique(u: Record<string, any>, bases: Record<string, any>, fmt: Record<string, any>) {
   const base = bases?.[u.baseId];
+  const baseMods = Array.isArray(u.lines) ? u.lines.map((ln: any) => rangeLine(ln, fmt)) : [];
   return {
     id: u.id, name: u.name ?? u.id, kind: 'unique',
     icon: iconFor('unique', u.id),
     baseId: u.baseId ?? null, baseName: base?.name ?? u.baseId ?? null,
     category: base?.category ?? null,
     flavor: u.flavor ?? '', minIlvl: u.minIlvl ?? null,
-    mods: Array.isArray(u.lines) ? u.lines.map((ln: any) => rangeLine(ln, fmt)) : [],
+    mods: [...baseMods, ...choiceMods(u, fmt)],
     raw: u,
   };
 }
@@ -332,6 +487,22 @@ async function main() {
     catch (e) { log(`WARN: could not import ${rel}:`, (e as Error).message); return {}; }
   };
 
+  // Match main.ts's startup registrations BEFORE booting the full sim engine,
+  // so bundledLooks captures the static look roster before commanders.ts grafts
+  // runtime looks onto LOOKS.
+  const looks = (await load('src/data/looks.ts') as any).LOOKS ?? {};
+  const bundledLooks = new Set(Object.keys(looks));
+  await load('src/data/commanders.ts');
+  const runtimeLooks = Object.fromEntries(Object.entries(looks).filter(([id]) => !bundledLooks.has(id)));
+
+  // Boot the full engine & data registries (containers, seatlaw, combos, procs,
+  // companion grants, doctrines, attunements, status families, victim scopes)
+  // so every STAT_DEFS and DERIVED_GAUGES label matches the live game.
+  const arenaMod = await load('src/sim/arena.ts');
+  if (typeof (arenaMod as any).bootSimEngine === 'function') (arenaMod as any).bootSimEngine();
+  await load('src/data/containers.ts');
+  await load('src/data/sheet.ts');
+
   const skillsMod   = await load('src/data/skills.ts');
   const supportsMod = await load('src/data/supports.ts');
   const monstersMod = await load('src/data/monsters.ts');
@@ -344,18 +515,9 @@ async function main() {
   const vocationsMod = await load('src/data/vocations.ts');
   const choicesMod = await load('src/data/passiveChoices.ts');
   const statsMod = await load('src/engine/stats.ts');
-  const itemsFmt    = await load('src/engine/items.ts');   // formatModLine / formatStatValue / statLabel
-  // status.ts registers the generated apply_/damageVs_/minionApply_<status>
-  // stat families into the shared STAT_DEFS at load — import it (side effect
-  // only) so those unique lines get real labels instead of raw stat ids.
+  const victimMod = await load('src/engine/victim.ts');
+  const itemsFmt    = await load('src/engine/items.ts');   // formatModLine / formatStatValue / statLabel / formatSkillTag
   await load('src/engine/status.ts');
-
-  // Match main.ts's startup registrations: six commander skills and their
-  // creatures are real catalogue entries, even though they cannot drop as gems.
-  const looks = (await load('src/data/looks.ts') as any).LOOKS ?? {};
-  const bundledLooks = new Set(Object.keys(looks));
-  await load('src/data/commanders.ts');
-  const runtimeLooks = Object.fromEntries(Object.entries(looks).filter(([id]) => !bundledLooks.has(id)));
 
   // ---- skills & supports -------------------------------------------------
   const skills = toList(pick(skillsMod, ['SKILLS', 'skills'], 'skills'), 'SKILLS')
@@ -421,6 +583,29 @@ async function main() {
     ? { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
     : null;
 
+  const passiveStatLabels: Record<string, string> = {};
+  const passiveTagLabels: Record<string, string> = {};
+  const capFirst = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  for (const n of nodes) {
+    for (const m of (n.mods ?? [])) {
+      for (const s of [m.stat, m.fromStat]) {
+        if (typeof s === 'string' && s && !passiveStatLabels[s]) {
+          const rawLbl = typeof (itemsFmt as any).statLabel === 'function' ? String((itemsFmt as any).statLabel(s)) : s;
+          passiveStatLabels[s] = capFirst(rawLbl);
+        }
+      }
+      for (const t of (m.tags ?? [])) {
+        if (typeof t === 'string' && t && !passiveTagLabels[t]) {
+          if (t.startsWith('vs:') && typeof (victimMod as any).victimConditionLabel === 'function') {
+            passiveTagLabels[t] = String((victimMod as any).victimConditionLabel(t.slice(3)));
+          } else if (typeof (itemsFmt as any).formatSkillTag === 'function') {
+            passiveTagLabels[t] = String((itemsFmt as any).formatSkillTag(t));
+          }
+        }
+      }
+    }
+  }
+
   const passives = {
     nodes: nodes.map((n) => ({
       id: n.id, name: n.name ?? n.id, description: n.description ?? '',
@@ -433,6 +618,8 @@ async function main() {
     adjacency,
     starts,
     bounds,
+    statLabels: passiveStatLabels,
+    tagLabels: passiveTagLabels,
   };
 
   // ---- uniques (named legendary items — the showcase headline) -----------
@@ -482,6 +669,15 @@ async function main() {
   writeJson('passives.json', passives);
   writeJson('uniques.json', uniques);
   writeJson('collection.json', projectCollection({ skills, supports, uniques }), true);
+  // Keep the optional vector vocabulary out of the compact landing JSON.
+  // Build only the shared painters and recipes, never the game or its images.
+  await build({
+    configFile: false, publicDir: false, logLevel: 'error',
+    build: {
+      outDir: OUT, emptyOutDir: false,
+      lib: { entry: path.join(ROOT, 'scripts/site-icon-drawings.ts'), formats: ['es'], fileName: () => 'icon-drawings.js' },
+    },
+  });
   const vocationTrees = projectVocationTrees({
     vocations: (vocationsMod as any).VOCATIONS, nodes, adjacency,
     attributes: (statsMod as any).ATTRIBUTES, choices: choicesMod,

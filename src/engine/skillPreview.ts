@@ -1,4 +1,5 @@
 import { summonArtIds } from './summonArtsSpec';
+import { CHARGE_DEFS, chargeSingularLabel } from './charges';
 // ---------------------------------------------------------------------------
 // THE PREVIEW FABRIC — what a skill does FOR THIS BUILD, right now.
 //
@@ -305,14 +306,18 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
   const cc = instanceChargeCost(inst);
   if (cc) {
+    const cName = chargeSingularLabel(cc.charge);
     const ccAmt = cc.amount === 'all'
-      ? `All ${cc.charge} charges${cc.optional ? ' (optional)' : ''}`
-      : `${cc.amount} ${cc.charge} charge${cc.amount === 1 ? '' : 's'}${cc.optional ? ' (optional)' : ''}`;
+      ? `All ${cName} charges${cc.optional ? ' (optional)' : ''}`
+      : `${cc.amount} ${cName} charge${cc.amount === 1 ? '' : 's'}${cc.optional ? ' (optional)' : ''}`;
     const ccNotes: string[] = [];
     if (cc.damagePerCharge) ccNotes.push(`+${pct(cc.damagePerCharge)} more damage per charge`);
     if (cc.projectilesPerCharge) ccNotes.push(`+${cc.projectilesPerCharge} projectile${cc.projectilesPerCharge === 1 ? '' : 's'} per charge`);
     if (cc.repeatsPerCharge) ccNotes.push(`+${cc.repeatsPerCharge} repeat${cc.repeatsPerCharge === 1 ? '' : 's'} per charge`);
-    push('chargeCost', ['stat/chargeCap', 'stat/damage'], 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
+    const ccTopics: [string, ...string[]] = CHARGE_DEFS[cc.charge]
+      ? ['charge/' + cc.charge, 'stat/chargeCap_' + cc.charge, 'stat/chargeCap', 'stat/damage']
+      : ['stat/chargeCap', 'stat/damage'];
+    push('chargeCost', ccTopics, 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
   }
   const gSpec = caster.gaugeSpecOf(inst);
   const gEff = caster.gaugeEff(inst);
@@ -827,9 +832,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
   const disSpec = instanceDischarge(inst);
   if (disSpec) {
-    push('discharge', ['rule/staticDischarge', 'stat/chargeCap', 'stat/aoeRadius'], 'Static discharge',
+    const disTopics: [string, ...string[]] = CHARGE_DEFS[disSpec.charge]
+      ? ['rule/staticDischarge', 'charge/' + disSpec.charge, 'stat/chargeCap_' + disSpec.charge, 'stat/chargeCap', 'stat/aoeRadius']
+      : ['rule/staticDischarge', 'stat/chargeCap', 'stat/aoeRadius'];
+    push('discharge', disTopics, 'Static discharge',
       `${pct(disSpec.damageScale ?? 0.6)} every ${secs(disSpec.interval)}`, 'headline',
-      `spends 1 ${disSpec.charge} · range ${Math.round(disSpec.range * get('aoeRadius'))}${disSpec.intervalPerCharge ? ` (−${secs(disSpec.intervalPerCharge)}/charge)` : ''}`);
+      `spends 1 ${chargeSingularLabel(disSpec.charge)} · range ${Math.round(disSpec.range * get('aoeRadius'))}${disSpec.intervalPerCharge ? ` (−${secs(disSpec.intervalPerCharge)}/charge)` : ''}`);
   }
 
   // ---- statuses this cast can inflict --------------------------------------

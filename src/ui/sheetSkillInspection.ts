@@ -7,7 +7,7 @@ import { grimoireForm, instanceDelivery, instanceSummon, summonCrewOf, type Skil
 import { previewMechanics, skillMechanics, skillReferenceKey } from '../meta/mechanics';
 import { esc } from './dom';
 import { inspectionLink as link } from './inspectableTooltips';
-import { mechanicLinks, mechanicText } from './mechanicReference';
+import { mechanicLinks, mechanicProse, mechanicText } from './mechanicReference';
 import type { TooltipContent } from './tooltip';
 
 export interface SkillInspection {
@@ -35,7 +35,9 @@ function measuredSkill(body: NonNullable<SummonedRoster['selected']>, ability: S
   const readout = dps !== undefined ? '≈ ' + format(dps) + ' hit DPS'
     : view.averageDirectHit !== undefined ? format(view.averageDirectHit) + ' avg. hit' : '';
   const hit = view.averageDirectHit;
-  topics.set(key, {title:esc(name), description:`<p>${esc(ability.description)}</p>`
+  const def = SKILLS[ability.id];
+  const related = def ? skillMechanics(def) : [];
+  topics.set(key, {title:esc(name), description:`<p>${mechanicProse(ability.description, related)}</p>`
     + (hit !== undefined ? `<p>${format(hit)} average damage per direct hit · ${link('basis','before defenses')}</p>` : '')
     + rowList(view.rows, key, topics), meta:[esc(body.name)+' · Art level '+ability.level,mechanicLinks([skillReferenceKey(ability.id)])].filter(Boolean).join(' · ')});
   const utility = view.rows.find(row => row.key === 'absorb' || row.key.startsWith('buff_') || row.key === 'minionCap');
@@ -75,7 +77,8 @@ export function skillInspection(inst: SkillInstance, preview: SkillPreview, rost
     const kit = form && summon ? summonCrewOf({...summon,monsterId:form},id=>MONSTERS[id],id=>SKILLS[id])
       : delivery.type === 'construct' && delivery.castSkillId && SKILLS[delivery.castSkillId] ? [SKILLS[delivery.castSkillId]] : [];
     const names = (Array.isArray(kit) ? kit : []).map(def => {
-      topics.set('form-skill/' + def.id, {title:esc(def.name), description:esc(def.description), meta:mechanicLinks([skillReferenceKey(def.id),...skillMechanics(def)])});
+      const related = skillMechanics(def);
+      topics.set('form-skill/' + def.id, {title:esc(def.name), description:mechanicProse(def.description, related), meta:mechanicLinks([skillReferenceKey(def.id),...related])});
       return link('form-skill/' + def.id, def.name);
     });
     if (names.length) abilities += '<p>' + names.join(' · ') + '</p>';

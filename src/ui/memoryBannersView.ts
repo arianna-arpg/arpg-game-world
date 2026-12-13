@@ -254,7 +254,7 @@ export function foundationalRepertoireVaultHtml(
     const rowPct = Math.round(item.frac * 100);
     const statusLabel = item.readyToRecall ? 'Ready to recall' : item.progressText;
     return `<div class="mb-rep-goal" title="${esc(s?.description ?? '')}">
-      <span class="mb-rep-icon" style="color:${esc(s?.color ?? '#c8aa73')}">${s ? skillIconSvg(s, 20) : '✦'}</span>
+      <span class="mb-rep-icon" style="color:${esc(s?.color ?? '#c8aa73')}">${skillIconSvg(s ?? {id:item.skillId, name:item.skillId, color:'#c8aa73'}, 20)}</span>
       <span class="mb-rep-copy">
         <span class="mb-rep-line"><b>${esc(s?.name ?? item.skillId)}</b><small>${esc(statusLabel)}</small></span>
         <span class="mb-rep-desc">${esc(item.def.summary)}</span>

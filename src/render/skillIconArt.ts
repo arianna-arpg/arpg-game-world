@@ -12,6 +12,17 @@ export interface SkillIcon {
   source: string;
   layers: IconLayer[];
 }
+
+/** Hollow Wake's ring, core and three lights. This last resort must work
+ * before any image, catalogue entry, font or painting has loaded. */
+export const DEFAULT_ABILITY_DRAWING: SkillIcon = {
+  source: 'hollow-wake/insignia',
+  layers: [
+    {path:'M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3M12 8.7A3.3 3.3 0 1 0 12 15.3A3.3 3.3 0 1 0 12 8.7M12 3V8.7M4.2 16.5L9.15 13.65M19.8 16.5L14.85 13.65',stroke:'ink',width:1.5},
+    {path:'M12 1.3A1.7 1.7 0 1 0 12 4.7A1.7 1.7 0 1 0 12 1.3M4.2 14.8A1.7 1.7 0 1 0 4.2 18.2A1.7 1.7 0 1 0 4.2 14.8M19.8 14.8A1.7 1.7 0 1 0 19.8 18.2A1.7 1.7 0 1 0 19.8 14.8',fill:'tint',stroke:'ink',width:.85},
+  ],
+};
+
 const solid = (path: string, detail?: string): IconLayer[] => [
   {path, fill:'tint', stroke:'ink', width:1.35},
   ...(detail ? [{path:detail, stroke:'ink' as const, width:1.15}] : []),
@@ -472,20 +483,40 @@ export const ICON_GESTURES = {
 export type IconGesture = keyof typeof ICON_GESTURES;
 export type IconRecipe = readonly [IconSubject, IconGesture, IconSubject?];
 
+// Grouped gestures leave different pockets of space. Place the payload once
+// in that opening instead of stamping tiny copies past the right/bottom edge.
+const groupPayload: Partial<Record<IconGesture, Stamp>> = {
+  crosscut:[12,18,.4], flurry:[9,17,.39], sequence:[14,16,.39],
+  fan:[12,15,.44], scatter:[8,16,.4], orbit:[17,16,.42],
+  infinity:[16,7,.36], triangle:[12,16,.37], echo:[14,17,.4],
+  grow:[16,16,.38], accelerate:[17,5,.36], collapse:[12,15,.4],
+  converge:[12,15,.38], chain:[12,6,.39], spread:[12,18,.39],
+  wall:[12,18,.36], rain:[10,18,.39], storm:[12,18,.38],
+  blink:[13,17,.41], horde:[19,17,.36], twin:[12,17,.4],
+  mirror:[12,17,.4], transfer:[10,17,.4], split:[12,16,.38],
+};
+
 function stamp(subject: IconSubject, [x,y,scale,degrees=0]: Stamp): IconLayer[] {
   const angle=degrees*Math.PI/180, a=Math.cos(angle)*scale, b=Math.sin(angle)*scale;
+  // Allow for a rotated 24-unit stamp and its outline before applying masks.
+  const inset = Math.min(12, 12 * (Math.abs(a) + Math.abs(b)));
+  x = Math.max(inset, Math.min(24 - inset, x));
+  y = Math.max(inset, Math.min(24 - inset, y));
   const transform: IconLayer['transform'] = [a,b,-b,a,x-12*a+12*b,y-12*b-12*a];
   return ICON_SUBJECTS[subject].map(layer => ({...layer,transform}));
 }
 
 export function composeSkillIcon(id: string, [subject,action,payload]: IconRecipe, kind: 'skills'|'supports' = 'skills'): SkillIcon {
+  if (!Object.hasOwn(ICON_GESTURES, action) || !Object.hasOwn(ICON_SUBJECTS, subject)
+    || (payload && !Object.hasOwn(ICON_SUBJECTS, payload))) return DEFAULT_ABILITY_DRAWING;
   const motion=ICON_GESTURES[action];
   const layers: IconLayer[]=[{path:motion.path,stroke:'tint',width:1.45}];
+  const group = payload && groupPayload[action];
   for(const [x,y,size,angle=0] of motion.stamps) {
-    // Two full silhouettes share the field for a creature and its equipment or
-    // a weapon and its payload. Nothing depends on a microscopic corner letter.
-    layers.push(...stamp(subject,[x-(payload?2:0),y-(payload?1:0),size*(payload ? .85 : 1),angle]));
-    if(payload) layers.push(...stamp(payload,[x+5,y+4,size*.59,0]));
+    const offset = payload && !group;
+    layers.push(...stamp(subject,[x-(offset?2:0),y-(offset?1:0),size*(payload ? .85 : 1),angle]));
+    if(offset) layers.push(...stamp(payload,[x+5,y+4,size*.59,0]));
   }
+  if (payload && group) layers.push(...stamp(payload,group));
   return {source:'hollow-wake/'+kind+'/'+id,layers};
 }

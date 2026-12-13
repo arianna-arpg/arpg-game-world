@@ -6,12 +6,14 @@ const {execFileSync}=require('node:child_process');
 app.setPath('userData',makeTempDir('hollow-site-icons-'));
 app.commandLine.appendSwitch('disable-features','CalculateNativeWinOcclusion');
 const root=path.resolve(__dirname,'../site'),types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml'};
-let requests=[],failImages=false;const checks=[];
+let requests=[],failImages=false,failDrawings=false;const checks=[];
 const server=http.createServer((req,res)=>{let name=new URL(req.url,'http://localhost').pathname;if(name.endsWith('/'))name+='index.html';requests.push(name);
  if(name==='/assets/cinema.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end('');}
  // Optional negative control: run the same hover measurements against an old script.
  if(name==='/assets/showcase.js'&&process.env.HW_HOVER_BASELINE){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(execFileSync('git',[...(process.env.HW_HOVER_GIT_DIR?['--git-dir='+process.env.HW_HOVER_GIT_DIR]:[]),'show',process.env.HW_HOVER_BASELINE+':site/assets/showcase.js']));}
  if(failImages&&name.includes('/art/icons/')){res.writeHead(503);return res.end();}
+ if(failDrawings&&name==='/data/icon-drawings.js'){res.writeHead(503);return res.end();}
+ if(name==='/qa-icon.html'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><body><script src="/assets/item-icons.js"></script>');}
  const file=path.resolve(root,'.'+name);if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
  res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});fs.createReadStream(file).pipe(res);
 });
@@ -42,6 +44,7 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
     })()`);
   }
   check('initial page requests no item images or provenance catalogue',!requests.some(p=>p.includes('/art/icons/')));
+  check('drawing module stays off the initial landing page',!requests.includes('/data/icon-drawings.js'));
   await js('document.querySelector(".collection").scrollIntoView({behavior:"instant",block:"center"});true');
   await until('document.querySelectorAll(".hwsc-rack .hw-icon.is-ready").length===18');
   for(const [kind,key]of[['skill','skills'],['support','supports'],['unique','uniques']]){
@@ -108,6 +111,35 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
   check('unique search finds its canonical item base',await js('document.querySelectorAll(".card").length>0&&document.querySelectorAll(".card").length<'+uniques.length));
   for(const width of [320,390,760,1440]){win.setContentSize(width,900);await wait(100);check('database cards fit '+width,await js('document.documentElement.scrollWidth<=innerWidth'));}
   check('no page downloads the provenance manifest',!requests.some(p=>p.endsWith('/icons/manifest.json')));
+  // Simulate an arbitrarily long decode without relying on machine speed.
+  const rally=selected.find(e=>e.key==='skill:court_rally');
+  const sample=JSON.stringify({id:rally.id,icon:rally.imageSha256.slice(0,12)});
+  requests=[];
+  await win.loadURL(base+'/qa-icon.html');
+  await js(`(()=>{
+    const decode=HTMLImageElement.prototype.decode;
+    const hold=new Promise(resolve=>window.resumePainting=resolve);
+    HTMLImageElement.prototype.decode=async function(){await decode.call(this);window.decoding=true;await hold;};
+    const box=document.createElement('div');document.body.appendChild(box);
+    box.innerHTML=HWIcons.html(${sample},'skill')+HWIcons.html({id:'overload'},'skill')
+      +HWIcons.html({id:'overload'},'support')+HWIcons.html({id:'unknown'},'skill');
+    window.tiles=[...box.children];window.insignia=tiles[3].firstElementChild.innerHTML;
+    HWIcons.watch(box);HWIcons.watch(box);return true;
+  })()`);
+  await until('window.decoding && tiles.slice(0,3).every(t=>t.querySelector(".hw-icon-fallback svg g"))');
+  check('drawings stay visible until decode and distinguish overlapping IDs without paintings',
+    await js(`!tiles[0].classList.contains('is-ready')&&getComputedStyle(tiles[0].firstElementChild).visibility==='visible'
+      &&tiles[1].firstElementChild.innerHTML!==tiles[2].firstElementChild.innerHTML
+      &&tiles[3].firstElementChild.innerHTML===insignia&&!!tiles[3].querySelector('svg path')`));
+  await js('resumePainting();true');await until('tiles[0].classList.contains("is-ready")');
+  check('one shared drawing module and one image request, no per-entry image for unknown IDs',
+    requests.filter(p=>p==='/data/icon-drawings.js').length===1&&requests.filter(p=>p.endsWith('.webp')).length===1);
+  failImages=true;failDrawings=true;
+  await win.loadURL(base+'/qa-icon.html');
+  await js(`document.body.insertAdjacentHTML('beforeend',HWIcons.html(${sample},'skill'));HWIcons.watch(document.body);HWIcons.prepare().then(()=>true)`);
+  await until('!document.querySelector(".hw-icon img")');
+  check('permanent vector insignia survives both a missing drawing module and failed artwork',
+    await js(`document.querySelectorAll('.hw-icon-fallback svg path').length===2&&getComputedStyle(document.querySelector('.hw-icon-fallback')).visibility==='visible'`));
   console.log('ICONS '+checks.filter(Boolean).length+'/'+checks.length);if(checks.some(ok=>!ok))process.exitCode=1;
  }catch(error){console.error(error);process.exitCode=1;}
  finally{clearTimeout(timeout);if(win&&!win.isDestroyed())win.destroy();server.close();app.exit(process.exitCode||0);}

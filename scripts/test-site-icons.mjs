@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {tsImport} from 'tsx/esm/api';
 import {makeIconResolver} from './site-icon-data.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('../site/assets/art/icons/manifest.json',import.meta.url)));
 test('every selected icon ships with its verified distribution hash and portable provenance',()=>{
@@ -30,4 +31,27 @@ test('icon lookup preserves kind collisions and unknown identities fall back',()
  assert.equal(resolve('skill','__proto__'),null);
  assert.equal(resolve('monster','overload'),null);
  assert.match(resolve('skill','shield_up'),/^[a-f0-9]{12}$/);
+});
+
+test('fallback geometry fits the tile and the permanent insignia survives absent art',async()=>{
+ const {DEFAULT_ABILITY_DRAWING,composeSkillIcon}=await tsImport('../src/render/skillIconArt.ts',import.meta.url);
+ const {SKILL_ICONS,skillIconSvg}=await tsImport('../src/render/skillIcons.ts',import.meta.url);
+ const adapter=fs.readFileSync(new URL('../site/assets/item-icons.js',import.meta.url),'utf8');
+ const unknown=skillIconSvg({id:'not_registered',icon:'__proto__'},32);
+ for(const layer of DEFAULT_ABILITY_DRAWING.layers){
+  assert.ok(unknown.includes(layer.path)&&adapter.includes(layer.path),'same offline insignia in both clients');
+ }
+ assert.equal(composeSkillIcon('bad',['missing','nova']),DEFAULT_ABILITY_DRAWING);
+ assert.equal(composeSkillIcon('bad',['skull','invalid']),DEFAULT_ABILITY_DRAWING);
+ for(const [key,icon] of Object.entries(SKILL_ICONS)){
+  if(!key.includes(':'))continue;
+  assert.notEqual(icon,DEFAULT_ABILITY_DRAWING,key);
+  for(const layer of icon.layers){
+   if(!layer.transform)continue;
+   const [a,b,c,d,tx,ty]=layer.transform;
+   for(const x of [0,24])for(const y of [0,24]){
+    for(const v of [a*x+c*y+tx,b*x+d*y+ty])assert.ok(v>=-1e-6&&v<=24+1e-6,key+' crosses tile edge');
+   }
+  }
+ }
 });

@@ -358,12 +358,12 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
       </div>
       <div class="rebind-row">
         <span>World News Position</span>
-        <button id="opt-noticeanchor" title="${NOTICE_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join('\n')}">${(NOTICE_ANCHORS.find(a => a.id === s.noticeAnchor) ?? NOTICE_ANCHORS[0]).label.toUpperCase()}</button>
+        <button id="opt-noticeanchor" title="${esc(NOTICE_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join('\n'))}">${esc((NOTICE_ANCHORS.find(a => a.id === s.noticeAnchor) ?? NOTICE_ANCHORS[0]).label.toUpperCase())}</button>
       </div>
       <div class="rebind-row">
         <span>News Channels</span>
         <span>${noticeChannels().map(c =>
-          `<button data-notice-ch="${c.id}" aria-pressed="${noticeChannelOn(s.noticeChannels,c.id)}" title="${c.blurb}" style="margin-left:5px;${noticeChannelOn(s.noticeChannels, c.id)
+          `<button data-notice-ch="${c.id}" aria-pressed="${noticeChannelOn(s.noticeChannels,c.id)}" title="${esc(c.blurb)}" style="margin-left:5px;${noticeChannelOn(s.noticeChannels, c.id)
             ? 'border-color:var(--gold);color:var(--gold)' : 'opacity:0.55'}">${c.label}</button>`).join('')}</span>
       </div>
       </section>
@@ -371,7 +371,7 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
       <div class="rebind-row">
         <span>Battlefield Text</span>
         <span>${floatKinds().map(k =>
-          `<button data-float-kind="${k.id}" aria-pressed="${floatKindOn(s.floatKinds,k.id)}" title="${k.blurb}" style="margin-left:5px;${floatKindOn(s.floatKinds, k.id)
+          `<button data-float-kind="${k.id}" aria-pressed="${floatKindOn(s.floatKinds,k.id)}" title="${esc(k.blurb)}" style="margin-left:5px;${floatKindOn(s.floatKinds, k.id)
             ? 'border-color:var(--gold);color:var(--gold)' : 'opacity:0.55'}">${k.label}</button>`).join('')}</span>
       </div>
       <div class="rebind-row">

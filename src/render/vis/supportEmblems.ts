@@ -1,4 +1,4 @@
-import { ICON_SUBJECTS } from '../skillIconArt';
+import { DEFAULT_ABILITY_DRAWING, ICON_SUBJECTS } from '../skillIconArt';
 import { GLYPH_ONLY_SUPPORTS, SUPPORT_ICON_CATALOG } from '../supportIconCatalog';
 import { drawSkillIcon, SKILL_ICONS, supportIconFace } from '../skillIcons';
 import { registerVisCache } from './caches';
@@ -56,7 +56,8 @@ function emblemTile(face:Face,px:number) {
   const ink=tile.getContext('2d')!;
   ink.scale(px/24,px/24);ink.lineCap='round';ink.lineJoin='round';
   const object=GLYPH_ONLY_SUPPORTS.has(face.id);
-  const layers=object ? ICON_SUBJECTS[recipe[0]] : SKILL_ICONS['support:'+face.id].layers;
+  const layers=(object ? ICON_SUBJECTS[recipe[0]] : SKILL_ICONS['support:'+face.id]?.layers)
+    ?? DEFAULT_ABILITY_DRAWING.layers;
   for (const layer of layers) {
     ink.save();
     if (layer.transform) ink.transform(...layer.transform);

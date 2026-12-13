@@ -41,9 +41,9 @@ export const GLEANER_CHOICES: UniqueChoiceGroup[] = [{
 }];
 
 const lineages = [
-  { id: 'might', name: 'Strength Lineage', attributes: ['strength', 'prowess', 'fortitude'] as const },
-  { id: 'guile', name: 'Dexterity Lineage', attributes: ['dexterity', 'finesse', 'charisma'] as const },
-  { id: 'insight', name: 'Intelligence Lineage', attributes: ['intelligence', 'wisdom', 'willpower'] as const },
+  { id: 'might', name: 'Strength Lineage', label: 'Strength, Prowess, and Fortitude', attributes: ['strength', 'prowess', 'fortitude'] as const },
+  { id: 'guile', name: 'Dexterity Lineage', label: 'Dexterity, Finesse, and Charisma', attributes: ['dexterity', 'finesse', 'charisma'] as const },
+  { id: 'insight', name: 'Intelligence Lineage', label: 'Intelligence, Wisdom, and Willpower', attributes: ['intelligence', 'wisdom', 'willpower'] as const },
 ];
 for (const def of lineages) registerAttributeBequest({ ...def, attributes: [...def.attributes], recipients: 'both', maxShare: 0.6 });
 registerAttributeBequest({ id: 'vital', name: 'Shared Vitality', attributes: ['vitality'], recipients: 'both', maxShare: 0.6 });
@@ -81,7 +81,7 @@ export const LIVING_UNIQUES: UniqueDef[] = [
     ],
     choices: [{ id: 'lineage', options: lineages.map(def => ({ id: def.id, weight: 1, lines: [{
       stat: bequestStat(def.id), kind: 'flat', range: [0.15, 0.25], tierScale: 0,
-      text: `Your minions and companions inherit {v%} of your ${def.attributes.join(', ')} bonuses`,
+      text: `Your minions and companions inherit {v%} of your ${def.label} bonuses`,
     }] })) }],
   },
   {

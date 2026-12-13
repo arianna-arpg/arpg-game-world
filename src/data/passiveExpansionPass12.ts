@@ -19,11 +19,11 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_str_blood_debt', wedge: 'str', theme: 'life', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Scarred Memory', 'Melee, guard, or cooldown hits (2.5s ICD) heal you for 8% of damage suffered in the last 5 seconds.', m('recentDmgHeal', 'flat', 0.08)),
+      n('entry', 'small', 'Scarred Memory', 'Melee, guard, or cooldown hits (2.5s cooldown) heal you for 8% of damage suffered in the last 5 seconds.', m('recentDmgHeal', 'flat', 0.08)),
       n('a', 'small', 'Blood-Ledger', '+8% reactive 5s damage-taken recovery; +15 maximum life.', m('recentDmgHeal', 'flat', 0.08), m('life', 'flat', 15)),
       n('b', 'small', 'Coagulated Shell', '12% increased ward gained; 8% increased healing received.', m('wardGain', 'increased', 0.12), m('healTaken', 'increased', 0.08)),
-      n('', 'notable', 'Vein-Reckoning', 'Melee, guard, or cooldown hits (2.5s ICD) heal you for +15% of damage taken in the last 5 seconds (excess healing converts into Ward).', m('recentDmgHeal', 'flat', 0.15)),
-      n('tail', 'keystone', 'Sanguine Reprisal', 'Melee, guard, or cooldown hits (2.5s ICD) heal you for +38% of damage taken in the last 5 seconds, converting all overflow into Ward; your natural Life Regeneration becomes 0.', m('recentDmgHeal', 'flat', 0.38), m('lifeRegen', 'override', 0), m('lifeRegenPct', 'override', 0)),
+      n('', 'notable', 'Vein-Reckoning', 'Melee, guard, or cooldown hits (2.5s cooldown) heal you for +15% of damage taken in the last 5 seconds (excess healing converts into Ward).', m('recentDmgHeal', 'flat', 0.15)),
+      n('tail', 'keystone', 'Sanguine Reprisal', 'Melee, guard, or cooldown hits (2.5s cooldown) heal you for +38% of damage taken in the last 5 seconds, converting all overflow into Ward; your natural Life Regeneration becomes 0.', m('recentDmgHeal', 'flat', 0.38), m('lifeRegen', 'override', 0), m('lifeRegenPct', 'override', 0)),
     ],
   },
 
@@ -47,11 +47,11 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_prw_gale_flurry', wedge: 'prw', theme: 'tempo', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Squall-Grip', '+6% chance on primary attack hits (1.0s ICD) to unleash 2 instantaneous follow-up flurry strikes at 45% hit damage each.', m('windfuryChance', 'flat', 0.06)),
+      n('entry', 'small', 'Squall-Grip', '+6% chance on primary attack hits (1.0s cooldown) to unleash 2 instantaneous follow-up flurry strikes at 45% hit damage each.', m('windfuryChance', 'flat', 0.06)),
       n('a', 'small', 'Whirling Wrist', '+6% Gale-Flurry twin strike chance; 5% increased attack speed.', m('windfuryChance', 'flat', 0.06), m('attackSpeed', 'increased', 0.05)),
       n('b', 'small', 'Draft-Edge', '+6% Gale-Flurry twin strike chance; 8% increased melee physical damage.', m('windfuryChance', 'flat', 0.06), m('damage', 'increased', 0.08, ['melee', 'physical'])),
-      n('', 'notable', 'Zephyr Flurry', '+14% Gale-Flurry twin strike chance on primary attack hits (1.0s ICD); 8% increased attack speed.', m('windfuryChance', 'flat', 0.14), m('attackSpeed', 'increased', 0.08)),
-      n('tail', 'keystone', 'Tempest Twin-Strike', '+35% chance on primary attack hits (1.0s ICD) to unleash 2 instantaneous follow-up flurry strikes at 45% hit damage each; 15% less critical strike multiplier.', m('windfuryChance', 'flat', 0.35), m('critMulti', 'flat', -0.15)),
+      n('', 'notable', 'Zephyr Flurry', '+14% Gale-Flurry twin strike chance on primary attack hits (1.0s cooldown); 8% increased attack speed.', m('windfuryChance', 'flat', 0.14), m('attackSpeed', 'increased', 0.08)),
+      n('tail', 'keystone', 'Tempest Twin-Strike', '+35% chance on primary attack hits (1.0s cooldown) to unleash 2 instantaneous follow-up flurry strikes at 45% hit damage each; 15% less critical strike multiplier.', m('windfuryChance', 'flat', 0.35), m('critMulti', 'flat', -0.15)),
     ],
   },
 
@@ -75,10 +75,10 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_fin_cast_lots', wedge: 'fin', theme: 'fortune', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Carved Knucklebone', 'Cooldown and movement arts (4.5s ICD) cast Fate\'s Lots for 6s tactical boons (+0.4 tier; scales with Luck).', m('fateDiceBonus', 'flat', 0.40)),
+      n('entry', 'small', 'Carved Knucklebone', 'Cooldown and movement arts (4.5s cooldown) roll Fate\'s Lots for 6s tactical combat boons at 40% base strength, scaling with Luck.', m('fateDiceBonus', 'flat', 0.40)),
       n('a', 'small', 'Weighted Pip', '+0.40 Fate\'s Lots tier; +10% luck.', m('fateDiceBonus', 'flat', 0.40), m('luck', 'flat', 0.10)),
       n('b', 'small', 'Crooked Cup', '10% increased cooldown recovery rate; +3% critical strike chance.', m('cooldownRecovery', 'increased', 0.10), m('critChance', 'flat', 0.03)),
-      n('', 'notable', 'Cast the Lots', 'Cooldown and movement arts (4.5s ICD) cast Fate\'s Lots for 6s boons (Broadside, True Bearing, Sharpened Edge, or Swift Tide) with Luck-scaled double-match chance; +15% luck.', m('fateDiceBonus', 'flat', 0.80), m('luck', 'flat', 0.15)),
+      n('', 'notable', 'Cast the Lots', 'Cooldown and movement arts (4.5s cooldown) roll Fate\'s Lots for 6s boons (Broadside, True Bearing, Sharpened Edge, or Swift Tide) with Luck-scaled double-match chance; +15% luck.', m('fateDiceBonus', 'flat', 0.80), m('luck', 'flat', 0.15)),
       n('tail', 'keystone', 'Loaded Bones', 'Fate\'s Lots always rolls 2 simultaneous tactical boons (with a Luck-scaled 25%+ chance for 3); each cast carries a 20% Snake-Eyes risk (+15% damage taken & +22% speed for 3s).', m('fateDiceBonus', 'flat', 2.00), m('luck', 'flat', 0.20)),
     ],
   },
@@ -89,7 +89,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_int_overload_runes', wedge: 'int', theme: 'arcana', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Etched Charge', 'Spell casts stack Overload Runes (0..4, 8s decay) for +4% more spell damage per rune; non-spells discharge runes to restore 8% max mana each.', m('overloadPower', 'flat', 0.04)),
+      n('entry', 'small', 'Etched Charge', 'Spell casts stack Overload Runes (up to 4, 8s duration) for +4% more spell damage per rune; non-spells discharge runes to restore 8% max mana each.', m('overloadPower', 'flat', 0.04)),
       n('a', 'small', 'Deep Wellspring', '+4% Overload Rune spell damage per stack; 10% increased maximum mana.', m('overloadPower', 'flat', 0.04), m('mana', 'increased', 0.10)),
       n('b', 'small', 'Volatile Conduit', '3% increased cast speed per Overload Rune; +12% mana regeneration.', g('castSpeed', 'increased', 0.03, 'overload'), m('manaRegen', 'increased', 0.12)),
       n('', 'notable', 'Arcane Saturation', 'Spell casts bank up to 4 Overload Runes (+7% more spell damage per rune); non-spell arts discharge all runes for 8% max mana each; +15% maximum mana.', m('overloadPower', 'flat', 0.07), m('mana', 'increased', 0.15)),

@@ -46,7 +46,7 @@
   };
   var ctx = el.canvas.getContext('2d');
 
-  var TREE = { nodes: [], byId: {}, adj: {}, starts: {}, bounds: null };
+  var TREE = { nodes: [], byId: {}, adj: {}, starts: {}, bounds: null, statLabels: {}, tagLabels: {} };
   var CLASSES = [];               // [{id,name,start}]
   var allocated = new Set();
   var curClass = null;
@@ -87,6 +87,8 @@
     var all = p.nodes || [];
     TREE.nodes = all.filter(function (n) { return !n.realm && !n.vocation; });
     TREE.starts = p.starts || {};
+    TREE.statLabels = p.statLabels || {};
+    TREE.tagLabels = p.tagLabels || {};
     var keep = {};
     TREE.nodes.forEach(function (n) { TREE.byId[n.id] = n; keep[n.id] = 1; });
     // adjacency restricted to kept nodes
@@ -349,7 +351,24 @@
     attackSpeed: 'Attack speed', castSpeed: 'Cast speed', moveSpeed: 'Move speed',
     resist: 'Resistance', poise: 'Poise', block: 'Block', area: 'Area', duration: 'Duration',
   };
-  function statLabel(s) { return STAT_LABEL[s] || cap(s.replace(/([A-Z])/g, ' $1')); }
+  function statLabel(s) {
+    if (TREE.statLabels && TREE.statLabels[s]) return TREE.statLabels[s];
+    if (STAT_LABEL[s]) return STAT_LABEL[s];
+    return cap(String(s || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'));
+  }
+  function tagLabel(t) {
+    if (TREE.tagLabels && TREE.tagLabels[t]) return TREE.tagLabels[t];
+    var s = String(t || '');
+    if (s === 'cast:instant') return 'instant-cast';
+    if (s === 'cast:timed') return 'cast-time';
+    if (s === 'cast:channel') return 'channeled';
+    if (s === 'cast:held') return 'held';
+    if (s === 'aoe') return 'area';
+    if (s === 'dot') return 'damage-over-time';
+    if (s.indexOf('vs:') === 0) return 'vs ' + s.slice(3).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    if (s.indexOf('body:') === 0 || s.indexOf('minion:') === 0) return cap(s.slice(s.indexOf(':') + 1).replace(/_/g, ' '));
+    return s.replace(/[:_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
 
   function computeTotals() {
     var attrs = {}, apct = {}, mods = {};   // mods key: stat|kind|tags
@@ -395,7 +414,8 @@
         return statLabel(A.stat).localeCompare(statLabel(B.stat)) || A.kind.localeCompare(B.kind) || A.tags.localeCompare(B.tags);
       }).forEach(function (key) {
         var m = t.mods[key];
-        var name = statLabel(m.stat) + (m.tags ? ' <span style="color:var(--ink-faint)">[' + esc(m.tags.replace(/\+/g, ', ')) + ']</span>' : '');
+        var tagText = m.tags ? m.tags.split('+').map(tagLabel).join(', ') : '';
+        var name = statLabel(m.stat) + (tagText ? ' <span style="color:var(--ink-faint)">[' + esc(tagText) + ']</span>' : '');
         var val, neg = false, note = '';
         if (m.kind === 'override') { val = '= ' + (Math.round(m.ov * 100) / 100); }
         else if (m.kind === 'more') { var mm = Math.round((m.val - 1) * 1000) / 10; neg = mm < 0; val = (mm >= 0 ? '+' : '') + mm + '%'; note = ' more'; }

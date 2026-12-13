@@ -6,7 +6,7 @@ import { SUPPORTS } from '../data/supports';
 import { MAGIC_PACKS } from '../data/magicPacks';
 import { BESTIARY_CFG, bestiaryKills, bestiaryList, bestiaryReveals, bestiaryThreshold } from '../data/bestiary';
 import { encipher } from '../data/runescript';
-import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey } from './mechanics';
+import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey, supportTopics } from './mechanics';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, conversionStat, extraAsStat, StatSheet, type DamageType, type Modifier } from '../engine/stats';
 import { formatModLine } from '../engine/items';
 import { RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
@@ -84,7 +84,7 @@ function supportEntries(a: Account): CodexEntry[] {
       fact('Maximum trained level', supportMaxLevel(s)),
     ]);
     r.source = { kind: 'support', id: s.id }; r.color = s.color; r.state = 'Unlocked';
-    r.related = modifierTopics([...s.mods,...(s.perLevel ?? [])]);
+    r.related = supportTopics(s);
     return r;
   });
 }

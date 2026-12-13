@@ -132,10 +132,10 @@ export const PASS10_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p10_cha_golden_mutation', wedge: 'cha', theme: 'fortune', shape: 'diamond', pass: 10,
     nodes: [
-      n('entry', 'small', 'Aureate Spark', 'When any passive or gear proc triggers (1.5s ICD), your next hit deals 8% more damage and pulses ward and haste to nearby allies.', m('goldenProcAmplify', 'flat', 0.08)),
+      n('entry', 'small', 'Aureate Spark', 'When any passive or gear proc triggers (1.5s cooldown), your next hit deals 8% more damage and pulses ward and haste to nearby allies.', m('goldenProcAmplify', 'flat', 0.08)),
       n('a', 'small', 'Charmed Lineage', '+8% Gilded Proc cast amplification; +10% luck.', m('goldenProcAmplify', 'flat', 0.08), m('luck', 'flat', 0.10)),
       n('b', 'small', 'Echoed Fortune', '+8% Gilded Proc cast amplification; 12% increased ward gained.', m('goldenProcAmplify', 'flat', 0.08), m('wardGain', 'increased', 0.12)),
-      n('', 'notable', 'Sovereign Strain', 'Whenever any passive or gear proc triggers (1.5s ICD), your next hit deals +20% more damage with +15% area of effect, and nearby allies and minions gain 4% max life as Ward plus 10% Haste for 3s; +15% luck.', m('goldenProcAmplify', 'flat', 0.20), m('luck', 'flat', 0.15)),
+      n('', 'notable', 'Sovereign Strain', 'Whenever any passive or gear proc triggers (1.5s cooldown), your next hit deals +20% more damage with +15% area of effect, and nearby allies and minions gain 4% max life as Ward plus 10% Haste for 3s; +15% luck.', m('goldenProcAmplify', 'flat', 0.20), m('luck', 'flat', 0.15)),
     ],
   },
 ];
