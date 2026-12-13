@@ -228,7 +228,7 @@ export class TiledWalkField implements CellWalkField {
     this.kindDefs = [defRk];
     this.kindIdx = new Map([[this.defaultKind, 0]]);
     this.kindWalkable = new Uint8Array([defRk?.walkable ? 1 : 0]);
-    this.kindSupport = new Uint8Array([8]);
+    this.kindSupport = new Uint8Array(8);
     this.occFlags = new Uint8Array(8);
     this.occHanging = new Float64Array(8);
     this.occTierElev = new Float64Array(8);
@@ -1796,7 +1796,6 @@ export class TiledWalkField implements CellWalkField {
     f.kindDefs = new Array(f.kindList.length);
     f.kindIdx = new Map(f.kindList.map((k, i) => [k, i]));
     f.kindWalkable = new Uint8Array(f.kindList.length);
-    f.kindSupport = new Uint8Array(Math.max(8, f.kindList.length));
     for (let i = 0; i < f.kindList.length; i++) {
       f.kindWalkable[i] = regionKind(f.kindList[i])?.walkable ? 1 : 0;
       f.writeOccTables(i, f.kindList[i]);

@@ -250,7 +250,7 @@ function pointRectDist(p: Vec2, s: RegionSeatRect): number {
 interface PendingRegionMount {
   zoneId: string;
   fromZoneId?: string;
-  stage: 0 | 1 | 2;
+  stage: 0 | 1 | 2 | 3;
   slice?: StagedRegionSlice;
 }
 
@@ -1188,9 +1188,9 @@ export class SeamlessCoordinator {
         // Player dashed right up to the border: finish immediately so zero pop-in occurs!
         this.flushPendingMount(job.zoneId);
         ranStageThisFrame = true;
-      } else if (seat && d <= 720 && job.stage === 0) {
-        // Player is sprinting rapidly toward this border: run Stage 0 (graph/seat, <0.5ms)
-        // + Stage 1 (layout build) together so Stage 2 commits cleanly on the next frame!
+      } else if (seat && d <= 520) {
+        // Player is sprinting rapidly toward this border: advance two micro-stages so
+        // the slice commits cleanly ahead of arrival without stacking all stages on one frame!
         this.stepPendingMount(job);
         if (this.pendingMounts.has(job.zoneId)) this.stepPendingMount(job);
         ranStageThisFrame = true;
@@ -1247,8 +1247,11 @@ export class SeamlessCoordinator {
     try {
       const rtA = this.mounted.get(updated.aId);
       const rtB = this.mounted.get(updated.bId);
+      const stripTargets = new Map<string, Set<Dir> | null>();
+      if (rtA) stripTargets.set(rtA.zoneId, new Set([updated.sideOnA]));
+      if (rtB) stripTargets.set(rtB.zoneId, new Set([updated.sideOnB]));
+      this.stripBorderDoodadsBatch(stripTargets);
       if (rtA) {
-        this.stripBorderDoodadsOf(rtA.zoneId, updated.sideOnA);
         const bdA = this.atlas.composeRegionBorders(
           rtA.def, rtA.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnA, false, this.world.zoneMap, this.portalPointsFor(rtA.zoneId));
         for (const bd of bdA) this.borderDoodads.add(bd);
@@ -1256,7 +1259,6 @@ export class SeamlessCoordinator {
         this.recarveOpenedSecrets(rtA);
       }
       if (rtB) {
-        this.stripBorderDoodadsOf(rtB.zoneId, updated.sideOnB);
         const bdB = this.atlas.composeRegionBorders(
           rtB.def, rtB.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnB, !!rtA, this.world.zoneMap, this.portalPointsFor(rtB.zoneId));
         for (const bd of bdB) this.borderDoodads.add(bd);
@@ -1710,10 +1712,14 @@ export class SeamlessCoordinator {
       const mountedSet = new Set(this.mounted.keys());
       this.walk.beginDirtyBatch();
       try {
+        const stripTargets = new Map<string, Set<Dir> | null>();
+        for (const zid of reborderIds) {
+          if (this.mounted.has(zid)) stripTargets.set(zid, null);
+        }
+        this.stripBorderDoodadsBatch(stripTargets);
         for (const zid of reborderIds) {
           const rt = this.mounted.get(zid);
           if (!rt) continue;
-          this.stripBorderDoodadsOf(zid);
           const borderDoodads = this.atlas.composeRegionBorders(
             rt.def, rt.seat, this.walk, mountedSet, this.world.doodads, undefined, false, this.world.zoneMap, this.portalPointsFor(zid));
           for (const bd of borderDoodads) this.borderDoodads.add(bd);
@@ -2201,10 +2207,14 @@ export class SeamlessCoordinator {
       const localExits = this.atlas.localExitPositionsFor(def, this.world.zoneMap);
       const seamClearPoints = this.seamClearPointsFor(job.zoneId, seat);
       const entryLocal = this.resolveEntryLocal(def, seat, localExits, job.fromZoneId);
-      const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints, job.fromZoneId);
-      this.translateSliceToWorld(job.zoneId, def.theme, seat.originPx.x, seat.originPx.y, slice);
-      job.slice = slice;
+      job.slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints, job.fromZoneId);
       job.stage = 2;
+      return false;
+    }
+
+    if (job.stage === 2) {
+      this.translateSliceToWorld(job.zoneId, def.theme, seat.originPx.x, seat.originPx.y, job.slice!);
+      job.stage = 3;
       return false;
     }
 
@@ -2461,6 +2471,8 @@ export class SeamlessCoordinator {
         // 4. Re-stitch ONLY the single shared side on each already-mounted neighbor
         //    (skipping redundant corridor carves & duplicate road flagstones)!
         const restitchedPartnerSides = new Set<string>();
+        const partnerRestitchJobs: { otherId: string; otherSide: Dir; otherRt: MountedRegionRuntime }[] = [];
+        const stripTargets = new Map<string, Set<Dir> | null>();
         for (const seam of this.atlas.seamsFor(zoneId)) {
           if (seam.corridorBlocked) continue;
           const isA = seam.aId === zoneId;
@@ -2472,7 +2484,14 @@ export class SeamlessCoordinator {
           if (restitchedPartnerSides.has(sideKey)) continue;
           restitchedPartnerSides.add(sideKey);
           touchedRegions.add(otherId);
-          this.stripBorderDoodadsOf(otherId, otherSide);
+          partnerRestitchJobs.push({ otherId, otherSide, otherRt });
+          let sideSet = stripTargets.get(otherId);
+          if (!sideSet) { sideSet = new Set<Dir>(); stripTargets.set(otherId, sideSet); }
+          sideSet.add(otherSide);
+        }
+        this.stripBorderDoodadsBatch(stripTargets);
+        for (let pi = 0; pi < partnerRestitchJobs.length; pi++) {
+          const { otherId, otherSide, otherRt } = partnerRestitchJobs[pi];
           const partnerBorder = this.atlas.composeRegionBorders(
             otherRt.def, otherRt.seat, this.walk, mountedSet, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
           for (const bd of partnerBorder) this.borderDoodads.add(bd);
@@ -2769,10 +2788,16 @@ export class SeamlessCoordinator {
     }
   }
 
-  private stripBorderDoodadsOf(zoneId: string, onlySide?: Dir): void {
+  private stripBorderDoodadsBatch(targets: ReadonlyMap<string, Set<Dir> | null>): void {
+    if (targets.size === 0) return;
     compactInPlace(this.world.doodads, d => {
-      if (d.regionId !== zoneId || !this.borderDoodads.has(d)) return true;
-      if (onlySide && BORDER_DOODAD_SIDE.get(d) !== onlySide) return true;
+      if (!d.regionId || !this.borderDoodads.has(d)) return true;
+      const sides = targets.get(d.regionId);
+      if (sides === undefined) return true;
+      if (sides !== null) {
+        const s = BORDER_DOODAD_SIDE.get(d);
+        if (!s || !sides.has(s)) return true;
+      }
       d.gone = true;
       return false;
     });
@@ -2979,6 +3004,8 @@ export class SeamlessCoordinator {
     this.walk.beginDirtyBatch();
     try {
       this.walk.unmountRegion(zoneId, minX, minY, maxX - minX, maxY - minY);
+      const partnerRestitchJobs: { otherId: string; otherSide: Dir; otherRt: MountedRegionRuntime }[] = [];
+      const stripTargets = new Map<string, Set<Dir> | null>();
       for (const seam of this.atlas.seamsFor(zoneId)) {
         if (seam.corridorBlocked) continue;
         const isA = seam.aId === zoneId;
@@ -2993,26 +3020,27 @@ export class SeamlessCoordinator {
         const rx1 = Math.min(os.originPx.x + os.w - 60, mouth.x + 240);
         const ry0 = Math.max(os.originPx.y + 60, mouth.y - 240);
         const ry1 = Math.min(os.originPx.y + os.h - 60, mouth.y + 240);
-        const cs = this.walk.cell;
-        for (let wy = ry0; wy <= ry1; wy += cs) {
-          for (let wx = rx0; wx <= rx1; wx += cs) {
-            if (!this.walk.ownerAt(wx, wy) && this.walk.regionAt(wx, wy) === 'verge') {
-              const gx = Math.floor(wx / cs) * cs, gy = Math.floor(wy / cs) * cs;
-              this.walk.fillRegion(gx, gy, gx + cs - 0.1, gy + cs - 0.1, 'ground', true, otherId);
-            }
-          }
+        if (rx1 >= rx0 && ry1 >= ry0) {
+          this.walk.healUnclaimedVergeRect(rx0, ry0, rx1, ry1, otherId);
         }
         const sideKey = `${otherId}:${otherSide}`;
         if (!restitchedPartnerSides.has(sideKey)) {
           restitchedPartnerSides.add(sideKey);
           restitchedNeighbors.add(otherId);
-          this.stripBorderDoodadsOf(otherId, otherSide);
-          const partnerBorder = this.atlas.composeRegionBorders(
-            otherRt.def, os, this.walk, mountedAfterUnmount, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
-          for (const bd of partnerBorder) this.borderDoodads.add(bd);
-          this.world.doodads.push(...partnerBorder);
-          this.recarveOpenedSecrets(otherRt);
+          partnerRestitchJobs.push({ otherId, otherSide, otherRt });
+          let sideSet = stripTargets.get(otherId);
+          if (!sideSet) { sideSet = new Set<Dir>(); stripTargets.set(otherId, sideSet); }
+          sideSet.add(otherSide);
         }
+      }
+      this.stripBorderDoodadsBatch(stripTargets);
+      for (let pi = 0; pi < partnerRestitchJobs.length; pi++) {
+        const { otherId, otherSide, otherRt } = partnerRestitchJobs[pi];
+        const partnerBorder = this.atlas.composeRegionBorders(
+          otherRt.def, otherRt.seat, this.walk, mountedAfterUnmount, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
+        for (const bd of partnerBorder) this.borderDoodads.add(bd);
+        this.world.doodads.push(...partnerBorder);
+        this.recarveOpenedSecrets(otherRt);
       }
       for (const [otherId, otherRt] of this.mounted) {
         if (restitchedNeighbors.has(otherId)) continue;
@@ -3336,10 +3364,20 @@ export class SeamlessCoordinator {
       this.syncActiveRuntimeFromWorld();
       const prevRt = this.mounted.get(prevId);
       if (prevRt) {
-        const memo = this.buildLocalZoneMemory(prevRt);
-        if (memo) {
-          prevRt.lastMemoDigest = this.computeRegionMemoDigest(prevRt);
-          this.world.setZoneMemoryForSeamless(prevId, memo);
+        const z = prevRt.def;
+        const memoEligible = !z.boundless
+          && !(z.objective.kind === 'safe' && !ZONE_MEMORY_CFG.rememberSafeZones)
+          && (this.world.visited.has(prevId) || z.caveDepth != null || prevRt.dirty);
+        if (memoEligible) {
+          const digest = this.computeRegionMemoDigest(prevRt);
+          const existing = this.world.getZoneMemoryForSeamless(prevId);
+          if (!existing
+            || prevRt.lastMemoDigest !== digest
+            || this.world.time - existing.savedAt >= ZONE_MEMORY_CFG.ttl * 0.5) {
+            const memo = this.makeMemoObject(prevRt);
+            prevRt.lastMemoDigest = digest;
+            this.world.setZoneMemoryForSeamless(prevId, memo);
+          }
         }
       }
     }

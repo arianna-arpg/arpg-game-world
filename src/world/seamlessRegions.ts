@@ -1311,11 +1311,44 @@ export class SeamlessAtlasLayout {
     const bw = snapBox(bDef.size.w);
     const bh = snapBox(bDef.size.h);
 
+    let anchorMinX = idealCx - bw, anchorMaxX = idealCx + bw;
+    let anchorMinY = idealCy - bh, anchorMaxY = idealCy + bh;
+    for (let i = 0; i < neighbors.length; i++) {
+      const np = neighbors[i].seat.plot;
+      if (np.x0 < anchorMinX) anchorMinX = np.x0;
+      if (np.x1 > anchorMaxX) anchorMaxX = np.x1;
+      if (np.y0 < anchorMinY) anchorMinY = np.y0;
+      if (np.y1 > anchorMaxY) anchorMaxY = np.y1;
+    }
+    const reachPad = Math.max(bw, bh) + 4800;
+    const fMinX = anchorMinX - reachPad, fMaxX = anchorMaxX + reachPad;
+    const fMinY = anchorMinY - reachPad, fMaxY = anchorMaxY + reachPad;
+    const neighborIdSet = new Set<string>();
+    for (let i = 0; i < neighbors.length; i++) neighborIdSet.add(neighbors[i].def.id);
+    const nearbySeats: [string, RegionSeatRect][] = [];
+    const nonNeighborNearbySeats: RegionSeatRect[] = [];
+    for (const [oid, os] of this.seats) {
+      const p = os.plot;
+      if (p.x1 < fMinX || p.x0 > fMaxX || p.y1 < fMinY || p.y0 > fMaxY) continue;
+      nearbySeats.push([oid, os]);
+      if (!neighborIdSet.has(oid)) nonNeighborNearbySeats.push(os);
+    }
+
     const free = (x0: number, y0: number): boolean => {
       const x1 = x0 + bw, y1 = y0 + bh;
-      for (const other of this.seats.values()) {
-        const p = other.plot;
-        if (x0 < p.x1 && x1 > p.x0 && y0 < p.y1 && y1 > p.y0) return false;
+      const checkList = (x0 >= fMinX && x1 <= fMaxX && y0 >= fMinY && y1 <= fMaxY)
+        ? nearbySeats
+        : null;
+      if (checkList) {
+        for (let i = 0; i < checkList.length; i++) {
+          const p = checkList[i][1].plot;
+          if (x0 < p.x1 && x1 > p.x0 && y0 < p.y1 && y1 > p.y0) return false;
+        }
+      } else {
+        for (const other of this.seats.values()) {
+          const p = other.plot;
+          if (x0 < p.x1 && x1 > p.x0 && y0 < p.y1 && y1 > p.y0) return false;
+        }
       }
       for (const sm of this.seams.values()) {
         if (!sm.flush && !sm.corridorBlocked && sm.style === 'sanctuary_gate') {
@@ -1450,7 +1483,8 @@ export class SeamlessAtlasLayout {
           const midBx = clamp((nActive.x0 + nActive.x1) * 0.5, x0, x0 + bw);
           const midBy = clamp((nActive.y0 + nActive.y1) * 0.5, y0, y0 + bh);
           let blocked = false;
-          for (const [oid, os] of this.seats) {
+          for (let si = 0; si < nearbySeats.length; si++) {
+            const [oid, os] = nearbySeats[si];
             if (oid === nb.def.id) continue;
             if (segmentIntersectsRect(
               midAx, midAy, midBx, midBy,
@@ -1484,8 +1518,8 @@ export class SeamlessAtlasLayout {
       // Spatial masonry packing against other nearby seated boxes: eliminate ugly
       // 30..300px dead-air slivers so regions pack cleanly and late-woven cross-links
       // (`weaveFrontier`) inherit flush 0px walls automatically!
-      for (const [oid, os] of this.seats) {
-        if (neighbors.some(n => n.def.id === oid)) continue;
+      for (let si = 0; si < nonNeighborNearbySeats.length; si++) {
+        const os = nonNeighborNearbySeats[si];
         const oBox = { x0: os.originPx.x, y0: os.originPx.y, x1: os.originPx.x + os.w, y1: os.originPx.y + os.h };
         const oRel = rectRelation(cand, oBox);
         if (oRel.flush) {
@@ -2229,26 +2263,60 @@ export class SeamlessAtlasLayout {
       return null;
     };
 
+    interface ClearCapsule {
+      p0x: number; p0y: number;
+      vx: number; vy: number; l2: number;
+      clearHalf: number;
+      minX: number; maxX: number; minY: number; maxY: number;
+    }
+    const pendingCapsules: ClearCapsule[] = [];
+    let uClearMinX = Infinity, uClearMaxX = -Infinity;
+    let uClearMinY = Infinity, uClearMaxY = -Infinity;
+
     const clearCorridorScenery = (segs: [Vec2, Vec2][], clearHalf: number): void => {
       if (!liveDoodads || !liveDoodads.length || !segs.length) return;
       const padBox = clearHalf + 64;
-      for (const [p0, p1] of segs) {
+      for (let i = 0; i < segs.length; i++) {
+        const [p0, p1] = segs[i];
         const vx = p1.x - p0.x, vy = p1.y - p0.y;
         const l2 = vx * vx + vy * vy || 1;
         const minX = Math.min(p0.x, p1.x) - padBox;
         const maxX = Math.max(p0.x, p1.x) + padBox;
         const minY = Math.min(p0.y, p1.y) - padBox;
         const maxY = Math.max(p0.y, p1.y) + padBox;
-        compactInPlace(liveDoodads, d => {
-          if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
-          if (isProtectedGameplayDoodad(d)) return true;
-          const proj = clamp(((d.pos.x - p0.x) * vx + (d.pos.y - p0.y) * vy) / l2, 0, 1);
-          const cx = p0.x + vx * proj, cy = p0.y + vy * proj;
-          const dx = d.pos.x - cx, dy = d.pos.y - cy;
-          const lim = clearHalf + d.radius * 0.5;
-          return dx * dx + dy * dy >= lim * lim;
-        });
+        pendingCapsules.push({ p0x: p0.x, p0y: p0.y, vx, vy, l2, clearHalf, minX, maxX, minY, maxY });
+        if (minX < uClearMinX) uClearMinX = minX;
+        if (maxX > uClearMaxX) uClearMaxX = maxX;
+        if (minY < uClearMinY) uClearMinY = minY;
+        if (maxY > uClearMaxY) uClearMaxY = maxY;
       }
+    };
+
+    const flushCorridorSceneryClears = (): void => {
+      if (!liveDoodads || !liveDoodads.length || !pendingCapsules.length) return;
+      const nCaps = pendingCapsules.length;
+      compactInPlace(liveDoodads, d => {
+        const px = d.pos.x, py = d.pos.y;
+        if (px < uClearMinX || px > uClearMaxX || py < uClearMinY || py > uClearMaxY) return true;
+        let checkedProtected = false;
+        const halfR = d.radius * 0.5;
+        for (let i = 0; i < nCaps; i++) {
+          const c = pendingCapsules[i];
+          if (px < c.minX || px > c.maxX || py < c.minY || py > c.maxY) continue;
+          const proj = clamp(((px - c.p0x) * c.vx + (py - c.p0y) * c.vy) / c.l2, 0, 1);
+          const dx = px - (c.p0x + c.vx * proj);
+          const dy = py - (c.p0y + c.vy * proj);
+          const lim = c.clearHalf + halfR;
+          if (dx * dx + dy * dy < lim * lim) {
+            if (!checkedProtected) {
+              if (isProtectedGameplayDoodad(d)) return true;
+              checkedProtected = true;
+            }
+            return false;
+          }
+        }
+        return true;
+      });
     };
 
     const carveSideOpening = (side: Dir, mouth: Vec2, halfW: number, connectInterior = false): void => {
@@ -2694,6 +2762,7 @@ export class SeamlessAtlasLayout {
       dressEdge('w');
       walk.markDirtyRect(x0 - 120, y0 - 120, x1 + 120, y1 + 120);
     }
+    flushCorridorSceneryClears();
     if (def.id !== START_ZONE && def.tiers && def.tiers.exposure !== 'covered') {
       const nCols = Math.round(seat.w / cell), nRows = Math.round(seat.h / cell);
       const seenDeck = new Uint8Array(nCols * nRows);

@@ -39346,6 +39346,8 @@ export class World {
     const s = this.liteVec;
     const keepers = this.liteKeeperScratch;
     keepers.clear();
+    const seamlessActive = this.seamlessSurfaceActive;
+    const sleepR2 = (SEAMLESS_CFG.liveAiRadiusPx + 240) ** 2;
     for (let i = 0; i < pool.used; i++) {
       if (!pool.alive[i]) continue;
       const k = kinds[pool.kind[i]];
@@ -39376,13 +39378,20 @@ export class World {
         } else { gx = pool.hx[i]; gy = pool.hy[i]; }
       } else {
         let bd = k.aggro * k.aggro, found = false;
+        let minSeatD2 = Infinity;
         for (const seat of this.seats) {
           const a = seat.actor;
           if (a.dead || a.downed) continue;
-          if (a.tier !== pool.story[i]) continue; // the tide hunts its own story (the sovereignty gate)
           const dx = a.pos.x - px, dy = a.pos.y - py;
           const dd = dx * dx + dy * dy;
+          if (dd < minSeatD2) minSeatD2 = dd;
+          if (a.tier !== pool.story[i]) continue; // the tide hunts its own story (the sovereignty gate)
           if (dd < bd) { bd = dd; gx = a.pos.x; gy = a.pos.y; found = true; }
+        }
+        if (seamlessActive && !found && minSeatD2 > sleepR2) {
+          pool.vx[i] = 0;
+          pool.vy[i] = 0;
+          continue;
         }
         if (found) arrive = 6;
         else {
@@ -81550,74 +81559,222 @@ export class World {
   }
 
   private readonly tiledNavSeenCells = new Set<number>();
+  private readonly tiledNavGroundSnap = new Map<Doodad, { x: number; y: number; r: number }>();
+  private readonly tiledNavBlockSnap = new Map<Doodad, { x: number; y: number; rx: number; ry: number; tier: number }>();
 
   /** Sync advisory doodad/chasm/bridge/ground navigation masks onto `TiledWalkField`
    *  when mounted terrain or `nav-block` doodad family changes — mirrors `buildConvexNav`
    *  + `doodadNavigation` across all mounted regions so AI flow fields route cleanly
    *  around chasms/solids and across wooden bridges without touching collision/render cells! */
   private syncTiledNav(wf: TiledWalkField): void {
-    wf.syncDoodadNav(this.doodadFamilyRev('nav-block'), this.navGroundRev, (field) => {
-      const cell = field.cell;
-      const pad = NAV_CFG.pad;
-      if (this.grounds.length > 0) {
-        const seen = this.tiledNavSeenCells;
-        seen.clear();
-        const probe = vec(0, 0);
+    const cell = wf.cell;
+    const pad = NAV_CFG.pad;
+
+    const recordGroundSnap = (): void => {
+      this.tiledNavGroundSnap.clear();
+      for (let i = 0; i < this.grounds.length; i++) {
+        const d = this.grounds[i];
+        if (d.gone) continue;
+        this.tiledNavGroundSnap.set(d, { x: d.pos.x, y: d.pos.y, r: d.radius + cell });
+      }
+    };
+
+    const navExtentOf = (d: Doodad): { rx: number; ry: number; tier: number; kindTag: 1 | 2 | 3 } | null => {
+      const dt = d.tier ?? 0;
+      if (d.gone || dt < 0 || dt > 6) return null;
+      const rule = doodadRuleOf(d.kind);
+      if (rule.spans) {
+        return { rx: d.radius + cell, ry: d.radius + cell, tier: dt, kindTag: 1 };
+      }
+      if (!blocksMovement(d) || d.door?.cells || rule.brittle?.on.includes('hit')) return null;
+      const s = hitSurfaceOf(d, 'move');
+      const ex = s.kind === 'circle' ? s.r : shapeAabbHalf(s).ex;
+      const ey = s.kind === 'circle' ? s.r : shapeAabbHalf(s).ey;
+      return {
+        rx: ex + pad + cell,
+        ry: ey + pad + cell,
+        tier: dt,
+        kindTag: d.kind === 'chasm' ? 2 : 3,
+      };
+    };
+
+    const recordBlockSnap = (): void => {
+      this.tiledNavBlockSnap.clear();
+      for (let i = 0; i < this.doodads.length; i++) {
+        const d = this.doodads[i];
+        const ext = navExtentOf(d);
+        if (!ext) continue;
+        this.tiledNavBlockSnap.set(d, { x: d.pos.x, y: d.pos.y, rx: ext.rx, ry: ext.ry, tier: ext.tier });
+      }
+    };
+
+    wf.syncDoodadNav(
+      this.doodadFamilyRev('nav-block'),
+      this.navGroundRev,
+      (field, scope) => {
+        if (!scope) {
+          recordGroundSnap();
+          recordBlockSnap();
+        }
+        const sGx0 = scope ? Math.floor(scope.x0 / cell) : -Infinity;
+        const sGx1 = scope ? Math.floor(scope.x1 / cell) : Infinity;
+        const sGy0 = scope ? Math.floor(scope.y0 / cell) : -Infinity;
+        const sGy1 = scope ? Math.floor(scope.y1 / cell) : Infinity;
+
+        if (this.grounds.length > 0) {
+          const seen = this.tiledNavSeenCells;
+          seen.clear();
+          const probe = vec(0, 0);
+          for (let i = 0; i < this.grounds.length; i++) {
+            const d = this.grounds[i];
+            if (d.gone) continue;
+            const gx0 = Math.max(sGx0, Math.floor((d.pos.x - d.radius) / cell));
+            const gx1 = Math.min(sGx1, Math.floor((d.pos.x + d.radius) / cell));
+            if (gx0 > gx1) continue;
+            const gy0 = Math.max(sGy0, Math.floor((d.pos.y - d.radius) / cell));
+            const gy1 = Math.min(sGy1, Math.floor((d.pos.y + d.radius) / cell));
+            if (gy0 > gy1) continue;
+            const r2 = (d.radius + cell * 0.5) ** 2;
+            for (let gy = gy0; gy <= gy1; gy++) {
+              const cy = (gy + 0.5) * cell;
+              const dy = cy - d.pos.y;
+              const dy2 = dy * dy;
+              if (dy2 > r2) continue;
+              for (let gx = gx0; gx <= gx1; gx++) {
+                const cx = (gx + 0.5) * cell;
+                const dx = cx - d.pos.x;
+                if (dx * dx + dy2 > r2) continue;
+                const sk = (((gx + 16384) & 0x7fff) << 15) | ((gy + 16384) & 0x7fff);
+                if (seen.has(sk)) continue;
+                seen.add(sk);
+                if (!field.isWalkable(cx, cy)) continue;
+                probe.x = cx; probe.y = cy;
+                const g = this.groundAt(probe);
+                if (!g) continue;
+                const kind = g.kind === 'water' && g.deep ? 'deep_water' : g.kind;
+                if (kind !== 'ground') field.setNavCellKind(cx, cy, kind);
+              }
+            }
+          }
+          seen.clear();
+        }
+
+        const solids: { d: Doodad; rx: number; ry: number; tier: number }[] = [];
+        const spans: Doodad[] = [];
+        for (let i = 0; i < this.doodads.length; i++) {
+          const d = this.doodads[i];
+          const ext = navExtentOf(d);
+          if (!ext) continue;
+          if (ext.kindTag === 1) {
+            if (!scope || (d.pos.x + ext.rx >= scope.x0 && d.pos.x - ext.rx <= scope.x1
+              && d.pos.y + ext.ry >= scope.y0 && d.pos.y - ext.ry <= scope.y1)) {
+              spans.push(d);
+            }
+            continue;
+          }
+          if (ext.kindTag === 2) {
+            if (!scope || (d.pos.x + ext.rx >= scope.x0 && d.pos.x - ext.rx <= scope.x1
+              && d.pos.y + ext.ry >= scope.y0 && d.pos.y - ext.ry <= scope.y1)) {
+              this.stampTiledNavSurface(field, d, pad, ext.tier);
+            }
+          } else {
+            solids.push({ d, rx: ext.rx, ry: ext.ry, tier: ext.tier });
+          }
+        }
+
+        let sx0 = scope ? scope.x0 : -Infinity;
+        let sy0 = scope ? scope.y0 : -Infinity;
+        let sx1 = scope ? scope.x1 : Infinity;
+        let sy1 = scope ? scope.y1 : Infinity;
+        for (let i = 0; i < spans.length; i++) {
+          const s = spans[i];
+          field.clearNavDiscBridge(s.pos.x, s.pos.y, s.radius, s.tier ?? 0);
+          if (scope) {
+            const sr = s.radius + cell;
+            if (s.pos.x - sr < sx0) sx0 = s.pos.x - sr;
+            if (s.pos.y - sr < sy0) sy0 = s.pos.y - sr;
+            if (s.pos.x + sr > sx1) sx1 = s.pos.x + sr;
+            if (s.pos.y + sr > sy1) sy1 = s.pos.y + sr;
+          }
+        }
+        for (let i = 0; i < solids.length; i++) {
+          const item = solids[i];
+          if (scope && (item.d.pos.x + item.rx < sx0 || item.d.pos.x - item.rx > sx1
+            || item.d.pos.y + item.ry < sy0 || item.d.pos.y - item.ry > sy1)) {
+            continue;
+          }
+          this.stampTiledNavSurface(field, item.d, pad, item.tier);
+        }
+      },
+      (prevVer) => {
+        if (prevVer <= wf.dirtyFloodV) return 'full';
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const expand = (x0: number, y0: number, x1: number, y1: number): void => {
+          if (x0 < minX) minX = x0;
+          if (y0 < minY) minY = y0;
+          if (x1 > maxX) maxX = x1;
+          if (y1 > maxY) maxY = y1;
+        };
+
+        const dirtyPad = cell * 2;
+        for (let i = 0; i < wf.dirty.length; i++) {
+          const r = wf.dirty[i];
+          if (r.v <= prevVer) continue;
+          expand(r.x0 - dirtyPad, r.y0 - dirtyPad, r.x1 + dirtyPad, r.y1 + dirtyPad);
+        }
+
+        const seenG = new Set<Doodad>();
         for (let i = 0; i < this.grounds.length; i++) {
           const d = this.grounds[i];
           if (d.gone) continue;
-          const r2 = (d.radius + cell * 0.5) ** 2;
-          const gx0 = Math.floor((d.pos.x - d.radius) / cell);
-          const gx1 = Math.floor((d.pos.x + d.radius) / cell);
-          const gy0 = Math.floor((d.pos.y - d.radius) / cell);
-          const gy1 = Math.floor((d.pos.y + d.radius) / cell);
-          for (let gy = gy0; gy <= gy1; gy++) {
-            const cy = (gy + 0.5) * cell;
-            const dy = cy - d.pos.y;
-            const dy2 = dy * dy;
-            if (dy2 > r2) continue;
-            for (let gx = gx0; gx <= gx1; gx++) {
-              const cx = (gx + 0.5) * cell;
-              const dx = cx - d.pos.x;
-              if (dx * dx + dy2 > r2) continue;
-              const sk = (((gx + 16384) & 0x7fff) << 15) | ((gy + 16384) & 0x7fff);
-              if (seen.has(sk)) continue;
-              seen.add(sk);
-              if (!field.isWalkable(cx, cy)) continue;
-              probe.x = cx; probe.y = cy;
-              const g = this.groundAt(probe);
-              if (!g) continue;
-              const kind = g.kind === 'water' && g.deep ? 'deep_water' : g.kind;
-              if (kind !== 'ground') field.setNavCellKind(cx, cy, kind);
-            }
+          seenG.add(d);
+          const r = d.radius + cell;
+          const prev = this.tiledNavGroundSnap.get(d);
+          if (!prev) {
+            expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
+            this.tiledNavGroundSnap.set(d, { x: d.pos.x, y: d.pos.y, r });
+          } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.r !== r) {
+            expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
+            expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
+            prev.x = d.pos.x; prev.y = d.pos.y; prev.r = r;
           }
         }
-        seen.clear();
-      }
-
-      const solids: Doodad[] = [];
-      const spans: Doodad[] = [];
-      for (let i = 0; i < this.doodads.length; i++) {
-        const d = this.doodads[i];
-        const dt = d.tier ?? 0;
-        if (d.gone || dt < 0 || dt > 6) continue;
-        const rule = doodadRuleOf(d.kind);
-        if (rule.spans) { spans.push(d); continue; }
-        if (!blocksMovement(d) || d.door?.cells || rule.brittle?.on.includes('hit')) continue;
-        if (d.kind === 'chasm') {
-          this.stampTiledNavSurface(field, d, pad, dt);
-        } else {
-          solids.push(d);
+        for (const [d, prev] of this.tiledNavGroundSnap) {
+          if (!seenG.has(d)) {
+            expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
+            this.tiledNavGroundSnap.delete(d);
+          }
         }
-      }
-      for (let i = 0; i < spans.length; i++) {
-        const s = spans[i];
-        field.clearNavDiscBridge(s.pos.x, s.pos.y, s.radius, s.tier ?? 0);
-      }
-      for (let i = 0; i < solids.length; i++) {
-        this.stampTiledNavSurface(field, solids[i], pad, solids[i].tier ?? 0);
-      }
-    });
+
+        const seenB = new Set<Doodad>();
+        for (let i = 0; i < this.doodads.length; i++) {
+          const d = this.doodads[i];
+          const ext = navExtentOf(d);
+          if (!ext) continue;
+          seenB.add(d);
+          const prev = this.tiledNavBlockSnap.get(d);
+          if (!prev) {
+            expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
+            this.tiledNavBlockSnap.set(d, { x: d.pos.x, y: d.pos.y, rx: ext.rx, ry: ext.ry, tier: ext.tier });
+          } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.rx !== ext.rx || prev.ry !== ext.ry || prev.tier !== ext.tier) {
+            expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
+            expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
+            prev.x = d.pos.x; prev.y = d.pos.y; prev.rx = ext.rx; prev.ry = ext.ry; prev.tier = ext.tier;
+          }
+        }
+        for (const [d, prev] of this.tiledNavBlockSnap) {
+          if (!seenB.has(d)) {
+            expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
+            this.tiledNavBlockSnap.delete(d);
+          }
+        }
+
+        if (minX > maxX) return 'none';
+        const mountedArea = Math.max(1, wf.chunkCount) * 1920 * 1920;
+        if ((maxX - minX) * (maxY - minY) >= mountedArea * 0.45) return 'full';
+        return { x0: minX, y0: minY, x1: maxX, y1: maxY };
+      },
+    );
   }
 
   private stampTiledNavSurface(field: TiledWalkField, d: Doodad, pad: number, tier = 0): void {
