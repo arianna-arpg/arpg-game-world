@@ -1,9 +1,12 @@
 # Developer progression controls
 
 Open **Dev → Account** during a live run. **Core access + learned trees**
-records the account power milestones and rescue access, and discovers/awakens
-the current character's learned skills. It opens their ordinary tree gates;
-skill levels, tree-point budgets and spending rules still apply. Use Gems to
+records the account power milestones, rescue access, The Star Astrolabe and
+Wayfarer's Repertoire, and discovers/awakens
+the current character's learned skills. It opens their ordinary tree and
+passive-ring rotation gates;
+skill levels, tree-point budgets, Sacrificial Font proximity and spending rules
+still apply. Use Gems to
 create another skill, then **Awaken learned skills**, or find that Memory by name.
 
 The searchable rows grant individual account milestones, rescue services,
@@ -32,7 +35,8 @@ Campaign victories, live quest objectives, turn-in rewards, currency and charact
 levels are not fabricated. An unfinished rescue quest can still be played.
 
 `src/dev/progression.ts` derives recipes from `POWER_PROGRESSION`, quest rescue
-definitions, `CONTAINER_DEFS`, `RELIQUARY_CFG`, `TRAINING_YARD`'s feature unlock
+definitions, `STAR_ASTROLABE_CFG`, `FOUNDATIONAL_ART_GOALS`, `CONTAINER_DEFS`,
+`RELIQUARY_CFG`, `TRAINING_YARD`'s feature unlock
 and `memoryCatalog()`. The UI owns no
 grant logic. A recipe names ledger thresholds, features, Memories and prerequisite
 recipe ids. The executor resolves and validates the complete dependency graph
