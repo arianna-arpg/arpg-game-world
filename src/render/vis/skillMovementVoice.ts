@@ -122,17 +122,19 @@ export function drawMovementMoment(ctx: CanvasRenderingContext2D, f: EffectVoice
 export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: number; color: string; movement: MovementTrail }, life: number): void {
   const t = f.movement, p = movementProfile(t.skillId);
   if (!p || p.family === 'blink' || !Number.isFinite(t.clock + t.progress + f.radius) || f.radius <= 0 || life <= 0) return;
-  const pts = t.points.slice(-C.maxPoints), width = Math.min(32, f.radius);
+  const pts = t.points, startIdx = Math.max(1, pts.length - C.maxPoints + 1), spanCount = pts.length - startIdx;
+  const width = Math.min(32, f.radius);
   ctx.save();
-  if (p.family === 'carom' && pts.length >= 2) {
+  if (p.family === 'carom' && spanCount >= 1) {
     // Continuous tapered comet plasma ribbon connecting actual traveled points
     // so ricochet corners and high-speed ping-pong arcs blaze across the arena.
     const bright = shade(f.color, .78), deep = shade(f.color, -.32);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (let i = 1; i < pts.length; i++) {
+    for (let i = startIdx; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
       if (!(length > .01) || !Number.isFinite(length + a.x + a.y + b.at)) continue;
-      const frac = i / (pts.length - 1);
+      const stepIdx = i - startIdx + 1;
+      const frac = stepIdx / spanCount;
       const age = Math.max(0, 1 - (t.clock - b.at) / C.tailSeconds);
       const wScale = (.22 + .78 * frac) * (.35 + .65 * age);
       const alpha = life * (.14 + .86 * frac) * (.25 + .75 * age);
@@ -152,9 +154,9 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
       ctx.lineWidth = Math.max(1, width * .34 * wScale);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       // Starlight motes shearing off every second segment
-      if (i % 2 === 1 && age > .2) {
+      if (stepIdx % 2 === 1 && age > .2) {
         const nx = -dy / length, ny = dx / length;
-        const side = (i % 4 === 1 ? 1 : -1) * width * (.45 + hash01(i, 31) * .55) * wScale;
+        const side = (stepIdx % 4 === 1 ? 1 : -1) * width * (.45 + hash01(stepIdx, 31) * .55) * wScale;
         ctx.globalAlpha = alpha * .75;
         ctx.fillStyle = bright;
         ctx.beginPath();
@@ -165,17 +167,16 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
     ctx.restore();
     return;
   }
-  for (let i = 1; i < pts.length; i++) {
+  for (let i = startIdx; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
     if (!(length > .01) || !Number.isFinite(length + a.x + a.y + b.at)) continue;
+    const stepIdx = i - startIdx + 1;
     const age = Math.max(0, 1 - (t.clock - b.at) / C.tailSeconds);
     ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(dy, dx));
-    ctx.beginPath(); ctx.rect(0, -width, length, width * 2); ctx.clip();
-    ctx.globalAlpha *= life * (.15 + age * .65);
     if (p.groundWake) {
       // Two low skid lines and outward dust ticks persist across tiny frame
-      // segments. No airborne swell, predicted path or additional particles.
-      ctx.globalAlpha *= W.alpha;
+      // segments — already wholly inside [0, length] × [-width, width], no clip needed.
+      ctx.globalAlpha *= life * (.15 + age * .65) * W.alpha;
       ctx.lineCap = 'round'; ctx.strokeStyle = shade(f.color, .2); ctx.lineWidth = W.width;
       ctx.beginPath();
       for (const side of [-1, 1]) {
@@ -189,12 +190,14 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
       }
       ctx.stroke(); ctx.restore(); continue;
     }
+    ctx.beginPath(); ctx.rect(0, -width, length, width * 2); ctx.clip();
+    ctx.globalAlpha *= life * (.15 + age * .65);
     // Long frames need at most three marks; high-rate histories stay capped.
     const count = Math.min(3, Math.max(1, Math.ceil(length / (width * 2))));
     for (let j = 0; j < count; j++) {
       ctx.save(); ctx.translate((j + .5) / count * length, 0);
       drawMovementGesture(ctx, p, Math.min(width * .85, Math.max(8, length / count)),
-        p.form === 'bolt' ? (t.progress + i * .173) % 1 : t.progress, f.color); ctx.restore();
+        p.form === 'bolt' ? (t.progress + stepIdx * .173) % 1 : t.progress, f.color); ctx.restore();
     }
     ctx.restore();
   }

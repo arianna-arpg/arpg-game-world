@@ -123,6 +123,8 @@ function recovery(w: World,s: PlanState): void {
   for(const a of s.participants) if(a.encounterOrder) a.encounterOrder={...a.encounterOrder,phase:'recover',until:s.until,use:p.recover,target:undefined,ward:undefined};
   // encounterCueOf follows the recovery clock, including disrupted conductors.
 }
+const encounterGroupsScratch = new Map<number, Actor[]>();
+
 /** One bounded utility planner per group; no direct casts, teleports, stat
  * bonuses, resource refunds or replacement damage rules. */
 export function updateEncounterCombat(w: World): void {
@@ -132,13 +134,17 @@ export function updateEncounterCombat(w: World): void {
     if(runtime) for(const s of runtime.groups.values()) release(s);
     runtime={zone:w.zone,groups:new Map()}; worlds.set(w,runtime);
   }
-  const groups=new Map<number,Actor[]>();
-  for(const a of w.actors) {
+  const groups=encounterGroupsScratch;
+  groups.clear();
+  for(let i = 0; i < w.actors.length; i++) {
+    const a = w.actors[i];
     const g=a.encounterGroup;
-    if(!g || !fit(a) || a.faction!==ENCOUNTER_GROUPS[g.recipe]?.faction) { a.encounterOrder=undefined; continue; }
+    if(!g || !fit(a) || a.faction!==ENCOUNTER_GROUPS[g.recipe]?.faction) { if (a.encounterOrder !== undefined) a.encounterOrder=undefined; continue; }
     if(!ENCOUNTER_GROUPS[g.recipe].encounterCombat) continue;
-    const list=groups.get(g.id) ?? []; list.push(a); groups.set(g.id,list);
+    let list=groups.get(g.id);
+    if (list) list.push(a); else groups.set(g.id, [a]);
   }
+  if (groups.size === 0 && runtime.groups.size === 0) return;
   for(const [id,s] of runtime.groups) if(!groups.has(id)) { release(s); runtime.groups.delete(id); }
   for(const [id,members] of groups) {
     const recipe=members[0].encounterGroup!.recipe, spec=ENCOUNTER_GROUPS[recipe].encounterCombat!;

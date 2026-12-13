@@ -33,7 +33,8 @@ import { BIOMES } from '../../world/biomes';
 import { hash01, mix, shade, withAlpha } from './color';
 import { materialOf, rampOf, type Ramp } from './materials';
 import { LightSightCache, polygonPath } from './sight';
-import { baked, drawGlow, drawGroupShadows } from './sprites';
+import { BAKE_SCALE, baked, drawGlow, drawGroupShadows, releaseCanvas } from './sprites';
+import { registerVisCache } from './caches';
 import { VIS_CFG } from './visConfig';
 
 export interface PaintEnv {
@@ -1318,6 +1319,38 @@ function drawRockBody(ctx: CanvasRenderingContext2D, b: RockBody, ramp: Ramp,
   return pts;
 }
 
+interface RockSpriteEntry {
+  theme: ZoneTheme;
+  def: DoodadVisualDef;
+  r: number;
+  rot: number;
+  half: number;
+  canvas: HTMLCanvasElement;
+}
+const rockSpriteCache = new Map<Doodad, RockSpriteEntry>();
+const ROCK_CACHE_MAX = 224;
+function trimRockSprites(keep: number): void {
+  const cap = Math.max(0, keep);
+  while (rockSpriteCache.size > cap) {
+    const oldest = rockSpriteCache.keys().next().value;
+    if (oldest === undefined) break;
+    const victim = rockSpriteCache.get(oldest);
+    if (victim) releaseCanvas(victim.canvas);
+    rockSpriteCache.delete(oldest);
+  }
+}
+registerVisCache({
+  id: 'rockSprites',
+  count: () => rockSpriteCache.size,
+  bytes: () => {
+    let b = 0;
+    for (const e of rockSpriteCache.values()) b += e.canvas.width * e.canvas.height * 4;
+    return b;
+  },
+  onZoneSwap: () => trimRockSprites(32),
+  onRunSwap: () => trimRockSprites(0),
+});
+
 const boulder: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as unknown as RockParams;
   const { theme, time, world } = env;
@@ -1588,9 +1621,52 @@ const boulder: GroupPainter = (env, group, def) => {
     ctx.restore();
   } : undefined;
 
+  const canBakeRocks = !!world && typeof document !== 'undefined'
+    && VIS_CFG.ground.bakeDoodads && BAKE_SCALE.value === 1;
+  let coldBakesLeft = 6;
+
   for (let i = 0; i < group.length; i++) {
     const o = group[i];
-    paintStatic(env.ctx, o, false);
+    if (!canBakeRocks || o.kind === '__bake') {
+      paintStatic(env.ctx, o, false);
+      paintQuartz?.(env.ctx, o);
+      continue;
+    }
+    const rot = o.rot ?? 0;
+    let entry = rockSpriteCache.get(o);
+    if (entry && entry.theme === theme && entry.def === def && entry.r === o.radius && entry.rot === rot) {
+      if (rockSpriteCache.size > 160) {
+        rockSpriteCache.delete(o);
+        rockSpriteCache.set(o, entry);
+      }
+      env.ctx.drawImage(entry.canvas, o.pos.x - entry.half, o.pos.y - entry.half);
+      paintQuartz?.(env.ctx, o);
+      continue;
+    }
+    if (coldBakesLeft <= 0) {
+      paintStatic(env.ctx, o, false);
+      paintQuartz?.(env.ctx, o);
+      continue;
+    }
+    coldBakesLeft--;
+    if (entry) {
+      releaseCanvas(entry.canvas);
+      rockSpriteCache.delete(o);
+    }
+    const half = Math.ceil(o.radius * 1.28) + 5;
+    const side = half * 2;
+    const c = document.createElement('canvas');
+    c.width = side;
+    c.height = side;
+    const bctx = c.getContext('2d')!;
+    bctx.translate(half - o.pos.x, half - o.pos.y);
+    paintStatic(bctx, o, false);
+    entry = { theme, def, r: o.radius, rot, half, canvas: c };
+    rockSpriteCache.set(o, entry);
+    if (rockSpriteCache.size > ROCK_CACHE_MAX) {
+      trimRockSprites(ROCK_CACHE_MAX);
+    }
+    env.ctx.drawImage(c, o.pos.x - half, o.pos.y - half);
     paintQuartz?.(env.ctx, o);
   }
 };

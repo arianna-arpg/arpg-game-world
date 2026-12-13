@@ -116,17 +116,11 @@ export class LightLayer {
       color: string; intensity: number; flicker?: number;
       radiance?: { at0?: number; at1?: number } };
     const bins = new Map<string, Acc>();
-    for (const d of world.doodads) {
-      if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
+    for (let i = 0; i < world.doodads.length; i++) {
+      const d = world.doodads[i];
       const spec = DOODAD_VISUALS[d.kind]?.light;
-      if (!spec) continue;
-      // A crushed lamp goes dark (the rampage fabric) — the fell/regrow flips
-      // bump the 'light' family, so this cache re-derives on the transition.
-      if (d.felled) continue;
-      // Pooled LIGHTWELLS dim per frame — this cache (keyed on list identity
-      // + length only) cannot see that, so they bypass clustering entirely
-      // and push as live individually-resolved lights in collect().
-      if (d.well) continue;
+      if (!spec || d.felled || d.well) continue;
+      if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
       const lr = spec.radius < 0 ? -spec.radius * d.radius : spec.radius;
       const key = `${d.kind}|${d.tier ?? 0}|${Math.floor(d.pos.x / bin)},${Math.floor(d.pos.y / bin)}`;
       let acc = bins.get(key);
@@ -249,7 +243,7 @@ export class LightLayer {
       const k = f.maxLife > 0 ? f.life / f.maxLife : 0;
       if (0.5 * k < minIntensity) continue;
       if (f.projectileEnd || f.mechanicLink || f.haze || f.departure || f.cosmeticMotif || f.lightning || f.movement
-        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.split(':')[2])?.family === 'storm')
+        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.slice(20))?.family === 'storm')
         || f.fx?.startsWith('skillSelf:') && !f.fx.startsWith('skillSelf:burst:')
         || f.fx?.startsWith('skillMove:') && !f.fx.startsWith('skillMove:impact:')) continue; // decorative trails never displace combat lights
       if (f.recoveryCueTier !== undefined && !storyPointVisible(world, f.pos, f.recoveryCueTier, stacks)) continue;
@@ -447,15 +441,18 @@ export class LightLayer {
     // single sprite replaces a per-light per-frame gradient allocation).
     b.globalCompositeOperation = 'destination-out';
     const punch = this.punchSprite();
-    for (const L of this.lights) {
+    for (let li = 0; li < this.lights.length; li++) {
+      const L = this.lights[li];
       const sx = (L.x - camX) * k, sy = (L.y - camY) * k, sr = Math.max(1, L.r * k);
-      if (L.poly) {
+      const poly = L.poly as ({ x: number; y: number }[] & { minR?: number }) | null;
+      const needClip = !!poly && (poly.minR === undefined || poly.minR < L.r);
+      if (needClip) {
         b.save();
-        clipScreenPoly(b, L.poly, camX, camY, k);
+        clipScreenPoly(b, poly!, camX, camY, k);
       }
       b.globalAlpha = Math.min(1, L.intensity * 1.15);
       b.drawImage(punch, sx - sr, sy - sr, sr * 2, sr * 2);
-      if (L.poly) b.restore();
+      if (needClip) b.restore();
     }
     drawReadableLightMask(b, readable, dark, camX, camY, k);
     b.globalAlpha = 1;
@@ -475,17 +472,20 @@ export class LightLayer {
   private bloom(ctx: CanvasRenderingContext2D, camX: number, camY: number,
     zoom: number, strength: number): void {
     if (strength <= 0.02) return;
-    for (const L of this.lights) {
+    for (let li = 0; li < this.lights.length; li++) {
+      const L = this.lights[li];
       if (L.intensity < 0.25) continue;
       const sx = (L.x - camX) * zoom, sy = (L.y - camY) * zoom;
       const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
-      if (L.poly) {
+      const bloomR = L.r * 0.6;
+      const poly = L.poly as ({ x: number; y: number }[] & { minR?: number }) | null;
+      if (poly && (poly.minR === undefined || poly.minR < bloomR)) {
         ctx.save();
-        clipScreenPoly(ctx, L.poly, camX, camY, zoom);
-        drawGlow(ctx, sx, sy, L.r * zoom * 0.6, L.color, alpha);
+        clipScreenPoly(ctx, poly, camX, camY, zoom);
+        drawGlow(ctx, sx, sy, bloomR * zoom, L.color, alpha);
         ctx.restore();
       } else {
-        drawGlow(ctx, sx, sy, L.r * zoom * 0.6, L.color, alpha);
+        drawGlow(ctx, sx, sy, bloomR * zoom, L.color, alpha);
       }
     }
   }

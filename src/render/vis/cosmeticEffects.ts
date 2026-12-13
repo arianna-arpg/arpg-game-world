@@ -25,11 +25,16 @@ export function cosmeticPortalColor(loadout?: CosmeticLoadout): string {
 export function drawCosmeticPortal(ctx: CanvasRenderingContext2D, loadout: CosmeticLoadout | undefined, time: number): void {
   const v = TOWN_PORTAL_CFG.visual, color = cosmeticPortalColor(loadout);
   const style = cosmeticStyle(COSMETIC_PORTALS, cosmeticPick(loadout, 'portalSkin')?.paint.portal);
-  ctx.save(); ctx.translate(0, -v.height / 2); ctx.strokeStyle = color; ctx.lineWidth = v.lineWidth;
-  ctx.shadowColor = color; ctx.shadowBlur = 14; ctx.fillStyle = style?.fill ?? 'rgba(16,35,68,0.8)';
+  ctx.save(); ctx.translate(0, -v.height / 2); ctx.strokeStyle = color;
+  const baseAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = baseAlpha * 0.26;
+  ctx.lineWidth = v.lineWidth + 8;
+  ctx.beginPath(); ctx.ellipse(0, 0, v.radius + 2, v.height + 2, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = baseAlpha;
+  ctx.lineWidth = v.lineWidth;
+  ctx.fillStyle = style?.fill ?? 'rgba(16,35,68,0.8)';
   ctx.beginPath(); ctx.ellipse(0, 0, v.radius, v.height, 0, 0, Math.PI * 2); ctx.fill();
   if (!style) ctx.stroke();
-  ctx.shadowBlur = 0;
   if (!style) {
     ctx.globalAlpha *= .65;
     for (let n = 0; n < 3; n++) {

@@ -177,18 +177,24 @@ export class CarriedFields {
   /** Each real swing carries one receipt through every sweep, bounce or HoT.
    * A reward can never outlive the particular field that issued the receipt. */
   prepare(owner: Actor, inst: SkillInstance, realUse: boolean): SkillInstance {
+    const proto = inst.memoProto ?? inst;
     const rites = this.owners.get(owner);
     if (realUse && rites) {
-      const listening = [...rites.values()].filter(r => r.def.mendSkills.includes(inst.def.id));
-      if (listening.length) {
+      let listening: Rite[] | undefined;
+      for (const r of rites.values()) {
+        if (r.def.mendSkills.includes(inst.def.id)) (listening ??= []).push(r);
+      }
+      if (listening) {
         let spent = false;
-        return { ...inst, carriedFieldMend: () => {
+        return { ...inst, memoProto: proto, carriedFieldMend: () => {
           if (spent) return;
           spent = true;
-          for (const r of listening) this.answer(owner, r, false);
+          for (let i = 0; i < listening!.length; i++) this.answer(owner, listening![i], false);
         } };
       }
     }
-    return inst.carriedFieldMend ? { ...inst, carriedFieldMend: undefined } : inst;
+    if (!inst.carriedFieldMend) return inst;
+    if (proto !== inst && !proto.carriedFieldMend) return proto;
+    return { ...inst, memoProto: proto, carriedFieldMend: undefined };
   }
 }

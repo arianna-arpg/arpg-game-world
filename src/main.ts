@@ -505,6 +505,11 @@ const ui = new UI(
   () => leaveCoop(),        // tear down a co-op session → back to the menu
 );
 const hudHoverHit: { world: World; target: HotbarHoverTarget } = { world, target: null! };
+let lastElemTestX = NaN;
+let lastElemTestY = NaN;
+let lastElemTestAt = -Infinity;
+let lastElemTestUiMask = -1;
+let lastElemIsCanvas = false;
 const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   // The title has a world and a live canvas before a hero owns any HUD.
   if (!running || !world.localSeat || loadingScreen.active) return null;
@@ -515,8 +520,28 @@ const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   if (!target || document.body.classList.contains('dnd-active')) return null;
   // A direct pointer event on #game already hit-tested the canvas; re-check DOM
   // occlusion only while a stationary cursor sits under open UI surfaces.
-  if (!trustedCanvasHit && (ui.uiBlocking() || dialogue.open) && document.elementFromPoint(x, y) !== canvas) {
-    return null;
+  const uiMask = (ui.uiBlocking() ? 1 : 0) | (dialogue.open ? 2 : 0);
+  if (!trustedCanvasHit && uiMask !== 0) {
+    const nowMs = performance.now();
+    if (
+      x !== lastElemTestX
+      || y !== lastElemTestY
+      || uiMask !== lastElemTestUiMask
+      || nowMs - lastElemTestAt >= 100
+    ) {
+      lastElemTestX = x;
+      lastElemTestY = y;
+      lastElemTestAt = nowMs;
+      lastElemTestUiMask = uiMask;
+      lastElemIsCanvas = document.elementFromPoint(x, y) === canvas;
+    }
+    if (!lastElemIsCanvas) return null;
+  } else if (trustedCanvasHit) {
+    lastElemTestX = x;
+    lastElemTestY = y;
+    lastElemTestAt = performance.now();
+    lastElemTestUiMask = uiMask;
+    lastElemIsCanvas = true;
   }
   hudHoverHit.world = world;
   hudHoverHit.target = target;
