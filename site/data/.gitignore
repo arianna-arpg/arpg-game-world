@@ -2,4 +2,5 @@
 # (run locally via `npm run export-web-data`, and automatically in CI on deploy).
 # They are the parity seam; never edit or commit them by hand.
 *.json
+/icon-drawings.js
 !.gitignore

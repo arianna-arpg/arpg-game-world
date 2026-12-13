@@ -42,6 +42,7 @@
   }
 
   function initialize() {
+  window.HWIcons?.prepare?.();
   var data = page === 'home'
     ? fetchJSON('collection').then(function (data) { return data ? [data.skills, data.supports, data.uniques] : []; })
     : Promise.all([fetchJSON('skills'), fetchJSON('supports'), fetchJSON('uniques')]);

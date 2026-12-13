@@ -27,6 +27,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'vite';
 import { projectCollection } from './site-collection-data.mjs';
 import { projectVocationTrees } from './site-vocation-data.mjs';
 import { makeIconResolver } from './site-icon-data.mjs';
@@ -482,6 +483,15 @@ async function main() {
   writeJson('passives.json', passives);
   writeJson('uniques.json', uniques);
   writeJson('collection.json', projectCollection({ skills, supports, uniques }), true);
+  // Keep the optional vector vocabulary out of the compact landing JSON.
+  // Build only the shared painters and recipes, never the game or its images.
+  await build({
+    configFile: false, publicDir: false, logLevel: 'error',
+    build: {
+      outDir: OUT, emptyOutDir: false,
+      lib: { entry: path.join(ROOT, 'scripts/site-icon-drawings.ts'), formats: ['es'], fileName: () => 'icon-drawings.js' },
+    },
+  });
   const vocationTrees = projectVocationTrees({
     vocations: (vocationsMod as any).VOCATIONS, nodes, adjacency,
     attributes: (statsMod as any).ATTRIBUTES, choices: choicesMod,

@@ -36,8 +36,17 @@ insignia shipped with the game), packaged by Vite for offline/relative-base use.
 
 1. Selected painting for the exact kind and ID.
 2. Existing authored in-game vector drawing.
-3. Existing semantic drawing (delivery, tags or effect), then the generic
-   arcane emblem. Supports retain their linked support emblem.
+3. A semantic drawing from the delivery, tags or effect. An unidentified
+   Inscription can still use its linked support emblem.
+4. The permanent Hollow Wake insignia in `render/skillIconArt.ts`. Its ring,
+   core and three lights use built-in paths and a neutral tint when needed.
+
+Every registered Art and Inscription has a drawing recipe, including cohort
+commands, skeletal variants and the six startup commanders. Use a different
+silhouette, movement or secondary symbol to distinguish similar abilities
+even without color. For a group of repeated objects, place the secondary
+symbol once in the space left by that gesture. The renderer fits rotated
+stamps into the 24-unit tile before applying Bloom or Split Identity.
 
 The drawing is present immediately while an image loads and stays present
 if the image is absent, cannot decode or fails to load. Missing build-time
@@ -100,7 +109,10 @@ exact ability IDs prepared ahead of registration.
 Run `node --import tsx scripts/audit-ability-icons.ts --strict` after importing
 paintings. It compares both live registries, including commander Arts registered
 at startup, to the selected website and game WebPs. It checks each stable ID,
-display name, file and content hash. A missing or shared painting fails the check.
+display name, file and content hash. The audit also checks that each active
+definition resolves to its own drawing even when its painting is present.
+Strict verification rejects missing drawings and duplicate geometry within
+each kind. The site tests check the tile bounds and the permanent insignia.
 Use `--json` to list the affected IDs and their fallback drawing recipes.
 
 For an art sweep, add `--library "<asset library root>"` to compare local

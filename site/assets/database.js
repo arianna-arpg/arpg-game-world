@@ -50,6 +50,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
   // dataset (window.__HW_DATA, used by the self-contained preview build), use
   // that instead; no server required.
   function loadAll() {
+    window.HWIcons?.prepare?.();
     if (window.__HW_DATA) {
       var d = window.__HW_DATA;
       return Promise.resolve([d.meta, d.skills, d.supports, d.monsters, d.classes, d.uniques]);

@@ -43,9 +43,17 @@ code into the lightweight portrait renderer.
 kind, ID and hash. It never downloads the provenance manifest or preloads the
 entire library. One shared observer requests pictures within 250 pixels of the
 viewport and releases removed results after filtering or shuffling. Fixed image
-dimensions reserve their space; loading and failed pictures retain their fallback.
-Unknown future entries get the existing semantic emblem or category mark.
-The homepage does not request any item artwork at startup.
+dimensions reserve their space. The tile keeps a drawing until the browser
+finishes decoding a painting, including on slow connections.
+
+The normal data export builds `site/data/icon-drawings.js` from the game's
+vector recipes, SVG renderer and equipment stamps. The website requests
+that small module once alongside the collection or database data. It draws
+nearby entries on demand, with a bounded cache of 128 ability drawings.
+It never waits for the module before loading a painting. A late drawing
+cannot replace a ready painting. If the module or a recipe is missing,
+the supplied category emblem or inline Hollow Wake insignia remains.
+The homepage loads neither paintings nor the drawing module at startup.
 
 Collection tooltips retain the last inspected entry's DOM and decoded image.
 Crossing descendants inside one tile does not rebuild the tooltip, and keyboard
