@@ -26,12 +26,12 @@ const fromScratch = { x: 0, y: 0 };
 const targetScratch = { x: 0, y: 0 };
 const elevScratch = { from: 0, to: 0 };
 
-const polyMeta = new WeakMap<readonly { x: number; y: number }[], { minEnd: number }>();
+export type LitPolygon = { x: number; y: number }[] & { minR?: number };
 
 /** Minimum distance from the light source to any vertex of `poly` (when `>= targetR`,
  *  a concentric disc of radius `targetR` lies strictly inside `poly` and needs no clip). */
 export function polyMinEnd(poly: readonly { x: number; y: number }[]): number {
-  return polyMeta.get(poly)?.minEnd ?? 0;
+  return (poly as LitPolygon).minR ?? 0;
 }
 
 /** Terrain lights share the exact cell crossings used by native sight. The
@@ -39,7 +39,7 @@ export function polyMinEnd(poly: readonly { x: number; y: number }[]): number {
  * Exact cell crossings also avoid thin corner leaks from sampled marching.
  * The small near-face overlap is decorative, not a gameplay visibility grant. */
 export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: number, tier = 0):
-  { x: number; y: number }[] | null {
+  LitPolygon | null {
   const grid = (isCellWalkField(world.walk) ? world.walk : null);
   if (!grid || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || !Number.isFinite(tier) || r <= 0) {
     return null;
@@ -55,6 +55,7 @@ export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: 
   let minEnd = r;
   if (q.corners.length === 0) {
     let hitAny = false;
+    let minEnd = r;
     for (let i = 0; i < RAYS; i++) {
       const dx = BASE_COS[i], dy = BASE_SIN[i];
       targetScratch.x = x + dx * r;
@@ -67,13 +68,13 @@ export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: 
         if (end < minEnd) minEnd = end;
       }
     }
-    if (!hitAny) return null;
-    const pts = new Array<{ x: number; y: number }>(RAYS);
+    if (!hitAny || minEnd >= r - 0.5) return null;
+    const pts = new Array<{ x: number; y: number }>(RAYS) as LitPolygon;
     for (let i = 0; i < RAYS; i++) {
       const end = baseEnds[i];
       pts[i] = { x: x + BASE_COS[i] * end, y: y + BASE_SIN[i] * end };
     }
-    polyMeta.set(pts, { minEnd });
+    pts.minR = minEnd;
     return pts;
   }
   const needed = RAYS + q.corners.length * 3;
@@ -92,7 +93,7 @@ export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: 
   const active = scratchAngles.subarray(0, count);
   active.sort();
   let hitAny = false;
-  const pts: { x: number; y: number }[] = [];
+  const pts = new Array<{ x: number; y: number }>(count) as LitPolygon;
   for (let i = 0; i < count; i++) {
     const a = active[i];
     const dx = Math.cos(a), dy = Math.sin(a);
@@ -104,10 +105,10 @@ export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: 
       hitAny = true;
       if (end < minEnd) minEnd = end;
     }
-    pts.push({ x: x + dx * end, y: y + dy * end });
+    pts[i] = { x: x + dx * end, y: y + dy * end };
   }
-  if (!hitAny) return null;
-  polyMeta.set(pts, { minEnd });
+  if (!hitAny || minEnd >= r - 0.5) return null;
+  pts.minR = minEnd;
   return pts;
 }
 

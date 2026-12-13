@@ -152,11 +152,6 @@ export function blitCrown(ctx: CanvasRenderingContext2D, theme: ZoneTheme,
   drawCrownCanvas(ctx, spr, o, o.radius / rq, alpha);
 }
 
-/** Max cold >256² crownSprite D3D12 RenderTarget allocations per frame before
- *  pending/non-diverged crowns stand in with an already-warm species sample for
- *  a few frames while slices finish sealing. */
-const MAX_COLD_CROWNS_PER_FRAME = 12;
-
 /** True if all live members of `members` now have warm exact variant sprites
  *  (warming up to `budgetState.coldLeft` missing variants along the way). */
 function ensureMembersWarm(theme: ZoneTheme, members: readonly Doodad[],
@@ -184,7 +179,7 @@ function ensureMembersWarm(theme: ZoneTheme, members: readonly Doodad[],
  *  remains), otherwise a warm species sample (minting one sample per unseen
  *  species) so cold forest entry never allocates ~80 D3D12 RenderTargets in a
  *  single frame. Sealed slices only bake once `ensureMembersWarm` succeeds. */
-function blitBudgetedCrown(ctx: CanvasRenderingContext2D, theme: ZoneTheme,
+export function blitBudgetedCrown(ctx: CanvasRenderingContext2D, theme: ZoneTheme,
   o: Doodad, name: string, params: Record<string, unknown>, alpha: number,
   budgetState: { coldLeft: number; samplesMinted: number }): void {
   const wt = warmTable(theme);
@@ -425,7 +420,7 @@ export class CanopySlices {
       x1 = Math.min(Math.floor(Math.max(0, arena.w - 1) / chunk), x1);
       y1 = Math.min(Math.floor(Math.max(0, arena.h - 1) / chunk), y1);
     }
-    const budgetState = { coldLeft: MAX_COLD_CROWNS_PER_FRAME, samplesMinted: 0 };
+    const budgetState = { coldLeft: cfg.maxColdCrownsPerFrame, samplesMinted: 0 };
     for (const g of this.active) {
       const a = g.fade;
       const local: { cx: number; cy: number; members: Doodad[]; pending: boolean }[] = [];

@@ -10,8 +10,8 @@ import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
 import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
-import { damageTextRows, damageTextAlpha } from './vis/damageText';
-import { DAMAGE_TEXT_CFG } from '../world/damageText';
+import { damageTextRowsInto, damageTextAlpha } from './vis/damageText';
+import { DAMAGE_TEXT_CFG, type DamageTextPopup } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
@@ -84,7 +84,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instHasCaroms, instanceChargeCost, instanceCultivar, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
@@ -212,7 +212,7 @@ import { drawEdgeOverlay, qFrac } from './vis/overlays';
 import { canvasCap, canvasCapsReport } from './vis/canvasCaps';
 import { GroundRenderer } from './vis/ground';
 import { CANOPY_PAINTERS, CANOPY_STATIC, PAINTERS, paintBakedWhole, paintBlendUnderlay, paintGroupShadows, type DoodadVisualDef, type PaintEnv } from './vis/painters';
-import { blitCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
+import { blitBudgetedCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
 import { CanopyEyes, type EyedGroup } from './vis/canopyEyes';
 import { WallEyes } from './vis/wallEyes';
 import { RoomVeil } from './vis/roomVeil';
@@ -1406,15 +1406,28 @@ export class Renderer {
         : world.actors;
       this.drawPackLinks(world);
       drawWardLinks(ctx, livePool, world.player, world.time);
-      for (const a of livePool) if (!a.dead) {
-        const hasPlacements = a.payloadCues !== undefined
-          ? a.payloadCues.some(r => r.kind === 'carom' && !!r.points?.length)
-          : ((world.pendingAmbushes.length > 0 && world.pendingAmbushes.some(am => am.caster === a))
-            || a.skills.some(inst => {
-              if (!inst) return false;
-              const d = instanceDelivery(inst);
-              return d.type === 'projectile' && !!d.caroms;
-            }));
+      for (let ai = 0; ai < livePool.length; ai++) {
+        const a = livePool[ai];
+        if (a.dead) continue;
+        let hasPlacements = false;
+        if (a.payloadCues !== undefined) {
+          for (let ci = 0; ci < a.payloadCues.length; ci++) {
+            const r = a.payloadCues[ci];
+            if (r.kind === 'carom' && !!r.points?.length) { hasPlacements = true; break; }
+          }
+        } else {
+          if (world.pendingAmbushes.length > 0) {
+            for (let pi = 0; pi < world.pendingAmbushes.length; pi++) {
+              if (world.pendingAmbushes[pi].caster === a) { hasPlacements = true; break; }
+            }
+          }
+          if (!hasPlacements) {
+            for (let si = 0; si < a.skills.length; si++) {
+              const inst = a.skills[si];
+              if (inst && instHasCaroms(inst)) { hasPlacements = true; break; }
+            }
+          }
+        }
         if (hasPlacements) {
           drawPayloadPlacements(ctx, payloadCueRows(a, world), p => this.companionCuePointVisible(p, p.tier, world));
         }
@@ -1498,7 +1511,10 @@ export class Renderer {
           }
         } else {
           ctx.moveTo(p.x,p.y);
-          for (const q of mark.points.slice(1)) ctx.lineTo(q.x,q.y);
+          for (let qi = 1; qi < mark.points.length; qi++) {
+            const q = mark.points[qi];
+            ctx.lineTo(q.x,q.y);
+          }
           if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
             ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
             ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
@@ -3540,11 +3556,14 @@ export class Renderer {
    *  frozenBaseline pins cover on forever. Cover moves slowly, so a bucket
    *  flip re-bakes a visible tile every few seconds at worst; steady state
    *  is a handful of drawImages. */
-  private snowChunks = new Map<string, { img: HTMLCanvasElement | null; cover: number }>();
+  private snowChunks = new Map<number, { img: HTMLCanvasElement | null; cover: number }>();
   private snowZoneRef: unknown = null;
   private snowSeamlessEpoch = -1;
   private readonly snowCoarseBuf = new Float64Array(25);
   private readonly seenSeamsScratch = new Set<string>();
+  private crownBakeBudget = { coldLeft: 0, samplesMinted: 0 };
+  private damageRowsOut: DamageTextPopup[] = [];
+  private damageRowsPool: DamageTextPopup[] = [];
 
   private clearSnowChunks(): void {
     if (!this.snowChunks.size) return;
@@ -3593,18 +3612,30 @@ export class Renderer {
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
     const x0 = Math.floor(this.cam.x / C), x1 = Math.floor((this.cam.x + vw) / C);
     const y0 = Math.floor(this.cam.y / C), y1 = Math.floor((this.cam.y + vh) / C);
+    const lruThreshold = Math.floor(SNOW_MAX_CHUNKS * 0.75);
     let rebakes = 0;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        const key = `${cx},${cy}`;
+        const snowChunkKey = (cx + 16384) * 32768 + (cy + 16384);
         const chunkCover = seamlessSnow
           ? Math.max(baseEffectiveCover, world.seamlessSnowCoverAt(cx * C + C * 0.5, cy * C + C * 0.5))
           : baseEffectiveCover;
-        let e = this.snowChunks.get(key);
-        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 2)) {
-          if (e) { rebakes++; if (e.img) releaseCanvas(e.img); }
+        let e = this.snowChunks.get(snowChunkKey);
+        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 4)) {
+          if (!e && rebakes >= 4) {
+            if (chunkCover > 0.02) {
+              const prevA = ctx.globalAlpha;
+              ctx.globalAlpha = prevA * Math.min(1, chunkCover * SNOW_CFG.washAlpha * 0.65);
+              ctx.fillStyle = '#eaf2f7';
+              ctx.fillRect(cx * C, cy * C, C, C);
+              ctx.globalAlpha = prevA;
+            }
+            continue;
+          }
+          rebakes++;
+          if (e?.img) releaseCanvas(e.img);
           e = { img: this.bakeSnowChunk(cx * C, cy * C, C, chunkCover, world), cover: chunkCover };
-          this.snowChunks.set(key, e);
+          this.snowChunks.set(snowChunkKey, e);
           while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
@@ -3612,9 +3643,9 @@ export class Renderer {
             if (old?.img) releaseCanvas(old.img);
             this.snowChunks.delete(oldest);
           }
-        } else {
-          this.snowChunks.delete(key); // LRU touch
-          this.snowChunks.set(key, e);
+        } else if (this.snowChunks.size > lruThreshold) {
+          this.snowChunks.delete(snowChunkKey); // lazy LRU touch near cap
+          this.snowChunks.set(snowChunkKey, e);
         }
         if (e.img) ctx.drawImage(e.img, cx * C, cy * C);
       }
@@ -4937,17 +4968,19 @@ export class Renderer {
       }
     }
     const structs = world.structures;
-    for (let i = 0; i < structs.length; i++) {
-      const st = structs[i], roofs = st.roofs;
-      let under = false;
-      for (let j = 0; j < roofs.length; j++) {
-        const r = roofs[j];
-        if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+    if (structs.length > 0) {
+      for (let i = 0; i < structs.length; i++) {
+        const st = structs[i], roofs = st.roofs;
+        let under = false;
+        for (let j = 0; j < roofs.length; j++) {
+          const r = roofs[j];
+          if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+        }
+        if (!under) continue;
+        const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
+        reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
+        if (reveal <= 0) return 0;
       }
-      if (!under) continue;
-      const fade = this.roofFade.get(st) ?? roofStyle(st.roofStyle).alpha;
-      reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
-      if (reveal <= 0) return 0;
     }
     // THE POSITIONAL VEILS (room veil + sight veil) gate text through THE
     // LEGIBILITY KNEE (VIS_CFG.labels.veilLegible/veilConceal), not a linear
@@ -5345,6 +5378,9 @@ export class Renderer {
     const bakeCrowns = VIS_CFG.canopy.bakeCrowns;
     const env: PaintEnv = { ctx: this.ctx, theme: world.zone.theme, time: world.time, world };
     let occCount = 0;
+    this.crownBakeBudget.coldLeft = VIS_CFG.canopy.maxColdCrownsPerFrame;
+    this.crownBakeBudget.samplesMinted = 0;
+    this.frameOccluders.length = 0;
     const veils = world.veilIndex();
     const composite = VIS_CFG.canopy.composite && bakeCrowns
       && !VIS_ABLATE.has('canopyslices');
@@ -5406,7 +5442,7 @@ export class Renderer {
       this.frameOccluders[occCount++] = slot;
       if (handled) continue;
       if (bakeable) {
-        blitCrown(this.ctx, o.regionTheme ?? world.zone.theme, o, km.name, km.params, fade);
+        blitBudgetedCrown(this.ctx, o.regionTheme ?? world.zone.theme, o, km.name, km.params, fade, this.crownBakeBudget);
       } else {
         const painter = CANOPY_PAINTERS[km.name] ?? CANOPY_PAINTERS.discCrown;
         env.theme = o.regionTheme ?? world.zone.theme;
@@ -5545,6 +5581,14 @@ export class Renderer {
       && y + pad >= this.cam.y && y - pad <= this.cam.y + vh;
   }
 
+  private inWorldView(x: number, y: number, pad: number): boolean {
+    const z = this.zoom;
+    if (!this.canvas || !this.cam || z <= 0 || this.canvas.width <= 0 || this.canvas.height <= 0) return true;
+    const vw = this.canvas.width / z, vh = this.canvas.height / z;
+    return x + pad >= this.cam.x && x - pad <= this.cam.x + vw
+      && y + pad >= this.cam.y && y - pad <= this.cam.y + vh;
+  }
+
   /** Chests use the material grammar; chains, seam light and lid motion carry state. */
   private drawChests(world: World): void {
     if (!world.chests.length) return;
@@ -5670,6 +5714,7 @@ export class Renderer {
       if (!this.inViewWorld(al.pos.x, al.pos.y, al.def.radius + 96)) continue;
       if (!this.companionCuePointVisible(al.pos, al.tier ?? world.spoilStoryAt(al.pos), world)) continue;
       const { color, radius, name } = al.def;
+      if (!this.inWorldView(al.pos.x, al.pos.y, radius + 64)) continue;
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
       const x = al.pos.x, y = al.pos.y;
       // The field: a soft-edged wash, brightest at its rim (cached per color).
@@ -5870,7 +5915,7 @@ export class Renderer {
     // read); no pointer, no pointer half.
     const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
     for (const e of world.exits) {
-      if (!this.inViewWorld(e.pos.x, e.pos.y, e.radius * 3 + 120)) continue;
+      if (!this.inViewWorld(e.pos.x, e.pos.y, e.radius * 3 + 260)) continue;
       if (!this.companionCuePointVisible(e.pos, 0, world)) continue;
       const locked = world.isExitLocked(e);
       // A BOUNDARY-GATE exit answers in its enclave's color (the gate row's
@@ -6605,13 +6650,14 @@ export class Renderer {
     const heroes = world.couchHeroes();
     const bc = VIS_CFG.deathBurst;
     for (const b of world.deathBurstsView()) {
-      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // Refuse non-finite work (same contract as drawFlash): the gradient
       // calls below are the ONE canvas surface that THROWS on a bad number
       // (arcs merely no-op), and a single poisoned burst — baked from a dying
       // actor, or snapshot-fed on a co-op client — must skip, not take the
       // whole frame loop down with it.
       if (!Number.isFinite(b.pos.x + b.pos.y + b.radius + b.t + b.coalesce)) continue;
+      if (!this.inWorldView(b.pos.x, b.pos.y, b.radius + 64)) continue;
+      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // The whole burst is drawn in ONE element colour (b.color = DAMAGE_COLOR[type]) so the
       // hue alone tells the player the damage type — and what resistance/armour to dress.
       // Kept deliberately sparse: a danger ring + a core, not a particle storm, so the read
@@ -7997,9 +8043,12 @@ export class Renderer {
       }
     }
     if (!hudBuffBearer && !a.dead && !a.downed && (a.buffPresentation?.length || a.buffs.size || a.charges.size || a.statuses.length || a.passiveBuffGrants?.gates.length)) {
-      ctx.save(); ctx.globalAlpha = baseAlpha;
-      drawBuffMantle(ctx, buffMantleRows(a), a.radius, a.facing, world.time + a.id * .731);
-      ctx.restore();
+      const mantleRows = buffMantleRows(a);
+      if (mantleRows.length > 0) {
+        ctx.save(); ctx.globalAlpha = baseAlpha;
+        drawBuffMantle(ctx, mantleRows, a.radius, a.facing, world.time + a.id * .731);
+        ctx.restore();
+      }
     }
     const hasAnatomy = a.anatomyCues !== undefined
       ? (a.anatomyCues.weakpoints.length > 0 || a.anatomyCues.parts.length > 0 || a.anatomyCues.segments.length > 0 || !!a.anatomyCues.part)
@@ -9192,6 +9241,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const f of world.fonts) {
+      if (!this.inViewWorld(f.pos.x, f.pos.y, 80)) continue;
       if (!this.companionCuePointVisible(f.pos, 0, world)) continue;
       const seed = ((f.pos.x * 13 + f.pos.y * 7) | 0) >>> 0;
       const ramp = FONT_STONE_RAMP;
@@ -9297,6 +9347,7 @@ export class Renderer {
       ctx.setLineDash([]);
       ctx.restore();
     }
+    if (!this.inWorldView(wp.x, wp.y, 140)) return;
     const color = besieged ? '#8a5aa8' : attuned ? '#5ad8d8' : '#3a6a72';
     ctx.save(); ctx.translate(wp.x, wp.y);
     drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
@@ -9834,7 +9885,10 @@ export class Renderer {
       ctx.miterLimit = 2;
       let lastFont = '';
       const summed = settings?.summedDamageText === true;
-      const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100, viewer);
+      const rows = damageTextRowsInto(
+        world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100,
+        viewer, this.damageRowsOut, this.damageRowsPool,
+      );
       for (let i = 0; i < rows.length; i++) {
         const t = rows[i];
         const kind = t.damage ? 'dmg' : t.kind;
@@ -9847,7 +9901,8 @@ export class Renderer {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
         const txt = this.resolveText(t.text);
-        const fontSize = Math.round(t.size * (t.popScale ?? 1) * 2) * 0.5;
+        const rawFontSize = t.size * (t.popScale ?? 1);
+        const fontSize = t.popScale !== undefined ? Math.round(rawFontSize * 4) / 4 : rawFontSize;
         const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
         if (font !== lastFont) {
           ctx.font = font;

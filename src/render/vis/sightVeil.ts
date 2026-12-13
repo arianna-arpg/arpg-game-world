@@ -226,20 +226,56 @@ function sightBlockOf(id: string): { b: boolean; e: number | null; hf?: number }
   return v;
 }
 
-/** Reusable 64x64 radial falloff disc for `veilPierce` punches (zero per-frame gradient allocs). */
+interface SubBox { x0: number; y0: number; x1: number; y1: number }
+
+function pushMergedSubBox(boxes: SubBox[], x0: number, y0: number, x1: number, y1: number, margin: number): void {
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (x0 <= b.x1 + margin && x1 >= b.x0 - margin && y0 <= b.y1 + margin && y1 >= b.y0 - margin) {
+      if (x0 < b.x0) b.x0 = x0;
+      if (y0 < b.y0) b.y0 = y0;
+      if (x1 > b.x1) b.x1 = x1;
+      if (y1 > b.y1) b.y1 = y1;
+      return;
+    }
+  }
+  boxes.push({ x0, y0, x1, y1 });
+}
+
+function coalesceSubBoxes(boxes: SubBox[], margin: number): void {
+  let merged = true;
+  while (merged && boxes.length > 1) {
+    merged = false;
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i];
+      for (let j = boxes.length - 1; j > i; j--) {
+        const b = boxes[j];
+        if (a.x0 <= b.x1 + margin && a.x1 >= b.x0 - margin && a.y0 <= b.y1 + margin && a.y1 >= b.y0 - margin) {
+          if (b.x0 < a.x0) a.x0 = b.x0;
+          if (b.y0 < a.y0) a.y0 = b.y0;
+          if (b.x1 > a.x1) a.x1 = b.x1;
+          if (b.y1 > a.y1) a.y1 = b.y1;
+          boxes[j] = boxes[boxes.length - 1];
+          boxes.pop();
+          merged = true;
+        }
+      }
+    }
+  }
+}
+
 let piercePunchCanvas: HTMLCanvasElement | null = null;
-function getPiercePunchCanvas(): HTMLCanvasElement {
+function getPiercePunchSprite(): HTMLCanvasElement {
   if (piercePunchCanvas) return piercePunchCanvas;
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(0,0,0,1)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
+  c.width = 128; c.height = 128;
+  const gctx = c.getContext('2d');
+  if (gctx) {
+    const grad = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 128, 128);
   }
   piercePunchCanvas = c;
   return c;
@@ -263,11 +299,16 @@ class ViewportPathSink implements PathSink {
   ly0 = Infinity;
   lx1 = -Infinity;
   ly1 = -Infinity;
+  boxes: SubBox[] | null = null;
+  mergeMargin = 0;
 
-  reset(target: Path2D, minVX: number, minVY: number, maxVX: number, maxVY: number): void {
+  reset(target: Path2D, minVX: number, minVY: number, maxVX: number, maxVY: number,
+    boxes: SubBox[] | null = null, mergeMargin = 0): void {
     this.target = target;
     this.minVX = minVX; this.minVY = minVY;
     this.maxVX = maxVX; this.maxVY = maxVY;
+    this.boxes = boxes;
+    this.mergeMargin = mergeMargin;
     this.len = 0;
     this.emitted = 0;
     this.lx0 = Infinity; this.ly0 = Infinity;
@@ -323,6 +364,7 @@ class ViewportPathSink implements PathSink {
     if (cy0 < this.ly0) this.ly0 = cy0;
     if (cx1 > this.lx1) this.lx1 = cx1;
     if (cy1 > this.ly1) this.ly1 = cy1;
+    if (this.boxes !== null) pushMergedSubBox(this.boxes, cx0, cy0, cx1, cy1, this.mergeMargin);
   }
 }
 
@@ -333,6 +375,7 @@ interface ShadowLayer {
   ly0: number;
   lx1: number;
   ly1: number;
+  boxes: SubBox[];
 }
 
 export class SightVeil {
@@ -349,6 +392,9 @@ export class SightVeil {
   private maskDirty = { x: 0, y: 0, w: 0, h: 0 };
   private softDirty = { x: 0, y: 0, w: 0, h: 0 };
   private layersScratch: ShadowLayer[] = [];
+  private regionBoxesScratch: SubBox[] = [];
+  private bucketBoxes: SubBox[][] = [[], [], [], [], [], [], [], [], []];
+  private solidScratch = new Uint8Array(0);
   private bucketPaths: (Path2D | null)[] = [null, null, null, null, null, null, null, null, null];
   private bucketN = new Int32Array(9);
   private bucketX0 = new Float64Array(9);
@@ -404,7 +450,8 @@ export class SightVeil {
    *  and to occludedAt alike, so an open doorway never lances a wedge
    *  across a hidden interior. Key detects set changes (re-extract). */
   private concealed: readonly { x: number; y: number; w: number; h: number }[] = [];
-  private concealKey = '';
+  private concealSnap = new Float64Array(0);
+  private concealSnapLen = 0;
 
   /** The composite mapping draw() last used (compositeOver replays it so a
    *  roof's veil blit lands pixel-identical to the main sheet). */
@@ -415,8 +462,10 @@ export class SightVeil {
   private shades = new WeakMap<object, { v: number; f: number }>();
   private diagnosticGeometry?: unknown;
   private geometryRevision = 0;
-  private sheetKey = '';
-  private queryKey = '';
+  private sheetValid = false;
+  private sheetVals = new Float64Array(16);
+  private queryValid = false;
+  private queryVals = new Float64Array(5);
   private discCandidates = new VisibilityCandidates<{body:OccDisc; reach:number}>();
   private rectCandidates = new VisibilityCandidates<{body:OccRect; reach:number}>();
 
@@ -493,11 +542,30 @@ export class SightVeil {
 
     // The hull set: a change (a roof lifting as the hero steps in, a fresh
     // zone's structures) re-extracts — the concealed cells read solid below.
-    let ck = '';
-    for (const r of concealed) ck += `${r.x},${r.y},${r.w},${r.h};`;
-    const hullChanged = ck !== this.concealKey;
+    const cNeed = concealed.length * 4;
+    let hullChanged = cNeed !== this.concealSnapLen;
+    if (!hullChanged) {
+      for (let i = 0; i < concealed.length; i++) {
+        const r = concealed[i], base = i * 4;
+        if (this.concealSnap[base] !== r.x || this.concealSnap[base + 1] !== r.y
+          || this.concealSnap[base + 2] !== r.w || this.concealSnap[base + 3] !== r.h) {
+          hullChanged = true;
+          break;
+        }
+      }
+    }
+    if (hullChanged) {
+      if (cNeed > this.concealSnap.length) this.concealSnap = new Float64Array(Math.max(16, cNeed * 2));
+      for (let i = 0; i < concealed.length; i++) {
+        const r = concealed[i], base = i * 4;
+        this.concealSnap[base] = r.x;
+        this.concealSnap[base + 1] = r.y;
+        this.concealSnap[base + 2] = r.w;
+        this.concealSnap[base + 3] = r.h;
+      }
+      this.concealSnapLen = cNeed;
+    }
     this.concealed = concealed;
-    this.concealKey = ck;
 
     // Wall faces: re-extract when the hero crosses a 4-cell (120px) bucket, the
     // grid repaints (doors, terraforms, hollows — GridWalkField.version),
@@ -546,9 +614,17 @@ export class SightVeil {
   /** Resolve eye-relative bounds once, not once per actor, label and prop.
    * The exact narrow-phase tests below remain authoritative. */
   private prepareCandidates(): void {
-    const key=[this.geometryRevision,this.px,this.py,this.radius,VIS_CFG.sightVeil.farSlack].join(':');
-    if(key===this.queryKey)return;
-    this.queryKey=key;this.discCandidates.clear();this.rectCandidates.clear();
+    const qv = this.queryVals;
+    const fs = VIS_CFG.sightVeil.farSlack;
+    if (this.queryValid
+      && qv[0] === this.geometryRevision && qv[1] === this.px && qv[2] === this.py
+      && qv[3] === this.radius && qv[4] === fs) {
+      return;
+    }
+    this.queryValid = true;
+    qv[0] = this.geometryRevision; qv[1] = this.px; qv[2] = this.py;
+    qv[3] = this.radius; qv[4] = fs;
+    this.discCandidates.clear();this.rectCandidates.clear();
     const far=this.radius*VIS_CFG.sightVeil.farSlack;
     for(const c of this.discs){
       const dx=c.x-this.px,dy=c.y-this.py,d=Math.hypot(dx,dy);
@@ -640,7 +716,6 @@ export class SightVeil {
     return true;
   }
 
-  private solidScratch = new Uint8Array(0);
   private sightBlockMemo = new Map<string, ReturnType<typeof sightBlockOf>>();
 
   /** Extract the solid mass's facing edges (merged runs) within reach.
@@ -688,12 +763,12 @@ export class SightVeil {
         }
       }
     } else {
+      const fastCellKind = typeof g.cellKindIdAt === 'function';
       for (let cy = y0; cy <= y1; cy++) {
         const rowOff = (cy - y0) * w;
         const wy = (cy + 0.5) * cs;
         for (let cx = x0; cx <= x1; cx++) {
-          const wx = (cx + 0.5) * cs;
-          const rkId = g.regionAt(wx, wy);
+          const rkId = fastCellKind ? g.cellKindIdAt!(cx, cy) : g.regionAt((cx + 0.5) * cs, wy);
           let sb = memo.get(rkId);
           if (!sb) { sb = sightBlockOf(rkId); memo.set(rkId, sb); }
           if ((sb.b && (sb.e === null || heroEye < sb.e))
@@ -891,12 +966,16 @@ export class SightVeil {
     const far = this.radius * cfg.farSlack;
 
     const { width:bw, height:bh, k } = visibilityRaster(w,h,zoom,cfg.scale,rasterView);
-    const sheetKey=[this.geometryRevision,px,py,this.radius,camX,camY,bw,bh,k,
-      regionA,doodadA,cfg.featherPx,cfg.farSlack,cfg.tint.r,cfg.tint.g,cfg.tint.b].join(':');
-    if(this.buf && sheetKey===this.sheetKey){
+    const sv = this.sheetVals;
+    if (this.buf && this.sheetValid
+      && sv[0] === this.geometryRevision && sv[1] === px && sv[2] === py
+      && sv[3] === this.radius && sv[4] === camX && sv[5] === camY
+      && sv[6] === bw && sv[7] === bh && sv[8] === k
+      && sv[9] === regionA && sv[10] === doodadA && sv[11] === cfg.featherPx
+      && sv[12] === cfg.farSlack && sv[13] === cfg.tint.r && sv[14] === cfg.tint.g && sv[15] === cfg.tint.b) {
       this.present(ctx,w,h,started,true);return;
     }
-    this.sheetKey=''; // a cleared/empty raster must never reuse an older key
+    this.sheetValid = false; // a cleared/empty raster must never reuse an older key
     if (!this.buf) {
       this.buf = document.createElement('canvas');
       // Keep buf/mask/softMask in GPU VRAM together during live play so Path2D
@@ -927,19 +1006,23 @@ export class SightVeil {
     const layers = this.layersScratch;
     layers.length = 0;
     const sink = this.viewSink;
+    const mergeMargin = pad * 2 + 4;
 
     // True-wall shadows: one union path at the region strength (reusing
     // this.wallEye already resolved in update()).
     if (regionA > 0.02 && this.edges.length) {
       const path = new Path2D();
-      sink.reset(path, minVX, minVY, maxVX, maxVY);
+      const rBoxes = this.regionBoxesScratch;
+      rBoxes.length = 0;
+      sink.reset(path, minVX, minVY, maxVX, maxVY, rBoxes, mergeMargin);
       const eyeX = this.wallEye.x, eyeY = this.wallEye.y;
       const edges = this.edges;
       for (let i = 0; i < edges.length; i++) {
         edgeShadowForEye(sink, edges[i], eyeX, eyeY, far, ox, oy, k);
       }
       if (sink.emitted) {
-        layers.push({ path, alpha: regionA, lx0: sink.lx0, ly0: sink.ly0, lx1: sink.lx1, ly1: sink.ly1 });
+        coalesceSubBoxes(rBoxes, mergeMargin);
+        layers.push({ path, alpha: regionA, lx0: sink.lx0, ly0: sink.ly0, lx1: sink.lx1, ly1: sink.ly1, boxes: rBoxes });
         quads += sink.emitted;
       }
     }
@@ -949,9 +1032,11 @@ export class SightVeil {
     if (doodadA > 0.02 && (this.discs.length || this.rects.length)) {
       const bPaths = this.bucketPaths, bN = this.bucketN;
       const bX0 = this.bucketX0, bY0 = this.bucketY0, bX1 = this.bucketX1, bY1 = this.bucketY1;
+      const bBoxes = this.bucketBoxes;
       for (let qi = 1; qi <= 8; qi++) {
         bPaths[qi] = null; bN[qi] = 0;
         bX0[qi] = Infinity; bY0[qi] = Infinity; bX1[qi] = -Infinity; bY1[qi] = -Infinity;
+        bBoxes[qi].length = 0;
       }
       const discs = this.discs;
       for (let i = 0; i < discs.length; i++) {
@@ -963,7 +1048,7 @@ export class SightVeil {
         const qi = Math.min(8, Math.max(1, Math.ceil(c.s * 8)));
         let bPath = bPaths[qi];
         if (!bPath) { bPath = new Path2D(); bPaths[qi] = bPath; }
-        sink.reset(bPath, minVX, minVY, maxVX, maxVY);
+        sink.reset(bPath, minVX, minVY, maxVX, maxVY, bBoxes[qi], mergeMargin);
         discShadowPath(sink, c.x, c.y, c.r, c.s, px, py, far, ox, oy, k);
         if (sink.emitted) {
           bN[qi] += sink.emitted;
@@ -982,7 +1067,7 @@ export class SightVeil {
         const qi = Math.min(8, Math.max(1, Math.ceil(r.s * 8)));
         let bPath = bPaths[qi];
         if (!bPath) { bPath = new Path2D(); bPaths[qi] = bPath; }
-        sink.reset(bPath, minVX, minVY, maxVX, maxVY);
+        sink.reset(bPath, minVX, minVY, maxVX, maxVY, bBoxes[qi], mergeMargin);
         rectShadowPath(sink, r, px, py, far, ox, oy, k);
         if (sink.emitted) {
           bN[qi] += sink.emitted;
@@ -994,10 +1079,12 @@ export class SightVeil {
       }
       for (let qi = 1; qi <= 8; qi++) {
         if (bN[qi] > 0) {
+          coalesceSubBoxes(bBoxes[qi], mergeMargin);
           layers.push({
             path: bPaths[qi]!,
             alpha: doodadA * (qi * 0.125),
             lx0: bX0[qi], ly0: bY0[qi], lx1: bX1[qi], ly1: bY1[qi],
+            boxes: bBoxes[qi],
           });
           quads += bN[qi];
         }
@@ -1040,45 +1127,65 @@ export class SightVeil {
     let firstLayer = true;
     for (let li = 0; li < layers.length; li++) {
       const L = layers[li];
-      const ix0 = Math.max(0, Math.floor(L.lx0 + pad) - 1);
-      const iy0 = Math.max(0, Math.floor(L.ly0 + pad) - 1);
-      const ix1 = Math.min(mw, Math.ceil(L.lx1 + pad) + 1);
-      const iy1 = Math.min(mh, Math.ceil(L.ly1 + pad) + 1);
-      if (ix1 <= ix0 || iy1 <= iy0) continue;
+      const uix0 = Math.max(0, Math.floor(L.lx0 + pad) - 1);
+      const uiy0 = Math.max(0, Math.floor(L.ly0 + pad) - 1);
+      const uix1 = Math.min(mw, Math.ceil(L.lx1 + pad) + 1);
+      const uiy1 = Math.min(mh, Math.ceil(L.ly1 + pad) + 1);
+      if (uix1 <= uix0 || uiy1 <= uiy0) continue;
 
       if (this.maskDirty.w > 0) {
         mask.clearRect(this.maskDirty.x - pad, this.maskDirty.y - pad, this.maskDirty.w, this.maskDirty.h);
       }
       mask.fill(L.path);
-      this.maskDirty.x = ix0; this.maskDirty.y = iy0;
-      this.maskDirty.w = ix1 - ix0; this.maskDirty.h = iy1 - iy0;
+      this.maskDirty.x = uix0; this.maskDirty.y = uiy0;
+      this.maskDirty.w = uix1 - uix0; this.maskDirty.h = uiy1 - uiy0;
 
       soft.filter = 'none';
       if (this.softDirty.w > 0) {
         soft.clearRect(this.softDirty.x, this.softDirty.y, this.softDirty.w, this.softDirty.h);
       }
-      const sx0 = Math.max(0, ix0 - pad), sy0 = Math.max(0, iy0 - pad);
-      const sx1 = Math.min(mw, ix1 + pad), sy1 = Math.min(mh, iy1 + pad);
-      const sw = sx1 - sx0, sh = sy1 - sy0;
-      soft.filter = blurFilter;
-      soft.drawImage(this.mask, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
-      soft.filter = 'none';
-      const sdx0 = Math.max(0, sx0 - pad), sdy0 = Math.max(0, sy0 - pad);
-      this.softDirty.x = sdx0; this.softDirty.y = sdy0;
-      this.softDirty.w = Math.min(mw, sx1 + pad) - sdx0;
-      this.softDirty.h = Math.min(mh, sy1 + pad) - sdy0;
+      let sMinX = mw, sMinY = mh, sMaxX = 0, sMaxY = 0;
+      const boxes = L.boxes;
+      let drewAnyBox = false;
+      for (let bi = 0; bi < boxes.length; bi++) {
+        const box = boxes[bi];
+        const ix0 = Math.max(0, Math.floor(box.x0 + pad) - 1);
+        const iy0 = Math.max(0, Math.floor(box.y0 + pad) - 1);
+        const ix1 = Math.min(mw, Math.ceil(box.x1 + pad) + 1);
+        const iy1 = Math.min(mh, Math.ceil(box.y1 + pad) + 1);
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        const sx0 = Math.max(0, ix0 - pad), sy0 = Math.max(0, iy0 - pad);
+        const sx1 = Math.min(mw, ix1 + pad), sy1 = Math.min(mh, iy1 + pad);
+        const sw = sx1 - sx0, sh = sy1 - sy0;
+        soft.filter = blurFilter;
+        soft.drawImage(this.mask, sx0, sy0, sw, sh, sx0, sy0, sw, sh);
+        soft.filter = 'none';
+        const sdx0 = Math.max(0, sx0 - pad), sdy0 = Math.max(0, sy0 - pad);
+        const sdx1 = Math.min(mw, sx1 + pad), sdy1 = Math.min(mh, sy1 + pad);
+        if (sdx0 < sMinX) sMinX = sdx0;
+        if (sdy0 < sMinY) sMinY = sdy0;
+        if (sdx1 > sMaxX) sMaxX = sdx1;
+        if (sdy1 > sMaxY) sMaxY = sdy1;
 
-      const dx0 = Math.max(0, sx0 - pad), dy0 = Math.max(0, sy0 - pad);
-      const dx1 = Math.min(bw, sx1 - pad), dy1 = Math.min(bh, sy1 - pad);
-      const dw = dx1 - dx0, dh = dy1 - dy0;
-      if (dw <= 0 || dh <= 0) continue;
-      if (!firstLayer) {
-        b.globalCompositeOperation = 'destination-out'; b.globalAlpha = 1;
+        const dx0 = Math.max(0, sx0 - pad), dy0 = Math.max(0, sy0 - pad);
+        const dx1 = Math.min(bw, sx1 - pad), dy1 = Math.min(bh, sy1 - pad);
+        const dw = dx1 - dx0, dh = dy1 - dy0;
+        if (dw <= 0 || dh <= 0) continue;
+        if (!firstLayer) {
+          b.globalCompositeOperation = 'destination-out'; b.globalAlpha = 1;
+          b.drawImage(this.softMask, dx0 + pad, dy0 + pad, dw, dh, dx0, dy0, dw, dh);
+        }
+        b.globalCompositeOperation = 'source-over'; b.globalAlpha = L.alpha;
         b.drawImage(this.softMask, dx0 + pad, dy0 + pad, dw, dh, dx0, dy0, dw, dh);
+        drewAnyBox = true;
       }
-      firstLayer = false;
-      b.globalCompositeOperation = 'source-over'; b.globalAlpha = L.alpha;
-      b.drawImage(this.softMask, dx0 + pad, dy0 + pad, dw, dh, dx0, dy0, dw, dh);
+      if (drewAnyBox) firstLayer = false;
+      if (sMaxX > sMinX && sMaxY > sMinY) {
+        this.softDirty.x = sMinX; this.softDirty.y = sMinY;
+        this.softDirty.w = sMaxX - sMinX; this.softDirty.h = sMaxY - sMinY;
+      } else {
+        this.softDirty.w = 0; this.softDirty.h = 0;
+      }
     }
     b.globalAlpha = 1;
     b.globalCompositeOperation = 'source-over';
@@ -1088,11 +1195,12 @@ export class SightVeil {
     // discernible from the wall plane it shares. After every layer, so the
     // punch wins over any shadow family; occludedAt mirrors via pierceAt.
     if (this.pierces.length) {
-      const punch = getPiercePunchCanvas();
+      const punch = getPiercePunchSprite();
       b.globalCompositeOperation = 'destination-out';
-      for (const q of this.pierces) {
+      for (let i = 0; i < this.pierces.length; i++) {
+        const q = this.pierces[i];
         const sx = (q.x - ox) * k, sy = (q.y - oy) * k, sr = q.r * k;
-        if (sx < -sr || sy < -sr || sx > bw + sr || sy > bh + sr) continue;
+        if (sx < -sr || sy < -sr || sx > bw + sr || sy > bh + sr || q.s <= 0) continue;
         b.globalAlpha = q.s;
         b.drawImage(punch, sx - sr, sy - sr, sr * 2, sr * 2);
       }
@@ -1100,7 +1208,12 @@ export class SightVeil {
     }
     b.globalCompositeOperation = 'source-over';
 
-    this.sheetKey=sheetKey;
+    this.sheetValid = true;
+    sv[0] = this.geometryRevision; sv[1] = px; sv[2] = py;
+    sv[3] = this.radius; sv[4] = camX; sv[5] = camY;
+    sv[6] = bw; sv[7] = bh; sv[8] = k;
+    sv[9] = regionA; sv[10] = doodadA; sv[11] = cfg.featherPx;
+    sv[12] = cfg.farSlack; sv[13] = cfg.tint.r; sv[14] = cfg.tint.g; sv[15] = cfg.tint.b;
     this.present(ctx,w,h,started,false);
   }
 
@@ -1116,7 +1229,7 @@ export class SightVeil {
     if (visibilityDiagnosticsEnabled) {
       visibilityRecord("sightDrawMs",performance.now()-started);
       visibilityRecord('sightRaster',{cached,width:this.buf!.width,height:this.buf!.height});
-      visibilityMask("sightMask",this.buf,this.sheetKey);
+      visibilityMask("sightMask",this.buf,this.sheetVals.join('|'));
     }
   }
 

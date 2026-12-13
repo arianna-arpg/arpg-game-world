@@ -82,6 +82,9 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
    ['skill','gravefathers_lament'],['skill','arclight_rain'],['skill','impale_lance'],['skill','summon_skeleton_mage'],
    ['support','spirit_totem'],['support','ritual_ground'],['skill','skeletal_rattling_arrow'],
    ['skill','leyden_bell'],['skill','witness_glass'],['support','dehiscent_husk'],['unique','bell_jar_of_wardian'],
+   ['skill','tolling_writ'],['skill','dismiss_puppets'],['skill','ferrofluid_meniscus'],
+   ['skill','peytral_cleave'],['skill','heliacal_vesper'],['support','counterwound_ribbon'],
+   ['support','letters_patent'],['support','bimetallic_coil'],
   ];
   for(const [kind,id]of reviewedIcons){
    await win.loadURL(base+'/database/?type='+kind+'&id='+id);await until('document.querySelector("#drawer .hw-icon.is-ready")');

@@ -34,8 +34,11 @@ export type InventoryPageRequest = 'toggle' | 'toggle-page' | 'show';
 
 export class InventoryPages {
   private readonly pages = new Map<string, InventoryPage>();
+  private entriesCache: InventoryPage[] | null = null;
   private readonly retained = new Map<string, Set<string>>();
   private readonly assigned = new Map<string, string>();
+  /** Last synced mode per page id: 0 = closed, 1 = docked, 2 = detached. */
+  private readonly lastMode = new Map<string, 0 | 1 | 2>();
   /** A page can occupy the window independently of any owner's bag or folio. */
   private independent: { id: string; owner: string } | null = null;
   private requesting = false;
@@ -48,10 +51,13 @@ export class InventoryPages {
     if (this.pages.has(page.id)) throw new Error(`inventory page '${page.id}' registered twice`);
     page.el.classList.add('inventory-page', 'hidden');
     this.pages.set(page.id, page);
+    this.entriesCache = null;
     this.host.enroll(page);
   }
 
-  entries(): InventoryPage[] { return [...this.pages.values()]; }
+  entries(): InventoryPage[] {
+    return this.entriesCache ??= [...this.pages.values()];
+  }
 
   isOpen(id: string): boolean {
     if (!this.host.isOpen() || this.isIndependent(id)) return false;
@@ -122,14 +128,20 @@ export class InventoryPages {
   sync(): void {
     const independent = this.independent;
     if (independent && this.pages.get(independent.id)?.available?.(independent.owner) === false) this.independent = null;
-    for (const page of this.pages.values()) {
+    for (const page of this.entries()) {
       const detached = this.isIndependent(page.id);
-      page.el.classList.toggle('page-full-window', detached);
       const open = detached || this.isOpen(page.id);
-      if (!open && !page.el.classList.contains('hidden')) page.leave?.();
-      page.el.classList.toggle('hidden', !open);
+      const mode: 0 | 1 | 2 = !open ? 0 : detached ? 2 : 1;
+      const prev = this.lastMode.get(page.id);
+      const wasHidden = page.el.classList.contains('hidden');
+      const wasDetached = page.el.classList.contains('page-full-window');
+      if (mode === 0 && prev === 0 && wasHidden && !wasDetached) continue;
+      this.lastMode.set(page.id, mode);
+      if (wasDetached !== detached) page.el.classList.toggle('page-full-window', detached);
+      if (!open && !wasHidden) page.leave?.();
+      if (wasHidden !== !open) page.el.classList.toggle('hidden', !open);
       // Docked visibility belongs to the folio. A full window presents itself.
-      if (detached || !open) page.presented?.(detached);
+      if ((detached || !open) && prev !== mode) page.presented?.(detached);
       if (open && !detached) {
         const owner = this.host.owner();
         const changed = this.assigned.get(page.id) !== owner;

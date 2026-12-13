@@ -57,6 +57,8 @@ export class DialogueUI {
   private readonly title: HTMLElement;
   private readonly ink: HTMLElement;
   private readonly rest: HTMLElement;
+  private readonly inkText: Text;
+  private readonly restText: Text;
   private readonly accessible: HTMLElement;
   private readonly next: HTMLButtonElement;
   private readonly finishButton: HTMLButtonElement;
@@ -91,6 +93,7 @@ export class DialogueUI {
   private readonly reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   private heldKeys = new Set<string>();
   private readonly workspace?: DialogueWorkspace;
+  private workspaceIdle = true;
 
   constructor(private host: DialogueHost) {
     const style = document.createElement('style');
@@ -161,6 +164,10 @@ export class DialogueUI {
     const get = <T extends Element>(selector: string): T => this.root.querySelector<T>(selector)!;
     this.portrait = get('canvas'); this.title = get('.dialogue-name');
     this.ink = get('.dialogue-ink'); this.rest = get('.dialogue-unread');
+    this.inkText = document.createTextNode('');
+    this.restText = document.createTextNode('');
+    this.ink.appendChild(this.inkText);
+    this.rest.appendChild(this.restText);
     this.accessible = get('.dialogue-accessible'); this.next = get('.dialogue-next');
     this.finishButton = get('.dialogue-finish'); this.back = get('.dialogue-back');
     this.progress = get('.dialogue-progress');
@@ -291,7 +298,10 @@ export class DialogueUI {
     this.lastPortraitAt = -Infinity;
     this.lastHudTop = NaN;
     this.choiceSignature = ''; this.choices.replaceChildren(); this.status.textContent = '';
+    this.inkText.data = '';
+    this.restText.data = '';
     this.workspace?.reset();
+    this.workspaceIdle = true;
   }
 
   sync(world: World, line: NpcSpeechLine | null, focusId: number | null, skipLayoutIfClean = false): void {
@@ -325,7 +335,14 @@ export class DialogueUI {
     const dt = Math.max(0, Math.min(0.1, world.time - this.lastTime));
     this.lastTime = world.time;
     this.setAvailable(this.available);
-    if (!this.session.reading) { this.workspace?.reset(); return; }
+    if (!this.session.reading) {
+      if (!this.workspaceIdle) {
+        this.workspace?.reset();
+        this.workspaceIdle = true;
+      }
+      return;
+    }
+    this.workspaceIdle = false;
     if (!this.available) return;
     const reading = this.session.reading!;
     const actor = world.actors.find(a => a.id === reading.offer.speakerId && !a.dead);
@@ -358,8 +375,8 @@ export class DialogueUI {
     this.revealed = count >= this.fullPage.length;
     if (count !== this.lastRevealedCount) {
       this.lastRevealedCount = count;
-      this.ink.textContent = this.fullPage.slice(0, count);
-      this.rest.textContent = this.fullPage.slice(count);
+      this.inkText.data = this.fullPage.slice(0, count);
+      this.restText.data = this.fullPage.slice(count);
     }
     this.renderControls();
     if (!skipLayoutIfClean) this.syncLayout();
@@ -380,7 +397,7 @@ export class DialogueUI {
     if (this.workspace?.active) { this.close(); return; }
     if (!this.revealed) {
       this.revealed = true; this.lastRevealedCount = this.fullPage.length;
-      this.ink.textContent = this.fullPage; this.rest.textContent = ''; this.renderControls();
+      this.inkText.data = this.fullPage; this.restText.data = ''; this.renderControls();
     } else if (!this.session.awaitingChoice) {
       if (!this.session.hasNext()) { this.close(); return; }
       this.finish(this.session.advance()); this.pageKey = ''; this.lastRevealedCount = -1; this.setAvailable(this.available);

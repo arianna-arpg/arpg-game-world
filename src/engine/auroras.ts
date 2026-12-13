@@ -1,5 +1,5 @@
 import type { Actor } from './actor';
-import type { SkillTag } from './stats';
+import { markImmutableTagSet, type SkillTag } from './stats';
 import type { Vec2 } from '../core/math';
 import type { SkillInstance } from './skills';
 import { carriedAllegiance, type CarriedEffectContext } from './carriedEffects';
@@ -9,7 +9,7 @@ const AURORA_TAG_SETS = new Map<string, Set<SkillTag>>();
 function auroraTags(id: string): Set<SkillTag> {
   let s = AURORA_TAG_SETS.get(id);
   if (!s) {
-    s = new Set<SkillTag>(AURORAS[id]?.tags ?? []);
+    s = markImmutableTagSet(new Set<SkillTag>(AURORAS[id]?.tags ?? []));
     AURORA_TAG_SETS.set(id, s);
   }
   return s;

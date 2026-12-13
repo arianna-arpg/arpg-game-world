@@ -81,7 +81,6 @@ function tumbleweed(ctx: CanvasRenderingContext2D, p: AmbientParticle, time: num
 
 function heatPatch(ctx: CanvasRenderingContext2D, p: AmbientParticle, time: number, k: number, color: string): void {
   ctx.save(); ctx.translate(p.x, p.y);
-  ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.clip();
   ctx.strokeStyle = withAlpha(color, 0.14 * k); ctx.lineWidth = 1.5;
   for (let i = 0; i < 6; i++) {
     const phase = ((time * 0.14 + hash01(p.seed, i, 31)) % 1 + 1) % 1;

@@ -182,6 +182,7 @@ export const LOS_CFG = {
 };
 
 type RayGrid = Pick<CellWalkField, 'cellSize' | 'regionAt'> & {
+  cellKindIdAt?(gx: number, gy: number): string;
   kindByteAtCell?(gx: number, gy: number): number;
   occFlags?: Uint8Array;
   occHanging?: Float64Array;
@@ -233,7 +234,7 @@ function gridCellHit(
     if ((flags & 4) !== 0) hanging = grid.occHanging![kb];
     if ((flags & 8) !== 0) deck = grid.occTierElev![kb];
   } else {
-    const id = grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
+    const id = grid.cellKindIdAt ? grid.cellKindIdAt(x, y) : grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
     if (id === 'ground') return null;
     const occ = getKindOcc(id);
     flags = occ.flags;
@@ -280,7 +281,7 @@ function gridBandsAt(
     if ((flags & 4) !== 0) hanging = grid.occHanging![kb];
     if ((flags & 8) !== 0) deck = grid.occTierElev![kb];
   } else {
-    const id = grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
+    const id = grid.cellKindIdAt ? grid.cellKindIdAt(x, y) : grid.regionAt((x + 0.5) * cs, (y + 0.5) * cs);
     if (id === 'ground') return 0;
     const occ = getKindOcc(id);
     flags = occ.flags;
@@ -429,8 +430,10 @@ export function castRay(
   // with no medium standing pays one optional-call check per sample.
   const opaque = channel === 'sight' && env.opaqueAt !== undefined;
   const useOccIdx = env.occDoodadsAt !== undefined;
+  const padT = SPATIAL_CFG.queryPad / len;
   for (let i = 0; i <= steps; i++) {
     const ts = steps > 0 ? i / steps : 0;
+    if (ts > bestT + padT) break;
     const sx = from.x + dx * ts, sy = from.y + dy * ts;
     if (opaque && ts < bestT && env.opaqueAt!(sx, sy)) {
       bestT = ts; kind = 'medium';
@@ -505,6 +508,97 @@ export function castRay(
 
   if (bestT === Infinity) return null;
   return { x: from.x + dx * bestT, y: from.y + dy * bestT, d: bestT * len, kind, surface: channel === 'shot' && kind === 'doodad' ? surface : undefined };
+}
+
+/** Zero-allocation boolean occlusion query (`castRay(...) !== null`), short-
+ *  circuiting immediately on grid wall hits or the first blocking doodad/medium. */
+export function castRayBlocked(
+  env: OccEnv,
+  from: { x: number; y: number }, to: { x: number; y: number },
+  channel: OccChannel,
+  elev?: RayElev,
+): boolean {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len <= 1e-6) return false;
+  if (PERF_SLABS.active) PERF_SLABS.raysCast++;
+  if (isCellWalkField(env.walk)) {
+    if (castGridRay(env.walk, from, to, channel, elev, 1) !== null) return true;
+  }
+  const band = LOS_CFG.elev.doodadBand;
+  let coverCount = 0;
+  let stamp = ++nextRayStamp;
+  if (stamp >= 0x7fffffff) {
+    nextRayStamp = 1;
+    stamp = 1;
+    rayEpoch++;
+  }
+  const epoch = rayEpoch;
+  const steps = Math.ceil(len / SPATIAL_CFG.queryPad);
+  const opaque = channel === 'sight' && env.opaqueAt !== undefined;
+  const useOccIdx = env.occDoodadsAt !== undefined;
+  const ux = dx / len, uy = dy / len;
+  for (let i = 0; i <= steps; i++) {
+    const ts = steps > 0 ? i / steps : 0;
+    const sx = from.x + dx * ts, sy = from.y + dy * ts;
+    if (opaque && env.opaqueAt!(sx, sy)) return true;
+    const bucket = useOccIdx ? env.occDoodadsAt!(sx, sy) : env.doodadsAt(sx, sy);
+    for (let j = 0; j < bucket.length; j++) {
+      const o = bucket[j];
+      const so = o as StampedDoodad;
+      if (so._rayStamp === stamp && so._rayEpoch === epoch) continue;
+      if (so._rayStamp === undefined) {
+        Object.defineProperties(so, {
+          _rayStamp: { value: stamp, writable: true, enumerable: false, configurable: true },
+          _rayEpoch: { value: epoch, writable: true, enumerable: false, configurable: true },
+        });
+      } else {
+        so._rayStamp = stamp;
+        so._rayEpoch = epoch;
+      }
+      if (!o.gone && (channel === 'shot' ? blocksProjectiles(o) : blocksSightOf(o))) {
+        const t = rayShapeT(hitSurfaceOf(o, channel), o.pos.x, o.pos.y, from.x, from.y, dx, dy);
+        if (t !== null) {
+          if (!elev) return true;
+          const dT = o.tier ?? 0;
+          const h = elev.from + (elev.to - elev.from) * t;
+          if (h >= dT && h < dT + band) return true;
+        }
+      }
+      const density = channel === 'sight' ? doodadRuleOf(o.kind).sightCover : undefined;
+      if (density && density > 0 && !o.gone && !o.felled) {
+        const ox = o.pos.x - from.x, oy = o.pos.y - from.y;
+        const along = ox * ux + oy * uy;
+        const across2 = Math.max(0, ox * ox + oy * oy - along * along);
+        if (across2 < o.radius * o.radius) {
+          const half = Math.sqrt(o.radius * o.radius - across2);
+          let start = Math.max(0, along - half), end = Math.min(len, along + half);
+          if (elev) {
+            const floor = o.tier ?? 0, slope = (elev.to - elev.from) / len;
+            if (Math.abs(slope) < 1e-9) {
+              if (elev.from < floor || elev.from >= floor + band) end = start;
+            } else {
+              const a = (floor - elev.from) / slope, b = (floor + band - elev.from) / slope;
+              start = Math.max(start, Math.min(a, b)); end = Math.min(end, Math.max(a, b));
+            }
+          }
+          if (end > start) {
+            let span = rayCoverPool[coverCount];
+            if (!span) rayCoverPool[coverCount] = span = { from: start, to: end, density };
+            else { span.from = start; span.to = end; span.density = density; }
+            if (coverCount === 0) rayCoverScratch.length = 0;
+            rayCoverScratch.push(span);
+            coverCount++;
+          }
+        }
+      }
+    }
+  }
+  if (coverCount > 0) {
+    const t = sightCoverClip(rayCoverScratch) / len;
+    if (t <= 1) return true;
+  }
+  return false;
 }
 
 /** THE AFFORDANCE READ (the 'travel' attitude's corner forgiveness): judge

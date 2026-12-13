@@ -9,7 +9,7 @@ export function drawSatellites(ctx: CanvasRenderingContext2D, world: World): voi
   for (const shot of world.satellites.flights.visuals) {
     const def = SATELLITES[shot.family];
     if (!def || (world.tiersAt(shot.to)?.exposure === 'covered' && shot.tier !== world.player.tier)) continue;
-    const t = shot.progress;
+    const t = Math.max(0, Math.min(1, shot.progress));
     ctx.setLineDash([]); ctx.fillStyle = ctx.strokeStyle = def.color;
     ctx.globalAlpha = shot.phase === 'flight' ? 0.09 + t * 0.12 : (1 - t) * 0.65;
     ctx.beginPath(); ctx.arc(shot.to.x, shot.to.y, shot.radius, 0, Math.PI * 2); ctx.fill();

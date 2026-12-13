@@ -60,7 +60,9 @@ export class SatelliteFlights {
       visuals.push({ owner: f.caster.id, family: f.def.id, slot: f.slot, tier: f.tier,
         from: { ...f.from }, to: { ...f.to }, radius: f.radius, arc: spec.arc,
         phase: f.impacted ? 'impact' : 'flight',
-        progress: f.impacted ? Math.min(1, (f.age - spec.flight) / spec.flash) : Math.min(1, f.age / spec.flight) });
+        progress: f.impacted
+          ? Math.max(0, Math.min(1, (f.age - spec.flight) / spec.flash))
+          : Math.max(0, Math.min(1, f.age / spec.flight)) });
     }
     this.pending = this.pending.filter(f => valid(f) && f.age < f.spec.flight + f.spec.flash);
     this.visuals = visuals.filter(v => this.pending.some(f => f.caster.id === v.owner && f.def.id === v.family && f.slot === v.slot));

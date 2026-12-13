@@ -28,7 +28,10 @@ import { attackSequenceDelivery, attackSequenceOf, attackSequenceStatuses, attac
 import type { AIAction } from './brain';
 import type { RuneId } from '../data/invocations'; // InvocationTreeSpec uses the shared rune alphabet
 import type { AttributeId, DamageType, Modifier, SkillTag } from './stats';
-import { indexExtraMods, markImmutableTagSet, STAT_DEFS } from './stats'; // treeAuraOverrideErrors validates recipient modifiers
+import {
+  encodeTagArrayMask, indexExtraMods, lookupTaggedSetCache, markImmutableTagSet,
+  STAT_DEFS, storeTaggedSetCache, type TaggedSetCache,
+} from './stats'; // treeAuraOverrideErrors validates recipient modifiers
 import { PERF_SLABS } from './perfSlabs';
 import { STATUS_DEFS, tuneAilmentChance } from './status';
 import type { CurveKind } from './curves';
@@ -742,9 +745,20 @@ const EMPTY_CONDUITS: ConduitSpec[] = [];
 
 /** Every charge tap riding an instance: the skill's own + socket grafts. */
 export function instanceChargeGain(inst: SkillInstance): ChargeGainSpec[] {
+  const m = getInstStructure(inst);
+  if (m.defChargeGain === inst.def.chargeGain && m.defChargeGainLen === (inst.def.chargeGain?.length ?? 0)) {
+    return m.chargeGain;
+  }
+  const computed = computeInstanceChargeGain(inst, m.serving);
+  m.chargeGain = computed;
+  m.defChargeGain = inst.def.chargeGain;
+  m.defChargeGainLen = inst.def.chargeGain?.length ?? 0;
+  return computed;
+}
+
+function computeInstanceChargeGain(inst: SkillInstance, socks: readonly SupportInstance[]): ChargeGainSpec[] {
   const own = inst.def.chargeGain;
   const nodes = inst.treeNodes;
-  const socks = hostSockets(inst);
   if (!own?.length && !nodes?.length && socks.length === 0) return EMPTY_CHARGE_GAIN;
   let out: ChargeGainSpec[] | undefined;
   if (own?.length) out = [...own];
@@ -6848,6 +6862,8 @@ export interface SkillInstance {
   frameHeal?: { remaining: number };
   /** Shared by recipients of this single cast, including delayed healing. */
   carriedFieldMend?: () => void;
+  /** Structural prototype for transient per-cast shallow clones (`CarriedFields.prepare`). */
+  memoProto?: SkillInstance;
   cohortCast?: CohortCast;
   cohortHeal?: { remaining: number; base: number; cap: number };
   summonCommandHost?: SkillInstance;
@@ -7255,6 +7271,22 @@ export function supportGlobalMods(socket: SupportInstance): Modifier[] {
     }
   }
   return out ?? EMPTY_MODIFIERS;
+}
+
+/** Fast structural superset check: can this skill slot contribute any modifier
+ *  to the bearer's `'equipped'` sheet source (`equipMods`, `wornSkillGlobalMods`,
+ *  or `supportGlobalMods`)? Memoized on `InstMemo` so 98% of skill slots skip
+ *  per-tick global-mod assembly and string building in `Actor.updateTimers`. */
+export function instMayHaveEquipGlobals(inst: SkillInstance): boolean {
+  const m = getInstStructure(inst);
+  if (inst.def.equipMods && inst.def.equipMods.length > 0) return true;
+  return m.mayHaveEquipGlobals;
+}
+
+/** O(1) structural check for projectile carom placement rendering. */
+export function instHasCaroms(inst: SkillInstance): boolean {
+  const d = getInstStructure(inst).delivery;
+  return d.type === 'projectile' && !!d.caroms;
 }
 
 /** THE MECHANISM REGISTRY (SupportDef.requiresMechanisms — the golden
@@ -8390,6 +8422,10 @@ interface InstMemo {
   serving: SupportInstance[];
   granted: SkillTag[];
   contextTags: SkillTag[];
+  mayHaveEquipGlobals: boolean;
+  chargeGain: ChargeGainSpec[];
+  defChargeGain: SkillDef['chargeGain'];
+  defChargeGainLen: number;
   // Memoized instanceMods layer (invalidated by structural changes OR level/stack/extra changes)
   mods: Modifier[] | null;
   modsLevel: number;
@@ -8419,6 +8455,7 @@ interface ContextTagCacheEntry {
   single?: Map<SkillTag, Set<SkillTag>>;
   pair?: Map<SkillTag, Map<SkillTag, Set<SkillTag>>>;
   byArray?: WeakMap<readonly SkillTag[], Set<SkillTag>>;
+  multi?: TaggedSetCache;
 }
 
 const INST_MEMO = new WeakMap<SkillInstance, InstMemo>();
@@ -8520,11 +8557,9 @@ function modArrayMatches(
   return true;
 }
 
-function getInstStructure(inst: SkillInstance): InstMemo {
-  const existing = INST_MEMO.get(inst);
+function instMemoMatches(existing: InstMemo, inst: SkillInstance): boolean {
   const def = inst.def;
-  if (
-    existing !== undefined &&
+  return (
     existing.def === def &&
     existing.defDelivery === def.delivery &&
     existing.defTree === def.tree &&
@@ -8547,9 +8582,56 @@ function getInstStructure(inst: SkillInstance): InstMemo {
     socketsMatch(existing.graftsLen, existing.graftsSnap, inst.grafts) &&
     (existing.probeBody === undefined ||
       minionBodyTags(existing.probeBody).length === existing.probeBodyTagCount)
-  ) {
-    return existing;
+  );
+}
+
+function computeMayHaveEquipGlobals(inst: SkillInstance, serving: readonly SupportInstance[]): boolean {
+  const treeMods = instanceTreeMods(inst);
+  if (treeMods) {
+    for (let i = 0; i < treeMods.length; i++) {
+      const m = treeMods[i];
+      if (!m.tags?.length && WORN_SKILL_GLOBAL_STATS.has(m.stat)) return true;
+    }
   }
+  const thresholds = inst.def.thresholds;
+  if (thresholds) {
+    for (let ti = 0; ti < thresholds.length; ti++) {
+      const mods = thresholds[ti].mods;
+      for (let mi = 0; mi < mods.length; mi++) {
+        const m = mods[mi];
+        if (!m.tags?.length && WORN_SKILL_GLOBAL_STATS.has(m.stat)) return true;
+      }
+    }
+  }
+  for (let si = 0; si < serving.length; si++) {
+    const s = serving[si];
+    const mods = s.def.mods;
+    for (let mi = 0; mi < mods.length; mi++) {
+      if (GLOBAL_SUPPORT_STATS.has(mods[mi].stat)) return true;
+    }
+    const perLvl = s.def.perLevel;
+    if (perLvl) {
+      for (let mi = 0; mi < perLvl.length; mi++) {
+        if (GLOBAL_SUPPORT_STATS.has(perLvl[mi].stat)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getInstStructure(inst: SkillInstance): InstMemo {
+  const ownExisting = INST_MEMO.get(inst);
+  if (ownExisting !== undefined && instMemoMatches(ownExisting, inst)) {
+    return ownExisting;
+  }
+  const proto = inst.memoProto;
+  if (proto !== undefined && proto !== inst) {
+    const protoExisting = INST_MEMO.get(proto);
+    if (protoExisting !== undefined && instMemoMatches(protoExisting, inst)) {
+      return protoExisting;
+    }
+  }
+  const def = inst.def;
 
   // 1. Compute resolved delivery + baseTags
   const delivery = computeInstanceDelivery(inst);
@@ -8670,6 +8752,10 @@ function getInstStructure(inst: SkillInstance): InstMemo {
     serving,
     granted,
     contextTags: EMPTY_TAGS,
+    mayHaveEquipGlobals: computeMayHaveEquipGlobals(inst, serving),
+    chargeGain: computeInstanceChargeGain(inst, serving),
+    defChargeGain: def.chargeGain,
+    defChargeGainLen: def.chargeGain?.length ?? 0,
     mods: null,
     modsLevel: -1,
     modsBonusLevels: 0,
@@ -8683,6 +8769,9 @@ function getInstStructure(inst: SkillInstance): InstMemo {
   };
   // Register before castScopeTag(inst) so socketSpec/hostSockets hit memo.serving.
   INST_MEMO.set(inst, memo);
+  if (proto !== undefined && proto !== inst && INST_MEMO.get(proto) === undefined && instMemoMatches(memo, proto)) {
+    INST_MEMO.set(proto, memo);
+  }
 
   const cSet = new Set<SkillTag>(baseTags);
   if (inst.sourceContextTags) for (const tag of inst.sourceContextTags) cSet.add(tag);
@@ -8826,7 +8915,7 @@ function computeInstanceMods(inst: SkillInstance): Modifier[] {
  * from socketed supports. Fed into StatSheet.get as `extra`.
  */
 export function instanceMods(inst: SkillInstance): Modifier[] {
-  const m = getInstStructure(inst);
+  let m = getInstStructure(inst);
   const bonus = inst.bonusLevels ?? 0;
   const stackN = inst.state?.stackN ?? 0;
   const innate = inst.def.innateMods;
@@ -8844,6 +8933,11 @@ export function instanceMods(inst: SkillInstance): Modifier[] {
     strArrayMatches(m.nativeCrewFactionsSnap, inst.nativeCrewFactions)
   ) {
     return m.mods;
+  }
+  // Never clobber a shared prototype's cached `m.mods` when a clone overrode mod fields.
+  if (inst.memoProto !== undefined && inst.memoProto !== inst && INST_MEMO.get(inst) !== m && m.mods !== null) {
+    m = { ...m };
+    INST_MEMO.set(inst, m);
   }
   const computed = indexExtraMods(computeInstanceMods(inst));
   m.mods = computed;
@@ -8925,11 +9019,16 @@ export function skillContextTags(def: SkillDef | SkillInstance, extra?: SkillTag
     }
     return s;
   }
+  const mask = encodeTagArrayMask(extra);
+  let cached = lookupTaggedSetCache(entry.multi, mask.m1, mask.m2, mask.big);
+  if (cached !== undefined) return cached;
   if (PERF_SLABS.active) PERF_SLABS.contextTagAllocs++;
   const s = new Set<SkillTag>();
   for (let i = 0; i < baseTags.length; i++) s.add(baseTags[i]);
   for (let i = 0; i < extra.length; i++) s.add(extra[i]);
-  return markImmutableTagSet(s);
+  cached = markImmutableTagSet(s);
+  entry.multi = storeTaggedSetCache(entry.multi, mask.m1, mask.m2, mask.big, cached);
+  return cached;
 }
 
 /** Resolved commitment axis. Support conversions use the same admission as

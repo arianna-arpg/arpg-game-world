@@ -285,7 +285,7 @@ export class LightLayer {
       const k = f.maxLife > 0 ? f.life / f.maxLife : 0;
       if (0.5 * k < minIntensity) continue;
       if (f.projectileEnd || f.mechanicLink || f.haze || f.departure || f.cosmeticMotif || f.lightning || f.movement
-        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.split(':')[2])?.family === 'storm')
+        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.slice(20))?.family === 'storm')
         || f.fx?.startsWith('skillSelf:') && !f.fx.startsWith('skillSelf:burst:')
         || f.fx?.startsWith('skillMove:') && !f.fx.startsWith('skillMove:impact:')) continue; // decorative trails never displace combat lights
       if (f.recoveryCueTier !== undefined && !storyPointVisible(world, f.pos, f.recoveryCueTier, stacks)) continue;
@@ -494,17 +494,17 @@ export class LightLayer {
     // single sprite replaces a per-light per-frame gradient allocation).
     b.globalCompositeOperation = 'destination-out';
     const punch = this.punchSprite();
-    for (const L of this.lights) {
-      const sr = Math.max(1, L.r * k);
-      const needsClip = !!L.poly && polyMinEnd(L.poly) < L.r;
-      if (needsClip) {
+    for (let li = 0; li < this.lights.length; li++) {
+      const L = this.lights[li];
+      const sx = (L.x - camX) * k, sy = (L.y - camY) * k, sr = Math.max(1, L.r * k);
+      const needClip = !!L.poly && polyMinEnd(L.poly) < L.r;
+      if (needClip) {
         b.save();
         clipScreenPoly(b, L.poly!, camX, camY, k);
       }
-      const sx = (L.x - camX) * k, sy = (L.y - camY) * k;
       b.globalAlpha = Math.min(1, L.intensity * 1.15);
       b.drawImage(punch, sx - sr, sy - sr, sr * 2, sr * 2);
-      if (needsClip) b.restore();
+      if (needClip) b.restore();
     }
     drawReadableLightMask(b, readable, dark, camX, camY, k);
     b.globalAlpha = 1;
@@ -553,7 +553,7 @@ export class LightLayer {
         const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
         ctx.save();
         clipScreenPoly(ctx, L.poly, camX, camY, zoom);
-        drawGlow(ctx, sx, sy, L.r * zoom * 0.6, L.color, alpha);
+        drawGlow(ctx, sx, sy, bloomWorldR * zoom, L.color, alpha);
         ctx.restore();
       }
     }

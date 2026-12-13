@@ -1909,8 +1909,18 @@ export type SurfaceChannel = 'move' | 'shot' | 'sight';
  *    3. DoodadRule.surface — the kind's oblong body, scaled by the channel
  *       radius and spun by the instance's rot/dir (or pinned, 'fixed').
  *    4. The classic disc at the channel radius (all existing kinds). */
-export function hitSurfaceOf(d: Doodad, channel: SurfaceChannel | 'shotEnd'): HitShape {
-  if (d.hitbox) return d.hitbox;
+interface DoodadHitSurfEntry {
+  kind: string;
+  radius: number;
+  rot: number;
+  dir: number;
+  body?: HitShape;
+  sight?: HitShape;
+  shotEnd?: HitShape;
+}
+const DOODAD_HIT_SURF_CACHE = new WeakMap<Doodad, DoodadHitSurfEntry>();
+
+function buildHitSurface(d: Doodad, channel: SurfaceChannel | 'shotEnd'): HitShape {
   const rule = doodadRule(d.kind);
   // Canopies are overhead art; their solid body blocks eyes.
   const r = channel === 'sight' && !rule.veil ? d.radius : bodyRadiusOf(d);
@@ -1923,6 +1933,36 @@ export function hitSurfaceOf(d: Doodad, channel: SurfaceChannel | 'shotEnd'): Hi
     return { kind: 'rect', hw: r * sf.hw, hh: r * sf.hh, rot: spin + (sf.angle ?? 0) };
   }
   return { kind: 'circle', r };
+}
+
+export function hitSurfaceOf(d: Doodad, channel: SurfaceChannel | 'shotEnd'): HitShape {
+  if (d.hitbox) return d.hitbox;
+  const rot = d.rot ?? NaN;
+  const dir = d.dir ?? NaN;
+  let entry = DOODAD_HIT_SURF_CACHE.get(d);
+  if (
+    entry === undefined ||
+    entry.kind !== d.kind ||
+    entry.radius !== d.radius ||
+    !Object.is(entry.rot, rot) ||
+    !Object.is(entry.dir, dir)
+  ) {
+    entry = { kind: d.kind, radius: d.radius, rot, dir };
+    DOODAD_HIT_SURF_CACHE.set(d, entry);
+  }
+  if (channel === 'sight') {
+    let s = entry.sight;
+    if (s === undefined) entry.sight = s = buildHitSurface(d, 'sight');
+    return s;
+  }
+  if (channel === 'shotEnd') {
+    let s = entry.shotEnd;
+    if (s === undefined) entry.shotEnd = s = buildHitSurface(d, 'shotEnd');
+    return s;
+  }
+  let s = entry.body;
+  if (s === undefined) entry.body = s = buildHitSurface(d, 'move');
+  return s;
 }
 
 /** Broad-phase radius the spatial index must insert this doodad at — the

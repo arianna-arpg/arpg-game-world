@@ -243,32 +243,48 @@ function hasAnyMechanic(def: MagicPackDef): boolean {
     || def.swap || def.web || def.pendulum);
 }
 
+const magicPackGroupsScratch = new Map<number, Actor[]>();
+const magicPackByIdScratch = new Map<number, Actor>();
+
 /** Single live fold for roles, drains and dangerous geometry. No recipe-id
  * branches; new recipes combine composable specs as data. */
 export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx: MagicPackContext): MagicPackVisual[] {
   const visuals: MagicPackVisual[] = [];
-  const groups = new Map<number, Actor[]>();
-  const byId = new Map<number, Actor>();
-  for (const a of actors) byId.set(a.id, a);
-  const lookup = (id: number): Actor | undefined => byId.get(id) ?? ctx.actorById?.(id);
+  const groups = magicPackGroupsScratch;
+  groups.clear();
 
-  for (const a of actors) {
-    a.magicPackRole = undefined; a.magicPackPending = 0; a.magicPackDonors = 0;
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i];
+    if (a.magicPackRole !== undefined) a.magicPackRole = undefined;
+    if (a.magicPackPending !== 0) a.magicPackPending = 0;
+    if (a.magicPackDonors !== 0) a.magicPackDonors = 0;
     if (!active(a)) {
-      if (a.sheet.getSourceMods('magicPack:beamChannel')) a.sheet.removeSource('magicPack:beamChannel');
-      if (a.sheet.getSourceMods('magicPack:eventChannel')) a.sheet.removeSource('magicPack:eventChannel');
-      if (a.sheet.getSourceMods('magicPack:auxHold')) a.sheet.removeSource('magicPack:auxHold');
-      if (a.sheet.getSourceMods('magicPack:packBuff')) a.sheet.removeSource('magicPack:packBuff');
-      if (a.sheet.getSourceMods('magicPack:tune')) a.sheet.removeSource('magicPack:tune');
-      if (a.shellGuard?.fromAura === '__magicPack') a.shellGuard = undefined;
-      if (a.wake && a.wake.skillId.startsWith('magic_pack_')) a.wake = undefined;
-      if (a.hitObservers?.has('magicPack:retort')) a.hitObservers.delete('magicPack:retort');
+      if (a.magicPackTouched || a.magicPack !== undefined) {
+        a.magicPackTouched = false;
+        if (a.sheet.getSourceMods('magicPack:beamChannel')) a.sheet.removeSource('magicPack:beamChannel');
+        if (a.sheet.getSourceMods('magicPack:eventChannel')) a.sheet.removeSource('magicPack:eventChannel');
+        if (a.sheet.getSourceMods('magicPack:auxHold')) a.sheet.removeSource('magicPack:auxHold');
+        if (a.sheet.getSourceMods('magicPack:packBuff')) a.sheet.removeSource('magicPack:packBuff');
+        if (a.sheet.getSourceMods('magicPack:tune')) a.sheet.removeSource('magicPack:tune');
+        if (a.shellGuard?.fromAura === '__magicPack') a.shellGuard = undefined;
+        if (a.wake && a.wake.skillId.startsWith('magic_pack_')) a.wake = undefined;
+        if (a.hitObservers?.has('magicPack:retort')) a.hitObservers.delete('magicPack:retort');
+      }
       continue;
     }
+    a.magicPackTouched = true;
     const p = a.magicPack!;
     const group = groups.get(p.id);
     if (group) group.push(a); else groups.set(p.id, [a]);
   }
+  if (groups.size === 0) return visuals;
+  const byId = magicPackByIdScratch;
+  byId.clear();
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i];
+    byId.set(a.id, a);
+  }
+  const lookup = (id: number): Actor | undefined => byId.get(id) ?? ctx.actorById?.(id);
   for (const group of groups.values()) {
     const packId = group[0].magicPack!.id;
     const def = MAGIC_PACKS[group[0].magicPack!.mechanic];
