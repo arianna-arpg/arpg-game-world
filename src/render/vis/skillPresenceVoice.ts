@@ -1,3 +1,4 @@
+import { drawRelief } from './skillRelief';
 import { SKILL_PRESENCES, PRESENCE_STYLE as C, presenceProfile, skillPresenceVoice, type PresenceProfile, type PresencePhase, type PresenceBadge } from '../../data/skillPresenceVisuals';
 import type { SkillFieldVisual } from '../../engine/skillFieldVisual';
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
@@ -85,7 +86,8 @@ export function drawPresenceGlyph(ctx: CanvasRenderingContext2D, p: PresenceProf
   if (p.motion === 'fall' || p.motion === 'rise') ctx.translate(0, (p.motion === 'fall' ? -1 : 1) * r * .12 * travel);
   // Breaking scatters the signature; expiration folds it into fine remnants.
   if (phase === 'break') ctx.rotate(q * .4);
-  for (const outline of [true, false]) {
+  if (p.relief) drawRelief(ctx, p.relief, core, color, q);
+  else for (const outline of [true, false]) {
     ctx.save(); ctx.scale(core, core); ctx.strokeStyle = outline ? C.outline : color;
     ctx.lineWidth = (outline ? 4 : 1.6) / core;
     if (end) ctx.setLineDash([.23, .08 + q * .4]);

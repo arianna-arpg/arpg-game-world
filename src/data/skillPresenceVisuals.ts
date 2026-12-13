@@ -1,3 +1,4 @@
+import type { SkillRelief } from './skillReliefs';
 import type { BurstMotif } from './skillVisuals';
 
 export type PresenceForm = 'shafts' | 'meteor' | 'thunder' | 'hail' | 'vent' | 'grasp'
@@ -5,6 +6,7 @@ export type PresenceForm = 'shafts' | 'meteor' | 'thunder' | 'hail' | 'vent' | '
   | 'portal' | 'pylon' | 'ballista' | 'trap' | 'rampart' | 'bough' | 'bell' | 'banner' | 'orb' | 'vortex';
 export type PresencePhase = 'arrive' | 'pulse' | 'expire' | 'break';
 export interface PresenceProfile {
+  relief?: SkillRelief;
   family: 'storm' | 'summon' | 'construct'; form: PresenceForm; motif: BurstMotif;
   count: number; motion: 'fall' | 'rise' | 'coil' | 'split';
 }
@@ -189,18 +191,18 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   arc_conduit: c('pylon', 'sparks', 5, 'coil'),
   leyline_web: c('portal', 'runes', 5, 'split'),
   summon_storm_acolyte: m('wisp', 'sparks', 4, 'coil'),
-  witness_glass: c('effigy', 'facets', 3, 'coil'),
-  silvered_speculum: c('pylon', 'rays', 4, 'split'),
-  achromatic_prism: c('orb', 'ice', 5, 'split'),
-  dioptric_lens: c('orb', 'flame', 5, 'coil'),
-  iron_guignol: c('pylon', 'blades', 5, 'split'),
-  porcelain_manikin: c('bell', 'ice', 5, 'rise'),
+  witness_glass: { ...c('effigy', 'facets', 3, 'coil'), relief: 'witness' },
+  silvered_speculum: { ...c('pylon', 'rays', 4, 'split'), relief: 'mirror' },
+  achromatic_prism: { ...c('orb', 'ice', 5, 'split'), relief: 'prism' },
+  dioptric_lens: { ...c('orb', 'flame', 5, 'coil'), relief: 'lens' },
+  iron_guignol: { ...c('pylon', 'blades', 5, 'split'), relief: 'puppet' },
+  porcelain_manikin: { ...c('bell', 'ice', 5, 'rise'), relief: 'mask' },
   forest_of_iron: s('shafts', 'blades', 7, 'fall'),
   citadel_of_raised_stone: c('rampart', 'shields', 8, 'rise'),
   banner_of_the_iron_hundred: c('banner', 'blades', 8, 'rise'),
   bastion_of_quills: c('pylon', 'teeth', 8, 'split'),
-  bridled_destrier: m('banner', 'shields', 5, 'rise'),
-  brass_howdah: m('golem', 'shields', 6, 'rise'),
+  bridled_destrier: { ...m('banner', 'shields', 5, 'rise'), relief: 'steed' },
+  brass_howdah: { ...m('golem', 'shields', 6, 'rise'), relief: 'howdah' },
   grand_battery_overdrive: c('ballista', 'sparks', 6, 'split'),
   prismatic_mirage_dancers: c('effigy', 'rays', 5, 'coil'),
   black_flag_powder_keg: c('trap', 'flame', 6, 'split'),
@@ -216,11 +218,11 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   glacial_sarcophagus: c('rampart', 'ice', 7, 'coil'),
   cathedral_of_still_hours: c('orb', 'chimes', 7, 'coil'),
   carillon_of_shattered_spheres: c('bell', 'runes', 7, 'coil'),
-  armillary_escapement: c('orb', 'runes', 6, 'coil'),
-  rootstock_bulb: c('bough', 'petals', 7, 'rise'),
-  espalier_briar: c('bough', 'flame', 6, 'split'),
-  nectar_censer: c('bell', 'petals', 6, 'coil'),
-  grand_guignol_catenary: c('pylon', 'blades', 7, 'coil'),
+  armillary_escapement: { ...c('orb', 'runes', 6, 'coil'), relief: 'orrery' },
+  rootstock_bulb: { ...c('bough', 'petals', 7, 'rise'), relief: 'bulb' },
+  espalier_briar: { ...c('bough', 'flame', 6, 'split'), relief: 'briar' },
+  nectar_censer: { ...c('bell', 'petals', 6, 'coil'), relief: 'bell' },
+  grand_guignol_catenary: { ...c('pylon', 'blades', 7, 'coil'), relief: 'puppet' },
   constellation_of_driven_iron: s('shafts', 'blades', 8, 'fall'),
   grand_syzygy_eclipse: s('meteor', 'rays', 7, 'fall'),
   horologium_of_the_last_meridian: c('orb', 'chimes', 8, 'coil'),

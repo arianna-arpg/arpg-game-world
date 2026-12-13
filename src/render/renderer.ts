@@ -1,3 +1,4 @@
+import { drawBarding, drawLeydenOrbit, drawOvercharge } from './vis/actorFittings';
 import { drawWritSeal } from './vis/writSeal';
 import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
@@ -7801,17 +7802,8 @@ export class Renderer {
         ctx.strokeStyle = ownerElemCol;
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        // Collector rim beads around the Catch-Bell plinth:
-        const beads = 4;
-        const beadR = (a.radius ?? 14) + 7;
-        ctx.globalAlpha = 0.78;
-        for (let bi = 0; bi < beads; bi++) {
-          const bang = -t * 1.4 + (bi / beads) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(a.pos.x + Math.cos(bang) * beadR, a.pos.y + Math.sin(bang) * beadR, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
         ctx.restore();
+        drawLeydenOrbit(ctx, a.pos, a.radius + 7, ownerElemCol, t, { collector: true });
       }
       const form = a.casting?.leydenSequence;
       if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
@@ -7842,32 +7834,8 @@ export class Renderer {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (a.leydenCharges > 0) {
-          const n = Math.min(10, a.leydenCharges);
-          const orbitR = (a.radius ?? 14) + 11;
-          ctx.globalAlpha = 0.24;
-          ctx.strokeStyle = elemCol;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, orbitR, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let mi = 0; mi < n; mi++) {
-            const mang = t * 2.1 + (mi / n) * Math.PI * 2;
-            const mx = a.pos.x + Math.cos(mang) * orbitR;
-            const my = a.pos.y + Math.sin(mang) * orbitR;
-            ctx.globalAlpha = 0.88;
-            ctx.fillStyle = elemCol;
-            ctx.beginPath();
-            ctx.arc(mx, my, 2.9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.95;
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(mx, my, 1.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
         ctx.restore();
+        if (a.leydenCharges > 0) drawLeydenOrbit(ctx, a.pos, a.radius + 11, elemCol, t, { charges: a.leydenCharges });
       }
       if (a.ferricHalo && a.ferricHalo.until > t) {
         const hInst = a.ferricHalo.inst;
@@ -7893,17 +7861,7 @@ export class Renderer {
       }
       if (a.construct && (a.construct.armatureOverchargeUntil ?? 0) > t) {
         const ocRem = (a.construct.armatureOverchargeUntil ?? 0) - t;
-        const r = a.radius + 10 + 2 * Math.sin(t * 9);
-        ctx.save();
-        ctx.strokeStyle = '#ffe078';
-        ctx.lineWidth = 2.2;
-        ctx.globalAlpha = Math.min(1, ocRem * 3) * (0.65 + 0.25 * Math.sin(t * 11));
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
+        drawOvercharge(ctx, a.pos, a.radius + 10 + 2 * Math.sin(t * 9), t, ocRem);
       }
       if (a.caparisonSteed && a.owner && !a.owner.dead && a.riderIds?.length) {
         const cInst = a.caparisonSteed.inst;
@@ -7920,6 +7878,7 @@ export class Renderer {
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.globalAlpha = 1;
+        drawBarding(ctx, a.pos, r, a.facing, color, barding);
       }
       const syzNeedle = a.syzygyNeedle ?? 0;
       const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');

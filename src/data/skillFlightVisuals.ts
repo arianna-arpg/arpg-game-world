@@ -1,3 +1,4 @@
+import type { SkillRelief } from './skillReliefs';
 import type { BurstMotif } from './skillVisuals';
 import { visualFraction, visualValue, type VisualRange } from '../core/visualRange';
 import type { PartSpec } from '../render/vis/parts';
@@ -28,6 +29,7 @@ export interface SkillFlightProfile {
   weaponPose?: WeaponFlightArt['weaponPose'];
 }
 export interface SkillFieldProfile {
+  relief?: SkillRelief;
   /** Change decorative density over a range of resolved world-unit radii. */
   radiusDensity?: { radius: VisualRange; marks: VisualRange };
   /** Material left by the original delivery when an encounter or support gives it a field. */
@@ -560,23 +562,23 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   rimechill_hex: f('ice','rings','in',5,'runes'),
   fulgur_hex: f('sparks','spokes','orbit',5,'runes'),
   temporal_collapse: f('chimes','spiral','in',6,'runes'),
-  tolling_writ: f('chimes','rings','out',3,'runes'),
-  arrester_writ: f('runes','rings','in',4,'cracks'),
-  fulgur_writ: f('arcs','spokes','orbit',6,'runes'),
-  cinder_writ: f('flame','spokes','in',6,'runes'),
-  arraignment_writ: f('rays','rings','in',7,'runes'),
-  hoarfrost_writ: f('ice','spokes','orbit',6,'runes'),
-  rot_writ: f('spores','spiral','in',6,'runes'),
-  focal_convergence: f('rays','spokes','in',8,'sparks'),
+  tolling_writ: { ...f('chimes','rings','out',3,'runes'), relief: 'bell' },
+  arrester_writ: { ...f('runes','rings','in',4,'cracks'), relief: 'scroll' },
+  fulgur_writ: { ...f('arcs','spokes','orbit',6,'runes'), relief: 'scroll' },
+  cinder_writ: { ...f('flame','spokes','in',6,'runes'), relief: 'scroll' },
+  arraignment_writ: { ...f('rays','rings','in',7,'runes'), relief: 'scroll' },
+  hoarfrost_writ: { ...f('ice','spokes','orbit',6,'runes'), relief: 'scroll' },
+  rot_writ: { ...f('spores','spiral','in',6,'runes'), relief: 'scroll' },
+  focal_convergence: { ...f('rays','spokes','in',8,'sparks'), relief: 'lens' },
   court_of_ashes: f('flame','rings','in',9,'blades'),
   forest_of_iron_thicket: f('blades','roots','rise',9,'teeth'),
   tectonic_verdict: f('cracks','spokes','out',9,'shields'),
   brood_eclipse: f('spores','roots','out',9,'teeth'),
-  supreme_indictment: f('runes','spokes','in',9,'rays'),
-  grand_orrery: f('rays','rings','orbit',9,'blades'),
-  declination_reversal: f('sparks','spokes','in',8,'shields'),
-  worldbreaker_declination: f('sparks','rings','in',9,'cracks'),
-  worldbreaker_expel: f('sparks','spokes','out',10,'shields'),
+  supreme_indictment: { ...f('runes','spokes','in',9,'rays'), relief: 'scroll' },
+  grand_orrery: { ...f('rays','rings','orbit',9,'blades'), relief: 'orrery' },
+  declination_reversal: { ...f('sparks','spokes','in',8,'shields'), relief: 'lodestone' },
+  worldbreaker_declination: { ...f('sparks','rings','in',9,'cracks'), relief: 'lodestone' },
+  worldbreaker_expel: { ...f('sparks','spokes','out',10,'shields'), relief: 'lodestone' },
   moon_severing_sheath: f('blades','lattice','in',9,'rays'),
   corrida_estocada: f('blades','spokes','in',8,'blood'),
   colossus_unbound: f('cracks','rings','orbit',9,'shields'),
@@ -608,6 +610,11 @@ export const SKILL_BEAMS = {
   cataclysm_prism_ray: 'cataclysm', coronal_prominence: 'prominence',
   archimedes_solar_sweep: 'archimedes',
 } as const;
+export const BEAM_FOCUS = {
+  lance:'blades', braid:'souls', eye:'runes', fault:'cracks', prism:'facets', scales:'shields',
+  thread:'crescent', heliostat:'rays', zenith:'arcs', amber:'sparks', cataclysm:'facets',
+  prominence:'flame', archimedes:'rays',
+} as const satisfies Record<typeof SKILL_BEAMS[keyof typeof SKILL_BEAMS], BurstMotif>;
 export function skillBeamVoice(id: string): string | undefined {
   return Object.hasOwn(SKILL_BEAMS, id) ? `skillBeam:${id}` : undefined;
 }
