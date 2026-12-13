@@ -89,11 +89,10 @@ distinct from the single drum on Chambered Casting even in monochrome.
 
 ## Verification
 
-The December 6 review includes revised Glassworks, Cultivar and Leyden faces,
-Unique equipment portraits for the website, and Sovereign Mint artwork from
-local development. Its independent selection catalogue preserves the previous
-paintings for comparison. Reproduce that selection with
-`node scripts/import-site-icons.mjs "<asset-library-root>" concepts/skill-icons/december-visual-review-20261206/catalog.json`.
+The December 12 review updates Living Writs, Bone Armature, Telluric,
+Caparison and Syzygy, retaining the December 6 selections for other families.
+Reproduce the current selection with
+`node scripts/import-site-icons.mjs "<asset-library-root>" concepts/skill-icons/december-visual-review-20261212/catalog.json`.
 The catalogue and its full-size originals live beside `batch.json` in the
 asset library. `scripts/fixtures/prepared-ability-artwork.json` records the
 exact ability IDs prepared ahead of registration.
@@ -105,8 +104,8 @@ display name, file and content hash. A missing or shared painting fails the chec
 Use `--json` to list the affected IDs and their fallback drawing recipes.
 
 For an art sweep, add `--library "<asset library root>"` to compare local
-selections. The December sweep included 57 Arts and 28 Inscriptions ahead of
-their gameplay release. Their verified IDs are in `scripts/fixtures/ability-artwork-2026-12-02.json`.
+selections. The December sweeps include paintings prepared ahead of
+their gameplay release. Their verified IDs are in `scripts/fixtures/prepared-ability-artwork.json`.
 The audit checks their files and reports them as `pendingRegistration` until
 the live registry supplies the ID. An unexpected extra selection or a missing
 prepared painting fails strict verification. The game and site resolve each
