@@ -1,0 +1,427 @@
+import './roster-face-art';
+
+// The first part is the face-detail camera anchor. Each group names the
+// individual studies that share this anatomy and keep their original pigments.
+export const rosterFacePlans:Record<string,Record<string,string>>={};
+function faces(parts:Record<string,string>,ids:string[]){
+  for(const id of ids){
+    if(rosterFacePlans[id])throw Error('Duplicate face assignment '+id);
+    rosterFacePlans[id]=parts;
+  }
+}
+faces({jaw:'raptorSnout'},[
+  'thornheel_raptor','stormcoil_behir','riftkeel_drifter',
+]);
+faces({jaw:'warrenCrusher',wedge:'neckScute'},[
+  'kobold_warrenmaw',
+]);
+faces({jaw:'raptorSnout',wedge:'neckScute',longneck:'longNape'},[
+  'cinderhook_wyvern',
+]);
+faces({jaw:'sabreHound'},[
+  'bramblecrown_gorehorn','crescentmaw_patron','riftlaugh_leucrotta','marrow_mawling',
+]);
+faces({jaw:'splitLip'},[
+  'carrion_bellower','eldritch_blightgill_creeper','fungal_morelmaw_snapper','reedlung_bellower',
+  'shroudjaw_grazer',
+]);
+faces({jaw:'mantleVent'},[
+  'chalkdrop_piercer','cairn_lurker',
+]);
+faces({jaw:'rootSkull'},[
+  'fenroot_devourer',
+]);
+faces({jaw:'rootSkull',wedge:'neckScute'},[
+  'sylvan_bramblecoil_ambusher',
+]);
+faces({jaw:'viperSkull',fang:'viperFang'},[
+  'deepsea_daggermaw_viper',
+]);
+faces({jaw:'bladeFish'},[
+  'deepsea_ribbon_revenant',
+]);
+faces({jaw:'warrenCrusher'},[
+  'deepsea_breaktooth_wolffish',
+]);
+faces({jaw:'reefShark'},[
+  'deepsea_frilljaw_marauder','deepsea_sawshark_reaver','deepsea_thresher_tidewarden',
+]);
+faces({jaw:'moraySkull',wedge:'neckScute'},[
+  'deepsea_moray_coilbinder',
+]);
+faces({jaw:'raptorSnout',wedge:'neckScute'},[
+  'reedrazor_stalker','seamjaw_trapper','lasttrail_sovereign',
+]);
+faces({jaw:'splitLip',wedge:'neckScute'},[
+  'eldritch_seamjaw_crawler',
+]);
+faces({jaw:'sabreHound',hound:'neckScute'},[
+  'shardpelt_packhound',
+]);
+faces({jaw:'warrenCrusher',mask:'orcBrow'},[
+  'orc_gorehook',
+]);
+faces({jaw:'eelCrown'},[
+  'fauna_prism_rake_lindworm','turnspine_interceptor',
+]);
+faces({jaw:'eelCrown',wedge:'neckScute'},[
+  'veilcoil_constrictor',
+]);
+faces({jaw:'beetleBrow'},[
+  'rimeplate_remorhaz',
+]);
+faces({muzzle:'sealedSnout',jaw:'mantleVent'},[
+  'parallax_hound',
+]);
+faces({wedge:'koboldCrown'},[
+  'kobold_boltporter','kobold_brood_keeper','kobold_cask_alchemist','kobold_cave_stalker',
+  'kobold_cinder_chief','kobold_craghook','kobold_ember_shaman','kobold_frillchanter',
+  'kobold_scale_standard','kobold_shield_guard','kobold_sling_hunter','kobold_snare_trapper',
+  'kobold_spear_scout','kobold_war_drummer','kobold_wing_runner',
+]);
+faces({wedge:'skinkBrow'},[
+  'kobold_reedstalker','cindernewt_familiar','fauna_chalk_fan_lizard','fauna_eavesdrop_gecko',
+  'fauna_obsidian_fanback','fauna_orchidjaw_glider','kilncoil_salamander','sunfen_channelhook',
+  'sunfen_frillcrest_marshal','sunfen_mudrunner','sunfen_reedblade','sunfen_siltweave_netter',
+  'sunfen_veilfin_surveyor',
+]);
+faces({wedge:'shingleSkull'},[
+  'kobold_slabback','sunfen_shingleback_ram','sunfen_crestback_breaker','fauna_cinderflue_terrapin',
+  'flintback_burrower','flintcoil_auger','fauna_latchback_cofferling','fauna_lodestone_tumbler',
+  'fauna_marrowcomb_winnower','mirehinge_clasper',
+]);
+faces({helm:'ironVisor',wedge:'koboldCrown'},[
+  'kobold_burrow_miner','kobold_hammer_warden',
+]);
+faces({wedge:'mantisBrow'},[
+  'chitin_sicklecrest_mantid',
+]);
+faces({wedge:'beetleBrow'},[
+  'abyssal_shardheel_skitter','bonefeel_crawler','chitin_needleback_earwig','duskdistaff_spinner',
+  'duskneedle_scrabbler','fauna_threshold_origamist','palevault_phase_spider',
+]);
+faces({wedge:'reefShark'},[
+  'deepsea_mako_reefblade',
+]);
+faces({wedge:'greylingSkull'},[
+  'fauna_ribbonfin_grayling',
+]);
+faces({wedge:'shrimpHelm'},[
+  'deepsea_mantis_cleaver','fauna_rillstripe_shrimp',
+]);
+faces({wedge:'eelCrown'},[
+  'fauna_wellscript_ribbonwyrm','mossplume_couatl',
+]);
+faces({wedge:'whaleBrow'},[
+  'fauna_windpipe_leviathan',
+]);
+faces({wedge:'quilledMuzzle'},[
+  'fauna_fernscale_pangolin','ferric_snuffler','mossback_rootbadger',
+]);
+faces({wedge:'mycelialVisor'},[
+  'fungal_saddleback_breaker','fungal_shelfback_skitter',
+]);
+faces({wedge:'rootSkull'},[
+  'sylvan_briarhook_prowler','sylvan_seedpod_slinger',
+]);
+faces({wedge:'raptorSnout'},[
+  'gullyskip_fledgling','riftskein_runner','shearheel_pouncer','whipcrest_sentry',
+]);
+faces({wedge:'veilSkull'},[
+  'duskthroat_packcaller','eldritch_choirback_synod','foldmantle_reaver','latchmantle_glider',
+  'pallantler_matriarch','veilreef_stalker','veilstorm_harrower',
+]);
+faces({wedge:'snailBrow'},[
+  'fauna_waxcomb_pilgrim',
+]);
+faces({wedge:'skinkShield'},[
+  'sunfen_canopy_stalker',
+]);
+faces({hound:'coursingHound',wedge:'neckScute'},[
+  'bridlelash_tracker',
+]);
+faces({hound:'coursingHound'},[
+  'crownfern_staghound','fungal_cordyceps_strider','thorncrown_peryton',
+]);
+faces({hound:'foxCrown'},[
+  'bramblebrush_fox',
+]);
+faces({hound:'otterCrown'},[
+  'riverglass_lutra',
+]);
+faces({wedge:'shardWolf',hound:'neckScute'},[
+  'veiljaw_harrier',
+]);
+faces({wedge:'lynxCrown',cat:'neckScute'},[
+  'creasekit',
+]);
+faces({wedge:'broadBoar',muzzle:'neckScute'},[
+  'hooktail_scrounger',
+]);
+faces({muzzle:'whaleBrow'},[
+  'fauna_kelpback_sea_cow',
+]);
+faces({muzzle:'reefShark'},[
+  'deepsea_sleeper_shark',
+]);
+faces({muzzle:'longLip'},[
+  'fauna_brocade_tapir','fauna_lattice_snuffler',
+]);
+faces({muzzle:'hareCrown'},[
+  'fauna_crucible_hopper',
+]);
+faces({muzzle:'deerCrown'},[
+  'fauna_grasswake_kirin','fauna_psaltery_hind','sylvan_ironbark_stagwarden',
+]);
+faces({muzzle:'equinid'},[
+  'fauna_moonwell_hippocamp',
+]);
+faces({muzzle:'deerCrown',throat:'bellNose'},[
+  'fauna_steppe_bellnose',
+]);
+faces({mouse:'insectPalps'},[
+  'bogmoth_whisperer','fauna_spindlewing_keyseed',
+]);
+faces({mouse:'voleCrown'},[
+  'braidwhisker_forager','fauna_copperburrow_vole','fauna_porcelain_dormouse',
+]);
+faces({mouse:'hareCrown'},[
+  'fauna_cloudskate_jack','fauna_scree_pika',
+]);
+faces({mouse:'spadeRodent'},[
+  'fauna_alderpool_beaver','foldburrow_mole',
+]);
+faces({mouse:'quilledMuzzle'},[
+  'fauna_gutter_quill',
+]);
+faces({mouse:'eelCrown'},[
+  'fauna_springglass_olm',
+]);
+faces({mouse:'otterCrown',hound:'neckScute'},[
+  'rushfang_stoat',
+]);
+faces({mask:'gliderMask',mouse:'voleCrown'},[
+  'saffron_mantle_glider',
+]);
+faces({cat:'lynxCrown'},[
+  'amberveil_lynx','fauna_snowspindle_lynx',
+]);
+faces({cat:'viseCat'},[
+  'briarjaw_prowler','duskspine_prowler','gloamcrest_manticore','gloampad_displacer','needlewing_manticore',
+]);
+faces({cat:'tigerCrown'},[
+  'sablecourt_rakshasa',
+]);
+faces({bull:'broadBoar'},[
+  'briarsnout_trencher','causeway_knuckler','fauna_cairnknuckle_grazer','fauna_furrow_auger',
+  'ironroot_mauler',
+]);
+faces({bull:'bullPoll'},[
+  'cairnplate_gorgon','empyrean_yoke_bearer','fauna_bellows_bison',
+]);
+faces({bull:'ramBrow'},[
+  'fauna_parapet_ram','fauna_rimeback_muskox','wickhorn_boggoat',
+]);
+faces({bull:'orcBrow'},[
+  'orc_cragstrider','orc_siegehammer',
+]);
+faces({bull:'sealedEffigy'},[
+  'peatback_porter',
+]);
+faces({bull:'broadBoar',longneck:'longNape'},[
+  'miregaze_catoblepas',
+]);
+faces({throat:'grazerLip',bull:'oxCap'},[
+  'sporevault_grazer',
+]);
+faces({beak:'eagleCrown'},[
+  'ashstride_achaierai','copperhook_gloamwing','fauna_mantle_gryphon','fauna_thunderhead_roc',
+]);
+faces({beak:'falconCrown'},[
+  'empyrean_first_kestrel','knifeplume_roostlord',
+]);
+faces({beak:'rookCrown'},[
+  'blackcap_rook','suturewing_scavenger',
+]);
+faces({beak:'ploverCrown'},[
+  'fauna_fieldveil_lapwing','fauna_pennon_peahen',
+]);
+faces({beak:'burrowhenCrown'},[
+  'fauna_pumice_burrowhen','fauna_rimeveil_cockatrice','gravecrest_cockatrice',
+]);
+faces({beak:'stoneBill'},[
+  'fauna_gargoyle_squab',
+]);
+faces({beak:'ploverCrown',casque:'rollerBill'},[
+  'fauna_blue_shoulder_roller',
+]);
+faces({beak:'aukCrown',casque:'aukBill'},[
+  'fauna_frostbill_auk',
+]);
+faces({beak:'ventBeak'},[
+  'palefold_mote','pallid_driftmaw','pallidrift_grell','slitbeak_grick','veilwing_ambusher',
+]);
+faces({beak:'twigBill'},[
+  'sylvan_wingthorn_glider',
+]);
+faces({beak:'ploverCrown',wedge:'neckScute'},[
+  'verdant_dartling',
+]);
+faces({beak:'eagleCrown',longneck:'longNape'},[
+  'reedmane_hippogriff',
+]);
+faces({beak:'rookCrown',hood:'witchCowl'},[
+  'rookery_grandmother',
+]);
+faces({longbill:'heronBill'},[
+  'fauna_compass_plover','fauna_siltveil_spoonbill','reedspine_wader',
+]);
+faces({longbill:'spitterNozzle'},[
+  'needlemantle_spitter',
+]);
+faces({longbill:'heronBill',longneck:'longNape'},[
+  'kingreed_stalker',
+]);
+faces({longneck:'heronNape',longbill:'heronBill'},[
+  'empyrean_rain_throne',
+]);
+faces({longneck:'heronNape'},[
+  'fauna_steamspoon_stilt',
+]);
+faces({owl:'grouseOwl'},[
+  'fauna_orrery_owl',
+]);
+faces({mask:'templeMask'},[
+  'empyrean_catcher','empyrean_duelist','empyrean_ember_seraph','empyrean_high_stair',
+  'empyrean_lily_intercessor','empyrean_nights_diadem','empyrean_noon','empyrean_open_hand',
+  'empyrean_snowbow','empyrean_surgeon','empyrean_vermilion','ragwing_harpy',
+]);
+faces({mask:'ironVisor'},[
+  'empyrean_eastgate_aegis',
+]);
+faces({mask:'stoneBrow',bull:'oxCap'},[
+  'empyrean_crownless_atlas',
+]);
+faces({mask:'tideMask'},[
+  'deepsea_merrow_spearfang',
+]);
+faces({mask:'serpentMask'},[
+  'cairnveil_naga',
+]);
+faces({mask:'bugMask'},[
+  'chitin_lanternmask_cicada','vaultsilk_drider',
+]);
+faces({mask:'strawMask'},[
+  'mudheel_fetch','spindleroot_binder','thornstitch_poppet',
+]);
+faces({mask:'strawMask',hood:'witchCowl'},[
+  'marrowreed_piper',
+]);
+faces({mask:'soulCrown'},[
+  'chainseam_gaoler','cinderhod_drudge','debtgnaw','kneeling_bastion','lastbreath_choir','pall_procession',
+  'rackborne','tallyflayer','yokegrub',
+]);
+faces({mask:'shutterFace'},[
+  'cinderwrap_drudge','eldritch_knucklefold_hauler','fellfold_shearer','hushstitcher',
+]);
+faces({mask:'shutterFace',bull:'oxCap'},[
+  'palimpsest_colossus',
+]);
+faces({mask:'soulCrown',longneck:'longNape'},[
+  'lament_stack',
+]);
+faces({mask:'janusCrown'},[
+  'fauna_turnmask_janus',
+]);
+faces({mask:'orcBrow'},[
+  'orc_bonehunter','orc_chainwarden','orc_forgekeeper','orc_hooklancer','orc_javelin_reaver',
+  'orc_marrowmender','orc_pathfinder','orc_pit_brawler','orc_razorcrest','orc_tusk_marshal','orc_warhorn',
+]);
+faces({mask:'sealedEffigy',wedge:'neckScute'},[
+  'wickmolt_scuttler',
+]);
+faces({hood:'hollowCowl'},[
+  'ashcord_pilgrim','empyrean_little_strategos','empyrean_saltstep','folded_choir','last_lull_abbess',
+  'linen_slink','orc_ashveil','palesleeve_scrabbler','pall_cantor','ragbell_roamer','shroudwing_keeper',
+  'vacant_sluice','morrowglass_listener',
+]);
+faces({hood:'witchCowl'},[
+  'elderbriar_matron','fenwick_novice','glassfen_augur','mothveil_hexer','nettlehook_reaper',
+  'orc_emberseer','reedknife_gatherer',
+]);
+faces({hood:'mycelialVisor'},[
+  'fungal_inkcowl_creeper','fungal_maneveil_grappler','spindlecap_sneak',
+]);
+faces({hood:'leafCowl'},[
+  'sylvan_willowveil_binder','thornhush_listener',
+]);
+faces({hood:'reedCowl'},[
+  'stillwater_oracle',
+]);
+faces({hood:'waxCowl'},[
+  'tallowveil_creeper',
+]);
+faces({hood:'hollowCowl',wedge:'neckScute'},[
+  'hushgate_behemoth','hagfen_palanquin','duskfan_stiller',
+]);
+faces({hood:'hollowCowl',toad:'neckScute'},[
+  'hushsail_decoy',
+]);
+faces({hood:'sealedSnout',jaw:'neckScute'},[
+  'furnace_leech',
+]);
+faces({helm:'ironVisor'},[
+  'empyrean_arbalist','empyrean_gate','empyrean_glaive','empyrean_ram','empyrean_surveyor','orc_ironwall',
+]);
+faces({helm:'ironVisor',bull:'orcBrow'},[
+  'orc_breachram',
+]);
+faces({skull:'boneCrown'},[
+  'ashkneeler','carrion_trestle','fauna_keystone_strider','pyre_confessor',
+]);
+faces({longneck:'prelateNape'},[
+  'doorless_prelate','usury_regent',
+]);
+faces({throat:'reedThroat',toad:'neckScute'},[
+  'bogthroat_toad','fauna_echodrum_gulp','sunfen_raincall_cantor',
+]);
+faces({throat:'dewlap',wedge:'skinkBrow'},[
+  'sunfen_bankshield','sunfen_siltvoice_tender',
+]);
+faces({maw:'gulperCrown'},[
+  'deepsea_angler_mawstalker','deepsea_lantern_angler','fauna_galejaw_scoop',
+]);
+faces({maw:'gulperCrown',jaw:'neckScute'},[
+  'deepsea_gallows_gulper',
+]);
+faces({maw:'paleMaw'},[
+  'ossuary_maw','pallid_sackback',
+]);
+faces({maw:'paleMaw',jaw:'neckScute'},[
+  'eldritch_horizon_leech','eldritch_palate_harvester',
+]);
+faces({maw:'paleMaw',wedge:'neckScute'},[
+  'eldritch_throat_cathedral',
+]);
+faces({maw:'frogGape',toad:'neckScute'},[
+  'sumpjaw_cauldronling','gloamgulp_banderhobb',
+]);
+faces({jaw:'rootPetal'},[
+  'mawroot_sink',
+]);
+faces({socket:'forwardCollar',hood:'hollowCowl',mask:'shutterFace'},[
+  'absent_face_mimic',
+]);
+faces({socket:'forwardCollar',helm:'ironVisor'},[
+  'quietplate_sentinel',
+]);
+faces({socket:'forwardCollar',wedge:'neckScute'},[
+  'silence_palanquin','hushseed_skitter',
+]);
+faces({socket:'forwardCollar'},[
+  'hollowstep_recruit','echofoil_duelist','unseated_marshal','unworn_hound','vacant_antler_courser',
+  'vacancy_hookbearer','threshold_warder',
+]);
+faces({eye:'singleBrow'},[
+  'slatebrow_cyclops',
+]);
