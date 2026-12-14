@@ -17,6 +17,35 @@ export const INSCRIPTION_MOTION: Readonly<Record<SupportRole,Cue>> = {
   cast:['bloom','rays'], cooldown:['return','chimes'], mod:['rise','facets'],
 };
 
+/** Only these Inscription families use the Illustrated Combat Index's
+ * raised engraving and world gesture. Rolls inherit the family's treatment.
+ * Other confirmed events stay inside their socket, including new content.
+ * This does not control the Art, its projectiles or persistent scenery. */
+export const INSCRIPTION_COMBAT_CUES: ReadonlySet<string> = new Set([
+  'acrid_draught','addling','ancestral_call','answered_dodge','aureate_writ','barbed_snare',
+  'birefringent_cut','bleed_chance','bloodletters_rhythm','boomerang','brutal_strikes',
+  'calcifying','candied_scent','cascade','cast_on_bleed','cast_on_block','cast_on_crit',
+  'cast_on_damage_taken','cast_on_flawless','cast_on_high_roll','cast_on_ignition','cast_on_kill',
+  'cast_on_overcharge','cast_on_poison','cast_while_channeling','cast_while_guarding','chaser',
+  'chill_chance','closing_instinct','collimated_beam','concussive_reflex','corpsefire',
+  'counterweight','counterwound_ribbon','creeping_doom','crescendo','crushing_hold',
+  'crushing_impact','culmination','curtain_call','desperate_measures','echoing_might',
+  'entropic_bloom','envenomed_tips','epiphyte_spores','exposure','flowbreaker','forking',
+  'freeze_chance','fresh_ranks','fulminate','grasping_tendrils','gutterglow','hallowed_flames',
+  'ignite_chance','ironshod_trample','jinxing_touch','kindled_wake','lambent_harvest',
+  'lead_pendulum','lightbrand','loose_thread','maddering','metronome','multistrike','noonglass',
+  'overcharged_filament','overload','overpressure_load','overture_of_ruin','pallid_touch',
+  'parasitic_pact','perfect_timing','phantasmal_echo','piercing','poison_chance',
+  'prolonged_totality','provocation','putrefaction','resounding_echo','returning','rising_chorus',
+  'sainted_ash','sanctal_cautery','serrated_edge','shared_draught','shattering_reflex',
+  'shock_chance','sickening','skewering_blows','smothering_spores','sovereign_presence',
+  'spell_echo','stalwart_rhythm','startling_reek','stored_verdict','stun_chance',
+  'summon_phantasm','sunbaked_edge','tectonic_echoes','teeming_vein','tormentors_glee',
+  'transient_inferno','tripwire','twinned_zenith','unblinking','unleash','unnerving','updraft',
+  'vaporize','vesper_pendulum','voidrend','volcanic_heart','voltaic_arc_gap','voltaic_reflex',
+  'vortex_guard_rim','wide_meridian','withering_agony','wound_worrier',
+]);
+
 /** Shape changes shared between unrelated hosts travel with their Inscription. */
 export const INSCRIPTION_ACCENTS: Readonly<Partial<Record<string,Cue>>> = {
   polished_quicksilver:['return','facets'], birefringent_cut:['split','facets'],

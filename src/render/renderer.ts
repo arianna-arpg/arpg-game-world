@@ -1,5 +1,5 @@
-import { drawInscriptionMotion } from './vis/inscriptionMotion';
-import { INSCRIPTION_MOTION_STYLE } from '../data/inscriptionMotion';
+import { activeCombatCue, drawInscriptionMotion } from './vis/inscriptionMotion';
+import { INSCRIPTION_COMBAT_CUES, INSCRIPTION_MOTION_STYLE } from '../data/inscriptionMotion';
 import { drawBarding, drawLeydenOrbit, drawOvercharge } from './vis/actorFittings';
 import { drawWritSeal } from './vis/writSeal';
 import { drawFixture, drawPane, drawPrison } from './vis/glassworks';
@@ -6594,7 +6594,7 @@ export class Renderer {
         const pulses=skill?.state?.supportPulses;
         if (pulses) for (const id in pulses) {
           const age=world.time-pulses[id].at;
-          if (age>=0 && age<SUPPORT_PULSE_SECONDS) { live=true; break; }
+          if (age>=0 && age<SUPPORT_PULSE_SECONDS && INSCRIPTION_COMBAT_CUES.has(id)) { live=true; break; }
         }
         if (live) break;
       }
@@ -6602,8 +6602,8 @@ export class Renderer {
     }
     const shown:{x:number;y:number}[]=[];
     for (const row of skillBarSupportMarks(world,actor)) for (const mark of row) {
-      const p=mark.pulse;
-      if (!p || !mark.fired || !mark.serving || world.time<p.at || world.time-p.at>=SUPPORT_PULSE_SECONDS) continue;
+      const p=activeCombatCue(mark,world.time);
+      if (!p) continue;
       const fixed=p.x!==undefined && p.y!==undefined && p.tier!==undefined;
       const pt=fixed ? {x:p.x!,y:p.y!} : actor.pos;
       if (!this.companionCuePointVisible(pt,p.tier??actor.tier,world)) continue;

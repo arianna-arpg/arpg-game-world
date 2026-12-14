@@ -1,3 +1,4 @@
+import { INSCRIPTION_COMBAT_CUES } from '../src/data/inscriptionMotion';
 import { SUPPORTS } from '../src/data/supports';
 import { SKILLS } from '../src/data/skills';
 import { makeSkillGem } from '../src/engine/skills';
@@ -109,7 +110,7 @@ export function inspect(){
         linked[0].fired=linked[2].fired=false;
         m.fired=t>=.0625&&t<.6125;
         ctx.scale(2.35,2.35);
-        if (m.fired) {
+        if (m.fired && INSCRIPTION_COMBAT_CUES.has(m.id)) {
           ctx.save(); ctx.translate(0,-14);
           drawInscriptionMotion(ctx,m,world.time,10,false); ctx.restore();
         }
@@ -136,6 +137,7 @@ export function inspect(){
           const fitted=supportMarks(world,world.player,inst).find(m=>m.id===id && m.serving);
           if (!fitted) throw Error('Missing fit '+id);
           const at=time+.0625, m={...fitted,fired:true,pulse:{at}};
+          if(!signature)inspectRail(m,at);
           signature=inspectMotion(m,at);
           levels++;
         }
@@ -143,6 +145,17 @@ export function inspect(){
         shapes.add(signature);
         checks++;
       }
+    }
+    // Audit the in-game rail separately from the unrestricted art study.
+    // The region above the socket should only receive Index engravings.
+    function inspectRail(m,at){
+      const raised=mark=>{
+        c.clearRect(-32,-32,64,64);
+        drawSupportRail(c,[mark],-26,12,52,skin,'engraved',1,at+.12);
+        return c.getImageData(0,0,64,31).data.some((v,i)=>i%4===3&&v>16);
+      };
+      if(raised(m)!==INSCRIPTION_COMBAT_CUES.has(m.id) || raised({...m,fired:false,useAt:at}))
+        failures.push(m.id+' incorrect engraving');
     }
     function inspectMotion(m,at){
       const {id}=m;

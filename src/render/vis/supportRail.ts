@@ -1,5 +1,4 @@
-import { SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
-import { drawInscriptionMotion, drawInscriptionLink } from './inscriptionMotion';
+import { activeCombatCue, drawInscriptionMotion, drawInscriptionGlint } from './inscriptionMotion';
 import type { SupportMark } from '../../engine/supportPresentation';
 import type { CosmeticHotbarStyle } from '../../data/cosmeticStyles';
 import type { BuffIconRect } from './buffIcons';
@@ -32,11 +31,10 @@ export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly Supp
       ctx.fillStyle=skin.trim;ctx.beginPath();ctx.moveTo(px,top);
       ctx.lineTo(px+3,top);ctx.lineTo(px,top+3);ctx.fill();
     }
-    // A quiet sweep along the rail indicates a completed use of the host.
-    // Only a confirmed mechanic gets the animated engraving above it.
-    if (now!==undefined) drawInscriptionLink(ctx,m,now,px,top,size);
-    if (m.lit || m.fired) {
-      ctx.strokeStyle=m.fired?'#fff6dc':skin.trim;ctx.lineWidth=m.fired?1.7:1;
+    if (now!==undefined) drawInscriptionGlint(ctx,m,now,px,top,size);
+    const accent=now!==undefined && activeCombatCue(m,now);
+    if (m.lit || accent) {
+      ctx.strokeStyle=accent?'#fff6dc':skin.trim;ctx.lineWidth=accent?1.7:1;
       ctx.strokeRect(px+.5,top+.5,size-1,size-1);
     }
   }
@@ -49,9 +47,10 @@ export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly Supp
     let overflow:SupportMark|undefined;
     for (let i=0;i<marks.length;i++) {
       const m=marks[i];
-      if (!m.fired || !m.pulse || now<m.pulse.at || now-m.pulse.at>=SUPPORT_PULSE_SECONDS) continue;
+      const pulse=activeCombatCue(m,now);
+      if (!pulse) continue;
       if (i>=visible) {
-        if ((overflow?.pulse?.at??-Infinity)<m.pulse.at) overflow=m;
+        if ((overflow?.pulse?.at??-Infinity)<pulse.at) overflow=m;
         continue;
       }
       ctx.save(); ctx.translate(x+left+(i+.5)*pitch,top-pitch*.63);

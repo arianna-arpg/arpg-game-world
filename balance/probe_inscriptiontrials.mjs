@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { runTrial, trialList } from './inscriptionTrials.mjs';
 import { reviewIds } from './inscriptionReview.mjs';
 import { SKILLS } from '../src/data/skills';
+import { INSCRIPTION_COMBAT_CUES } from '../src/data/inscriptionMotion';
 import { SUPPORTS } from '../src/data/supports';
 import { makeSkillGem } from '../src/engine/skills';
 import { supportMarks } from '../src/engine/supportPresentation';
@@ -69,6 +70,9 @@ function scene(art, gem) {
   assert.equal(inst.state?.supportFiredAt?.time_fuse,undefined,'vanished target still detonated');
 }
 
+// Keep the original index partition independent of the newer activation count.
+for(const id of reviewIds)assert.ok(!INSCRIPTION_COMBAT_CUES.has(id),id+' escaped the socket');
+assert.equal(INSCRIPTION_COMBAT_CUES.size,119);
 const entries=trialList();
 assert.deepEqual(entries.map(t=>t.id).sort(),[...reviewIds].sort());
 let resolved=0;

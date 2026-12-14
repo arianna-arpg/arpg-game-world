@@ -126,9 +126,11 @@ its temporary game, saves and profile after the window closes.
 
 ### Inscription activations and mirrors
 
-A brief underline follows the completed use of an Art. The raised engraving
-and the world gesture require a confirmed event from the serving Inscription.
-Record it on the equipped instance after the roll and any acceptance check.
+Only a confirmed effect lights its own hotbar socket. The 0.26-second
+glint follows the event clock, so a delayed fuse lights on detonation.
+The host's release time (`useAt`) is diagnostic. It gives no visual cue.
+A passive stat, an unmet condition or a failed roll leaves the socket quiet.
+Record the event on the equipped instance after the roll and acceptance check.
 Use `noteSupportStat` for contributions to a resolved stat and
 `noteSupportMechanic` for a first-serving socket rule. Where several links
 can supply distinct effects, pass only the successful IDs to
@@ -137,10 +139,13 @@ effect has a physical location. The snapshot keeps scalar coordinates and
 the simulation time. Repeated ticks share a short animation window.
 
 The motion defaults in `src/data/inscriptionMotion.ts` cover every support role.
-An individual accent can change the motion and material. Subject, gesture
-and payload come from the socket art catalog. Passive modifiers can use the
-quiet link cue without announcing a separate activation. The hotbar retains
-its order when the world display reaches its cue limit.
+The default is the socket glint alone. Only families in
+`INSCRIPTION_COMBAT_CUES` get a raised engraving and a world gesture
+(the 119 families and 58 preview rolls from the Illustrated Combat Index).
+Rolls inherit the family setting. An accent recipe selects motion and
+material without enabling an extra layer. The world limit applies only
+to these gestures. Projectiles, fields, constructs, and persistent
+socket counters keep their own display rules.
 
 Glass uses the collision plane and its normal. The inlay demonstrates
 reflection locally. On contact the resolved rays take precedence, with
@@ -313,8 +318,9 @@ mechanic with more than one visible state.
   injured allies in consecrated ground, and a fuse whose target dies early.
 - `node balance/debuff-coverage.cjs --inscription-trials` runs the same
   encounters with native drawing. It isolates one socket in paired world
-  and hotbar crops, checks movement and expiry, and rejects unexpected
-  changes between independent events and linked uses. Set
+  and hotbar crops. It checks glint bounds, motion and expiry, rejects
+  any extra world cue, and compares Time Fuse, Efficiency and Serrated
+  Edge on a single Cleave at release and detonation. Set
   `HW_INSCRIPTION_IDS` to a JSON array file for a subset. Set
   `HW_INSCRIPTION_REPORT` to a local JSON output path for per-row evidence
   and 12-frame WebP strips. The strips advance the effect clock on a

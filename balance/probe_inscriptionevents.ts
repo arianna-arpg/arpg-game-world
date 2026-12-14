@@ -2,6 +2,7 @@
 // Inscription event. A passive, missed roll or unmet gate earns no pulse.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { INSCRIPTION_COMBAT_CUES } from '../src/data/inscriptionMotion';
 import { SUPPORTS } from '../src/data/supports';
 import { PROCS } from '../src/data/procs';
 import { mod } from '../src/engine/stats';
@@ -124,6 +125,10 @@ const trials=rows.flatMap((row,index)=>row.variants.map(({rolled,levels:cases},v
       proc?.trigger==='kill'?'Rare enemy hit':proc?.when==='lowMana'?'Cast at low mana':'Art use and follow-up',
     event:!!live.fired,linked,stat:live.pulse?.stat,trigger:def.trigger?.on};
 }));
+// An opt-in combat cue must still be reachable in each of its original
+// encounters. Test the defaults and every rolled cut independently.
+for(const id of INSCRIPTION_COMBAT_CUES)assert.ok(SUPPORTS[id],id+' is not registered');
+for(const t of trials)if(INSCRIPTION_COMBAT_CUES.has(t.id))assert.ok(t.event,t.id+' lost its combat cue');
 const missed=trials.filter(t=>(t.trigger||t.cut||t.role==='proc') && !t.event).map(t=>t.id);
 const counts={names:rows.length,configurations:trials.length,levels,preview:trials.filter(t=>t.previewOnly).length,
   triggered:trials.filter(t=>t.trigger && t.event).length,observed:trials.filter(t=>t.event).length};

@@ -119,7 +119,9 @@ export type SupportCut =
 export interface SupportMark {
   cut?: SupportCut;
   id:string; name:string; color:string; role:SupportRole; graft:boolean; serving:boolean;
-  pulse?:SupportPulse; useAt?:number;
+  pulse?:SupportPulse;
+  /** Host release for diagnostics only. This cannot identify which socket fired. */
+  useAt?:number;
   roles?:readonly SupportRole[]; fired?:boolean; routedTo?:'crew'|'component';
   counter?:SupportCounter; useBank?:true; fuelBank?:string;
   readout?:string; meter?:{count:number; cap:number}; lit?:boolean;
