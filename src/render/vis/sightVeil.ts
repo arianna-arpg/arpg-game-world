@@ -468,6 +468,7 @@ export class SightVeil {
   private queryVals = new Float64Array(5);
   private discCandidates = new VisibilityCandidates<{body:OccDisc; reach:number}>();
   private rectCandidates = new VisibilityCandidates<{body:OccRect; reach:number}>();
+  private lastPlaneEpoch = -1;
 
   /** Resolve strengths + refresh occluder caches. Once per frame, before
    *  draw. confineFrac is the room veil's wrap (this pass yields to a
@@ -487,7 +488,13 @@ export class SightVeil {
     const mul = (t?.mul ?? 1) * open * Math.max(0, Math.min(1, this.userMul));
     const targetRegionF = Math.max(0, Math.min(1, cfg.regionStrength * (t?.regionMul ?? 1) * mul));
     const targetDoodadF = Math.max(0, Math.min(1, cfg.doodadStrength * (t?.doodadMul ?? 1) * mul));
-    if (view.seamlessSurfaceActive && this.strengthInit) {
+    const sw = view as unknown as { seamless?: { surfaceEpoch: number; activeZ: number } };
+    const planeEpoch = view.seamlessSurfaceActive && sw.seamless
+      ? sw.seamless.surfaceEpoch * 1024 + (sw.seamless.activeZ + 512)
+      : -1;
+    const planeSwitched = planeEpoch !== this.lastPlaneEpoch;
+    this.lastPlaneEpoch = planeEpoch;
+    if (view.seamlessSurfaceActive && this.strengthInit && !planeSwitched) {
       const k = 0.12;
       this.regionF += (targetRegionF - this.regionF) * k;
       this.doodadF += (targetDoodadF - this.doodadF) * k;

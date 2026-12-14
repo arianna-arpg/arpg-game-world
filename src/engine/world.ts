@@ -7008,10 +7008,7 @@ export class World {
 
   hasAnyMountedTiers(): boolean {
     if (this.seamlessSurfaceActive) {
-      for (const rt of this.seamless!.mounted.values()) {
-        if (rt.def.tiers) return true;
-      }
-      return false;
+      return this.seamless!.hasMountedTiers();
     }
     if (this.hasClientSeamlessSurface) {
       for (const id in this.clientSeamlessZones) {
@@ -7056,15 +7053,17 @@ export class World {
 
   seamlessSnowCoverAt(wx: number, wy: number): number {
     if (!this.seamlessSurfaceActive) return this.snowCover;
-    if (this.seamless!.activeZ !== 0) return 0;
-    const rid = this.seamless!.regionIdAt(wx, wy);
+    const sc = this.seamless!;
+    if (sc.activeZ !== 0) return 0;
+    if (!sc.hasMountedColdOrSnow() && this.snowCover <= 0 && this.deepwinterWarped.size === 0) return 0;
+    const rid = sc.regionIdAt(wx, wy);
     const def = rid ? this.zoneMap[rid] : this.zone;
     if (!def) return this.snowCover;
-    const heat = (this.seamlessThemeAt(wx, wy, true)?.primary.heat ?? def.theme.heat ?? 0.5);
+    const heat = (sc.sampleLocalThemeAt(wx, wy)?.primary.heat ?? def.theme.heat ?? 0.5);
     const dwFloor = this.sim.deepwinterField?.frostOn(def.id) ? this.sim.deepwinterField.surge().snow.floor : 0;
     const base = Math.max(heat <= 0.05 ? SNOW_CFG.frozenBaseline : 0, dwFloor);
     if (def.id === this.zone.id) return Math.max(base, this.snowCover);
-    const rt = rid ? this.seamless!.mounted.get(rid) : undefined;
+    const rt = rid ? sc.mounted.get(rid) : undefined;
     if (rt) return Math.max(base, rt.snowCover);
     const sf = this.skyFront(def);
     return sf?.kind === 'snow' ? Math.max(base, sf.intensity) : base;
@@ -7115,6 +7114,18 @@ export class World {
       label: e.label,
       locked: this.isExitLocked(e),
     }));
+  }
+
+  /** O(1) world-space exit anchor lookup for a specific `lockId` on `def` (zero array/Set allocation). */
+  exitAnchorPosForLock(def: ZoneDef, lockId: string): { x: number; y: number } | null {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      return this.seamless.exitAnchorPosForLock(def, lockId);
+    }
+    for (let i = 0; i < this.exits.length; i++) {
+      const e = this.exits[i];
+      if (def.exits[e.defIndex]?.lock === lockId) return { x: e.pos.x, y: e.pos.y };
+    }
+    return null;
   }
 
   isChestObjectiveDone(c: Chest): boolean {
@@ -8204,30 +8215,121 @@ export class World {
     caveEntrances: World['caveEntrances'];
     vocationSites: World['vocationSites'];
     dimGates: World['dimGates'];
+    derived: {
+      doodadsRev: number;
+      famRevs: number[];
+      famEpoch: number;
+      navGroundRev: number;
+      doodadIdx: DiscIndex<Doodad>;
+      solidDoodadIdx: DiscIndex<Doodad>;
+      occDoodadIdx: DiscIndex<Doodad>;
+      doorDoodads: Doodad[];
+      doodadIdxArr: Doodad[] | null;
+      doodadIdxLen: number;
+      doodadIdxRev: number;
+      veilIdx: VeilIndex | null;
+      veilIdxArr: Doodad[] | null;
+      veilIdxLen: number;
+      veilIdxRev: number;
+      pitsCache: World['pitsCache'];
+      doodadSubMemo: World['doodadSubMemo'];
+      tiledNavGroundSnap: World['tiledNavGroundSnap'];
+      tiledNavBlockSnap: World['tiledNavBlockSnap'];
+      bridges: Doodad[];
+      grounds: Doodad[];
+      contactHazards: World['contactHazards'];
+      evaporating: World['evaporating'];
+      regrowing: World['regrowing'];
+      lastSeamlessForechartAt: MapCoord | null;
+    };
   } {
     const bag = {
       speakerRows: [...this.speakerRows.entries()] as [number, unknown][],
       caveEntrances: this.caveEntrances,
       vocationSites: this.vocationSites,
       dimGates: this.dimGates,
+      derived: {
+        doodadsRev: this.doodadsRev,
+        famRevs: [...this.famRevs],
+        famEpoch: this.famEpoch,
+        navGroundRev: this.navGroundRev,
+        doodadIdx: this.doodadIdx,
+        solidDoodadIdx: this.solidDoodadIdx,
+        occDoodadIdx: this.occDoodadIdx,
+        doorDoodads: this.doorDoodads,
+        doodadIdxArr: this.doodadIdxArr,
+        doodadIdxLen: this.doodadIdxLen,
+        doodadIdxRev: this.doodadIdxRev,
+        veilIdx: this.veilIdx,
+        veilIdxArr: this.veilIdxArr,
+        veilIdxLen: this.veilIdxLen,
+        veilIdxRev: this.veilIdxRev,
+        pitsCache: this.pitsCache,
+        doodadSubMemo: this.doodadSubMemo,
+        tiledNavGroundSnap: this.tiledNavGroundSnap,
+        tiledNavBlockSnap: this.tiledNavBlockSnap,
+        bridges: this.bridges,
+        grounds: this.grounds,
+        contactHazards: this.contactHazards,
+        evaporating: this.evaporating,
+        regrowing: this.regrowing,
+        lastSeamlessForechartAt: this.lastSeamlessForechartAt,
+      },
     };
     this.speakerRows = new Map();
     this.caveEntrances = [];
     this.vocationSites = [];
     this.dimGates = [];
+    this.doodadIdx = new DiscIndex<Doodad>();
+    this.solidDoodadIdx = new DiscIndex<Doodad>();
+    this.occDoodadIdx = new DiscIndex<Doodad>();
+    this.doorDoodads = [];
+    this.doodadIdxArr = null;
+    this.doodadIdxLen = -1;
+    this.doodadIdxRev = -1;
+    this.veilIdx = null;
+    this.veilIdxArr = null;
+    this.veilIdxLen = -1;
+    this.veilIdxRev = -1;
+    this.pitsCache = { arr: null, len: -1, rev: -1, list: [] };
+    this.doodadSubMemo = null;
+    this.tiledNavGroundSnap = new Map();
+    this.tiledNavBlockSnap = new Map();
     return bag;
   }
 
-  restoreSeamlessPlaneFixtures(bag: {
-    speakerRows: [number, unknown][];
-    caveEntrances: World['caveEntrances'];
-    vocationSites: World['vocationSites'];
-    dimGates: World['dimGates'];
-  }): void {
+  restoreSeamlessPlaneFixtures(bag: ReturnType<World['extractSeamlessPlaneFixtures']>): void {
     this.speakerRows = new Map(bag.speakerRows as [number, SpeechSpeakerRow][]);
     this.caveEntrances = bag.caveEntrances;
     this.vocationSites = bag.vocationSites;
     this.dimGates = bag.dimGates;
+    const dv = bag.derived;
+    this.doodadsRev = dv.doodadsRev;
+    this.famRevs = dv.famRevs;
+    this.famEpoch = dv.famEpoch;
+    this.navGroundRev = dv.navGroundRev;
+    this.doodadIdx = dv.doodadIdx;
+    this.solidDoodadIdx = dv.solidDoodadIdx;
+    this.occDoodadIdx = dv.occDoodadIdx;
+    this.doorDoodads = dv.doorDoodads;
+    this.doodadIdxArr = dv.doodadIdxArr;
+    this.doodadIdxLen = dv.doodadIdxLen;
+    this.doodadIdxRev = dv.doodadIdxRev;
+    this.veilIdx = dv.veilIdx;
+    this.veilIdxArr = dv.veilIdxArr;
+    this.veilIdxLen = dv.veilIdxLen;
+    this.veilIdxRev = dv.veilIdxRev;
+    this.pitsCache = dv.pitsCache;
+    this.doodadSubMemo = dv.doodadSubMemo;
+    this.tiledNavGroundSnap = dv.tiledNavGroundSnap;
+    this.tiledNavBlockSnap = dv.tiledNavBlockSnap;
+    this.bridges = dv.bridges;
+    this.grounds = dv.grounds;
+    this.contactHazards = dv.contactHazards;
+    this.evaporating = dv.evaporating;
+    this.regrowing = dv.regrowing;
+    this.lastSeamlessForechartAt = dv.lastSeamlessForechartAt;
+    this.attachZoneWells();
   }
 
   prepareSeamlessPlaneSwitch(carriedActors: Actor[]): void {
@@ -19729,6 +19831,9 @@ export class World {
    *  FORM pitches what the price buys (a hoard, a whole delve) — so the
    *  player weighs purse against promise before dwelling, no menu needed. */
   holdfastTollPrompt(): { pos: Vec2; text: string } | null {
+    if (this.seamlessSurfaceActive && !this.holdfastSite && !this.seamless?.hasMountedLockedGateOrPocket) {
+      return null;
+    }
     const k = this.holdfastKeeper();
     if (!k || dist(this.player.pos, k.pos) > transitRadius('holdfast', 78) + 30) return null;
     const site = this.resolveActiveHoldfastSite(this.player?.pos);
@@ -29737,6 +29842,14 @@ export class World {
     return this.bountyBoardsHere().filter(b => b.id === BOUNTY_BOARD_CFG.boardId);
   }
 
+  private isBoardEligibleZone(bz: ZoneDef): boolean {
+    if (bz.complex?.bountyPassageBoard) return true;
+    if (!bz.holdAnchor) return false;
+    const hold = this.zoneMap[bz.holdAnchor]?.harborhold;
+    if (!hold || hold.state !== 'open') return false;
+    return holdActiveServices(holdClassOf(hold), hold.prosperity).some(sv => sv.id === 'bounty_board');
+  }
+
   /** THE BOARDS HERE (the kinship): every board standing in the CURRENT
    *  zone with its counter position — Lastlight's site, or the quay's own
    *  planted `bounty_board` service doodad (the residence the harborhold
@@ -29750,16 +29863,20 @@ export class World {
       const a = this.stationAnchor('bounty_board');
       if (a) out.push({ id: BOUNTY_BOARD_CFG.boardId, pos: a.pos, tier: a.tier });
     }
-    const roster = this.bountyBoardRoster();
-    const boardZones: ZoneDef[] = this.seamlessSurfaceActive && this.seamless
-      ? [...this.seamless.mounted.values()].map(rt => rt.def)
-      : [this.zone];
     const boards = this.doodadSubsets().bountyBoards;
-    for (const bz of boardZones) {
-      if (!(bz.holdAnchor || bz.complex?.bountyPassageBoard) || !roster.some(b => b.id === bz.id)) continue;
-      const d = boards.find(x => !x.gone && !x.felled
-        && (!this.seamlessSurfaceActive || x.regionId === bz.id || (!x.regionId && bz.id === this.zone.id)));
-      if (d) out.push({ id: bz.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
+    if (boards.length > 0) {
+      if (this.seamlessSurfaceActive && this.seamless) {
+        for (const rt of this.seamless.mounted.values()) {
+          const bz = rt.def;
+          if (!this.isBoardEligibleZone(bz)) continue;
+          const d = boards.find(x => !x.gone && !x.felled
+            && (x.regionId === bz.id || (!x.regionId && bz.id === this.zone.id)));
+          if (d) out.push({ id: bz.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
+        }
+      } else if (this.isBoardEligibleZone(this.zone)) {
+        const d = boards.find(x => !x.gone && !x.felled);
+        if (d) out.push({ id: this.zone.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
+      }
     }
     return out;
   }
@@ -29768,14 +29885,32 @@ export class World {
    *  `boardId` to ask about one board specifically — the turn-in gate
    *  asks about the HAND's own board.) */
   nearBountyBoard(seat: Seat = this.localSeat, boardId?: string): boolean {
-    return this.bountyBoardsHere().some(b => (boardId === undefined || b.id === boardId)
-      && dist(seat.actor.pos, b.pos) <= BOUNTY_BOARD_CFG.dwell.radius
-      && this.dwellReachable(seat.actor.pos, b.pos, DWELL_CFG.reach, { from: seat.actor.tier ?? 0, to: b.tier }));
+    const list = this.bountyBoardsHere();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (boardId !== undefined && b.id !== boardId) continue;
+      if (dist(seat.actor.pos, b.pos) <= BOUNTY_BOARD_CFG.dwell.radius
+        && this.dwellReachable(seat.actor.pos, b.pos, DWELL_CFG.reach, { from: seat.actor.tier ?? 0, to: b.tier })) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** The board's prompt while the player is near (renderer), or null. */
   bountyBoardHint(): { pos: Vec2; text: string } | null {
-    const b = this.bountyBoardsHere().find(x => this.nearBountyBoard(this.localSeat, x.id));
+    const list = this.bountyBoardsHere();
+    if (list.length === 0) return null;
+    const actor = this.localSeat.actor;
+    let b: { id: string; pos: Vec2; tier: number } | undefined;
+    for (let i = 0; i < list.length; i++) {
+      const cand = list[i];
+      if (dist(actor.pos, cand.pos) <= BOUNTY_BOARD_CFG.dwell.radius
+        && this.dwellReachable(actor.pos, cand.pos, DWELL_CFG.reach, { from: actor.tier ?? 0, to: cand.tier })) {
+        b = cand;
+        break;
+      }
+    }
     if (!b) return null;
     // Speak clearly whenever a resolved hand awaits at this board so the player
     // knows lingering collects their bounty (or returns a failed writ).
@@ -66673,6 +66808,7 @@ export class World {
     awakeMagicPacks.clear();
     awakeEliteGroups.clear();
     awakeEliteOwners.clear();
+    const hasLockedQuarantine = seamlessOn && !!this.seamless?.hasMountedLockedGateOrPocket;
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.dead) { a.seamlessSleep = false; continue; }
@@ -66685,20 +66821,28 @@ export class World {
         && !hasInFlightElite
         && a.statuses.length === 0 && a.lifespan <= 0
         && !a.casting && !a.leap && !a.dash && !(a.aiHitAt > 0 && now - a.aiHitAt < 3)) {
-        let minD2 = Infinity;
-        for (let ai = 0; ai < anchorCount; ai++) {
-          const sp = anchors[ai].pos;
-          const dx = a.pos.x - sp.x, dy = a.pos.y - sp.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < minD2) minD2 = d2;
+        if (hasLockedQuarantine && !a.aggroed && a.aiTargetId === undefined && !a.roamsCrossRegion && !a.aiFleeGoal && !a.burrow) {
+          const aReg = a.homeRegionId ?? this.seamless!.regionIdAt(a.pos.x, a.pos.y);
+          if (aReg && this.seamless!.isRegionPartyQuarantined(aReg)) {
+            sleep = true;
+          }
         }
-        if (minD2 > sleepR2) {
-          const chasingParty = a.aiTargetId !== undefined && partyIds.has(a.aiTargetId);
-          if (!chasingParty) {
-            if (!a.aggroed && a.aiTargetId === undefined && !a.roamsCrossRegion && !a.aiFleeGoal && !a.burrow) {
-              sleep = true;
-            } else if (minD2 > hardSleepR2) {
-              sleep = true;
+        if (!sleep) {
+          let minD2 = Infinity;
+          for (let ai = 0; ai < anchorCount; ai++) {
+            const sp = anchors[ai].pos;
+            const dx = a.pos.x - sp.x, dy = a.pos.y - sp.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < minD2) minD2 = d2;
+          }
+          if (minD2 > sleepR2) {
+            const chasingParty = a.aiTargetId !== undefined && partyIds.has(a.aiTargetId);
+            if (!chasingParty) {
+              if (!a.aggroed && a.aiTargetId === undefined && !a.roamsCrossRegion && !a.aiFleeGoal && !a.burrow) {
+                sleep = true;
+              } else if (minD2 > hardSleepR2) {
+                sleep = true;
+              }
             }
           }
         }
@@ -67329,7 +67473,7 @@ export class World {
    *  (the rooted web) keys on the span alone — parent-independent, so every
    *  member's door derives the ONE shared pocket (cave_ prefix kept: the
    *  save-side filters treat all pockets alike). */
-  private sidezoneIdFor(parentId: string, kind: string, seed: number, underSpan?: string): string {
+  sidezoneIdFor(parentId: string, kind: string, seed: number, underSpan?: string): string {
     if (underSpan) return `cave_${underSpan}`;
     return kind === 'cave_entrance'
       ? `cave_${parentId}_${seed}`
@@ -67986,12 +68130,16 @@ export class World {
     const minD = Math.min(drop.scatterMinDist,
       Math.hypot(box.w, box.h) * drop.scatterMinFrac);
     const pits = this.zonePits();
+    const reachFn = this.walk instanceof TiledWalkField
+      ? this.walk.reachableTesterInRect(mouth, box.ox - 60, box.oy - 60, box.ox + box.w + 60, box.oy + box.h + 60)
+      : null;
     const ok = (x: number, y: number): boolean => {
       if (this.walk && !this.walk.isWalkable(x, y)) return false;
       if (this.pointInSolid(x, y, p.radius * 0.5)) return false;
       if (pitAt(pits, this.bridges, x, y, null)) return false;
       const rk = this.walk?.regionAt ? regionKind(this.walk.regionAt(x, y)) : undefined;
       if (rk?.standDamage || rk?.survival) return false;
+      if (reachFn) return reachFn(x, y);
       return !(this.walk?.reachable && !this.walk.reachable(mouth, vec(x, y)));
     };
     let land: Vec2 | null = null;
@@ -76110,6 +76258,13 @@ export class World {
           }
         }
       }
+      if (!dead && p.phase && this.seamlessSurfaceActive && this.seamless!.hasMountedLockedGateOrPocket
+        && this.seamless!.isLockedSeamBetweenPoints(prev.x, prev.y, p.pos.x, p.pos.y)) {
+        p.pos.x = prev.x; p.pos.y = prev.y;
+        endSurface = 'wall';
+        dead = true;
+        SIM_TAP.current?.onOccluded?.('proj');
+      }
       if (!dead && this.seamlessSurfaceActive && p.caster.team === 'enemy' && this.seamlessIsSanctuaryAt(p.pos.x, p.pos.y)) {
         this.flashes.push({ fx: mechanicBurst('flightAbsorb'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: p.radius + 8, color: '#e8d49a', life: 0.2, maxLife: 0.2 });
         p.dissolved = true;
@@ -77844,11 +77999,14 @@ export class World {
       : this.awakeActorPool();
     // Indiscriminate hazards (storm lightning) catch the player and every real
     // monster alike, but spare your minions, constructs, and breakable scenery.
+    const checkLockedSeam = this.seamlessSurfaceActive && !!this.seamless?.hasMountedLockedGateOrPocket;
+    const casterReg = checkLockedSeam ? (this.seamless!.regionIdAt(z.caster.pos.x, z.caster.pos.y) ?? z.caster.homeRegionId) : null;
     if (z.hitAll) {
       let all: Actor[] | null = null;
       for (let i = 0; i < cands.length; i++) {
         const a = cands[i];
         if (a.dead || a.untargetable) continue;
+        if (checkLockedSeam && this.isLockedSeamBetweenActors(z.caster, a, casterReg)) continue;
         // Every player SEAT (the local hero AND co-op allies) — not their minions —
         // plus every real monster. (Was `a === this.player`, which spared allies.)
         if (a.kind === 'player' && !a.downed
@@ -77872,6 +78030,7 @@ export class World {
       const v = cands[i];
       if (v.tier === story && this.isEnemyOf(z.caster, v, story)) {
         if (wardOutsideSanctuary && this.seamlessIsSanctuaryAt(v.pos.x, v.pos.y)) continue;
+        if (checkLockedSeam && this.isLockedSeamBetweenActors(z.caster, v, casterReg)) continue;
         (out ??= []).push(v);
       }
     }
@@ -81559,8 +81718,8 @@ export class World {
   }
 
   private readonly tiledNavSeenCells = new Set<number>();
-  private readonly tiledNavGroundSnap = new Map<Doodad, { x: number; y: number; r: number }>();
-  private readonly tiledNavBlockSnap = new Map<Doodad, { x: number; y: number; rx: number; ry: number; tier: number }>();
+  private tiledNavGroundSnap = new Map<Doodad, { x: number; y: number; r: number }>();
+  private tiledNavBlockSnap = new Map<Doodad, { x: number; y: number; rx: number; ry: number; tier: number }>();
 
   /** Sync advisory doodad/chasm/bridge/ground navigation masks onto `TiledWalkField`
    *  when mounted terrain or `nav-block` doodad family changes — mirrors `buildConvexNav`
@@ -81661,8 +81820,15 @@ export class World {
 
         const solids: { d: Doodad; rx: number; ry: number; tier: number }[] = [];
         const spans: Doodad[] = [];
-        for (let i = 0; i < this.doodads.length; i++) {
-          const d = this.doodads[i];
+        const doodadPool: readonly Doodad[] = scope
+          ? this.doodadsNear(
+            (scope.x0 + scope.x1) * 0.5,
+            (scope.y0 + scope.y1) * 0.5,
+            Math.hypot(scope.x1 - scope.x0, scope.y1 - scope.y0) * 0.5 + pad + cell * 8,
+          )
+          : this.doodads;
+        for (let i = 0; i < doodadPool.length; i++) {
+          const d = doodadPool[i];
           const ext = navExtentOf(d);
           if (!ext) continue;
           if (ext.kindTag === 1) {
@@ -81686,15 +81852,29 @@ export class World {
         let sy0 = scope ? scope.y0 : -Infinity;
         let sx1 = scope ? scope.x1 : Infinity;
         let sy1 = scope ? scope.y1 : Infinity;
+        let bridgesExpanded = false;
         for (let i = 0; i < spans.length; i++) {
           const s = spans[i];
           field.clearNavDiscBridge(s.pos.x, s.pos.y, s.radius, s.tier ?? 0);
           if (scope) {
             const sr = s.radius + cell;
-            if (s.pos.x - sr < sx0) sx0 = s.pos.x - sr;
-            if (s.pos.y - sr < sy0) sy0 = s.pos.y - sr;
-            if (s.pos.x + sr > sx1) sx1 = s.pos.x + sr;
-            if (s.pos.y + sr > sy1) sy1 = s.pos.y + sr;
+            if (s.pos.x - sr < sx0) { sx0 = s.pos.x - sr; bridgesExpanded = true; }
+            if (s.pos.y - sr < sy0) { sy0 = s.pos.y - sr; bridgesExpanded = true; }
+            if (s.pos.x + sr > sx1) { sx1 = s.pos.x + sr; bridgesExpanded = true; }
+            if (s.pos.y + sr > sy1) { sy1 = s.pos.y + sr; bridgesExpanded = true; }
+          }
+        }
+        if (scope && bridgesExpanded) {
+          const extraPool = this.doodadsNear(
+            (sx0 + sx1) * 0.5,
+            (sy0 + sy1) * 0.5,
+            Math.hypot(sx1 - sx0, sy1 - sy0) * 0.5 + pad + cell * 4,
+          );
+          solids.length = 0;
+          for (let i = 0; i < extraPool.length; i++) {
+            const d = extraPool[i];
+            const ext = navExtentOf(d);
+            if (ext && ext.kindTag === 3) solids.push({ d, rx: ext.rx, ry: ext.ry, tier: ext.tier });
           }
         }
         for (let i = 0; i < solids.length; i++) {
@@ -81706,7 +81886,7 @@ export class World {
           this.stampTiledNavSurface(field, item.d, pad, item.tier);
         }
       },
-      (prevVer) => {
+      (prevVer, prevRev, prevGrounds) => {
         if (prevVer <= wf.dirtyFloodV) return 'full';
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         const expand = (x0: number, y0: number, x1: number, y1: number): void => {
@@ -81723,49 +81903,53 @@ export class World {
           expand(r.x0 - dirtyPad, r.y0 - dirtyPad, r.x1 + dirtyPad, r.y1 + dirtyPad);
         }
 
-        const seenG = new Set<Doodad>();
-        for (let i = 0; i < this.grounds.length; i++) {
-          const d = this.grounds[i];
-          if (d.gone) continue;
-          seenG.add(d);
-          const r = d.radius + cell;
-          const prev = this.tiledNavGroundSnap.get(d);
-          if (!prev) {
-            expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
-            this.tiledNavGroundSnap.set(d, { x: d.pos.x, y: d.pos.y, r });
-          } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.r !== r) {
-            expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
-            expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
-            prev.x = d.pos.x; prev.y = d.pos.y; prev.r = r;
+        if (prevGrounds !== this.navGroundRev) {
+          const seenG = new Set<Doodad>();
+          for (let i = 0; i < this.grounds.length; i++) {
+            const d = this.grounds[i];
+            if (d.gone) continue;
+            seenG.add(d);
+            const r = d.radius + cell;
+            const prev = this.tiledNavGroundSnap.get(d);
+            if (!prev) {
+              expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
+              this.tiledNavGroundSnap.set(d, { x: d.pos.x, y: d.pos.y, r });
+            } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.r !== r) {
+              expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
+              expand(d.pos.x - r, d.pos.y - r, d.pos.x + r, d.pos.y + r);
+              prev.x = d.pos.x; prev.y = d.pos.y; prev.r = r;
+            }
           }
-        }
-        for (const [d, prev] of this.tiledNavGroundSnap) {
-          if (!seenG.has(d)) {
-            expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
-            this.tiledNavGroundSnap.delete(d);
+          for (const [d, prev] of this.tiledNavGroundSnap) {
+            if (!seenG.has(d)) {
+              expand(prev.x - prev.r, prev.y - prev.r, prev.x + prev.r, prev.y + prev.r);
+              this.tiledNavGroundSnap.delete(d);
+            }
           }
         }
 
-        const seenB = new Set<Doodad>();
-        for (let i = 0; i < this.doodads.length; i++) {
-          const d = this.doodads[i];
-          const ext = navExtentOf(d);
-          if (!ext) continue;
-          seenB.add(d);
-          const prev = this.tiledNavBlockSnap.get(d);
-          if (!prev) {
-            expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
-            this.tiledNavBlockSnap.set(d, { x: d.pos.x, y: d.pos.y, rx: ext.rx, ry: ext.ry, tier: ext.tier });
-          } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.rx !== ext.rx || prev.ry !== ext.ry || prev.tier !== ext.tier) {
-            expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
-            expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
-            prev.x = d.pos.x; prev.y = d.pos.y; prev.rx = ext.rx; prev.ry = ext.ry; prev.tier = ext.tier;
+        if (prevRev !== this.doodadFamilyRev('nav-block')) {
+          const seenB = new Set<Doodad>();
+          for (let i = 0; i < this.doodads.length; i++) {
+            const d = this.doodads[i];
+            const ext = navExtentOf(d);
+            if (!ext) continue;
+            seenB.add(d);
+            const prev = this.tiledNavBlockSnap.get(d);
+            if (!prev) {
+              expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
+              this.tiledNavBlockSnap.set(d, { x: d.pos.x, y: d.pos.y, rx: ext.rx, ry: ext.ry, tier: ext.tier });
+            } else if (prev.x !== d.pos.x || prev.y !== d.pos.y || prev.rx !== ext.rx || prev.ry !== ext.ry || prev.tier !== ext.tier) {
+              expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
+              expand(d.pos.x - ext.rx, d.pos.y - ext.ry, d.pos.x + ext.rx, d.pos.y + ext.ry);
+              prev.x = d.pos.x; prev.y = d.pos.y; prev.rx = ext.rx; prev.ry = ext.ry; prev.tier = ext.tier;
+            }
           }
-        }
-        for (const [d, prev] of this.tiledNavBlockSnap) {
-          if (!seenB.has(d)) {
-            expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
-            this.tiledNavBlockSnap.delete(d);
+          for (const [d, prev] of this.tiledNavBlockSnap) {
+            if (!seenB.has(d)) {
+              expand(prev.x - prev.rx, prev.y - prev.ry, prev.x + prev.rx, prev.y + prev.ry);
+              this.tiledNavBlockSnap.delete(d);
+            }
           }
         }
 
@@ -81951,12 +82135,14 @@ export class World {
     // a storyless zone now walks the base grid instead.
     const moverTier = mvTier;
     let tierSwap: WalkField | null = null;
-    const hasTiersHere = this.seamlessSurfaceActive
-      ? !!(this.tiersAt(out) || (from && this.tiersAt(from)))
-      : !!this.zone.tiers;
-    if (moverTier >= 1 && hasTiersHere && this.tierViews && this.walk) {
-      const view = this.tierViews[Math.min(moverTier, this.tierViews.length - 1)];
-      if (view) { tierSwap = this.walk; this.walk = view as unknown as GridWalkField; }
+    if (moverTier >= 1 && this.tierViews && this.walk) {
+      const hasTiersHere = this.seamlessSurfaceActive
+        ? (this.seamless!.hasMountedTiers() && !!(this.tiersAt(out) || (from && this.tiersAt(from))))
+        : !!this.zone.tiers;
+      if (hasTiersHere) {
+        const view = this.tierViews[Math.min(moverTier, this.tierViews.length - 1)];
+        if (view) { tierSwap = this.walk; this.walk = view as unknown as GridWalkField; }
+      }
     }
     try {
     // NON-CONVEX zones (Phase 2/3): keep the actor on walkable ground, but ASK THE

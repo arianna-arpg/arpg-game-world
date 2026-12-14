@@ -3559,6 +3559,10 @@ export class Renderer {
   private snowChunks = new Map<number, { img: HTMLCanvasElement | null; cover: number }>();
   private snowZoneRef: unknown = null;
   private snowSeamlessEpoch = -1;
+  private snowDryFrames = 0;
+  private wxPlaneZ = 0;
+  private hudLineMemoKey = '';
+  private hudLineMemoVal = '';
   private readonly snowCoarseBuf = new Float64Array(25);
   private readonly seenSeamsScratch = new Set<string>();
   private crownBakeBudget = { coldLeft: 0, samplesMinted: 0 };
@@ -3573,8 +3577,15 @@ export class Renderer {
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
-    if (skyOf(world.zone) === 'sheltered') return;
-    if (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0) return;
+    if (skyOf(world.zone) === 'sheltered' || (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0)) {
+      while (this.snowChunks.size > 16) {
+        const k = this.snowChunks.keys().next().value as number;
+        const e = this.snowChunks.get(k);
+        this.snowChunks.delete(k);
+        if (e?.img) releaseCanvas(e.img);
+      }
+      return;
+    }
     const cover = world.snowCover;
     let hasFrozenNeighbor = false;
     const seamlessSnow = world.seamlessSurfaceActive && !!world.seamless;
@@ -3603,9 +3614,13 @@ export class Renderer {
       this.snowSeamlessEpoch = snowEpoch;
     }
     if (cover <= 0.02 && !hasFrozenNeighbor) {
-      if (!seamlessSnow) this.clearSnowChunks();
+      if (!seamlessSnow || ++this.snowDryFrames > 180) {
+        this.clearSnowChunks();
+        this.snowDryFrames = 0;
+      }
       return;
     }
+    this.snowDryFrames = 0;
     const SNOW_MAX_CHUNKS = Math.min(48, VIS_CFG.ground.maxChunks);
     const baseEffectiveCover = hasFrozenNeighbor ? Math.max(cover, SNOW_CFG.frozenBaseline) : cover;
     const { ctx } = this;
@@ -4151,6 +4166,17 @@ export class Renderer {
     // grit or storm-wash — step into the cellar and the sky's business
     // crossfades away at the kind's own ramp.
     const target = world.skyFront();
+    const curPlaneZ = world.seamlessSurfaceActive && world.seamless ? world.seamless.activeZ : 0;
+    if (curPlaneZ !== this.wxPlaneZ) {
+      this.wxPlaneZ = curPlaneZ;
+      if (skyOf(world.zone) === 'sheltered') {
+        this.wx.kind = null;
+        this.wx.intensity = 0;
+        this.wx.geo = null;
+        this.wx.zoneId = world.zone.id;
+        return null;
+      }
+    }
     const dt = this.frameDt;
     const rampOf = (k: WeatherKind | null): number =>
       Math.max(0.05, (k ? WEATHER_FX[k]?.fadeIn : undefined) ?? VIS_CFG.weather.fadeSec);
@@ -6128,7 +6154,9 @@ export class Renderer {
     // pass; each ring's radius/width/color is its transit KIND's data row
     // (data/transit.ts), color falling back to the zone theme's accent.
     for (const ring of world.dwellRingsView()) {
-      const ringAccent = world.seamlessThemeAt(ring.pos.x, ring.pos.y, true)?.primary.accent ?? world.zone.theme.accent;
+      const ringAccent = (world.seamlessSurfaceActive && world.seamless
+        ? world.seamless.mounted.get(world.seamless.regionIdAt(ring.pos.x, ring.pos.y) ?? '')?.def.theme.accent
+        : undefined) ?? world.zone.theme.accent;
       this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, ringAccent);
     }
     // MAKE LANDFALL — the landing dwell at sea: the shared ring around the boat
@@ -11075,8 +11103,21 @@ export class Renderer {
       // Living-world status: time of day · weather · who holds this ground.
       ctx.font = '11px Verdana';
       ctx.fillStyle = '#9ab0c8';
-      ctx.fillText(sceneGround ? dayCycle(sceneSkyTime(world)).label
-        : world.sim.hudLine(world.zone, world.time), x, 64);
+      let hudStatusText: string;
+      if (sceneGround) {
+        hudStatusText = dayCycle(sceneSkyTime(world)).label;
+      } else {
+        const hudZone = (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0
+          ? world.seamless.surfaceOverworldDefAt(world.player.pos.x, world.player.pos.y)
+          : null) ?? world.zone;
+        const hudKey = `${hudZone.id}|${Math.floor(world.time)}`;
+        if (hudKey !== this.hudLineMemoKey) {
+          this.hudLineMemoKey = hudKey;
+          this.hudLineMemoVal = world.sim.hudLine(hudZone, world.time);
+        }
+        hudStatusText = this.hudLineMemoVal;
+      }
+      ctx.fillText(hudStatusText, x, 64);
       ctx.font = '12px Verdana';
       ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
       ctx.fillText(world.objectiveText(), x, 82);

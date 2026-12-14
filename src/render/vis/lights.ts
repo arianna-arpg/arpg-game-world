@@ -96,6 +96,7 @@ export class LightLayer {
   private clustersLen = -1;
   private clustersRev = -1;
   private clustersTier = -1;
+  private clustersSeamlessEpoch = -1;
   private smoothedDark = -1;
   private lastDarkAt = -1;
   private lastDarkSeamlessEpoch = -1;
@@ -116,12 +117,18 @@ export class LightLayer {
       return this.clusters;
     }
     const tierChanged = this.clustersTier !== world.player.tier;
+    const curEpoch = world.seamlessSurfaceActive && world.seamless ? world.seamless.surfaceEpoch : -1;
+    const epochChanged = curEpoch !== this.clustersSeamlessEpoch;
+    this.clustersSeamlessEpoch = curEpoch;
     this.clustersFor = world.doodads;
     this.clustersLen = world.doodads.length;
     this.clustersRev = rev;
     this.clustersTier = world.player.tier;
-    if (tierChanged) this.clustersByRegion.clear();
+    if (tierChanged || epochChanged) this.clustersByRegion.clear();
 
+    const planePrefix = world.seamlessSurfaceActive && world.seamless
+      ? `${world.seamless.activeZ}|`
+      : '';
     const bin = VIS_CFG.lights.clusterBin;
     type RegGather = { sig: number; count: number; items: Doodad[] };
     const byReg = new Map<string, RegGather>();
@@ -129,7 +136,7 @@ export class LightLayer {
       const spec = DOODAD_VISUALS[d.kind]?.light;
       if (!spec || d.felled || d.well) continue;
       if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
-      const rk = d.regionId ?? '';
+      const rk = planePrefix + (d.regionId ?? '');
       let g = byReg.get(rk);
       if (!g) { g = { sig: 2166136261, count: 0, items: [] }; byReg.set(rk, g); }
       g.count++;
@@ -143,6 +150,7 @@ export class LightLayer {
     }
 
     for (const oldKey of [...this.clustersByRegion.keys()]) {
+      if (planePrefix && !oldKey.startsWith(planePrefix)) continue;
       if (!byReg.has(oldKey)) this.clustersByRegion.delete(oldKey);
     }
 

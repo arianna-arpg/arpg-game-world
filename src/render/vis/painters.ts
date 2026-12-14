@@ -1750,7 +1750,7 @@ const boulder: GroupPainter = (env, group, def) => {
   const os = Math.max(1.25, BAKE_SCALE.value);
 
   for (const o of group) {
-    const rawSnow = world ? (seamlessSnow ? world.seamlessSnowCoverAt(o.pos.x, o.pos.y) : baseSnow) : 0;
+    const rawSnow = p.snowCap && world ? (seamlessSnow ? world.seamlessSnowCoverAt(o.pos.x, o.pos.y) : baseSnow) : 0;
     const snowStep = p.snowCap && rawSnow > 0.04 ? Math.round(Math.min(1, rawSnow) * 16) : 0;
     const qSnow = snowStep / 16;
     const seed = rockSeedOf(o.pos.x, o.pos.y);

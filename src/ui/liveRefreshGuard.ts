@@ -154,6 +154,8 @@ export class LiveRefreshGuard {
       if (sig !== this.lastMapSig) {
         if (!uiPressHeld() && !ui.isMapGestureHeld()) this.lastMapSig = sig;
         ui.refreshMap();
+      } else if (!uiPressHeld() && !ui.isMapGestureHeld()) {
+        ui.syncMapHeroPinAndStatus(world);
       }
     }
   }

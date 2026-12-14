@@ -347,8 +347,7 @@ registerVentureAsk({
     if (!info || !gdef || `${info.lockId}:${info.defId}` !== key) {
       return { verdict: 'lost' as const, pos: null, label: '' };
     }
-    const portal = world.activeExitAnchors().find(e => def.exits[e.defIndex]?.lock === info.lockId);
-    const pos = portal ? { x: portal.pos.x, y: portal.pos.y } : null;
+    const pos = world.exitAnchorPosForLock(def, info.lockId);
     if (info.resolved === 'open') {
       return {
         verdict: 'won' as const, pos, label: `${gdef.name} stands open`,

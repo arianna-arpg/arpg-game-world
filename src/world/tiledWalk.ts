@@ -198,6 +198,7 @@ export class TiledWalkField implements CellWalkField {
   private regionList: string[] = [''];
   private regionIdx = new Map<string, number>([['', 0]]);
   private ownerChunks = new Map<number, Set<number>>();
+  private dirtyBatchTouched = false;
 
   private profTables = new Map<string, { t: Uint8Array; n: number; uniform: boolean }>();
   private profIdx = new Map<string, number>();
@@ -287,7 +288,10 @@ export class TiledWalkField implements CellWalkField {
     this.distCache.clear();
     this.dirty.length = 0;
     this.dirtyBatchDepth = 0;
+    this.dirtyBatchTouched = false;
     this.dirtyBatchBins.clear();
+    this.regionList = [''];
+    this.regionIdx = new Map<string, number>([['', 0]]);
     this.version++;
     this.dirtyFloodV = this.version;
     this.navDirty.length = 0;
@@ -311,7 +315,8 @@ export class TiledWalkField implements CellWalkField {
   endDirtyBatch(): void {
     if (this.dirtyBatchDepth <= 0) return;
     this.dirtyBatchDepth--;
-    if (this.dirtyBatchDepth > 0 || this.dirtyBatchBins.size === 0) return;
+    if (this.dirtyBatchDepth > 0 || (this.dirtyBatchBins.size === 0 && !this.dirtyBatchTouched)) return;
+    this.dirtyBatchTouched = false;
     this.version++;
     const v = this.version;
     for (const r of this.dirtyBatchBins.values()) {
@@ -695,8 +700,11 @@ export class TiledWalkField implements CellWalkField {
       }
     }
     if (quiet) {
-      this.version++;
-      if (this.dirtyBatchDepth === 0) this.dirtyFloodV = this.version;
+      if (this.dirtyBatchDepth > 0) {
+        this.dirtyBatchTouched = true;
+      } else {
+        this.pushDirty(x0, y0, x1, y1);
+      }
       return;
     }
     this.pushDirty(x0, y0, x1, y1);
@@ -876,13 +884,15 @@ export class TiledWalkField implements CellWalkField {
     revision: number,
     groundsLen: number,
     rebuild: (wf: TiledWalkField, scope: { x0: number; y0: number; x1: number; y1: number } | null) => void,
-    computeScope?: (prevVer: number) => { x0: number; y0: number; x1: number; y1: number } | 'full' | 'none',
+    computeScope?: (prevVer: number, prevRev: number, prevGrounds: number) => { x0: number; y0: number; x1: number; y1: number } | 'full' | 'none',
   ): void {
     if (this.navSyncedVer === this.version && this.navSyncedRev === revision && this.navSyncedGrounds === groundsLen) {
       return;
     }
     const prevVer = this.navSyncedVer;
-    const scopeRes = (prevVer >= 0 && computeScope) ? computeScope(prevVer) : 'full';
+    const prevRev = this.navSyncedRev;
+    const prevGrounds = this.navSyncedGrounds;
+    const scopeRes = (prevVer >= 0 && computeScope) ? computeScope(prevVer, prevRev, prevGrounds) : 'full';
     if (scopeRes === 'none') {
       this.navSyncedVer = this.version;
       this.navSyncedRev = revision;
@@ -1376,6 +1386,74 @@ export class TiledWalkField implements CellWalkField {
     qx.length = 0;
     qy.length = 0;
     return { connected: false, nearest: hasBest ? vec(bestPx, bestPy) : null };
+  }
+
+  /** Build a zero-allocation local reachability predicate from `origin` bounded to
+   *  `[minX..maxX, minY..maxY]` without triggering global `ensureComponents()`. */
+  reachableTesterInRect(
+    origin: Vec2,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): (wx: number, wy: number) => boolean {
+    const cs = this.cell;
+    const ox = Math.floor(origin.x / cs), oy = Math.floor(origin.y / cs);
+    if (this.maskCell(ox, oy) !== 1) return () => false;
+    if (this.compBuiltVer === this.version) {
+      return (wx: number, wy: number) => this.reachable(origin, { x: wx, y: wy });
+    }
+    const gx0 = Math.min(ox, Math.floor(minX / cs));
+    const gx1 = Math.max(ox, Math.floor(maxX / cs));
+    const gy0 = Math.min(oy, Math.floor(minY / cs));
+    const gy1 = Math.max(oy, Math.floor(maxY / cs));
+    const w = gx1 - gx0 + 1;
+    const h = gy1 - gy0 + 1;
+    const area = w * h;
+    if (area <= 0 || area > 262144) {
+      return (wx: number, wy: number) => this.reachable(origin, { x: wx, y: wy });
+    }
+    if (this.localBfsSeen.length < area) {
+      this.localBfsSeen = new Uint32Array(Math.max(area, 16384));
+      this.localBfsStamp = 0;
+    }
+    let stamp = ++this.localBfsStamp;
+    if (stamp >= 0x7ffffffe) {
+      this.localBfsSeen.fill(0);
+      this.localBfsStamp = 1;
+      stamp = 1;
+    }
+    const seen = this.localBfsSeen;
+    const qx = this.compQueueX;
+    const qy = this.compQueueY;
+    qx.length = 0;
+    qy.length = 0;
+    seen[(oy - gy0) * w + (ox - gx0)] = stamp;
+    qx.push(ox);
+    qy.push(oy);
+    for (let head = 0; head < qx.length; head++) {
+      const gx = qx[head], gy = qy[head];
+      for (let di = 0; di < 8; di += 2) {
+        const nx = gx + DIRS_4[di], ny = gy + DIRS_4[di + 1];
+        if (nx < gx0 || nx > gx1 || ny < gy0 || ny > gy1) continue;
+        const si = (ny - gy0) * w + (nx - gx0);
+        if (seen[si] === stamp) continue;
+        const nch = this.chunkAt(nx >> CHUNK_SHIFT, ny >> CHUNK_SHIFT);
+        if (!nch) continue;
+        const nli = ((ny & CHUNK_MASK) << CHUNK_SHIFT) | (nx & CHUNK_MASK);
+        if (nch.mask[nli] !== 1) continue;
+        seen[si] = stamp;
+        qx.push(nx);
+        qy.push(ny);
+      }
+    }
+    qx.length = 0;
+    qy.length = 0;
+    return (wx: number, wy: number): boolean => {
+      const tx = Math.floor(wx / cs), ty = Math.floor(wy / cs);
+      if (tx < gx0 || tx > gx1 || ty < gy0 || ty > gy1) return false;
+      return seen[(ty - gy0) * w + (tx - gx0)] === stamp;
+    };
   }
 
   private ensureTierComponents(tier: number): Map<number, Int32Array> {

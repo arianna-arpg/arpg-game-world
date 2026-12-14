@@ -321,6 +321,7 @@ export class GroundRenderer {
   private missStamps: number[] = [];
   private staleStamps: number[] = [];
   private zoneEpoch = 0;
+  private frameTick = 0;
   /** THE BLEND (engine/blend.ts), memoized per zone: the compiled weight
    *  field + the partner tileset's theme a blended zone's bakes mix toward.
    *  null entry = the zone is unblended (the common case, zero cost). */
@@ -339,7 +340,15 @@ export class GroundRenderer {
     return (this.count() + (this.scratch && this.scratch.width > 0 ? 1 : 0)) * C * C * 4;
   }
 
-  private saveCurrentPlaneState(token: unknown): void {
+  private saveCurrentPlaneState(token: unknown, maxKeepChunks?: number): void {
+    if (maxKeepChunks !== undefined && this.chunks.size > maxKeepChunks) {
+      while (this.chunks.size > maxKeepChunks) {
+        const k = this.chunks.keys().next().value as string;
+        const e = this.chunks.get(k);
+        this.chunks.delete(k);
+        if (e) dropChunkImg(e.img);
+      }
+    }
     this.seamlessPlaneChunks.set(token, {
       chunks: this.chunks,
       staticGroups: this.staticGroups,
@@ -444,8 +453,9 @@ export class GroundRenderer {
         ? world.seamless.surfaceEpoch
         : -1;
       if (curEpoch >= 0 && curEpoch === this.seamlessEpoch && typeof zKey === 'object' && zKey !== null) {
+        const surfToken = world.seamless?.surfacePlane().groundCacheToken;
         if (typeof this.zoneRef === 'object' && this.zoneRef !== null) {
-          this.saveCurrentPlaneState(this.zoneRef);
+          this.saveCurrentPlaneState(this.zoneRef, this.zoneRef === surfToken ? 32 : 16);
         }
         let nextState = this.seamlessPlaneChunks.get(zKey);
         if (!nextState) {
@@ -457,7 +467,6 @@ export class GroundRenderer {
           this.seamlessPlaneChunks.set(zKey, nextState);
         }
         this.loadPlaneState(nextState);
-        const surfToken = world.seamless?.surfacePlane().groundCacheToken;
         while (this.seamlessPlaneChunks.size > 3) {
           let victim: unknown = undefined;
           for (const k of this.seamlessPlaneChunks.keys()) {
@@ -494,6 +503,18 @@ export class GroundRenderer {
         ? (((world.manifest.seed >>> 0) % 99991) + 1)
         : strSeed(`${world.zone.id}|${world.zone.name}`);
       this.blendMemo = null;
+    } else if (this.seamlessPlaneChunks.size > 1 && world.seamlessSurfaceActive && world.seamless && (this.frameTick++ & 63) === 0) {
+      for (const [tok, st] of [...this.seamlessPlaneChunks.entries()]) {
+        if (tok === zKey) continue;
+        if (!world.seamless.hasPlaneCacheToken(tok)) {
+          for (const e of st.chunks.values()) dropChunkImg(e.img);
+          st.chunks.clear();
+          st.prevBaked.clear();
+          st.staticGroups.length = 0;
+          st.bedsDirty.length = 0;
+          this.seamlessPlaneChunks.delete(tok);
+        }
+      }
     }
     if (VIS_CFG.ground.bakeBlend || VIS_CFG.ground.bakeLiquidBody) this.syncStaticGroups(world);
     const C = VIS_CFG.ground.chunk;

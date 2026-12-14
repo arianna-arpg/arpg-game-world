@@ -13751,7 +13751,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     return [
       this.mapTab,
       this.mapDimension,
-      Math.floor(world.time),
+      Math.floor(world.time / 5),
       world.zone.id,
       Object.keys(world.zoneMap).length,
       world.discoveredDimensions.size,
@@ -13778,10 +13778,57 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       world.odyssey.clues().length,
       world.reliquaryLesson() ? 1 : 0,
       world.seamlessSurfaceActive && world.seamless
-        ? (() => { const lp = world.seamless.liveMapPos(); return `${Math.round(lp.x)}:${Math.round(lp.y)}`; })()
+        ? `${world.seamless.activeZ}:${this.seamlessOffSurfaceHost(world)?.id ?? ''}`
         : '',
       quests,
     ].join('|');
+  }
+
+  /** Lightweight 2Hz live hero pin + status clock update on the World Map without
+   *  rebuilding `world.sim.mapLayers()` or `#map-under`/`#map-over` SVG DOM! */
+  syncMapHeroPinAndStatus(world: World): void {
+    if (!this.mapOpen || this.mapTab !== 'map') return;
+    if (this.mapDragging || this.mapWashDragging || uiPressHeld(this.worldMap)) return;
+    const svg = this.worldMap.querySelector<SVGSVGElement>('#world-map-svg');
+    if (!svg) return;
+    const seamlessOffSurface = !!(world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0);
+    const overHostDef = seamlessOffSurface ? this.seamlessOffSurfaceHost(world) : null;
+    const statusEl = this.worldMap.querySelector('#map-status');
+    if (statusEl) {
+      const stratumPrefix = seamlessOffSurface && world.seamless
+        ? `${world.zone.name} (${world.seamless.activeZ < 0
+          ? `Stratum ${world.seamless.activeZ}${overHostDef ? ` · Beneath ${overHostDef.name}` : ''}`
+          : `Upper Floor +${world.seamless.activeZ}${overHostDef ? ` · Above ${overHostDef.name}` : ''}`}) · `
+        : '';
+      const nextText = stratumPrefix + world.sim.hudLine(overHostDef ?? world.zone, world.time);
+      if (statusEl.textContent !== nextText) statusEl.textContent = nextText;
+    }
+    const liveHeroG = svg.querySelector<SVGGElement>('#map-live-hero');
+    if (liveHeroG) {
+      const showLive = !!(world.seamlessSurfaceActive && world.seamless
+        && (this.mapDimension ?? (world.zone.dimension ?? 'surface')) === 'surface');
+      if (showLive) {
+        const lp = world.seamless!.liveMapPos();
+        const cx = lp.x.toFixed(1), cy = lp.y.toFixed(1);
+        const az = world.seamless!.activeZ;
+        if (az < 0) {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="7.2" fill="#204858" fill-opacity="0.28" stroke="#7ad4e8" stroke-opacity="0.82" stroke-width="1.2" stroke-dasharray="2.4 1.8"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#b8f2ff" stroke="#102430" stroke-width="1.1"/>`);
+        } else if (az > 0) {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="7.0" fill="#ffd700" fill-opacity="0.22" stroke="#ffe39f" stroke-opacity="0.85" stroke-width="1.2"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.9" fill="#fff8d6" stroke="#2c2008" stroke-width="1.1"/>`);
+        } else {
+          this.setPanelHtml(liveHeroG,
+            `<circle cx="${cx}" cy="${cy}" r="6.5" fill="#ffd700" fill-opacity="0.22" stroke="#ffd700" stroke-opacity="0.55" stroke-width="1"/>`
+            + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#fff2b2" stroke="#2c2008" stroke-width="1.1"/>`);
+        }
+      } else {
+        this.setPanelHtml(liveHeroG, '');
+      }
+    }
+    this.syncMapBearings(svg);
   }
 
   refreshMap(): void {

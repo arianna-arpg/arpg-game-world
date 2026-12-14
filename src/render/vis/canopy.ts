@@ -254,6 +254,7 @@ interface PatchGroup {
   fade: number;
   target: number;
   frame: number;
+  planeRef: object | null;
   memberSet: Set<Doodad>;
   byChunk: Map<number, Doodad[]>;
   slices: Map<number, HTMLCanvasElement>;
@@ -322,15 +323,16 @@ export class CanopySlices {
   }
 
   pruneStale(): void {
-    const keepOffPlane = this.seamlessEpoch >= 0 && this.lru.size <= 32;
-    if (!keepOffPlane) {
-      for (const [tok, { g, ck }] of this.lru) {
-        if (this.frameNo - g.frame > 180) {
-          const c = g.slices.get(ck);
-          if (c) { g.slices.delete(ck); this.recycle(c); }
-          this.lru.delete(tok);
-        }
+    let offPlaneKept = 0;
+    for (const [tok, { g, ck }] of this.lru) {
+      if (this.frameNo - g.frame <= 180) continue;
+      if (this.seamlessEpoch >= 0 && g.planeRef !== this.zoneRef && offPlaneKept < 32) {
+        offPlaneKept++;
+        continue;
       }
+      const c = g.slices.get(ck);
+      if (c) { g.slices.delete(ck); this.recycle(c); }
+      this.lru.delete(tok);
     }
     while (this.pool.length > 8) releaseCanvas(this.pool.pop()!);
     trimWarmCrowns(4);
@@ -368,6 +370,7 @@ export class CanopySlices {
     if (!g || !g.memberSet.has(o)) return null;
     if (g.frame !== this.frameNo) {
       g.frame = this.frameNo;
+      g.planeRef = this.zoneRef;
       g.fades.clear();
       g.target = patchTarget;
       // A near crown must never seed the entire connected roof's opacity.
@@ -494,7 +497,7 @@ export class CanopySlices {
       let g = byKey.get(key);
       if (!g) {
         g = {
-          id: this.nextGroupId++, fade: -1, target: 1, frame: -1,
+          id: this.nextGroupId++, fade: -1, target: 1, frame: -1, planeRef: this.zoneRef,
           memberSet: new Set(), byChunk: new Map(), slices: new Map(), diverged: new Set(), fades: new Map(),
         };
         byKey.set(key, g);
