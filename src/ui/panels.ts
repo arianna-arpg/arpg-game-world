@@ -5495,16 +5495,16 @@ export class UI {
     const inBag = seat.meta.items.includes(item);
     const isWorn = !inBag && Object.values(seat.meta.equipped).includes(item);
     const seatNote = !item.gem && !item.mem ? this.containerPane.tooltipNote(item) : null;
-    const barSig = item.gem?.kind === 'support'
-      ? hero.skills.map(sk => sk ? `${sk.def.id}:${sk.sockets.map(s => s?.def.id ?? '').join('.')}` : '').join('/')
+    const wornSig = !item.gem && !item.mem && extended
+      ? Object.entries(seat.meta.equipped).map(([k, v]) => `${k}:${v?.uid ?? 0}`).join(',')
       : '';
     const gemSig = item.gem
       ? (item.gem.kind === 'support'
-        ? `sup:${item.gem.supportId}:${item.gem.level}:${item.gem.rolled ? JSON.stringify(item.gem.rolled) : ''}:${barSig}`
+        ? `sup:${SUPPORTS[item.gem.supportId] ? this.supportCutKey(SUPPORTS[item.gem.supportId], item.gem.rolled) : item.gem.supportId}:${item.gem.level}:${this.artsLoadoutStamp(world, seat)}`
         : `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`)
       : item.mem
         ? `m:${item.mem.length}`
-        : `e:${item.rarity}:${item.craftedSockets ?? 0}:${item.sockets?.join(',') ?? ''}:${item.affixes.length}:${seatNote?.text ?? ''}`;
+        : `e:${item.rarity}:${item.craftedSockets ?? 0}:${item.sockets?.join(',') ?? ''}:${item.affixes.length}:${seatNote?.text ?? ''}:${wornSig}`;
     const attrsSig = ATTRIBUTE_IDS.map(a => seat.meta.attrs[a] ?? 0).join(':');
     const cacheKey = `${seat.id}|${item.uid}|${item.locked ? 1 : 0}|${inBag ? 1 : isWorn ? 2 : 0}|${salv ?? ''}|${extended ? 1 : 0}|${hero.level}:${hero.sheet.revision}|${attrsSig}|${this.lockGestureText()}|${st.tooltipDetail}|${gemSig}`;
     const cached = this.itemTipCache.get(cacheKey);

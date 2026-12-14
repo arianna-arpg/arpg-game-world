@@ -111,6 +111,7 @@ export class CastBarContrast {
 
   invalidate(): void {
     this.releaseSnapshots();
+    this.pending = undefined;
     this.generation++; this.pixels = undefined; this.nextAt = 0;
     this.source = this.crest = undefined;
     this.srcWorldW = this.srcWorldH = this.srcCrestW = this.srcCrestH = this.srcSampleW = this.srcSampleH = -1;

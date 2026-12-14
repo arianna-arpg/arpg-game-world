@@ -138,13 +138,14 @@ import {
 import { settleClassUnlocks, reconcileClassBundleGems } from './meta/unlocks';
 import { rememberKitPicks, resolveClassKit } from './meta/classkit';
 import {
+  ACCOUNT_KEY, SETTINGS_KEY,
   loadAccount, loadAccountAsync, loadSettings, loadSettingsAsync,
   saveAccount, saveAccountDurable, saveSettings, resetAccount,
   saveSuppressed, suppressSaves, flushPendingDiskSaves,
-  flushBrowserStorageSync, resetDiskEndpointProbe,
+  flushBrowserStorageSync, resetDiskEndpointProbe, storageWriteGeneration,
 } from './meta/persistence';
 import {
-  applySavedCharacter, clearCharacter, loadCharacter, loadCharacterAsync,
+  applySavedCharacter, CHAR_SLOT, charKeyFor, clearCharacter, loadCharacter, loadCharacterAsync,
   loadRosterSave, persistRun, persistRunDurable,
   rebuildSavedMeta, saveCouchGuest, serializeCouchGuest,
   type CharacterSave,
@@ -1247,16 +1248,39 @@ if (DEV.mapForge || devPanelOptIn) mountMapForge(ui, () => world);
 ui.showStartMenu(startPicked, resumeGame, openLobby, resumeRosterChar);
 ui.setContinueSave(loadCharacter());          // instant: localStorage cache
 const diskHydrated = (async (): Promise<void> => {
+  const bootAccGen = storageWriteGeneration(ACCOUNT_KEY);
+  const bootSetGen = storageWriteGeneration(SETTINGS_KEY);
+  const bootCharGen = storageWriteGeneration(charKeyFor(CHAR_SLOT));
+  const bootLedgerSnap = { ...account.ledger };
+  const bootFeaturesSnap = new Set(account.features);
   const [a, s, c] = await Promise.all([loadAccountAsync(), loadSettingsAsync(), loadCharacterAsync()]);
-  Object.assign(account, a);                  // mutate-in-place: shared refs stay valid
-  reconcileClassBundleGems(account);
-  Object.assign(settings, s);
-  applyUiScale(settings.uiScale);             // the disk save may carry a different dial
-  applyCursor(settings.cursor);
-  applyInterfaceStyle(settings.interfaceStyle);
-  configureInspection(settings);
-  ui.setContinueSave(c);                       // disk save wins (re-renders the menu)
-  ui.setStartMenuNotice(saveResetNotice());
+  const accUntouched = !running && storageWriteGeneration(ACCOUNT_KEY) === bootAccGen;
+  if (accUntouched) {
+    // Preserve any in-memory ledger/feature mutations made synchronously before hydration settled.
+    const addedLedger: Record<string, number> = {};
+    for (const [k, v] of Object.entries(account.ledger)) {
+      if (bootLedgerSnap[k] !== v) addedLedger[k] = v;
+    }
+    const addedFeatures: string[] = [];
+    for (const f of account.features) {
+      if (!bootFeaturesSnap.has(f)) addedFeatures.push(f);
+    }
+    Object.assign(account, a);                  // mutate-in-place: shared refs stay valid
+    Object.assign(account.ledger, addedLedger);
+    for (const f of addedFeatures) account.features.add(f);
+    reconcileClassBundleGems(account);
+  }
+  if (storageWriteGeneration(SETTINGS_KEY) === bootSetGen) {
+    Object.assign(settings, s);
+    applyUiScale(settings.uiScale);             // the disk save may carry a different dial
+    applyCursor(settings.cursor);
+    applyInterfaceStyle(settings.interfaceStyle);
+    configureInspection(settings);
+  }
+  if (!running && storageWriteGeneration(charKeyFor(CHAR_SLOT)) === bootCharGen) {
+    ui.setContinueSave(c);                      // disk save wins (re-renders the menu)
+    ui.setStartMenuNotice(saveResetNotice());
+  }
   // Workshop disk reconcile: the save file is the cross-session authority
   // (another machine, a cleared browser profile). When it changed anything,
   // re-run the content sweep so the adopted defs get linted too (rare — the
@@ -1266,7 +1290,7 @@ const diskHydrated = (async (): Promise<void> => {
   if (workshopChanged || atlasChanged) runBootValidateNow();
   // SELF-HEAL: release merc engagements whose patron no longer exists anywhere
   // (a run save wiped without its death flow ever running).
-  if (healMercEngagements(account, [c?.charId, ...account.roster.map(r => r.charId)]) > 0) {
+  if (accUntouched && healMercEngagements(account, [c?.charId, ...account.roster.map(r => r.charId)]) > 0) {
     saveAccount(account);
   }
 })();

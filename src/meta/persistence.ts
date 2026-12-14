@@ -80,12 +80,26 @@ export type SaveSlot = number | string;
 // gameplay saves can defer synchronous `localStorage.setItem` onto idle time.
 const DISK_ABSENT_COOLDOWN_MS = 60_000;
 let diskEndpointRetryAt = 0;
+let diskEndpointConfirmed = false;
+const storageWriteGens = new Map<string, number>();
 const nowClock = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** Clear any static-host /__save cooldown so an explicit user Save & Exit or
  *  dev `__game.save()` immediately probes the disk endpoint if one came up. */
 export function resetDiskEndpointProbe(): void {
   diskEndpointRetryAt = 0;
+}
+
+export function hasAuthoritativeDiskEndpoint(): boolean {
+  return diskEndpointConfirmed && !diskEndpointSuppressed();
+}
+
+export function storageWriteGeneration(key: string): number {
+  return storageWriteGens.get(key) ?? 0;
+}
+
+function bumpStorageWriteGeneration(key: string): void {
+  storageWriteGens.set(key, (storageWriteGens.get(key) ?? 0) + 1);
 }
 
 function diskEndpointSuppressed(): boolean {
@@ -244,7 +258,8 @@ export function readBrowserStorage(key: string): string | null {
   return quotaOverflowCache.get(key) ?? null;
 }
 
-export function writeBrowserStorage(key: string, body: string, deferLocalStorage = false): boolean {
+export function writeBrowserStorage(key: string, body: string, deferLocalStorage = false, fromHydrate = false): boolean {
+  if (!fromHydrate) bumpStorageWriteGeneration(key);
   idbPutRaw(key, body);
   if (
     deferLocalStorage
@@ -260,7 +275,8 @@ export function writeBrowserStorage(key: string, body: string, deferLocalStorage
   return commitLocalStorageNow(key, body);
 }
 
-export function removeBrowserStorage(key: string): void {
+export function removeBrowserStorage(key: string, fromHydrate = false): void {
+  if (!fromHydrate) bumpStorageWriteGeneration(key);
   deferredLsWrites.delete(key);
   quotaOverflowCache.delete(key);
   try { window.localStorage.removeItem(key); } catch { /* ignore */ }
@@ -273,7 +289,10 @@ export async function diskGet<T>(slot: SaveSlot): Promise<T | null> {
   try {
     const res = await fetch(`/__save/${slot}`, { method: 'GET' });
     const tagged = res.headers?.get?.('x-hollow-save') === '1';
-    if (tagged) diskEndpointRetryAt = 0;
+    if (tagged) {
+      diskEndpointConfirmed = true;
+      diskEndpointRetryAt = 0;
+    }
     if (!res.ok) {
       if (
         typeof document !== 'undefined'
@@ -282,10 +301,16 @@ export async function diskGet<T>(slot: SaveSlot): Promise<T | null> {
       ) {
         let text = '';
         try { text = await res.text(); } catch { /* ignore */ }
-        if (text.trim() !== '{}') diskEndpointRetryAt = nowClock() + DISK_ABSENT_COOLDOWN_MS;
+        if (text.trim() === '{}') {
+          diskEndpointConfirmed = true;
+        } else {
+          diskEndpointConfirmed = false;
+          diskEndpointRetryAt = nowClock() + DISK_ABSENT_COOLDOWN_MS;
+        }
       }
       return null;
     }
+    diskEndpointConfirmed = true;
     diskEndpointRetryAt = 0;
     return await res.json() as T;
   } catch { return null; }
@@ -382,14 +407,16 @@ export function loadAccount(): Account {
 
 /** Disk-first account load (used once at boot); warms the localStorage/IDB cache. */
 export async function loadAccountAsync(): Promise<Account> {
+  const gen0 = storageWriteGeneration(KEY);
   lastSavedAccountBody = null;
   const disk = await diskGet<AccountSave>(ACCOUNT_SLOT);
   let data = disk;
   if (data === null) {
     let raw = readBrowserStorage(KEY);
-    if (raw === null) raw = await idbGetRaw(KEY);
+    if (raw === null && !hasAuthoritativeDiskEndpoint()) raw = await idbGetRaw(KEY);
     try { data = JSON.parse(raw ?? 'null') as AccountSave | null; } catch { /* ignore */ }
   }
+  if (storageWriteGeneration(KEY) !== gen0) return loadAccount();
   let acc: Account | null = null;
   try { if (data) acc = deserializeAccount(data); } catch { /* corrupt account */ }
   const accountReset = !!data && typeof data.schemaVersion === 'number' && data.schemaVersion !== SAVE_COMPATIBILITY.account;
@@ -398,7 +425,7 @@ export async function loadAccountAsync(): Promise<Account> {
   else if (runReset && (data?.roster?.length ?? 0) > 0) noteSaveReset('run');
   const fresh = acc ?? makeAccount();
   const body = JSON.stringify(serializeAccount(fresh, false));
-  writeBrowserStorage(KEY, body, false);
+  writeBrowserStorage(KEY, body, false, true);
   if (disk !== null && (accountReset || runReset)) diskPut(ACCOUNT_SLOT, body);
   return fresh;
 }
@@ -459,18 +486,21 @@ export function loadSettings(): Settings {
 }
 
 export async function loadSettingsAsync(): Promise<Settings> {
+  const gen0 = storageWriteGeneration(SETTINGS_KEY);
   const data = await diskGet<SettingsSave>(SETTINGS_SLOT);
+  if (storageWriteGeneration(SETTINGS_KEY) !== gen0) return loadSettings();
   if (data) {
     const s = deserializeSettings(data);
-    if (s) { writeBrowserStorage(SETTINGS_KEY, JSON.stringify(serializeSettings(s)), false); return s; }
+    if (s) { writeBrowserStorage(SETTINGS_KEY, JSON.stringify(serializeSettings(s)), false, true); return s; }
   }
   let raw = readBrowserStorage(SETTINGS_KEY);
-  if (raw === null) {
+  if (raw === null && !hasAuthoritativeDiskEndpoint()) {
     raw = await idbGetRaw(SETTINGS_KEY);
+    if (storageWriteGeneration(SETTINGS_KEY) !== gen0) return loadSettings();
     if (raw !== null) {
       try {
         const s = deserializeSettings(JSON.parse(raw) as SettingsSave);
-        if (s) { writeBrowserStorage(SETTINGS_KEY, raw, false); return s; }
+        if (s) { writeBrowserStorage(SETTINGS_KEY, raw, false, true); return s; }
       } catch { /* ignore */ }
     }
   }
