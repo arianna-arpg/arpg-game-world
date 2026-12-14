@@ -1,3 +1,4 @@
+import { drawRelief } from './skillRelief';
 import { SKILL_SELFS, SELF_VISUAL_STYLE as C, selfProfile, skillSelfVoice, type SelfProfile, type SelfPhase } from '../../data/skillSelfVisuals';
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { traceFlashFigure } from './aoeTrace';
@@ -60,7 +61,8 @@ export function drawSelfGlyph(ctx: CanvasRenderingContext2D, p: SelfProfile, rad
   if (!held && p.motion === 'rise') ctx.translate(0, -r * .18 * q);
   if (p.form === 'vial') ctx.rotate(held ? -.3 * q : -.7 * Math.sin(q * Math.PI));
   // Matching dark under-stroke survives both bright floors and shared tints.
-  for (const outline of [true, false]) {
+  if (p.relief) drawRelief(ctx, p.relief, r * .64 * spread, color, q);
+  else for (const outline of [true, false]) {
     ctx.save(); ctx.scale(r * .64 * spread, r * .64 * spread);
     ctx.strokeStyle = outline ? C.outline : color; ctx.lineWidth = (outline ? 4 : 1.6) / (r * .64 * spread);
     figure(ctx, p, held ? q : 1 - q); ctx.restore();

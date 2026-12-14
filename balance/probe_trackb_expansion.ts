@@ -353,7 +353,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     }
   }
 
-  // Real tether DPS & width deltas for conductive_wire and siphoning_strand on arc_conduit
+  // Real tether duration, width & DPS deltas for conductive_wire, siphoning_strand, and taut_wire on arc_conduit
   const measureTether = (supId?: string) => {
     const w = makeArena(950);
     const foe = spawnFoe(w, 'zombie', 90, 0);
@@ -363,20 +363,22 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     w.player.skills[0] = inst;
     w.useSkill(w.player, inst, { x: w.player.pos.x + 180, y: w.player.pos.y });
     step(w, 0.6);
+    step(w, 0.8);
     const band = w.tethers.find(t => t.skillId === 'arc_conduit');
     const width = band?.width ?? 0;
-    step(w, 0.8);
-    return { dealt: hp0 - foe.life, width };
+    const phasing = !!band?.phase;
+    return { dealt: hp0 - foe.life, width, phasing };
   };
   const bareTether = measureTether();
   const condTether = measureTether('conductive_wire');
   const siphTether = measureTether('siphoning_strand');
-  check('conductive_wire increases real arc_conduit tether damage dealt',
-    condTether.dealt > bareTether.dealt,
-    `bare=${bareTether.dealt.toFixed(1)} cond=${condTether.dealt.toFixed(1)}`);
-  check('siphoning_strand increases both arc_conduit tether width and damage dealt',
-    siphTether.width > bareTether.width && siphTether.dealt > bareTether.dealt,
-    `width ${bareTether.width.toFixed(1)}->${siphTether.width.toFixed(1)}, dmg ${bareTether.dealt.toFixed(1)}->${siphTether.dealt.toFixed(1)}`);
+  const tautTether = measureTether('taut_wire');
+  check('conductive_wire grants real arc_conduit tether wall-phasing and taut_wire increases tether damage dealt',
+    !bareTether.phasing && condTether.phasing && tautTether.dealt > bareTether.dealt,
+    `phasing ${bareTether.phasing}->${condTether.phasing}, dmg ${bareTether.dealt.toFixed(1)}->${tautTether.dealt.toFixed(1)}`);
+  check('siphoning_strand increases real arc_conduit tether width',
+    siphTether.width > bareTether.width,
+    `width ${bareTether.width.toFixed(1)}->${siphTether.width.toFixed(1)}`);
 
   // Construct crew-forwarding: elemental penetrations board traps & mines via their payload skills
   {

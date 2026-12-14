@@ -105,7 +105,16 @@ if (!process.versions.electron) {
       }
       if (process.argv.includes('--coverage')) {
         const { saveCoverage } = require('./visualCoverageReport.cjs');
-        const groups = await win.webContents.executeJavaScript('coverage.start()');
+        // Electron otherwise hides the failing registration behind a generic IPC exception.
+        const inspect = async code => {
+          const result = await win.webContents.executeJavaScript(
+            '(() => {try {return {value:'+code+'}} catch(e) {return {error:String(e.stack ?? e)}}})()');
+          if (result.error) throw Error(result.error);
+          return result.value;
+        };
+        const bootError = await inspect('__game.crash().fatal');
+        if (bootError) throw Error(bootError.stack || bootError.msg);
+        const groups = await inspect('coverage.start()');
         const rows = [];
         const report=process.env.SKILL_COVERAGE_REPORT && path.parse(path.resolve(process.env.SKILL_COVERAGE_REPORT));
         if (report) fs.mkdirSync(report.dir,{recursive:true});
@@ -113,7 +122,7 @@ if (!process.versions.electron) {
           let failures = 0;
           for (let i = 0; i < ids.length; i += 25) {
             const args = [group, ids.slice(i, i + 25)];
-            const batch=await win.webContents.executeJavaScript('coverage.run(...' + JSON.stringify(args) + ')');
+            const batch=await inspect('coverage.run(...' + JSON.stringify(args) + ')');
             rows.push(...batch);
             for (const row of batch.filter(r=>r.state==='Missing'||r.state==='Error')) {
               if (++failures <= 4) console.error(group, row.id, row.detail);
@@ -143,6 +152,7 @@ if (!process.versions.electron) {
               fs.writeFileSync(path.join(report.dir,report.name+'-encounter.png'),Buffer.from(result.samples.split(',')[1],'base64'));
           } catch (err) { rows.push({group:'Encounter course',id:name,name:label,state:'Error',detail:String(err)}); }
         }
+        if (process.env.HW_COVERAGE_JSON) fs.writeFileSync(process.env.HW_COVERAGE_JSON, JSON.stringify(rows));
         saveCoverage(rows, process.env.SKILL_COVERAGE_REPORT, repo);
         if (process.env.SKILL_COVERAGE_REPORT) {
           await win.loadFile(path.resolve(process.env.SKILL_COVERAGE_REPORT));

@@ -1,0 +1,98 @@
+/** Compact source drawings. All layers share a 24-unit square. A relief
+ * can travel with a link, appear on a fixture, or sign a placement. */
+interface Relief {
+  shell: string;
+  bevel: string;
+  etch: string;
+  jewel?: string;
+  pivot?: number;
+}
+export const SKILL_RELIEFS = {
+  mirror: {
+    shell:'M12 1L16 3Q22 11 14 16L14 19 19 21 19 23H5V21L10 19 10 16Q2 11 8 3ZM3 7L6 13 10 15 9 17 4 15ZM21 7L18 13 14 15 15 17 20 15Z',
+    bevel:'M12 2C5 4 6 11 9 13L16 5 14 3ZM17 7L10 15Q17 15 17 7ZM5 21H19L13 19H10Z',
+    etch:'M8 10L13 4M11 12L15 7M12 16V19',
+    jewel:'M12 14L14 16 12 18 10 16Z',
+  },
+  prism: {
+    shell:'M12 1L23 19 12 23 1 19ZM2 9L6 10 4 13ZM20 7L23 9 19 12Z',
+    bevel:'M12 1L12 15 1 19ZM12 23L23 19 12 15Z',
+    etch:'M2 19L12 15 22 19M12 2V15M6 16L10 8',
+    jewel:'M12 8L15 14 12 16 9 14Z',
+  },
+  lens: {
+    shell:'M4 5L9 2 16 2 21 7 21 14 16 19 9 19 4 15ZM8 19L6 22H19L16 19Z',
+    bevel:'M6 10Q8 2 16 5L14 7Q9 5 6 14ZM19 10Q18 17 10 17L11 15Q16 16 19 10Z',
+    etch:'M3 11H7M18 11H23M12 2L11 6M13 16L12 19M8 8L16 14',
+    jewel:'M13 6L14 10 18 11 14 12 12 16 11 12 7 11 11 9Z',
+  },
+  witness: {
+    shell:'M1 12Q12-2 23 12Q12 26 1 12ZM6 5L12 1 18 5 12 4ZM5 18L12 20 19 18 12 23Z',
+    bevel:'M2 12Q6 6 10 7L7 11 8 15ZM22 12L15 17 17 12 15 7Z',
+    etch:'M11 7Q5 12 11 17M13 7Q19 12 13 17',jewel:'M12 7L14 12 12 17 10 12Z',
+  },
+  puppet: {
+    shell:'M2 2L11 4 14 3 22 1 20 5 13 6 4 5ZM8 11L8 8 12 6 16 9 14 13 17 15 14 20 8 19 7 14 10 12ZM6 13L3 18 2 14ZM17 13L22 11 19 16Z',
+    bevel:'M8 8L13 7 12 12 10 12ZM8 14H16L11 17 13 20 9 19ZM3 2L13 4 20 2 14 5Z',
+    etch:'M3 4L4 15 8 14M21 4L20 13 16 14M10 19L7 23M14 19L17 22',
+    jewel:'M10 9H14L12 11Z',pivot:.16,
+  },
+  mask: {
+    shell:'M3 3L12 1 21 3 20 14 14 22 10 22 4 14ZM6 8L10 10 9 12 6 11ZM18 8L14 10 15 12 18 11Z',
+    bevel:'M12 2L6 4 5 7 11 9 12 14 13 9 19 6 16 4 14 8ZM5 12L11 15 8 16 12 21 9 19Z',
+    etch:'M14 2L12 6 14 9 12 15M9 17L13 18 16 16',jewel:'M6 8L10 10 9 12 6 11ZM18 8L14 10 15 12 18 11Z',
+  },
+  steed: {
+    shell:'M4 22L7 15 4 17 7 10 3 12 7 5 13 3 14 1 16 5 20 7 23 14 20 17 15 14 13 12 14 19 18 22Z',
+    bevel:'M5 21L10 11 8 11 13 5 16 6 12 9 11 16 14 21ZM16 7L20 9 21 14 18 12ZM7 7L11 4 9 7Z',
+    etch:'M6 20L10 18 14 19M19 15L21 12M14 9L18 12 20 11',
+    jewel:'M15 7L18 8 16 10Z',
+  },
+  howdah: {
+    shell:'M2 10H22L20 16 22 21 17 22 15 17 8 17 6 22 2 21 4 16ZM5 10L4 3 8 4 9 6 12 2 15 6 20 3 19 10Z',
+    bevel:'M5 5L10 8 18 5 18 9H6ZM4 11H19L16 15 7 14ZM3 21L5 17 7 17 6 21Z',
+    etch:'M3 10H21M6 12V15M18 12V15M12 6V9',
+    jewel:'M9 11H15L12 17Z',
+  },
+  orrery: {
+    shell:'M12 1C25 1 25 21 12 21C-1 21-1 1 12 1ZM12 4C2 4 2 18 12 18C22 18 22 4 12 4ZM7 23L12 19 17 23Z',
+    bevel:'M2 13Q5 0 17 3Q7 2 5 13ZM12 5L14 10 18 11 14 12 12 17 10 12 6 11 10 10Z',
+    etch:'M3 18C-5 13 17 1 22 5C27 9 6 22 3 18ZM7 3L17 19',
+    jewel:'M16 4L18 2 20 4 18 6ZM10 11L12 9 14 11 12 13Z',
+  },
+  bulb: {
+    shell:'M11 6Q0 6 6 17L10 19 12 23 14 19Q24 12 14 6L19 4 21 1Q14 0 12 5Q10 1 3 2Q5 6 11 6Z',
+    bevel:'M10 7Q2 10 9 17Q6 10 10 7ZM14 7Q19 14 12 18Q21 13 14 7ZM6 3L12 6 9 3Z',
+    etch:'M12 7Q8 12 12 18M7 17L4 20M16 18L19 21M13 5L18 2',
+    jewel:'M12 8Q18 12 12 16Z',pivot:.08,
+  },
+  briar: {
+    shell:'M2 21Q11 18 7 10L2 11 6 7 6 2 10 6 14 5 10 9 12 14 17 9 16 3 20 7 23 6 21 11 22 14 18 13 13 18 13 22 9 20Z',
+    bevel:'M4 21Q12 16 7 6L10 9 11 16 19 9 15 15ZM17 5L20 8 18 10Z',
+    etch:'M6 9L9 7M12 16L17 17 21 20M13 15L8 4',
+    jewel:'M14 7L16 10 14 12 12 10Z',
+  },
+  bell: {
+    shell:'M3 17Q6 14 6 9Q6 4 10 4L12 1 14 4Q18 4 18 9Q18 14 21 17L21 19Q12 22 3 19ZM9 20Q12 26 15 20Z',
+    bevel:'M5 16Q8 14 8 9Q8 5 12 5Q9 7 10 15ZM15 6L18 16 16 15ZM3 18L13 17 21 18 13 20Z',
+    etch:'M6 13Q12 15 18 13M8 6H16',jewel:'M12 7L14 10 12 13 10 10Z',pivot:.25,
+  },
+  scroll: {
+    shell:'M3 5Q2 1 7 2H19L22 6H18L16 18H19Q20 22 16 22H3L1 18H5L7 6Z',
+    bevel:'M4 5L5 3H18L16 5ZM7 7H16L14 17H5ZM3 19H16L14 21H4Z',
+    etch:'M8 9H14M8 12H12M4 18H12',jewel:'M13 13L16 11 19 14 17 17 18 21 15 19 12 21 13 16Z',
+    pivot:.09,
+  },
+  lodestone: {
+    shell:'M2 11L5 5 14 2 21 8 22 15 16 21 7 22 3 17Z',
+    bevel:'M2 11L5 5 14 2 12 9 6 13ZM16 21L18 12 21 8 22 15ZM5 16L13 19 7 22Z',
+    etch:'M14 2L18 12 16 21M4 16L9 13',jewel:'M14 5L7 14 11 13 10 19 17 10 13 11Z',
+  },
+  shears: {
+    shell:'M1 1Q11 6 14 15C23 10 26 22 18 23L14 20 12 15 9 21C2 27-3 15 5 14L9 15 14 8 22 1 18 10 13 12 9 11ZM5 16Q0 19 6 21L8 17ZM17 16Q22 15 21 20L18 20Z',
+    bevel:'M2 2L12 10 11 13ZM21 2L17 10 12 12Z',
+    etch:'M6 20L10 14M14 14L18 20',jewel:'M10 12L12 10 14 12 12 14Z',
+  },
+} satisfies Record<string, Relief>;
+export type SkillRelief = keyof typeof SKILL_RELIEFS;
+export function reliefOf(key: SkillRelief): Relief { return SKILL_RELIEFS[key]; }

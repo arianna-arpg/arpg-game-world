@@ -426,7 +426,7 @@ function inscribe(id: string, ...supportIds: string[]) {
   const p = w.projectiles[w.projectiles.length - 1];
   p.speed = 170;
   step(w,.04,.01);
-  assert.equal(p.inst.guardRimReduction,6);
+  assert.equal(p.inst.guardRimReduction,4.75);
   assert.equal(shotInst.guardRimReduction,undefined);
   assert.equal(hero.leydenCharges,0);
   step(w,.82,.025);

@@ -16,7 +16,7 @@ exports.inspect = function inspectStatusReleases() {
   __game.devStartRun('warrior'); __game.ui.hideAll(); __game.step(120); __game.hold(true);
   Object.defineProperty(performance, 'now', { value: () => 4200, configurable: true });
   const { releaseWorld, releaseSkill, releaseSkills, releaseSupports, releaseMod, releaseVoice, releaseDefs } = window.releaseInspection;
-  const r = __game.renderer, original = r.ctx, failures = [];
+  const r = __game.renderer, original = r.ctx, camera = r.cam, failures = [];
   const sheet = document.createElement('canvas'); sheet.width = 960; sheet.height = 372;
   const g = sheet.getContext('2d');
   const tile = document.createElement('canvas'); tile.width = 240; tile.height = 150;
@@ -68,6 +68,7 @@ exports.inspect = function inspectStatusReleases() {
       c.save();
       c.translate(120,75);
       const scale = element ? 0.99 : 2;
+      r.cam={x:target.pos.x-120/scale,y:target.pos.y-75/scale};
       c.scale(scale,scale); c.translate(-target.pos.x,-target.pos.y);
       if (!target.dead) r.drawActor(target,w);
       if (kin) r.drawActor(kin,w);
@@ -87,5 +88,5 @@ exports.inspect = function inspectStatusReleases() {
       g.font='15px Verdana'; g.fillStyle='#e8dec9'; g.fillText(label,x+12,y+173,216);
     }
     return {count:samples.length,failures,receipts,samples:sheet.toDataURL(),fatal:__game.crash().fatal};
-  } finally { r.ctx = original; }
+  } finally { r.ctx = original; r.cam = camera; }
 };

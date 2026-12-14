@@ -2,6 +2,8 @@ import { SKILL_BURSTS, SKILL_BURST_STYLE as C, skillBurstVoice, type BurstMotif,
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { PROJECTILE_BURSTS, projectileBurstVoice, type ProjectileBurstProfile } from '../../data/projectileBursts';
 import { drawProjectileRupture } from './projectileRupture';
+import { SKILL_MATERIALS } from '../../data/skillMaterials';
+import { fillStencil, stencil, strokeStencil } from './skillStencil';
 import { drawBeastPrint } from './beastTracks';
 import { traceFlashFigure } from './aoeTrace';
 import { hash01, shade, withAlpha } from './color';
@@ -11,128 +13,31 @@ const TAU = Math.PI * 2;
 /** Small reusable material marks, painted in a radial local frame. No text,
  * image assets, frame-random particles, or screen-space effects. */
 export function drawSkillMark(ctx: CanvasRenderingContext2D, motif: BurstMotif, s: number, k: number): void {
-  ctx.beginPath();
-  switch (motif) {
-    case 'ice':
-      ctx.moveTo(-s, 0); ctx.lineTo(s, 0);
-      for (const sign of [-1, 1]) {
-        ctx.moveTo(-s * 0.5, sign * s * 0.5); ctx.lineTo(0, 0);
-        ctx.moveTo(0, sign * s * 0.4); ctx.lineTo(s * 0.5, 0);
-      }
-      ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(s * 1.15, 0); ctx.lineTo(s * 0.6, -s * 0.18);
-      ctx.lineTo(s * 0.42, 0); ctx.lineTo(s * 0.6, s * 0.18); ctx.closePath(); ctx.fill();
-      break;
-    case 'flame':
-      ctx.moveTo(-s, 0);
-      ctx.bezierCurveTo(-s * 0.4, -s * 0.9, s * 0.6, -s * 0.55, s * 1.35, -s * (0.1 + k * 0.5));
-      ctx.quadraticCurveTo(s * 0.4, s * 0.05, s * 0.25, s * 0.45);
-      ctx.quadraticCurveTo(-s * 0.5, s * 0.6, -s, 0); ctx.fill();
-      break;
-    case 'cracks':
-      ctx.moveTo(-s * 2, 0); ctx.lineTo(-s * 0.7, s * 0.18);
-      ctx.lineTo(-s * 0.25, -s * 0.25); ctx.lineTo(s * 0.45, s * 0.15); ctx.lineTo(s, -s * 0.08);
-      ctx.moveTo(-s * 0.7, s * 0.18); ctx.lineTo(-s * 0.45, s * 0.65); ctx.lineTo(s * 0.2, s * 0.9);
-      ctx.moveTo(s * 0.45, s * 0.15); ctx.lineTo(s * 0.1, -s * 0.8); ctx.stroke();
-      break;
-    case 'blades':
-      ctx.moveTo(-s, s * 0.15);
-      ctx.quadraticCurveTo(s * 0.1, -s * 1.6, s * 1.35, -s * 0.65);
-      ctx.quadraticCurveTo(s * 0.15, -s * 0.75, -s * 0.45, s * 0.35);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      break;
-    case 'arcs':
-      ctx.moveTo(-s * 0.3, -s);
-      ctx.bezierCurveTo(s * 0.8, -s * 0.5, s * 0.8, s * 0.6, -s * 0.3, s);
-      ctx.moveTo(-s * 0.7, -s * 0.7);
-      ctx.quadraticCurveTo(s * 0.3, 0, -s * 0.7, s * 0.7); ctx.stroke();
-      break;
-    case 'runes':
-      ctx.moveTo(s, 0); ctx.lineTo(0, -s * 0.6); ctx.lineTo(-s, 0);
-      ctx.lineTo(0, s * 0.6); ctx.closePath();
-      ctx.moveTo(0, -s * 0.9); ctx.lineTo(0, s * 0.9); ctx.stroke();
-      break;
-    case 'petals':
-      ctx.moveTo(-s, 0);
-      ctx.bezierCurveTo(-s * 0.4, -s, s * 0.8, -s * 0.65, s, 0);
-      ctx.bezierCurveTo(s * 0.8, s * 0.65, -s * 0.4, s, -s, 0); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s * 0.6, 0); ctx.stroke();
-      break;
-    case 'spores':
-      for (let j = 0; j < 3; j++) {
-        const a = j * TAU / 3, r = s * (0.25 + j * 0.07);
-        ctx.moveTo(Math.cos(a) * s * 0.5 + r, Math.sin(a) * s * 0.5);
-        ctx.arc(Math.cos(a) * s * 0.5, Math.sin(a) * s * 0.5, r, 0, TAU);
-      }
-      ctx.stroke(); break;
-    case 'blood':
-      ctx.moveTo(-s * 1.3, 0);
-      ctx.bezierCurveTo(s * 0.3, -s * 0.55, s, -s * 0.6, s, 0);
-      ctx.bezierCurveTo(s, s * 0.6, s * 0.3, s * 0.55, -s * 1.3, 0); ctx.fill();
-      break;
-    case 'souls':
-      ctx.moveTo(-s * 1.4, -s * 0.4);
-      ctx.bezierCurveTo(-s * 0.2, s * 0.9, s, s * 0.5, s, 0);
-      ctx.bezierCurveTo(s, -s * 0.7, -s * 0.2, -s * 0.5, -s * 1.4, -s * 0.4); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-s * 1.7, -s * 0.65);
-      ctx.quadraticCurveTo(-s * 0.3, s, s * 0.8, s * 0.6); ctx.stroke();
-      break;
-    case 'rays':
-      ctx.moveTo(-s, 0); ctx.lineTo(s, 0);
-      ctx.moveTo(s * 0.2, -s * 0.42); ctx.lineTo(s * 0.2, s * 0.42); ctx.stroke();
-      ctx.beginPath(); ctx.arc(s * 0.2, 0, s * 0.15, 0, TAU); ctx.fill();
-      break;
-    case 'shields':
-      ctx.moveTo(-s * 0.5, -s * 0.65); ctx.lineTo(s * 0.4, -s * 0.65);
-      ctx.quadraticCurveTo(s * 1.1, 0, s * 0.4, s * 0.65); ctx.lineTo(-s * 0.5, s * 0.65);
-      ctx.lineTo(-s * 0.85, 0); ctx.closePath(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-s * 0.45, -s * 0.35); ctx.lineTo(s * 0.15, -s * 0.35);
-      ctx.lineTo(s * 0.45, 0); ctx.lineTo(s * 0.15, s * 0.35); ctx.stroke();
-      break;
-    case 'teeth':
-      ctx.moveTo(-s * 0.8, -s * 0.45); ctx.lineTo(s * 1.2, 0);
-      ctx.lineTo(-s * 0.8, s * 0.45); ctx.lineTo(-s * 0.3, 0); ctx.closePath(); ctx.fill();
-      break;
-    case 'chimes':
-      ctx.ellipse(0, 0, s * 0.28, s * 0.8, 0, 0, TAU);
-      ctx.moveTo(s * 0.5, -s * 0.8); ctx.quadraticCurveTo(s, 0, s * 0.5, s * 0.8);
-      ctx.moveTo(-s * 0.5, -s * 0.6); ctx.quadraticCurveTo(-s * 0.9, 0, -s * 0.5, s * 0.6); ctx.stroke();
-      break;
-    case 'sparks':
-      ctx.moveTo(-s, -s * 0.1); ctx.lineTo(-s * 0.25, -s * 0.5);
-      ctx.lineTo(-s * 0.4, s * 0.15); ctx.lineTo(s * 0.35, -s * 0.18);
-      ctx.lineTo(s * 0.15, s * 0.45); ctx.lineTo(s, 0); ctx.stroke();
-      break;
-    case 'facets':
-      ctx.moveTo(-s,0);ctx.lineTo(-s*.2,-s*.76);ctx.lineTo(s,0);
-      ctx.lineTo(s*.05,s*.67);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.moveTo(-s*.2,-s*.76);ctx.lineTo(s*.16,0);ctx.lineTo(s*.05,s*.67);ctx.stroke();break;
-    case 'rigging':
-      ctx.moveTo(-s,-s*.72);ctx.lineTo(s*.85,-s*.62);
-      ctx.moveTo(-s*.75,-s*.65);ctx.lineTo(-s*.21,s*.26);
-      ctx.lineTo(s*.68,-s*.62);ctx.moveTo(-s*.21,s*.26);ctx.lineTo(s*.22,s*.86);ctx.stroke();
-      ctx.beginPath();ctx.arc(-s*.21,s*.26,s*.22,0,TAU);ctx.fill();break;
-    case 'filings':
-      for(let i=-1;i<=1;i++){ctx.moveTo(-s*.84,s*i*.42);
-        ctx.quadraticCurveTo(-s*.10,s*i*.61,s*(.67+.18*(1-Math.abs(i))),s*i*.19);}
-      ctx.stroke();break;
-    case 'tracks':
-      drawBeastPrint(ctx,0,0,0,s);break;
-    case 'crescent':
-      ctx.moveTo(s*.62,-s*.72);ctx.bezierCurveTo(-s*.98,-s*.94,-s*1.2,s*.61,s*.47,s*.84);
-      ctx.quadraticCurveTo(-s*.49,s*.12,s*.62,-s*.72);ctx.fill();ctx.stroke();break;
-    case 'stoneChips':
-      ctx.moveTo(-s,-s*.19);ctx.lineTo(-s*.37,-s*.63);ctx.lineTo(s*.62,-s*.37);
-      ctx.lineTo(s,s*.14);ctx.lineTo(s*.33,s*.61);ctx.lineTo(-s*.74,s*.48);ctx.closePath();ctx.fill();
-      ctx.moveTo(-s*.37,-s*.63);ctx.lineTo(-s*.09,s*.05);ctx.lineTo(s,s*.14);ctx.stroke();break;
-    case 'steam':
-      for (let j = -1; j <= 1; j++) {
-        ctx.moveTo(-s, j * s * 0.45);
-        ctx.bezierCurveTo(-s * 0.3, (j - 0.7) * s * 0.45,
-          s * 0.3, (j + 0.7) * s * 0.45, s, j * s * 0.45);
-      }
-      ctx.stroke(); break;
+  if (s <= 0) return;
+  if (motif === 'tracks') {
+    drawBeastPrint(ctx, 0, 0, 0, s);
+    return;
   }
+  const cut = SKILL_MATERIALS[motif];
+  if (!cut) return;
+  // Inherit both live pigments (including their opacity). A constant white
+  // highlight would outlive fading shots and spoil dark outline passes.
+  ctx.save();
+  const flex = cut.flex ? cut.flex * Math.sin(k * TAU) : 0;
+  ctx.transform(s / 10, flex * s / 10, 0, s / 10, 0, 0);
+  // Reduce fine linework below combat zoom and on uncached canvas pens.
+  const fine = s >= 2.5 && typeof Path2D !== 'undefined';
+  const body = stencil(ctx, fine ? cut.body : cut.small);
+  fillStencil(ctx, body,'evenodd');
+  ctx.lineWidth = Math.min(2.3, Math.max(.55, ctx.lineWidth * 5 / s));
+  ctx.lineJoin = 'round';
+  strokeStencil(ctx, body);
+  if (fine) {
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.globalAlpha *= .77 + .23 * Math.cos(TAU * k);
+    fillStencil(ctx, stencil(ctx, cut.light));
+  }
+  ctx.restore();
 }
 
 /** Real hit shape and circular safe center are intersected separately: using

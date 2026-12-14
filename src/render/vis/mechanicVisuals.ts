@@ -80,7 +80,7 @@ export function drawMechanicLink(ctx: CanvasRenderingContext2D, kind: MechanicLi
   ctx.globalAlpha *= Math.min(1, remaining * 4);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if ('form' in style) {
-    drawPillarLink(ctx, style.form, length, t, color);
+    drawPillarLink(ctx, style.form, length, t, color, style.accent);
     ctx.restore(); return;
   }
   ctx.beginPath(); ctx.moveTo(0,0);
@@ -97,7 +97,9 @@ export function drawMechanicLink(ctx: CanvasRenderingContext2D, kind: MechanicLi
     }
     for (let i=0;i<3;i++) {
       const x = length * (1 - ((t+i/3)%1)), tooth = Math.min(5,length*.07);
-      ctx.beginPath(); ctx.moveTo(x+tooth,-tooth); ctx.lineTo(x,0); ctx.lineTo(x+tooth,tooth); ctx.stroke();
+      ctx.save(); ctx.translate(x,0); ctx.rotate(Math.PI);
+      ctx.fillStyle = color; ctx.lineWidth = 1.35;
+      drawSkillMark(ctx, 'teeth', tooth*1.25, t); ctx.restore();
     }
   } else {
     for (let i=0;i<4;i++) {

@@ -58,6 +58,14 @@ export const REMNANT_KINDS: Record<string, RemnantKindDef> = {
     id: 'rage', label: 'Rage', color: '#e04030', groundMark: 'teeth', cue: { profile: 'blood' },
     charge: { charge: 'rage', amount: 2, max: 10 },
   },
+  // The BLOODBOILER mote (Rage Remnant): stacks Boiling Blood up to 4; at 4 stacks pays 8% current Life to erupt a crimson nova.
+  bloodboiler: {
+    id: 'bloodboiler', label: 'Bloodboiler', color: '#dc2626', groundMark: 'teeth', cue: { profile: 'blood' },
+    buff: {
+      type: 'buff', id: 'boiling_blood', duration: 12, maxStacks: 4,
+      mods: [mod('attackSpeed', 'increased', 0.03)],
+    },
+  },
 };
 
 // Register a generated `remnantDrop_<id>` CHANCE stat per kind, mirroring

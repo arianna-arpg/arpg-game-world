@@ -1501,8 +1501,12 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
   // comboRepeated always armed under the mono-diet solo pilot.)
   {
     note: 'movement-speed payload is POSITIONAL — the parked duel fingerprint reads combat channels only',
-    when: (_def, sup) => supModsStat(sup, ['castMobility'])
+    when: (_def, sup) => supModsStat(sup, ['castMobility', 'pursuitHaste'])
       || (sup.selfStack !== undefined && sup.selfStack.mods.every(m => m.stat === 'moveSpeed')),
+  },
+  {
+    note: 'enemy-telegraph brawler payload (telegraphBrawler) — the passive training dummy never winds up casts or telegraphs',
+    when: (def, sup) => supModsStat(sup, ['telegraphBrawler']) && probeKindFor(def, sup).kind === 'dummy',
   },
   {
     // Ravening's shape: the graft drinks a charge the rig never banks.
@@ -1536,7 +1540,38 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
   },
   {
     note: 'ply-rend needs COUNT-DURABLE (plied) bodies — the probe fields none',
-    when: (_def, sup) => supModsStat(sup, ['plyRend']),
+    when: (_def, sup) => supModsStat(sup, ['plyRend', 'exterminatorSplash']),
+  },
+  {
+    note: 'sibling-flight tether (projLinkTether) links two simultaneously active projectiles of the same art — fast single-shot hosts finish each flight before the next press launches unless paired with multi-projectile',
+    when: (_def, sup) => supModsStat(sup, ['projLinkTether']),
+  },
+  {
+    note: 'crosswind orthogonal laser (crosswindLaser) fires laterally at 0.22s+ in flight — point-blank fast flights strike and terminate on the single centered dummy before 0.22s',
+    when: (def, sup) => supModsStat(sup, ['crosswindLaser']) && probeKindFor(def, sup).kind === 'dummy',
+  },
+  {
+    note: 'slow-weather attachment cloud (slowWeatherBurst) requires a separate strike or brittle-object break after latching — non-striking conjure hosts field no strike in a solo probe',
+    when: (_def, sup) => supModsStat(sup, ['slowWeatherBurst']),
+  },
+  {
+    note: 'living-missile radial shrapnel ring fires outward from the grabbed/thrown body onto surrounding foes — single-dummy probes field no bystanders',
+    when: (def, sup) => supModsStat(sup, ['livingMissileRing']) && probeKindFor(def, sup).kind === 'dummy',
+  },
+  {
+    note: 'provocation secondary-bar shred (provocationShieldMore) amplifies damage only against Taunted enemies wearing non-Life defense pools — passive dummy has no secondary bars',
+    when: (_def, sup) => supModsStat(sup, ['provocationShieldMore']),
+  },
+  {
+    note: 'aggravate / wound-worrier /off-balance / blind / scent-drawn / mirror-coating / minion-cohort / possession-barrier mechanics require active enemy bleeding, evasion/sight, or multi-body/cross-bar conditions absent on the solo dummy',
+    when: (_def, sup) => supModsStat(sup, [
+      'apply_aggravated', 'hemorrhageOnBleed', 'offBalanceWeightSap', 'apply_blind', 'apply_scent_drawn',
+      'hallowedConsumeBurst', 'sunbakedPaneDamage', 'finalBloomChance', 'minionFocusTaunted',
+      'minionCohortEqualize', 'minionRecoupPct', 'companionReviveRegenPct', 'domeDeflectIcd',
+      'crystalCisternDmg', 'heldNoteDmg', 'countermelodyMore', 'resonantBellowDmg', 'exertingBellowMore',
+      'borrowedHasteShave', 'hastenedUnwindSpeed', 'ironTranceHp', 'longCommunionDrainScale',
+      'feralMomentumHeal', 'wildResilienceSiphon', 'keenStudyCd',
+    ]),
   },
   {
     note: "'regicide' needs EMPOWERED victims (magic/rare/champion/crowned) — the probe pack spawns unpromoted",
@@ -1551,12 +1586,13 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
     // nerve frays → quailbane prices the collapse — is pinned end-to-end
     // in balance/probe_pack.ts against live matron courts and wounded
     // cravens.
-    note: "'bondbreaker' needs a victim WEARING a warden's bond — probe bodies spawn without kin adjacency, so no bond ever holds; the arming path is pinned in probe_pack",
-    when: (_def, sup) => supModsStat(sup, ['bondbreaker']),
+    note: "'bondbreaker' needs a victim WEARING a warden's bond or enemy buff/enrage — probe bodies spawn unbuffed without kin adjacency",
+    when: (_def, sup) => supModsStat(sup, ['bondbreaker', 'bondbreakerStrip']),
   },
   {
-    note: "'quailbane' needs a victim whose NERVE has frayed (morale terms under pressure) — probe bodies author no morale and read the brave default; the arming path is pinned in probe_pack",
-    when: (_def, sup) => supModsStat(sup, ['quailbane']),
+    note: "'quailbane' needs a victim whose NERVE has frayed or neighboring fodder within 110u to scatter — single-dummy probes field one body",
+    when: (def, sup) => supModsStat(sup, ['quailbane'])
+      || (supModsStat(sup, ['quailScatter']) && probeKindFor(def, sup).kind === 'dummy'),
   },
   {
     // 2026-07-24 (the grab support round, the iron_grip|seize row's truth):
@@ -1587,7 +1623,7 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
   },
   {
     note: "'uprooter' needs a victim wearing a GROUND CLAIM it is standing off (MonsterDef.rooted) — probe bodies author no claims; the arming path is pinned in probe_spent",
-    when: (_def, sup) => supModsStat(sup, ['uprooter']),
+    when: (_def, sup) => supModsStat(sup, ['uprooter', 'uprooterDot']),
   },
   {
     note: "'limbreaver' reads a composite monster's PARTS — no composite spawns in probes",
@@ -1739,6 +1775,16 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
     when: (def, sup) => def.delivery.type === 'projectile'
       && supModsStat(sup, ['projFrameBounce']),
   },
+  {
+    note: 'contextual Wave-D mechanics (projectile-off-projectile ricochet, external-Fury bleed loop, secondary defense aura recovery, threat-swap counter, out-of-combat ringing gauge, damp puddle/mote/remnant pickup blasts, ablative construct wax shell) require multi-entity or pickup/aggro interactions outside a static single-dummy probe',
+    when: (_def, sup) => supModsStat(sup, [
+      'projRicochetCount', 'reserveCdrBonus', 'bloodletterBleedPerFury', 'bloodletterFuryOnBleedHit',
+      'auraSecondaryRecovery', 'overhealCapPct', 'healChainRetention', 'clamorSwapDr', 'clamorSwapMore',
+      'ringingGaugeDmg', 'vaporizePuddleChance', 'mineralTuningConvert', 'gutterglowHitChance', 'gutterglowBurnDps',
+      'remnantConduitDmg', 'remnantHitDropBonus', 'bulwarkPulseDmg', 'bulwarkPulseArmorPct',
+      'rageRemnantNovaDmg', 'rageRemnantLifeScale', 'waxyShellArmor', 'waxyShellShrapnel',
+    ]),
+  },
 ];
 
 /** Every payload-bearing lane of the gem is condition-gated on the given
@@ -1805,6 +1851,7 @@ export function supVictimStatusScope(sup: SupportDef): Set<string> | null {
   for (const m of units) {
     const tagged = (m.tags ?? []).filter(t => t.startsWith('vs:')).map(t => t.slice('vs:'.length));
     const gates = tagged.length ? tagged
+      : m.stat === 'opportunistStrike' ? ['hardCC']
       : m.stat.startsWith('proc_') ? (PROCS[m.stat.slice('proc_'.length)]?.vs ?? []) : [];
     if (!gates.length) return null;
     for (const g of gates) {

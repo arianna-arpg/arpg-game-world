@@ -4,7 +4,7 @@ import type { Actor } from './actor';
 import { noteSupportFired } from './supportPresentation';
 import type { MagneticMark } from './magneticField';
 import { fieldFootprint, type Meridian } from './meridian';
-import { AOE_SHAPE, hostSockets, makeSkillInstance, type SkillDef, type SkillInstance, type SupportInstance } from './skills';
+import { AOE_SHAPE, grantedTags, hostSockets, instanceMods, makeSkillInstance, skillContextTags, type SkillDef, type SkillInstance, type SupportInstance } from './skills';
 import type { DamageType } from './stats';
 import type { World, Projectile } from './world';
 
@@ -68,11 +68,12 @@ export class CelestialInscriptions {
       this.rolls.add(channel);
     }
     if (!chance(.3)) return;
-    noteSupportFired(inst, [gem.def.id], this.world.time);
     const star = makeSkillInstance(starDef, 1, 0), side = chance(.5) ? 1 : -1;
-    this.world.spawnProjectile(caster, star, caster.pos, facing + Math.PI, { tier, depth: 1, flat: { lightning: 4 + 2 * gem.level } });
+    const bonusLvl = Math.max(0, gem.level - 1);
+    this.world.spawnProjectile(caster, star, caster.pos, facing + Math.PI, { tier, depth: 1, flat: { lightning: 4.5 + 0.7 * Math.max(1, caster.level) + 1.5 * bonusLvl } });
     const p = this.world.projectiles.at(-1);
     if (p?.inst === star) {
+      noteSupportFired(inst, [gem.def.id], this.world.time, caster);
       p.pierce = p.chains = p.forks = 0;
       this.hooks.set(p, { facing, side });
     }
@@ -141,8 +142,10 @@ export class CelestialInscriptions {
         fast.pos = { ...pair.center }; fast.anchor = { ...fast.pos };
         fast.radius *= 1.5;
         if (fast.radius0) fast.radius0 *= 1.5;
-        fast.mult *= 1.35;
-        noteSupportFired(fast.inst, ['bimetallic_coil'], this.world.time);
+        const fTags = skillContextTags(fast.inst, grantedTags(fast.inst));
+        const fExtra = instanceMods(fast.inst);
+        fast.mult *= fast.caster.sheet.get('colliderFusionMult', fTags, fExtra);
+        noteSupportFired(fast.inst, ['bimetallic_coil'], this.world.time, {pos:fast.pos,tier:fast.tier??fast.caster.tier});
         const foes = this.world.celestial.starTargets(fast.caster, fast.pos, fast.tier ?? fast.caster.tier, 260);
         if (foes.length) fast.dir = fast.guideDir = angleTo(fast.pos, foes[Math.floor(rand(0, foes.length))].pos);
         fast.traveled = 0; fast.age = 0;
@@ -213,8 +216,8 @@ export class CelestialInscriptions {
           if (pointSegDist(0, 0, from.x - prior.x, from.y - prior.y, foe.pos.x - point.x, foe.pos.y - point.y) > r
             || !this.world.lineOfFire(b.rim.pos, point, b.tier)) continue;
           b.regrow[k] = now + 2;
-          noteSupportFired(b.inst, ['diamond_ring_corona'], now);
-          this.world.compassHit(foe, b.caster, 3 + b.level, b.type, "Baily's Corona");
+          noteSupportFired(b.inst, ['diamond_ring_corona'], now, {pos:point,tier:b.tier});
+          this.world.compassHit(foe, b.caster, 3 + 0.45 * Math.max(1, b.caster.level) + Math.max(0, b.level - 1), b.type, "Baily's Corona");
           this.world.flashes.push({ pos: { ...point }, radius: 7, fx: mechanicBurst('syzygyCorona'), color: '#fff1aa', life: .18, maxLife: .18, recoveryCueTier: b.tier });
         }
       }

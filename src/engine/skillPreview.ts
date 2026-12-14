@@ -37,7 +37,7 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, hostSockets, instanceAmalgam, instanceArmature, instanceCaparison, instanceCastMode, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceCultivar, instanceCurseField, instanceDischarge, instanceEffects, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instanceLeyden, instanceOptic, instanceOvercharge, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceStrikeTimings, instanceSyzygy, instanceTelluric, instanceTemporalAnchor, instanceTreeOver, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, instanceWrit, poolReadOf, poolVentRead, SUPPORT_MECHANISMS, UNLEASH_CFG, type ConduitPool, type Delivery } from './skills';
+import { CAST_TIMING, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, hostSockets, instanceAmalgam, instanceArmature, instanceBaseUseTime, instanceCaparison, instanceCastMode, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceCultivar, instanceCurseField, instanceDischarge, instanceEffects, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instanceLeyden, instanceOptic, instanceOvercharge, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceSideFeasts, instanceStrikeTimings, instanceSyzygy, instanceTelluric, instanceTemporalAnchor, instanceTreeOver, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, instanceWrit, poolReadOf, poolVentRead, SUPPORT_MECHANISMS, UNLEASH_CFG, type ConduitPool, type Delivery } from './skills';
 import { FOG_BANKS } from './fog';
 import { shoveAuthority } from './mass';
 import { FOURTH_WALL_CFG } from './fourthwall';
@@ -302,10 +302,16 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const parts: string[] = [];
     if (cost.mana > 0) parts.push(`${cost.mana} mana`);
     if (cost.life > 0) parts.push(`${cost.life} life`);
-    push('cost', ['rule/skillCost'], 'Cost', parts.join(' + '));
+    const costNote = cost.esShare && cost.mana > 0
+      ? `up to ${pct(cost.esShare)} mana paid from Ward / Energy Shield first`
+      : undefined;
+    push('cost', ['rule/skillCost', ...(cost.esShare ? ['stat/costToEsShare'] : [])] as [string, ...string[]], 'Cost', parts.join(' + '), 'headline', costNote);
   }
-  const cc = instanceChargeCost(inst);
-  if (cc) {
+  const allChargeCosts = [
+    ...(instanceChargeCost(inst) ? [instanceChargeCost(inst)!] : []),
+    ...instanceSideFeasts(inst),
+  ];
+  allChargeCosts.forEach((cc, cci) => {
     const cName = chargeSingularLabel(cc.charge);
     const ccAmt = cc.amount === 'all'
       ? `All ${cName} charges${cc.optional ? ' (optional)' : ''}`
@@ -317,8 +323,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const ccTopics: [string, ...string[]] = CHARGE_DEFS[cc.charge]
       ? ['charge/' + cc.charge, 'stat/chargeCap_' + cc.charge, 'stat/chargeCap', 'stat/damage']
       : ['stat/chargeCap', 'stat/damage'];
-    push('chargeCost', ccTopics, 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
-  }
+    push(cci === 0 ? 'chargeCost' : `chargeCost_${cci}`, ccTopics, 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
+  });
   const gSpec = caster.gaugeSpecOf(inst);
   const gEff = caster.gaugeEff(inst);
   if (gSpec && gEff) {
@@ -394,27 +400,30 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       .map(delay => delay === 0 ? 'Immediately on cast' : `${secs(delay)} after cast starts`).join(' · '),
     'detail', 'The throw completes after windup.');
   if (trigger?.on === 'meleeHit') push('trigger', ['rule/meleeRelease'], 'Release', 'Next landed melee attack', 'headline', 'Toggle on to arm; pays this art’s cost each release.');
-  const triggered = !!trigger && def.useTime <= instanceTriggerLimit(inst);
+  const baseUse = instanceBaseUseTime(inst);
+  const triggered = !!trigger && baseUse <= instanceTriggerLimit(inst);
   const gc = !triggered ? gatheredCast(inst) : undefined;
   const oc = !triggered && !gc && !guardCast ? instanceOvercharge(inst) : undefined;
   const castTime = caster.skillUseTime(inst);
   const stamped = skillCooldownSeconds(caster, inst);
   const cd = stamped > 0 ? stamped / caster.cooldownTickRate(def.id) : 0;
   if (gc) {
-    const fillSec = Math.max(0.5, def.useTime * (gc.premium ?? 1.5))
+    const fillSec = Math.max(0.5, baseUse * (gc.premium ?? 1.5))
       / (caster.speedFactor(inst) * Math.max(0.1, get('brimFill')));
     const bPow = get('brimPower');
     push('gatherTime', [speedTopic, 'stat/brimFill'], 'Full gather time', secs(fillSec), 'headline',
       `${pct((gc.minScale ?? 0.25) * bPow)}–${pct((gc.maxScale ?? 1) * bPow)} release power`);
-  } else if (def.useTime > 0 && !replenishing && !triggered && !cfAura) {
+  } else if (baseUse > 0 && !replenishing && !triggered && !cfAura) {
     const speed = caster.speedFactor(inst);
-    const baseUseTime = d.type === 'summon' ? d.arts?.summonTime ?? def.useTime : def.useTime;
+    const baseUseTime = d.type === 'summon' && d.arts?.summonTime !== undefined
+      ? Math.max(0, d.arts.summonTime + get('addedCastTime'))
+      : baseUse;
     push('castTime', [speedTopic], tags.has('attack') ? 'Attack time' : 'Cast time',
       secs(castTime), 'headline',
       Math.abs(speed - 1) > 0.005 ? `base ${secs(baseUseTime)}` : undefined);
   }
   if (oc) {
-    const stageSec = Math.max(0.2, Math.max(oc.time, def.useTime) / (caster.speedFactor(inst) * get('stageProgressRate')));
+    const stageSec = Math.max(0.2, Math.max(oc.time, baseUse) / (caster.speedFactor(inst) * get('stageProgressRate')));
     const maxSt = overchargeStageCap(caster, oc, tags, extra);
     push('overchargeStages', ['stat/overchargeStages', speedTopic], 'Overcharge stages',
       `Up to ${maxSt} (${secs(stageSec)} each)`, 'headline',
@@ -637,8 +646,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       'Beam geometry', `${Math.round(d.range * get('aoeRadius'))} reach · ${Math.round(d.arcDeg)}° arc`, 'headline', turnNote);
   }
   if (d.type === 'dash') {
+    const phases = d.phase || get('terminalPhaseShock') > 0 || get('phasing') > 0;
     push('dashDistance', ['stat/moveSpeed', 'stat/aoeRadius'], 'Dash distance', String(Math.round(d.distance)), 'headline',
-      d.phase ? `phases through foes · width ${Math.round(d.width * get('aoeRadius'))}` : `width ${Math.round(d.width * get('aoeRadius'))}`);
+      phases ? `phases through foes · width ${Math.round(d.width * get('aoeRadius'))}` : `width ${Math.round(d.width * get('aoeRadius'))}`);
     if (d.decoyDuration) {
       push('dashDecoy', ['stat/effectDuration'], 'Taunting decoy', secs(d.decoyDuration * durScale), 'headline');
     }
@@ -665,7 +675,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         Math.abs(durScale - 1) > 0.005 ? `base ${secs(d.duration)}` : undefined);
     }
     if (d.shellGuard) {
-      const sMax = Math.round(d.shellGuard.max * get('guardStrength'));
+      const sMax = Math.round(d.shellGuard.max * get('guardStrength') * get('artPotency'));
       push('auraShellGuard', ['rule/shellGuard', 'stat/guardStrength'], 'Carapace shell',
         `${sMax} (${d.shellGuard.arcDeg ?? 180}° ${d.shellGuard.side ?? 'rear'})`, 'headline',
         `recharges after ${secs(d.shellGuard.regenDelay ?? 3)}`);
@@ -691,10 +701,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         push('channelMaxHold', ['stat/effectDuration', speedTopic], 'Max channel hold', secs(chSpec.maxHold * durScale), 'headline',
           chSpec.move === 'immobile' ? 'stationary' : chSpec.move === 'slowed' ? `${pct(chSpec.moveFactor ?? 0.5)} move speed` : 'full move speed');
       }
-      if (chSpec.ramp && chSpec.ramp.max > 0) {
-        const maxRampBonus = chSpec.ramp.max + (get('channelRamp') > 0 ? 1.5 : 0);
-        push('channelRamp', [speedTopic, 'stat/damage'], 'Channel ramp', `Up to +${pct(maxRampBonus)} more`, 'headline',
-          chSpec.ramp.curve && chSpec.ramp.curve !== 'linear' ? `${chSpec.ramp.curve} growth` : `+${pct(chSpec.ramp.per)}/s held`);
+      const rampStatBonus = get('channelRamp') > 0 ? get('channelRamp') * get('channelRampMaxTime') : 0;
+      if ((chSpec.ramp && chSpec.ramp.max > 0) || rampStatBonus > 0) {
+        const maxRampBonus = (chSpec.ramp?.max ?? 0) + rampStatBonus;
+        const perSec = (chSpec.ramp?.per ?? 0) + (get('channelRamp') > 0 ? get('channelRamp') : 0);
+        push('channelRamp', [speedTopic, 'stat/damage', ...(rampStatBonus > 0 ? ['stat/channelRamp', 'stat/channelRampMaxTime'] : [])] as [string, ...string[]], 'Channel ramp', `Up to +${pct(maxRampBonus)} more`, 'headline',
+          chSpec.ramp?.curve && chSpec.ramp.curve !== 'linear' ? `${chSpec.ramp.curve} growth` : `+${pct(perSec)}/s held`);
       }
       if (chSpec.release?.dmgRamp) {
         push('channelRelease', ['stat/damage', ...(chSpec.release.aoeRamp ? ['stat/aoeRadius'] : [])] as [string, ...string[]],
@@ -1562,7 +1574,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const rBase = fx.amount
         + (fx.amountPerLevel ?? 0) * Math.max(0, effectiveSkillLevel(inst) - 1)
         + rPct * maxPool;
-      const rTotal = rBase * get('restorePower') * (fx.lane ? get('pourPower_' + fx.lane) : 1);
+      const rTotal = rBase * get('restorePower') * get('artPotency') * (fx.lane ? get('pourPower_' + fx.lane) : 1);
       const rDur = Math.max(0.2, fx.duration * durScale);
       const resLabel = fx.resource === 'es' ? 'energy shield' : fx.resource;
       const oh = fx.resource === 'life' ? get('overheal') : 0;
@@ -1666,7 +1678,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const extraNotes: string[] = [`${shatterDmg} ${fx.damageType} shatter (${sRad} radius)`];
       const cageMechs: [string, ...string[]] = ['rule/glassCage', 'status/glassbound', 'stat/absorbPower', 'stat/aoeRadius'];
       if (fx.shatterHealPct) {
-        extraNotes.push(`heals ${pct(fx.shatterHealPct * get('healPower'))} max life`);
+        extraNotes.push(`heals ${pct(fx.shatterHealPct * get('healPower') * get('artPotency'))} max life`);
         cageMechs.push('stat/healPower');
       }
       if (fx.shatterLitePour) extraNotes.push(`pours ${fx.shatterLitePour.count[0]}–${fx.shatterLitePour.count[1]} ${MONSTERS[fx.shatterLitePour.monsterId]?.name ?? fx.shatterLitePour.monsterId}`);
@@ -1680,7 +1692,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
       if (fx.pullRadius) gNotes.push(`pulls within ${Math.round(fx.pullRadius * get('aoeRadius'))}`);
       if (fx.healAlliesPct) {
-        gNotes.push(`heals ${pct(fx.healAlliesPct * get('healPower'))} max life`);
+        gNotes.push(`heals ${pct(fx.healAlliesPct * get('healPower') * get('artPotency'))} max life`);
         gMechs.push('stat/healPower');
       }
       push('gestaltConduct', gMechs, 'Gestalt array',
@@ -1706,7 +1718,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
       if (mergedG.pullRadius) gNotes.push(`pulls within ${Math.round(mergedG.pullRadius * get('aoeRadius'))}`);
       if (mergedG.healAlliesPct) {
-        gNotes.push(`heals ${pct(mergedG.healAlliesPct * get('healPower'))} max life`);
+        gNotes.push(`heals ${pct(mergedG.healAlliesPct * get('healPower') * get('artPotency'))} max life`);
         gMechs.push('stat/healPower');
       }
       push('gestaltConduct', gMechs, 'Gestalt array',
@@ -1845,7 +1857,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const instant = castTime <= CAST_TIMING.instantThreshold;
       const windup = instant ? 0 : Math.max(CAST_TIMING.minBar, castTime);
       const lock = instant ? CAST_TIMING.afterInstant : CAST_TIMING.afterBar;
-      cycle = def.cooldownAt === 'press' ? Math.max(windup + lock, def.cooldown > 0 ? cd : 0)
+      cycle = def.cooldownAt === 'press' ? Math.max(windup + lock, cd > 0 ? cd : 0)
         : windup + Math.max(lock, cd);
     } else if (mode === 'channel' && get('channelPersist') <= 0) {
       const ch = instanceChannel(inst);

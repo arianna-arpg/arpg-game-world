@@ -1974,10 +1974,10 @@ export const SKILLS: Record<string, SkillDef> = {
   // the banked uses of the HOST skill pay for it — three casts, one nova.
   verdict_release: {
     id: 'verdict_release', name: 'Verdict',
-    description: "Spend 3 Verdict charges to release a free consecrated nova of fire damage around you.",
+    description: "Spend 3 Verdict charges to release a free consecrated nova of character-level-scaling fire damage around you.",
     tags: ['spell', 'fire', 'aoe', 'instant'], color: '#e8d44a',
     manaCost: 0, cooldown: 0, useTime: 0,
-    baseDamage: { fire: [22, 34] },
+    baseDamage: { fire: [13, 13] },
     gate: { charge: { id: 'verdict', amount: 3 } },
     chargeCost: { charge: 'verdict', amount: 'all' },
     delivery: { type: 'nova', radius: 92 },
@@ -9486,13 +9486,13 @@ export const SKILLS: Record<string, SkillDef> = {
 
   chaser_edge: {
     id: 'chaser_edge', name: 'Chaser', noDrop: true,
-    description: "Gain 18% increased attack and cast speed for 3 seconds.",
+    description: "Gain 14% increased attack and cast speed for 3 seconds.",
     tags: ['buff', 'duration'], color: '#e8c878',
     manaCost: 0, cooldown: 0, useTime: 0,
     delivery: { type: 'self' },
     effects: [{
       type: 'buff', id: 'chaser_edge', duration: 3,
-      mods: [mod('attackSpeed', 'increased', 0.18), mod('castSpeed', 'increased', 0.18)],
+      mods: [mod('attackSpeed', 'increased', 0.14), mod('castSpeed', 'increased', 0.14)],
     }],
   },
 
@@ -9884,20 +9884,20 @@ export const SKILLS: Record<string, SkillDef> = {
 
   command_detonate: {
     id: 'command_detonate', name: 'Self-Destruct', noDrop: true,
-    description: "Order all of your resummonable minions to detonate, dealing 80% of each minion's maximum life as area damage.",
+    description: "Order all of your resummonable minions to detonate, dealing 45% of each minion's maximum life as area damage.",
     tags: ['spell', 'minion', 'instant'], color: '#e86848',
     manaCost: 0, cooldown: 4, useTime: 0,
     delivery: { type: 'self' },
-    effects: [{ type: 'detonateMinions', fraction: 0.8 }],
+    effects: [{ type: 'detonateMinions', fraction: 0.45 }],
   },
 
   shatter_totem: {
     id: 'shatter_totem', name: 'Shatterrite', noDrop: true,
-    description: "Detonate all of your active constructs, each dealing 120% of its maximum life as physical damage in an area around itself.",
+    description: "Detonate all of your active constructs, each dealing character-level-scaling flat physical damage in an area around itself (with 50% diminishing overlap on secondary constructs).",
     tags: ['spell', 'physical', 'aoe', 'instant'], color: '#c8a878',
     manaCost: 0, cooldown: 3, useTime: 0,
     delivery: { type: 'self' },
-    effects: [{ type: 'shatterConstructs', fraction: 1.2, radius: 74 }],
+    effects: [{ type: 'shatterConstructs', fraction: 0.45, radius: 74 }],
   },
 
   // ======================= Status puppeteering ==============================

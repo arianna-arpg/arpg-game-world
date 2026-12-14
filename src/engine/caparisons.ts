@@ -7,8 +7,9 @@ export const HOWDAH_REINS = { pace: 0.72, turn: 1.45, accelerate: 1.2, brake: 1.
 export type ReinsProfile = typeof COURSER_REINS;
 export const SADDLE_INK = {
   woundShare: .1, platedCapacity: .8, revivalRide: 4.5, rowelWindow: 3,
-  boltChance: .25, boltDamage: (level: number) => 6 + 2 * level,
-  caltropDamage: (level: number) => 4 + level,
+  boltChance: .25,
+  boltDamage: (level: number, charLvl = 1) => 6 + 0.9 * Math.max(1, charLvl) + 2 * Math.max(0, level - 1),
+  caltropDamage: (level: number, charLvl = 1) => 3.5 + 0.55 * Math.max(1, charLvl) + 1.5 * Math.max(0, level - 1),
 } as const;
 
 export const CAPARISON_CFG = {

@@ -1,6 +1,9 @@
+import { activeCombatCue, drawInscriptionMotion } from './vis/inscriptionMotion';
+import { INSCRIPTION_COMBAT_CUES, INSCRIPTION_MOTION_STYLE } from '../data/inscriptionMotion';
+import { drawBarding, drawLeydenOrbit, drawOvercharge } from './vis/actorFittings';
 import { drawWritSeal } from './vis/writSeal';
 import { skyOf } from '../data/zones';
-import { glassFace } from '../engine/optics';
+import { drawFixture, drawPane, drawPrison } from './vis/glassworks';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
@@ -17,7 +20,7 @@ import { DAMAGE_TEXT_CFG, type DamageTextPopup } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
-import { skillBarSupportMarks, supportCaption } from '../engine/supportPresentation';
+import { skillBarSupportMarks, supportCaption, SUPPORT_PULSE_SECONDS } from '../engine/supportPresentation';
 import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
@@ -256,6 +259,8 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
+import { drawMartialMark } from './vis/fieldMarks';
+import type { MagneticMark } from '../engine/magneticField';
 import { drawCompassMark, meridianOutline, shapeMeridian } from './vis/compassInk';
 import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
@@ -1459,7 +1464,12 @@ export class Renderer {
         ctx.globalAlpha *= 1 - .22 * depth;
         this.drawActor(body, world, true);
         ctx.restore();
+        const pane = body.mirrorHeldBy === undefined ? undefined : world.actorById(body.mirrorHeldBy);
+        if (pane?.mirror?.prisoner === body.id && !pane.dead && this.companionCuePointVisible(pane.pos,pane.tier,world))
+          this.drawPrisonGlass(pane, world, depth);
       }
+      this.drawInscriptionEvents(world.player,world);
+      for (const seat of world.seats) if (seat.couch && seat.actor!==world.player) this.drawInscriptionEvents(seat.actor,world);
       const markZScale = this.zoom;
       const canCullMarks = !!(this.canvas && this.cam && markZScale > 0 && this.canvas.width > 0 && this.canvas.height > 0);
       const mShake = Math.abs(world.shake ?? 0);
@@ -1482,87 +1492,12 @@ export class Renderer {
           }
           if (maxX + mExt < mvx0 || minX - mExt > mvx1 || maxY + mExt < mvy0 || minY - mExt > mvy1) continue;
         }
-        ctx.save();
-        ctx.strokeStyle = ctx.fillStyle = mark.color;
-        ctx.beginPath();
-        if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
-          const radius = mark.size!;
-          shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
-          ctx.lineWidth = 1.2;
-          ctx.globalAlpha = .55;
-          ctx.beginPath();
-          this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
-          ctx.stroke();
-          ctx.globalAlpha = .13; ctx.fill();
-          ctx.globalAlpha = 1;
-          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
-            facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
-            exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
-          ctx.restore();
-          continue;
-        }
-        if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
-          drawWritSeal(ctx, mark, world.time);
-          ctx.restore();
-          continue;
-        }
-        if (drawCompassMark(ctx,mark,world.time)) { ctx.restore(); continue; }
-        if (mark.kind === 'field') {
-          ctx.lineWidth = 1.4;
-          for (let i=0;i<3;i++) {
-            const dir = world.time * 1.4 + i * Math.PI * 2/3;
-            ctx.beginPath(); ctx.arc(p.x,p.y,mark.size!,dir,dir+.72); ctx.stroke();
-            ctx.beginPath(); ctx.arc(p.x,p.y,8,dir-.7,dir+.55); ctx.stroke();
-          }
-        } else {
-          ctx.moveTo(p.x,p.y);
-          for (let qi = 1; qi < mark.points.length; qi++) {
-            const q = mark.points[qi];
-            ctx.lineTo(q.x,q.y);
-          }
-          if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
-            ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
-            ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
-            if (mark.kind==='current') {
-              const tip=mark.points[1];
-              ctx.beginPath();ctx.arc(tip.x,tip.y,2.8,0,Math.PI*2);ctx.fill();
-            }
-          } else {
-            ctx.closePath(); ctx.globalAlpha = mark.kind === 'cut' ? .75 : mark.kind === 'material' ? .69 : .18;
-            ctx.fill();
-            if (mark.kind === 'rim') {
-              ctx.globalAlpha=.8; ctx.beginPath();
-              ctx.moveTo(mark.points[1].x,mark.points[1].y); ctx.lineTo(mark.points[2].x,mark.points[2].y); ctx.stroke();
-            }
-          }
-        }
-        ctx.restore();
+        this.drawMagneticMark(mark,world);
       }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
         if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(mark.x, mark.y, mark.radius, mark.facing - mark.arc / 2, mark.facing + mark.arc / 2);
-        if (mark.kind === 'point') {
-          ctx.fillStyle = '#593462';
-          ctx.fill();
-          ctx.lineWidth = 1.8;
-          ctx.strokeStyle = '#fff3a8';
-          ctx.stroke();
-          ctx.fillStyle = '#fff3a8';
-          ctx.fillRect(mark.x - 1, mark.y - 1, 2, 2);
-        } else {
-          ctx.strokeStyle = mark.kind === 'rim' ? 'rgba(157,243,212,.28)' : 'rgba(116,201,204,.35)';
-          ctx.lineWidth = mark.kind === 'rim' ? 5 : 2;
-          ctx.stroke();
-          if (mark.kind === 'rim') {
-            ctx.lineWidth = 1.4;
-            ctx.strokeStyle = '#a8eedc';
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
+        drawMartialMark(ctx,mark,world.time);
       }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
@@ -7275,99 +7210,87 @@ export class Renderer {
   private actorAdornLook?: BodyLook;
   private actorBodyCuesBuf?: StatusBodyCue[];
 
-  private drawGlassFixture(a: Actor, world: World): void {
-    const ctx = this.ctx, g = a.glass;
+  /** Event positions are already resolved by the host. An unlocated pulse
+   * stays on the caster's flank, clear of the aiming point and health bar. */
+  private drawMagneticMark(mark: MagneticMark, world: World): void {
+    const ctx=this.ctx, p=mark.points[0];
     ctx.save();
-    if (a.bankSight) {
-      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1.3; ctx.fillStyle = '#e7ffff';
-      for (const { approach, hit, origin, exit } of a.bankSight) {
-        ctx.beginPath(); ctx.moveTo(approach.x, approach.y); ctx.lineTo(hit.x, hit.y);
-        if (origin) ctx.moveTo(origin.x, origin.y);
-        ctx.lineTo(exit.x, exit.y); ctx.stroke(); ctx.fillRect(hit.x - 1.5, hit.y - 1.5, 3, 3);
-      }
+    ctx.strokeStyle = ctx.fillStyle = mark.color;
+    ctx.beginPath();
+    if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
+      const radius = mark.size!;
+      shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = .55;
+      ctx.beginPath();
+      this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
+      ctx.stroke();
+      ctx.globalAlpha = .13; ctx.fill();
+      ctx.globalAlpha = 1;
+      drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
+        facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+        exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+      ctx.restore();
+      return;
     }
-    if (g?.partner) {
-      ctx.strokeStyle = '#85a7d6'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
-      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(g.partner.x, g.partner.y); ctx.stroke(); ctx.setLineDash([]);
+    if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
+      drawWritSeal(ctx, mark, world.time);
+      ctx.restore();
+      return;
     }
-    if (g?.ember && g.ember.until > world.time) {
-      const e = g.ember, r = 4 + Math.sin(world.time * 10);
-      ctx.save(); ctx.translate(e.pos.x, e.pos.y); ctx.rotate(e.angle);
-      ctx.strokeStyle = '#f09438'; ctx.fillStyle = '#ffde82';
-      ctx.beginPath(); ctx.ellipse(0, 0, r, r + 3, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -2); ctx.lineTo(r, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.restore();
-    }
-    if (g?.face !== undefined) {
-      const { center, span } = glassFace(a.pos, a.radius, g.face);
-      const dull = world.time < (g.dullUntil ?? 0);
-      ctx.translate(center.x, center.y); ctx.rotate(g.face);
-      ctx.strokeStyle = dull ? '#545e65' : '#d5ffff'; ctx.lineWidth = dull ? 2 : 3;
-      ctx.beginPath(); ctx.moveTo(-2,-span); ctx.lineTo(0,-span * .8); ctx.lineTo(0,span * .8); ctx.lineTo(-2,span); ctx.stroke();
-      if (!dull) {
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0,-4); ctx.lineTo(4,0);
-        ctx.lineTo(0,4); ctx.lineTo(-2,0); ctx.closePath(); ctx.fill();
-      }
-    }
+    drawCompassMark(ctx,mark,world.time);
     ctx.restore();
   }
 
-  private drawMirrorPane(a: Actor, world: World): void {
-    const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
-    ctx.save();
-    ctx.translate(a.pos.x, a.pos.y);
-    ctx.rotate(a.facing);
-    ctx.fillStyle = '#16202a';
-    ctx.strokeStyle = a.color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (m.kind === 'prism') {
-      ctx.moveTo(-d, -w); ctx.lineTo(d, 0); ctx.lineTo(-d, w); ctx.closePath();
-    } else if (m.kind === 'lens' || m.kind === 'witness') {
-      ctx.ellipse(0, 0, d, w, 0, 0, Math.PI * 2);
-    } else {
-      ctx.moveTo(-d, -w * .8); ctx.lineTo(-d * .55, -w); ctx.lineTo(d, -w);
-      ctx.lineTo(d, w * .8); ctx.lineTo(d * .55, w); ctx.lineTo(-d, w); ctx.closePath();
-    }
-    ctx.fill(); ctx.stroke(); ctx.clip();
-    ctx.globalAlpha *= .35;
-    ctx.fillStyle = a.color;
-    ctx.fillRect(-d, -w, d * .55, w * 2);
-    ctx.globalAlpha /= .35;
-    ctx.lineWidth = 1.3;
-    if (m.prisoner !== undefined) {
-      const depth = world.actorById(m.prisoner)?.mirrorDepth ?? 0;
-      ctx.save(); ctx.globalAlpha *= .16 + .42 * depth; ctx.strokeStyle = '#e6f6ff';
-      for (const sign of [-1,1]) {
-        ctx.beginPath(); ctx.ellipse(0,0,d*.8,w*.85,0,sign*Math.PI/2-.7,sign*Math.PI/2+.7); ctx.stroke();
+  private drawInscriptionEvents(actor: Actor, world: World): void {
+    if (actor.dead || actor.downed) return;
+    const cfg=INSCRIPTION_MOTION_STYLE, ctx=this.ctx;
+    // Avoid a second hotbar/census lookup during ordinary movement.
+    if (!actor.supportPresentation) {
+      let live=false;
+      for (const skill of actor.skills) {
+        const pulses=skill?.state?.supportPulses;
+        if (pulses) for (const id in pulses) {
+          const age=world.time-pulses[id].at;
+          if (age>=0 && age<SUPPORT_PULSE_SECONDS && INSCRIPTION_COMBAT_CUES.has(id)) { live=true; break; }
+        }
+        if (live) break;
       }
+      if (!live) return;
+    }
+    const shown:{x:number;y:number}[]=[];
+    for (const row of skillBarSupportMarks(world,actor)) for (const mark of row) {
+      const p=activeCombatCue(mark,world.time);
+      if (!p) continue;
+      const fixed=p.x!==undefined && p.y!==undefined && p.tier!==undefined;
+      const pt=fixed ? {x:p.x!,y:p.y!} : actor.pos;
+      if (!this.companionCuePointVisible(pt,p.tier??actor.tier,world)) continue;
+      const reach=actor.radius+cfg.offset;
+      let x=fixed?pt.x:pt.x+(shown.length%2===0?-reach:reach);
+      const y=fixed?pt.y-cfg.offset:pt.y+(shown.length>1?cfg.offset:-cfg.offset);
+      // Spread simultaneous pulses just enough to separate their silhouettes.
+      const space=cfg.size*2.35, origin=x;
+      for (let n=0;n<shown.length*2;n++) {
+        if (!shown.some(c=>Math.abs(c.x-x)<space-.01 && Math.abs(c.y-y)<space)) break;
+        x=origin+(n%2===0?-1:1)*Math.ceil((n+1)/2)*space;
+      }
+      ctx.save(); ctx.translate(x,y);
+      if (drawInscriptionMotion(ctx,mark,world.time,cfg.size,false)) shown.push({x,y});
       ctx.restore();
+      if (shown.length>=cfg.maxWorldCues) return;
     }
-    if (m.kind === 'prism') {
-      for (const [i, tint] of ['#ffb875', '#a9dce7', '#dcafff'].entries()) {
-        ctx.strokeStyle = tint; ctx.beginPath(); ctx.moveTo(-d, (i - 1) * w * .6); ctx.lineTo(d, 0); ctx.stroke();
-      }
-    } else if (m.kind === 'lens') {
-      for (const offset of [0, .5]) {
-        const t = (world.time * .7 + offset) % 1;
-        ctx.beginPath(); ctx.ellipse(0, 0, d * (.17 + .8*t), w * (.17 + .8*t), 0, 0, Math.PI*2); ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(d * .25, -w * .22); ctx.lineTo(d * .86, 0); ctx.lineTo(d * .25, w * .22); ctx.stroke();
-    } else if (m.kind === 'witness') {
-      ctx.beginPath(); ctx.ellipse(0, 0, d*.65, w*.3, 0, 0, Math.PI*2); ctx.stroke();
-      ctx.fillRect(d * .12, -3, 3, 6);
-    } else if (m.kind === 'focus') {
-      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / .95));
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(d * .7, side * w * (.9 - charge * .5));
-        ctx.lineTo(-d * .65, 0);
-        ctx.stroke();
-      }
-    } else {
-      ctx.beginPath(); ctx.moveTo(-d*.55, -w); ctx.lineTo(d*.65, w); ctx.stroke();
-    }
-    ctx.restore();
+  }
+
+  private drawGlassFixture(a: Actor, world: World): void {
+    drawFixture(this.ctx, a, world.time);
+  }
+
+  private drawMirrorPane(a: Actor, world: World): void {
+    drawPane(this.ctx, a, world.time);
+  }
+
+  private drawPrisonGlass(pane: Actor, world: World, depth: number): void {
+    drawPrison(this.ctx, pane, world.time, depth);
   }
 
   private drawActor(a: Actor, world: World, reflection = false): void {
@@ -8717,17 +8640,8 @@ export class Renderer {
         ctx.strokeStyle = ownerElemCol;
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        // Collector rim beads around the Catch-Bell plinth:
-        const beads = 4;
-        const beadR = (a.radius ?? 14) + 7;
-        ctx.globalAlpha = 0.78;
-        for (let bi = 0; bi < beads; bi++) {
-          const bang = -t * 1.4 + (bi / beads) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(a.pos.x + Math.cos(bang) * beadR, a.pos.y + Math.sin(bang) * beadR, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
         ctx.restore();
+        drawLeydenOrbit(ctx, a.pos, a.radius + 7, ownerElemCol, t, { collector: true });
       }
       const form = a.casting?.leydenSequence;
       if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
@@ -8758,32 +8672,8 @@ export class Renderer {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (a.leydenCharges > 0) {
-          const n = Math.min(10, a.leydenCharges);
-          const orbitR = (a.radius ?? 14) + 11;
-          ctx.globalAlpha = 0.24;
-          ctx.strokeStyle = elemCol;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, orbitR, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let mi = 0; mi < n; mi++) {
-            const mang = t * 2.1 + (mi / n) * Math.PI * 2;
-            const mx = a.pos.x + Math.cos(mang) * orbitR;
-            const my = a.pos.y + Math.sin(mang) * orbitR;
-            ctx.globalAlpha = 0.88;
-            ctx.fillStyle = elemCol;
-            ctx.beginPath();
-            ctx.arc(mx, my, 2.9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.95;
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(mx, my, 1.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
         ctx.restore();
+        if (a.leydenCharges > 0) drawLeydenOrbit(ctx, a.pos, a.radius + 11, elemCol, t, { charges: a.leydenCharges });
       }
       if (a.ferricHalo && a.ferricHalo.until > t) {
         const hInst = a.ferricHalo.inst;
@@ -8809,17 +8699,7 @@ export class Renderer {
       }
       if (a.construct && (a.construct.armatureOverchargeUntil ?? 0) > t) {
         const ocRem = (a.construct.armatureOverchargeUntil ?? 0) - t;
-        const r = a.radius + 10 + 2 * Math.sin(t * 9);
-        ctx.save();
-        ctx.strokeStyle = '#ffe078';
-        ctx.lineWidth = 2.2;
-        ctx.globalAlpha = Math.min(1, ocRem * 3) * (0.65 + 0.25 * Math.sin(t * 11));
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
+        drawOvercharge(ctx, a.pos, a.radius + 10 + 2 * Math.sin(t * 9), t, ocRem);
       }
       if (a.caparisonSteed && a.owner && !a.owner.dead && a.riderIds?.length) {
         const cInst = a.caparisonSteed.inst;
@@ -8836,6 +8716,7 @@ export class Renderer {
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.globalAlpha = 1;
+        drawBarding(ctx, a.pos, r, a.facing, color, barding);
       }
       const syzNeedle = a.syzygyNeedle ?? 0;
       const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');
@@ -10993,7 +10874,7 @@ export class Renderer {
             ctx.strokeRect(x + 3.5, by + 3.5, slot - 7, slot - 7);
           }
         }
-        drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
+        drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us,world.time);
         const refreshCue = this.hotbarRefresh.observeSlot({
           seatId: seat.id,
           actor: p,

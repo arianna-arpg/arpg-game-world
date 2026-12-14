@@ -155,12 +155,10 @@ check('B: a support with an empty wallet refuses', gemLvl() === 1);
 const supCost = supportLevelAbilityCost(2);
 wallet[idOf(supCost.tier)] = supCost.count;
 w.applyAction(seat, { t: 'levelSupportInv', uid: gemItem.uid });
-check('B: the support levels from tier I at the supportMul',
-  gemLvl() === 2 && wallet[idOf(supCost.tier)] === 0);
-(gemItem.gem as { level: number }).level = supportMaxLevel(SUPPORTS.splitting);
-wallet[idOf(1)] = 999;
-w.applyAction(seat, { t: 'levelSupportInv', uid: gemItem.uid });
-check('B: the support cap (5) still refuses', gemLvl() === supportMaxLevel(SUPPORTS.splitting));
+check('B: single-level inscriptions refuse manual Essence level-up while keeping wallet intact',
+  gemLvl() === 1 && wallet[idOf(supCost.tier)] === supCost.count);
+check('B: supportMaxLevel (5) remains intact for worn grafts and +Level uniques',
+  supportMaxLevel(SUPPORTS.splitting) === 5);
 
 // ------------------------------------------------ C. THE FONT: MERGE ------
 // The arena mints no font — stand one at the hero's feet (the recipe's gate

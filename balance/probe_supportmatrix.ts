@@ -705,7 +705,7 @@ check('E14 synthetic fixtures cleaned out of the registry',
   check('H2 ricochet on a carom volley reads EFFECTIVE (the anchor line deepens)',
     anchors.result.verdict === 'effective',
     `${anchors.result.verdict}; moved: ${anchors.result.moved.map(m => m.key).join(',')}`);
-  const hop = probePair(hSess, { skillId: 'ball_lightning', supportId: 'chaining', fit: 'host' });
+  const hop = probePair(hSess, { skillId: 'ball_lightning', supportId: 'arcing', fit: 'host' });
   check('H3 the jailbreak: a chained drifter hops victims in its own slow body',
     hop.result.verdict === 'effective',
     `${hop.result.verdict}; moved: ${hop.result.moved.map(m => m.key).join(',')}`);
@@ -1122,7 +1122,7 @@ check('E14 synthetic fixtures cleaned out of the registry',
     step(w, 0.4);
     const field = w.zones.slice(z0).find(z => (z.linger ?? 0) > 0 && z.sizeOver);
     const r1 = field?.radius ?? 0;
-    step(w, 1.2);
+    step(w, 1.5);
     const r2 = field?.radius ?? 0;
     check('L3 the lifted field genuinely breathes (radius walks the tide)',
       !!field && r1 > 0 && Math.abs(r2 - r1) / r1 > 0.08,
@@ -1140,8 +1140,14 @@ check('E14 synthetic fixtures cleaned out of the registry',
 // feed the condition stay measured.
 
 {
+  const killRecencyGem: SupportDef = {
+    id: '__probe_kill_recency', name: 'Kill Recency Probe', description: 'probe', color: '#fff',
+    mods: [{ ...mod('damage', 'more', 0.25), when: 'recentlyKilled' }],
+    weight: 5,
+  };
+  SUPPORTS[killRecencyGem.id] = killRecencyGem;
   const shape = (skill: string, gem: string) => pairShapeFor(SKILLS[skill], SUPPORTS[gem], 'host');
-  const hm = shape('cleave', 'hunters_momentum');
+  const hm = shape('cleave', killRecencyGem.id);
   const ee = shape('firebolt', 'executioners_edge');
   const cf = shape('firebolt', 'crowd_favor');
   check('M1 kill recency and vs:lowLife ride the fodder pack; foes:near rides the wounding pack',
@@ -1165,7 +1171,7 @@ check('E14 synthetic fixtures cleaned out of the registry',
     && probePolicyFor(SUPPORTS.wrathful_edge)?.name === 'crit_proc'
     && probePolicyFor(SUPPORTS.frostbite_grip)?.name === 'gated_proc'
     && probePolicyFor(SUPPORTS.desperate_measures)?.name === 'gated_proc'
-    && probePolicyFor(SUPPORTS.hunters_momentum)?.name === 'whittle'
+    && probePolicyFor(killRecencyGem)?.name === 'whittle'
     && probePolicyFor(SUPPORTS.executioners_edge)?.name === 'whittle'
     && probePolicyFor(SUPPORTS.crowd_favor) === undefined);
   const scope = (gem: string): string[] => [...(supVictimStatusScope(SUPPORTS[gem]) ?? [])].sort();
@@ -1194,8 +1200,8 @@ check('E14 synthetic fixtures cleaned out of the registry',
     probePair(mSess, { skillId: skill, supportId: gem, fit: 'host' }).result.verdict;
   const door = verdictOf('cleave', 'deaths_door');
   const desp = verdictOf('firebolt', 'desperate_measures');
-  const hunt = verdictOf('cleave', 'hunters_momentum');
-  check("M8 the lanes measure: Death's Door bled, Desperate Measures drained, Hunter's Momentum on fodder — all EFFECTIVE",
+  const hunt = verdictOf('cleave', killRecencyGem.id);
+  check("M8 the lanes measure: Death's Door bled, Desperate Measures drained, kill-recency on fodder — all EFFECTIVE",
     door === 'effective' && desp === 'effective' && hunt === 'effective',
     `${door} · ${desp} · ${hunt}`);
   // M9 — the mana refill IS the cost lane's function: a gem whose whole
@@ -1203,12 +1209,13 @@ check('E14 synthetic fixtures cleaned out of the registry',
   check('M9 a mana-refill proc gem is cost-shaped; a damage gem and a poise-refill proc are not',
     costFunctionSupport(SUPPORTS.desperate_measures)
     && costFunctionProc('proc_desperate_reserves') && !costFunctionProc('proc_shield_lesson')
-    && !costFunctionSupport(SUPPORTS.brutality) && !costFunctionSupport(SUPPORTS.hunters_momentum));
+    && !costFunctionSupport(SUPPORTS.brutality) && !costFunctionSupport(killRecencyGem));
   const refillRow = BLINDNESS_RULES.find(r => r.note.startsWith('mana refill'));
   check('M10 the unseen-refill row claims the mana-refill gem alone (a damage gem and a poise-refill gem stay measured)',
     !!refillRow && refillRow.when(SKILLS.teleport, SUPPORTS.desperate_measures)
     && !refillRow.when(SKILLS.teleport, SUPPORTS.brutality)
-    && !refillRow.when(SKILLS.cleave, SUPPORTS.hunters_momentum));
+    && !refillRow.when(SKILLS.cleave, killRecencyGem));
+  delete SUPPORTS[killRecencyGem.id];
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

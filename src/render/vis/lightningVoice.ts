@@ -101,6 +101,12 @@ export function drawLightningHead(ctx: CanvasRenderingContext2D, p: { skillVisua
   }
   ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1,r*.38); ctx.stroke();
   ctx.strokeStyle = shade(p.color,.9); ctx.lineWidth = Math.max(.65,r*.13); ctx.stroke();
+  // A moving hot edge runs down the core inside the projectile clip.
+  const pulse = .5 + .5*Math.sin(p.age*18);
+  ctx.fillStyle = shade(p.color,.84);
+  ctx.beginPath(); ctx.moveTo(-long*.55,0);
+  ctx.lineTo(long*.28,-across*(.22+.32*pulse)); ctx.lineTo(long,0);
+  ctx.lineTo(long*.14,across*.25); ctx.closePath(); ctx.fill();
   if (profile.bone) {
     ctx.fillStyle = shade(p.color,.6);
     for (const side of [-1,1]) {

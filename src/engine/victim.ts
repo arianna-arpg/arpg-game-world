@@ -46,7 +46,7 @@ export interface VictimCtx {
 export interface VictimConditionDef {
   /** Player-facing words ("against low-life enemies"). */
   label: string;
-  test: (victim: Actor, attacker: Actor, ctx: VictimCtx) => boolean;
+  test: (victim: Actor, attacker: Actor, ctx: VictimCtx, extra?: readonly Modifier[]) => boolean;
 }
 
 export const VICTIM_CONDITIONS: Record<string, VictimConditionDef> = {};
@@ -113,10 +113,10 @@ export function victimScopeArmed(sheet: StatSheet, extra?: readonly Modifier[]):
  *  attacker right now — registered conditions plus one per carried
  *  status. Returns undefined when nothing holds (no allocation on the
  *  common path). */
-export function victimTags(victim: Actor, attacker: Actor, ctx: VictimCtx): SkillTag[] | undefined {
+export function victimTags(victim: Actor, attacker: Actor, ctx: VictimCtx, extra?: readonly Modifier[]): SkillTag[] | undefined {
   let out: SkillTag[] | undefined;
   for (const id in VICTIM_CONDITIONS) {
-    if (VICTIM_CONDITIONS[id].test(victim, attacker, ctx)) (out ??= []).push(vsTag(id));
+    if (VICTIM_CONDITIONS[id].test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
   }
   for (const s of victim.statuses) {
     if (s.stacks > 0) (out ??= []).push(vsTag(s.id));
@@ -136,7 +136,7 @@ export function victimTagsFor(
   const extraRefs = extraModVsRefs(extra);
   if (extraRefs === undefined) {
     // Unindexed ad-hoc `extra` array: fall back to full scan for exactness.
-    return victimTags(victim, attacker, ctx);
+    return victimTags(victim, attacker, ctx, extra);
   }
   if (sheetRefs.size === 0 && extraRefs.size === 0 && alsoInclude === undefined) return undefined;
   let out: SkillTag[] | undefined;
@@ -144,19 +144,19 @@ export function victimTagsFor(
   if (sheetRefs.size > 0) {
     for (const id of sheetRefs) {
       const cond = VICTIM_CONDITIONS[id];
-      if (cond !== undefined && cond.test(victim, attacker, ctx)) (out ??= []).push(vsTag(id));
+      if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
     }
   }
   if (extraRefs.size > 0) {
     for (const id of extraRefs) {
       if (sheetRefs.has(id)) continue;
       const cond = VICTIM_CONDITIONS[id];
-      if (cond !== undefined && cond.test(victim, attacker, ctx)) (out ??= []).push(vsTag(id));
+      if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
     }
   }
   if (alsoInclude !== undefined && !sheetRefs.has(alsoInclude) && !extraRefs.has(alsoInclude)) {
     const cond = VICTIM_CONDITIONS[alsoInclude];
-    if (cond !== undefined && cond.test(victim, attacker, ctx)) (out ??= []).push(vsTag(alsoInclude));
+    if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(alsoInclude));
   }
   const statuses = victim.statuses;
   for (let i = 0; i < statuses.length; i++) {
@@ -255,8 +255,17 @@ registerVictimCondition('aegisSheared', {
 });
 registerVictimCondition('behind', {
   label: 'when striking from behind',
-  // The backstab geometry the skill-side backstabMult already uses.
-  test: (v, a) => Math.abs(angleDiff(v.facing, angleTo(v.pos, a.pos))) > 2.0,
+  // The backstab geometry the skill-side backstabMult already uses, widened by backstabArcBonus.
+  test: (v, a, _ctx, extra) => {
+    const bonusDeg = a.sheet.get('backstabArcBonus', undefined, extra);
+    const thresh = Math.max(0.35, 2.0 - (bonusDeg * Math.PI / 360));
+    return Math.abs(angleDiff(v.facing, angleTo(v.pos, a.pos))) > thresh;
+  },
+});
+registerVictimCondition('buffed', {
+  label: 'against buffed or enraged enemies',
+  test: v => v.buffs.size > 0 || !!v.bondHeld
+    || v.statuses.some(s => s.stacks > 0 && (!!STATUS_DEFS[s.id]?.beneficial || s.id === 'enraged' || s.id === 'frenzy' || s.id === 'enrage')),
 });
 registerVictimCondition('unaware', {
   label: 'against enemies that have not noticed you',

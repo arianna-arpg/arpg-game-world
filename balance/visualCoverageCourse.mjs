@@ -134,6 +134,10 @@ function witnessScene(w,base) {
     return ['impact '+flashKind(f),at];
   });
   watch('drawActor', a=>!base.actors.has(a)?['summoned body',a.pos]:a.shellGuard && !base.shells.has(a) && ['directional shell',a.pos]);
+  watch('drawMagneticMark', mark=>{
+    const point=mark.points[0];
+    return point && ['mark '+mark.kind,point];
+  });
   watch('drawZones', ()=>w.zones.length&&w.zones.every(z=>!base.objects.has(z))&&['field',w.zones[0].pos]);
   watch('drawAuras', ()=>{
     const bearer=w.actors.find(a=>[...a.activeAuras.values()].some(aura=>aura.radius>0));
@@ -172,7 +176,13 @@ function observe(w, base) {
     }
     for (const shot of w.projectiles) if (!base.objects.has(shot)) {
       const id = shot.skillVisualId ?? shot.inst?.def.id ?? shot.orbPaint;
-      measure('flight ' + id, shot.pos, 90, () => r.drawProjectiles(only({ projectiles:[shot], tethers:[] })));
+      // Resting celestial bodies deliberately leave the flight layer.
+      // Require the exact same projectile's live pole mark and visible ink.
+      if (!shot.cosmeticProjectile && (shot.celestialTrap || shot.bodyRest!==undefined || shot.heldByDusk)) {
+        const pole=shot.bodyPole==='solar'?'solarBody':'lunarBody';
+        const body=w.magnetism.marks().find(m=>m.kind===pole && m.points[0]===shot.pos);
+        measure('resting body '+id, shot.pos, 90, ()=>{if(body) r.drawMagneticMark(body,w);});
+      } else measure('flight ' + id, shot.pos, 90, () => r.drawProjectiles(only({ projectiles:[shot], tethers:[] })));
     }
     for (const z of w.zones) if (!base.objects.has(z)) {
       measure('field ' + (z.skillVisualId ?? z.inst.def.id), z.pos, z.radius*2.5, () => r.drawZones(only({ zones:[z], actors:[] })));
@@ -278,6 +288,8 @@ function combat(group, id, nodes=[], treeTrial=false) {
     w.flashes=w.flashes.filter(f=>f.life>0);
     w.updatePendingBursts(); w.updateDetonations(.1); w.updateRepeats(.1); w.updateProjectiles(.1);
     w.cavalry.update(.1);
+    // A called steed begins beyond the camera edge and physically rides in.
+    if (w.actors.some(a=>a.caparisonSteed?.phase==='approaching')) w.updateCaparisons(.1);
     w.updateLeaps(.1); w.updateZones(.1); w.updateAuras(.1); w.updateConstructs(.1);
     if (w.emergences.length) w.updateEmergences(.1);
     if (passiveDelivery) w.updateReplenishment(.1);

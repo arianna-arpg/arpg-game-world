@@ -237,13 +237,13 @@ withSeededRandom(4721, () => {
     assert.equal(other.life < other.maxLife(), support === 'parting_gift', support);
   }
 
-  // The third body turns the supported shot once its two additional pierces are spent.
+  // The second body turns the supported shot once its one additional pierce is spent.
   const returning = launch('fireball', ['fulminate', 'returning']);
-  const bodies = [45, 100, 155].map(x => bystander(origin.x + x, origin.y));
+  const bodies = [45, 100].map(x => bystander(origin.x + x, origin.y));
   for (let i = 0; i < 60 && !returning.returnPhase; i++) step();
   assert.ok(returning.returnPhase && w.projectiles.includes(returning));
   assert.ok(bodies.every(b => b.life < b.maxLife()));
-  assert.equal(fireBlasts().length, 3, 'the impact that starts the return is also a survived hit');
+  assert.equal(fireBlasts().length, 2, 'the impact that starts the return is also a survived hit');
 
   const orb = launch('rubble_conduit', ['fulminate', 'forking']);
   const stone = bystander(origin.x + 25, origin.y);

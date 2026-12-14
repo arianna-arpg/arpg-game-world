@@ -31,13 +31,35 @@ import {
 import { receiveDamageAs } from './reception';
 import { chance, clamp, rand } from '../core/math';
 
-const SINGLE_DAMAGE_TAG: Record<DamageType, SkillTag[]> = {
+const SINGLE_DAMAGE_TAG: Record<DamageType, DamageType[]> = {
   physical: ['physical'],
   fire: ['fire'],
   cold: ['cold'],
   lightning: ['lightning'],
   chaos: ['chaos'],
 };
+
+/** Canonical acyclic conversion order (Phys -> Lightning -> Cold -> Fire -> Chaos). */
+const CONVERSION_ORDER: readonly DamageType[] = ['physical', 'lightning', 'cold', 'fire', 'chaos'];
+
+/** Build a tag set containing `baseTags` minus any damage-type tags not in `keepTypes`, plus `keepTypes`.
+ *  Fast-path returns `baseTags` untouched when it already carries only `keepTypes`. */
+export function damageTagsForTypes(baseTags: Set<SkillTag>, keepTypes: readonly DamageType[]): Set<SkillTag> {
+  let needsFilter = false;
+  for (let i = 0; i < DAMAGE_TYPES.length; i++) {
+    const dt = DAMAGE_TYPES[i];
+    const want = keepTypes.includes(dt);
+    if (baseTags.has(dt) !== want) { needsFilter = true; break; }
+  }
+  if (!needsFilter) return baseTags;
+  const out = new Set<SkillTag>();
+  for (const t of baseTags) {
+    if (t === 'physical' || t === 'fire' || t === 'cold' || t === 'lightning' || t === 'chaos') continue;
+    out.add(t);
+  }
+  for (let i = 0; i < keepTypes.length; i++) out.add(keepTypes[i]);
+  return out;
+}
 
 const SINGLE_DAMAGE_TAG_SET: Record<DamageType, Set<SkillTag>> = {
   physical: markImmutableTagSet(new Set<SkillTag>(['physical'])),
@@ -173,6 +195,7 @@ export interface DamagePacket {
 export function applyConversion(
   caster: Pick<Actor, 'sheet'>, amounts: Partial<Record<DamageType, number>>, // Codex examples use the same fold
   tags: Set<SkillTag>, extra?: Modifier[],
+  scaleConverted = false,
 ): void {
   // Snapshot pre-conversion amounts only when a source-typed gainAs_<from>_<to>
   // stat is armed (zero cost when uninvested).
@@ -181,23 +204,70 @@ export function applyConversion(
   const preAmounts = armedGains.length ? { ...amounts } : undefined;
   const armedConvs = caster.sheet.armedFamily('convert_', GAIN_PAIRS, extra);
   if (armedConvs.length > 0) {
-    for (let fi = 0; fi < DAMAGE_TYPES.length; fi++) {
-      const from = DAMAGE_TYPES[fi];
-      const amt = amounts[from];
-      if (!amt) continue;
-      let remaining = 1;
-      for (let ti = 0; ti < DAMAGE_TYPES.length; ti++) {
-        const to = DAMAGE_TYPES[ti];
-        if (to === from || remaining <= 0) continue;
-        const frac = caster.sheet.get(conversionStat(from, to), tags, extra);
-        if (frac <= 0) continue;
-        const f = Math.min(remaining, frac);
-        remaining -= f;
-        amounts[to] = (amounts[to] ?? 0) + amt * f;
+    if (scaleConverted) {
+      const slices: Partial<Record<DamageType, { amt: number; lineage: DamageType[] }[]>> = {};
+      for (let i = 0; i < CONVERSION_ORDER.length; i++) {
+        const dt = CONVERSION_ORDER[i];
+        const v = amounts[dt];
+        if (v) slices[dt] = [{ amt: v, lineage: [dt] }];
       }
-      if (remaining < 1) {
-        if (remaining <= 0.0001) delete amounts[from];
-        else amounts[from] = amt * remaining;
+      for (let fi = 0; fi < CONVERSION_ORDER.length; fi++) {
+        const from = CONVERSION_ORDER[fi];
+        const fromList = slices[from];
+        if (!fromList?.length) continue;
+        let remaining = 1;
+        const steps: { to: DamageType; f: number }[] = [];
+        for (let ti = 0; ti < CONVERSION_ORDER.length; ti++) {
+          const to = CONVERSION_ORDER[ti];
+          if (to === from || remaining <= 0) continue;
+          const frac = caster.sheet.get(conversionStat(from, to), tags, extra);
+          if (frac <= 0) continue;
+          const f = Math.min(remaining, frac);
+          remaining -= f;
+          steps.push({ to, f });
+        }
+        if (!steps.length) continue;
+        for (let si = 0; si < fromList.length; si++) {
+          const entry = fromList[si];
+          const srcMult = caster.sheet.get('damage', damageTagsForTypes(tags, entry.lineage), extra);
+          for (let k = 0; k < steps.length; k++) {
+            const { to, f } = steps[k];
+            const dstLineage = entry.lineage.includes(to) ? entry.lineage : [...entry.lineage, to];
+            const dstMult = caster.sheet.get('damage', damageTagsForTypes(tags, dstLineage), extra);
+            const boost = srcMult > 0 ? dstMult / srcMult : 1;
+            (slices[to] ??= []).push({ amt: entry.amt * f * boost, lineage: dstLineage });
+          }
+          entry.amt *= remaining;
+        }
+        if (remaining <= 0.0001) delete slices[from];
+      }
+      for (let i = 0; i < CONVERSION_ORDER.length; i++) {
+        const dt = CONVERSION_ORDER[i];
+        const list = slices[dt];
+        let sum = 0;
+        if (list) for (let j = 0; j < list.length; j++) sum += list[j].amt;
+        if (sum > 0.0001) amounts[dt] = sum;
+        else delete amounts[dt];
+      }
+    } else {
+      for (let fi = 0; fi < CONVERSION_ORDER.length; fi++) {
+        const from = CONVERSION_ORDER[fi];
+        const amt = amounts[from];
+        if (!amt) continue;
+        let remaining = 1;
+        for (let ti = 0; ti < CONVERSION_ORDER.length; ti++) {
+          const to = CONVERSION_ORDER[ti];
+          if (to === from || remaining <= 0) continue;
+          const frac = caster.sheet.get(conversionStat(from, to), tags, extra);
+          if (frac <= 0) continue;
+          const f = Math.min(remaining, frac);
+          remaining -= f;
+          amounts[to] = (amounts[to] ?? 0) + amt * f;
+        }
+        if (remaining < 1) {
+          if (remaining <= 0.0001) delete amounts[from];
+          else amounts[from] = amt * remaining;
+        }
       }
     }
   }
@@ -208,7 +278,15 @@ export function applyConversion(
       const src = preAmounts[meta.from];
       if (!src) continue;
       const frac = caster.sheet.get(meta.stat, tags, extra);
-      if (frac > 0) amounts[meta.to] = (amounts[meta.to] ?? 0) + src * frac;
+      if (frac > 0) {
+        let boost = 1;
+        if (scaleConverted) {
+          const srcM = caster.sheet.get('damage', damageTagsForTypes(tags, [meta.from]), extra);
+          const dstM = caster.sheet.get('damage', damageTagsForTypes(tags, [meta.from, meta.to]), extra);
+          if (srcM > 0) boost = dstM / srcM;
+        }
+        amounts[meta.to] = (amounts[meta.to] ?? 0) + src * frac * boost;
+      }
     }
   }
   // THE EXTRA LANE (extraAs_<type>, stats.ts — THE LEGEND FABRIC): "gain
@@ -324,9 +402,10 @@ function foldSkillDamage(
     let base = flatBonus?.[type] ?? 0;
     if (!range && base === 0 && (addedTypeMask & (1 << i)) === 0) continue;
     // Context for this damage type = skill tags + the type itself (+ the
-    // victim scope when the hit site supplied it), so "increased fire
-    // damage" applies to the fire portion only.
-    const tags = skillContextTags(inst, hasVs ? [type, ...vsTags!] : SINGLE_DAMAGE_TAG[type]);
+    // victim scope when the hit site supplied it), stripping non-matching
+    // damage-type tags so "more/increased fire damage" applies to the fire portion only.
+    const rawTags = skillContextTags(inst, hasVs ? [type, ...vsTags!] : SINGLE_DAMAGE_TAG[type]);
+    const tags = damageTagsForTypes(rawTags, SINGLE_DAMAGE_TAG[type]);
     // MIN/MAX added (the D2 lane) stretches the roll's ends independently
     // — max-only investment is the wide-variance thunder, min-only the
     // steady floor. A skill with no base range grows one from them.
@@ -349,7 +428,7 @@ function foldSkillDamage(
       base += pick(lo, hi);
     }
     const added = hasAddedBit ? caster.sheet.get(addedDamageStat(type), tags, extra) * effectiveness : 0;
-    const total = (base + added) * caster.sheet.get('damage', tags, extra);
+    const total = (base + added) * caster.sheet.get('damage', tags, extra) * caster.sheet.get('artPotency', tags, extra);
     if (total > 0) amounts[type] = total;
   }
 
@@ -390,7 +469,7 @@ function foldSkillDamage(
     }
   }
 
-  applyConversion(caster, amounts, baseTags, extra);
+  applyConversion(caster, amounts, baseTags, extra, true);
   return amounts;
 }
 
@@ -700,7 +779,8 @@ export function rollSkillDamage(
     }
     crit = chance(Math.min(1, caster.sheet.get('critChance', baseTags, extra) + extraCritBonus));
     if (crit) {
-      const multi = caster.sheet.get('critMulti', baseTags, extra) + lucidBonusMulti;
+      const hsMulti = caster.buffs.has('hot_streak') ? caster.sheet.get('hotStreakCritMulti', baseTags, extra) : 0;
+      const multi = caster.sheet.get('critMulti', baseTags, extra) + lucidBonusMulti + hsMulti;
       scaleAmounts(amounts, multi);
       const apexChance = caster.sheet.get('overcritChance', baseTags, extra);
       if (apexChance > 0 && chance(apexChance)) {
@@ -730,7 +810,7 @@ export function rollSkillDamage(
       }
     }
   }
-  finalizeHitElements(inst, amounts, damageElement);
+  finalizeHitElements(caster, inst, ctx, amounts, damageElement);
   return {
     amounts, crit, tags: damageElement ? withExtraSkillTag(baseTags, damageElement) : baseTags, sourceName: def.name, skillId: def.id, extra,
     rollT: rollWeight > 0 ? rollAcc / rollWeight : undefined,
@@ -787,7 +867,7 @@ export function skillCostFlatBonus(
 }
 
 /** Apply a field's elemental override before taxing the final lightning portion. */
-function finalizeHitElements(inst: SkillInstance, amounts: Partial<Record<DamageType, number>>, element = inst.fieldElement): void {
+function finalizeHitElements(caster: Actor, inst: SkillInstance, ctx: DamageContext, amounts: Partial<Record<DamageType, number>>, element = inst.fieldElement): void {
   if (element) {
     const total = sumAmounts(amounts);
     for (const type of DAMAGE_TYPES) delete amounts[type];
@@ -796,7 +876,9 @@ function finalizeHitElements(inst: SkillInstance, amounts: Partial<Record<Damage
   if (inst.prismComponent) for (const type of DAMAGE_TYPES) {
     if (type !== inst.prismComponent) delete amounts[type];
   }
-  if (amounts.lightning && socketSpec(inst, 'lightningWard')) amounts.lightning *= .65;
+  if (amounts.lightning && socketSpec(inst, 'lightningWard')) {
+    amounts.lightning *= caster.sheet.get('lightningWardPenalty', ctx.baseTags, ctx.extra);
+  }
 }
 
 export function skillDamageBands(
@@ -806,8 +888,8 @@ export function skillDamageBands(
   const ctx = damageContext(caster, inst);
   const loAmounts = foldSkillDamage(caster, inst, ctx, (lo) => lo, flatBonus);
   const hiAmounts = foldSkillDamage(caster, inst, ctx, (_lo, hi) => hi, flatBonus);
-  finalizeHitElements(inst, loAmounts);
-  finalizeHitElements(inst, hiAmounts);
+  finalizeHitElements(caster, inst, ctx, loAmounts);
+  finalizeHitElements(caster, inst, ctx, hiAmounts);
   const bands: Partial<Record<DamageType, DamageBand>> = {};
   const total: DamageBand = { lo: 0, hi: 0 };
   for (const type of DAMAGE_TYPES) {
@@ -1226,20 +1308,19 @@ function mitigatePools(
   // up to insightDR × momentum of the damage is avoided by SPENDING the
   // pool (insightEfficiency damage per point). Momentum is 1 on the move
   // and tapers after stopping, so the protection is a rhythm, not a wall.
+  const provMult = (opts?.attacker && target.statuses.some(s => s.id === 'taunted' && s.stacks > 0))
+    ? (1 + Math.max(0, opts.attacker.sheet.get('provocationShieldMore', opts.tags, opts.extra)))
+    : 1;
   if (total > 0 && target.insight > 0) {
     const momentum = target.insightMomentum();
     if (momentum > 0) {
-      // The attacker's insightPen DENIES a fraction of the slip — the blow
-      // too true to read (armorPen's rhythm-sibling). Since the pool only
-      // spends what it actually avoided, piercing also spares the meter:
-      // you beat the read, not the bank.
       const pierce = opts?.attacker
         ? Math.min(1, opts.attacker.sheet.get('insightPen', opts.tags, opts.extra)) : 0;
       const eff = target.sheet.get('insightEfficiency');
       const want = total * target.sheet.get('insightDR') * momentum * (1 - pierce);
-      const avoided = Math.min(want, target.insight * eff);
+      const avoided = Math.min(want, (target.insight * eff) / provMult);
       if (avoided > 0) {
-        target.insight = Math.max(0, target.insight - avoided / eff);
+        target.insight = Math.max(0, target.insight - (avoided * provMult) / eff);
         total -= avoided;
         if (opts?.out) opts.out.gaugeStruck = true;
       }
@@ -1260,6 +1341,13 @@ function mitigatePools(
     }
     let mult = opts?.attacker
       ? opts.attacker.sheet.get('poiseDamage', opts.tags, opts.extra) : 1;
+    mult *= provMult;
+    if (opts?.attacker && target.casting && opts.attacker.sheet.get('countermelodyMore', opts.tags, opts.extra) > 0) {
+      mult *= 1.35;
+    }
+    if (opts?.attacker?.exertedPoiseActive) {
+      mult *= 1.40;
+    }
     // CRYO-EXECUTION (hypothermiaPower): +40% increased Cold poise damage against Chilled enemies.
     if (opts?.attacker && opts.tags?.has('cold') && target.statuses.some(s => s.id === 'chill' && s.stacks > 0)
       && opts.attacker.sheet.get('hypothermiaPower', opts.tags, opts.extra) > 0) {
@@ -1278,10 +1366,10 @@ function mitigatePools(
   if (total > 0 && target.endurance > 0) {
     const prevented = Math.min(
       total * target.sheet.get('enduranceDR'),
-      target.endurance / DEFENSE_CFG.endurance.spendRatio);
+      target.endurance / (DEFENSE_CFG.endurance.spendRatio * provMult));
     if (prevented > 0) {
       total -= prevented;
-      target.endurance = Math.max(0, target.endurance - prevented * DEFENSE_CFG.endurance.spendRatio);
+      target.endurance = Math.max(0, target.endurance - prevented * DEFENSE_CFG.endurance.spendRatio * provMult);
       target.enduranceDelay = target.sheet.get('enduranceRegenDelay');
     }
   }
@@ -1300,6 +1388,7 @@ function mitigatePools(
   }
   let landed = soakDamage(target, total, {
     ...(opts?.attacker ? { pen: { attacker: opts.attacker, tags: opts.tags, extra: opts.extra } } : {}),
+    provMult,
     out: opts?.out,
   });
   // THE HIT CEILING (hitCap): a per-hit cap on the LIFE damage any single
@@ -1752,6 +1841,25 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   if (taunt?.casterId !== undefined && taunt.casterId !== target.id) {
     vsMult *= 1 - TAUNT_CFG.offTargetLess;
   }
+  // HEDONISM: mutually afflicted actors striking one another deal +25% MORE damage.
+  if (attacker.statuses.some(s => s.id === 'hedonism' && s.remaining > 0)
+    && target.statuses.some(s => s.id === 'hedonism' && s.remaining > 0)) {
+    const hm = Math.max(0.25, attacker.sheet.get('hedonismMutualMore', packet.tags, packet.extra));
+    vsMult *= 1 + hm;
+  }
+  // COUNTERMELODY: striking an enemy mid-cast or mid-attack wind-up deals MORE damage.
+  if (target.casting) {
+    const cm = attacker.sheet.get('countermelodyMore', packet.tags, packet.extra);
+    if (cm > 0) vsMult *= 1 + cm;
+  }
+  // CLAMOR: foes that recently swapped threat targets take +clamorSwapMore damage, and deal less damage to the new target.
+  if (target.clamorSwapLeft > 0) {
+    const csm = attacker.sheet.get('clamorSwapMore', packet.tags, packet.extra);
+    if (csm > 0) vsMult *= 1 + csm;
+  }
+  if (attacker.clamorSwapLeft > 0 && attacker.clamorSwapToId === target.id && target.clamorActiveLeft > 0 && target.clamorActiveDr > 0) {
+    vsMult *= Math.max(0.25, 1 - target.clamorActiveDr);
+  }
   if (vsMult !== 1) {
     scaleAmounts(packet.amounts, vsMult);
   }
@@ -1955,10 +2063,13 @@ function soakDamage(
     /** Attacker context for the shred levers (HITS only — the DoT path
      *  deliberately passes none: afflictions seep, they don't shred). */
     pen?: { attacker: Actor; tags?: ReadonlySet<SkillTag>; extra?: readonly Modifier[] };
+    /** Provocation secondary-bar shred multiplier against Taunted enemies (>= 1). */
+    provMult?: number;
     out?: WoundPools;
   },
 ): number {
   if (total <= 0) return total;
+  const pMult = Math.max(1, opts?.provMult ?? 1);
   let shieldSpent = 0;
   if (!opts?.delayOnDrainOnly && target.sheet.get('energyShield') > 0) {
     interruptEsRecharge(target);
@@ -1966,9 +2077,9 @@ function soakDamage(
   // 0a) GLASS CAGE — crystalline encasement chipped first; breaking it early
   // detonates its shatter rupture in World.sweepDefenseEvents.
   if (target.glassCage && target.glassCage.hp > 0) {
-    const c = Math.min(target.glassCage.hp, total);
+    const c = Math.min(target.glassCage.hp, total * pMult);
     target.glassCage.hp -= c;
-    total -= c;
+    total -= c / pMult;
     shieldSpent += c;
     if (target.glassCage.hp <= 0.001) {
       target.glassCageJustShattered = target.glassCage;
@@ -1979,21 +2090,23 @@ function soakDamage(
   // 0) WARD — the decaying shield, spent before everything else.
   if (target.ward > 0) {
     const hadWard = target.ward > 0.5;
-    const w = Math.min(target.ward, total);
+    const w = Math.min(target.ward, total * pMult);
     target.ward -= w;
-    total -= w;
+    total -= w / pMult;
     shieldSpent += w;
     if (hadWard && target.ward <= 0.001) target.wardJustBroke = true;
   }
   const hadAbsorbLayers = target.absorbTotal > 0;
-  const beforeLayers = total;
-  total = spendAbsorbLayers(target, total);
-  shieldSpent += Math.max(0, beforeLayers - total);
+  const beforeLayers = total * pMult;
+  const afterLayers = spendAbsorbLayers(target, beforeLayers);
+  const spentLayers = Math.max(0, beforeLayers - afterLayers);
+  total = Math.max(0, total - spentLayers / pMult);
+  shieldSpent += spentLayers;
   // 1) Absorption shield — the proactive buffer.
   if (target.absorb > 0) {
-    const a = Math.min(target.absorb, total);
+    const a = Math.min(target.absorb, total * pMult);
     target.absorb -= a;
-    total -= a;
+    total -= a / pMult;
     shieldSpent += a;
   }
   if (hadAbsorbLayers && target.absorbTotal <= 0) {
@@ -2009,13 +2122,9 @@ function soakDamage(
   // arrives seeps past the gate (esDotBypass); the rest drains the shield.
   if (total > 0 && target.es > 0) {
     const bypass = Math.min(1, Math.max(0, opts?.esBypass ?? 0));
-    // ES SHRED (the anti-ward lever): the attacker's esShred multiplies
-    // shield drained per point of damage the shield soaks — above 1 the
-    // pool strips faster AND each stripped point spends less of the blow.
-    // At the base of 1 this is byte-identical to the classic drain.
-    const shred = opts?.pen
+    const shred = (opts?.pen
       ? Math.max(0.25, opts.pen.attacker.sheet.get('esShred', opts.pen.tags, opts.pen.extra))
-      : 1;
+      : 1) * pMult;
     const e = Math.min(target.es, total * (1 - bypass) * shred);
     if (e > 0) {
       const hadShield = target.es > 0.5;

@@ -298,7 +298,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   steedInst.sockets[1] = makeSupportInstance(SUPPORTS.splitting, 5);
   steedInst.sockets[2] = makeSupportInstance(SUPPORTS.catoptric_volley, 5);
   steedInst.sockets[3] = makeSupportInstance(SUPPORTS.stormbound_legion, 5);
-  steedInst.sockets.forEach(s => { if (s && s.def.id === 'stormbound_legion') s.level = 15; });
+  steedInst.sockets.forEach(s => { if (s && s.def.id === 'stormbound_legion') s.level = 60; });
   w.player.skills[1] = steedInst;
   w.executeSkill(w.player, steedInst, vec(w.player.pos.x, w.player.pos.y));
   for (let i = 0; i < 140 && w.player.mountId === undefined; i++) w.update(0.05);
@@ -518,11 +518,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     buffedHowdah.closeDmg > bareHowdah.closeDmg * 1.10 && !bareHowdah.farBurn && buffedHowdah.farBurn,
     `close=${bareHowdah.closeDmg.toFixed(1)}->${buffedHowdah.closeDmg.toFixed(1)}, farBurn=${bareHowdah.farBurn}->${buffedHowdah.farBurn}`);
 
-  // (26) Final Bloom (dotPropagates) & Chitinous Brood (minionPlies barding absorption) on Caparison Steeds
+  // (26) Virulence (dotPropagates), Final Bloom (DoT corpse detonation), & Chitinous Brood (minionPlies barding absorption) on Caparison Steeds
   const wCap = makeArena(20261238);
   const bloomHowdah = makeSkillInstance(SKILLS.brass_howdah, 10, 3);
-  bloomHowdah.sockets[0] = makeSupportInstance(SUPPORTS.final_bloom, 15);
+  bloomHowdah.sockets[0] = makeSupportInstance(SUPPORTS.virulence, 5);
   bloomHowdah.sockets[1] = makeSupportInstance(SUPPORTS.chitinous_brood, 5);
+  bloomHowdah.sockets[2] = makeSupportInstance(SUPPORTS.final_bloom, 20);
   wCap.player.skills[0] = bloomHowdah;
   wCap.executeSkill(wCap.player, bloomHowdah, vec(wCap.player.pos.x, wCap.player.pos.y));
   const steed = wCap.steeredCaparisonSteed(wCap.player)!;
@@ -532,17 +533,19 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   landLifeDamage(wCap.player, 100);
   const plyToreWithoutBleeding = pliesBefore >= 1 && steed.plies === pliesBefore - 1 && steed.life === steedHpBefore;
 
-  // Keep the first group inside the compact vent and its neighbor within death-spread range.
+  // Keep the first group inside the compact vent and its neighbor within death-spread & corpse-blast range.
   const frailFoes = Array.from({ length: 5 }, (_, k) =>
     spawnFoe(wCap, wCap.player.pos.x + 32, wCap.player.pos.y + (k - 2) * 6, 5000),
   );
-  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 120, wCap.player.pos.y + 42, 5000);
+  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 84, wCap.player.pos.y + 18, 5000);
+  const neighborHpBefore = bloomNeighbor.life;
   step(wCap, 0.65);
   for (const ff of frailFoes) wCap.kill(ff, false, wCap.player);
   const bloomSpread = bloomNeighbor.statuses.some(s => s.id === 'burn');
-  check('Chitinous Brood carapace plies absorb barding-intercepted blows & Final Bloom spreads Twin-Seat Howdah furnace burns',
-    plyToreWithoutBleeding && bloomSpread,
-    `plies=${pliesBefore}->${steed.plies}, steedLife=${steed.life}/${steedHpBefore}, bloomSpread=${bloomSpread}`);
+  const bloomDetonated = bloomNeighbor.life < neighborHpBefore;
+  check('Chitinous Brood carapace plies absorb barding-intercepted blows, Virulence spreads furnace burns, & Final Bloom detonates corpses',
+    plyToreWithoutBleeding && bloomSpread && bloomDetonated,
+    `plies=${pliesBefore}->${steed.plies}, steedLife=${steed.life}/${steedHpBefore}, bloomSpread=${bloomSpread}, bloomDetonated=${bloomDetonated}`);
 
   // (27) Cloudborne (cloudTrail) on Cantle Vault
   const wCloud = makeArena(20261239);

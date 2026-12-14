@@ -157,7 +157,7 @@ export class CompassInscriptions {
       if (old.ready) {
         this.fadeWinding(old, nearby);
         if (nearby) {
-          noteSupportFired(inst, [gem.def.id], this.world.time);
+          noteSupportFired(inst, [gem.def.id], this.world.time, {pos:aim,tier});
           return true;
         }
       } else if (nearby) {
@@ -180,7 +180,7 @@ export class CompassInscriptions {
     if (old && old.tier === tier && old.expires > this.world.time && dist(old.at, pos) <= 110) {
       const end = dist(old.at, pos) < 1 ? along(pos, owner.facing + Math.PI / 2, 8) : { ...pos };
       this.gates.push({ ...old, end, inst, expires: this.world.time + 4 });
-      noteSupportFired(inst, ['twin_terrellas'], this.world.time);
+      noteSupportFired(inst, ['twin_terrellas'], this.world.time, {pos,tier});
     }
     else
       this.placements.push(site);
@@ -213,7 +213,7 @@ export class CompassInscriptions {
     this.lastGate.set(p, first);
     p.speed *= boost;
     p.gateReleased = true;
-    noteSupportFired(first.inst, ['twin_terrellas'], this.world.time);
+    noteSupportFired(first.inst, ['twin_terrellas'], this.world.time, {pos:p.pos,tier:first.tier});
     return exit + (remaining - width / brake) * boost;
   }
   markShove(target: Actor, owner: Actor, inst: SkillInstance): void {
@@ -258,7 +258,7 @@ export class CompassInscriptions {
     }
     if (touched) {
       coil.spent = true;
-      noteSupportFired(coil.inst, ['coercive_flux'], this.world.time);
+      noteSupportFired(coil.inst, ['coercive_flux'], this.world.time, target);
     }
   }
   plantSpark(owner: Actor, inst: SkillInstance, target: Actor, from: Vec2): void {
@@ -272,7 +272,7 @@ export class CompassInscriptions {
       return;
     }
     this.sparks.push({ owner, inst, level: gem.level, at, tier: target.tier, expires: this.world.time + 3, born: this.world.time });
-    noteSupportFired(inst, [gem.def.id], this.world.time);
+    noteSupportFired(inst, [gem.def.id], this.world.time, target);
   }
   get hasSparks(): boolean { return this.sparks.length > 0; }
   strikeSparks(source: Actor, inst: SkillInstance, tier: number, inside: (p: Vec2, r: number) => boolean, lightning: () => boolean): void {
@@ -288,7 +288,7 @@ export class CompassInscriptions {
       for (const foe of this.world.enemiesOf(spark.owner, tier)) {
         if (foe.tier !== tier || dist(foe.pos, spark.at) > 26 + foe.radius || foe.invulnerable || !this.world.lineOfFire(spark.at, foe.pos, tier))
           continue;
-        this.world.compassHit(foe, spark.owner, 5 + 2 * spark.level, 'lightning', 'Spark-Gap Condenser');
+        this.world.compassHit(foe, spark.owner, 5 + 0.8 * Math.max(1, spark.owner.level) + 2 * Math.max(0, spark.level - 1), 'lightning', 'Spark-Gap Condenser');
         if (!foe.dead)
           this.world.pushActor(foe, angleTo(foe.pos, spark.at), Math.min(15, dist(foe.pos, spark.at)), spark.owner);
       }
@@ -314,9 +314,9 @@ export class CompassInscriptions {
     this.burst(target.pos, target.tier, 18, def.color);
     for (const foe of this.world.enemiesOf(owner, target.tier)) {
       if (foe.tier === target.tier && dist(foe.pos, target.pos) <= 18 + foe.radius && !foe.invulnerable && this.world.lineOfFire(target.pos, foe.pos, target.tier))
-        this.world.compassHit(foe, owner, 4 + 2 * gem.level, type, 'Resonant Imprint');
+        this.world.compassHit(foe, owner, 4 + 0.7 * Math.max(1, owner.level) + 2 * Math.max(0, gem.level - 1), type, 'Resonant Imprint');
     }
-    noteSupportFired(inst, [gem.def.id], this.world.time);
+    noteSupportFired(inst, [gem.def.id], this.world.time, target);
   }
   private burst(pos: Vec2, tier: number, radius: number, color: string): void {
     this.world.flashes.push({ fx: mechanicBurst('telluricDissonance'), pos: { ...pos }, radius, color, life: .22, maxLife: .22, recoveryCueTier: tier });

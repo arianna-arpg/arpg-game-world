@@ -1,3 +1,4 @@
+import type { SkillRelief } from './skillReliefs';
 import type { BurstMotif } from './skillVisuals';
 import { visualFraction, visualValue, type VisualRange } from '../core/visualRange';
 import type { PartSpec } from '../render/vis/parts';
@@ -28,6 +29,7 @@ export interface SkillFlightProfile {
   weaponPose?: WeaponFlightArt['weaponPose'];
 }
 export interface SkillFieldProfile {
+  relief?: SkillRelief;
   /** Change decorative density over a range of resolved world-unit radii. */
   radiusDensity?: { radius: VisualRange; marks: VisualRange };
   /** Material left by the original delivery when an encounter or support gives it a field. */
@@ -58,7 +60,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   frame_nova: withWeapon(p('teeth','saw','tumble',4,'cracks'), 'bone'),
   frame_splinters: withWeapon(p('teeth','fork','pulse',4,'shields'), 'splinter'),
   court_bone_shuriken: withWeapon(p('teeth','saw','tumble',3,'blades'), 'boneShuriken'),
-  court_fire_arc: p('flame','ribbon','weave',4,'blades'),
+  court_fire_arc: p('crescent','ribbon','weave',4,'flame'),
   court_storm_chain: p('sparks','links','weave',3,'blades'),
   skeletal_rattling_arrow: { ...p('teeth','quills','steady',5,'cracks'), weapon: BONE_ARROW },
   skeletal_volatile_fire: p('flame','saw','pulse',5,'teeth'),
@@ -70,7 +72,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   beast_amphibian_art: p('blood','ribbon','pulse',3,'steam'),
   beast_insect_art: p('teeth','quills','weave',3,'spores'),
   court_vigil_bolt: p('rays','rings','steady',3,'shields'),
-  skeletal_fire_bolt: p('flame','saw','pulse',3,'teeth'),
+  skeletal_fire_bolt: { ...p('flame','saw','pulse',3,'teeth'), core: { form: 'spirit', tails: 2, mask: true, hollow: true } },
   skeletal_cold_bolt: p('ice','quills','steady',3,'teeth'),
   skeletal_lightning_bolt: p('sparks','fork','pulse',3,'teeth'),
   skeletal_chaos_bolt: p('souls','helix','weave',3,'teeth'),
@@ -107,7 +109,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   spark_bolt: p('sparks','fork','steady',3),
   fulminate: p('sparks','rings','pulse',4),
   pyroclast_bolt: p('cracks','beads','tumble',4,'flame'),
-  venom_bolt: p('blood','beads','pulse',2,'spores'),
+  venom_bolt: p('teeth','helix','pulse',3,'spores'),
   blowdart: withWeapon(p('teeth','quills','steady',2,'spores'), 'dart'),
   vine_lash: { ...p('petals','links','weave',3), core: { form: 'strand', weave: 'vine' } },
   constrictor_coil: { ...p('petals','helix','weave',4,'teeth'), core: { form: 'strand', weave: 'coil' } },
@@ -139,7 +141,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   lightning_bolt: p('sparks','fork','steady',4),
   chain_lightning: p('sparks','links','weave',3),
   chain_pull: withWeapon(p('shields','links','steady',4,'teeth'), 'hook'),
-  pestilent_nova: p('spores','vapor','pulse',4,'blood'),
+  pestilent_nova: { ...p('spores','vapor','pulse',4,'blood'), body: 'cluster' },
   lava_glob: p('cracks','beads','pulse',2,'flame'),
   powderkeg_arrow: withWeapon(p('teeth','beads','steady',4,'flame'), 'kegArrow'),
   orbital_blades: withWeapon(p('blades','rings','tumble',3), 'blade'),
@@ -151,7 +153,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   stasis_lock: p('shields','links','pulse',2,'runes'),
   soul_volley: { ...p('souls','ribbon','weave',4), core: { form: 'spirit', tails: 2 } },
   splinter_volley: withWeapon(p('teeth','quills','tumble',4,'cracks'), 'splinter'),
-  emetic_lob: p('blood','vapor','pulse',3,'spores'),
+  emetic_lob: { ...p('blood','vapor','pulse',3,'spores'), body: 'orb' },
   blinding_ichor: p('blood','rings','pulse',3,'rays'),
   scatterhex: p('runes','beads','tumble',4),
   gut_hurl: p('blood','links','tumble',4,'teeth'),
@@ -190,7 +192,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   nether_spirit: { ...p('souls','helix','weave',4,'runes'), core: { form: 'spirit', tails: 3, hollow: true } },
   wandering_spirits: { ...p('souls','vapor','weave',4,'chimes'), core: { form: 'spirit', tails: 3, mask: true } },
   creeping_frost: p('ice','vapor','weave',3,'petals'),
-  rift_shard: p('runes','quills','tumble',3,'ice'),
+  rift_shard: { ...p('runes','quills','tumble',3,'ice'), core: { form: 'crystal', prongs: 2, width: 0.68 } },
   arcswarm: { ...p('sparks','beads','weave',4), body: 'cluster' },
   impale_lance: { ...p('teeth','quills','steady',4,'blood'), weapon: BARBED_LANCE },
   arclight_rain: { ...p('sparks','quills','steady',3,'rays'), weapon: CONDUCTIVE_ARROW },
@@ -224,7 +226,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   void_hook: withWeapon(p('runes','links','weave',3,'teeth'), 'spectralHook'),
   tongue_reel: { ...p('blood','ribbon','weave',3,'teeth'), core: { form: 'strand', weave: 'tongue' } },
   plague_reel: { ...p('spores','links','weave',4,'teeth'), core: { form: 'strand', weave: 'pustules' } },
-  doomsayers_word: p('runes','rings','steady',2,'chimes'),
+  doomsayers_word: { ...p('runes','rings','steady',2,'chimes'), body: 'star' },
   whirlaxe: withWeapon(p('blades','saw','tumble',4,'cracks'), 'axe'),
   sinter_lance: withWeapon(p('cracks','quills','steady',4,'steam'), 'lance'),
   pressure_throw: withWeapon(p('steam','rings','pulse',3,'shields'), 'lance'),
@@ -560,23 +562,23 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   rimechill_hex: f('ice','rings','in',5,'runes'),
   fulgur_hex: f('sparks','spokes','orbit',5,'runes'),
   temporal_collapse: f('chimes','spiral','in',6,'runes'),
-  tolling_writ: f('chimes','rings','out',3,'runes'),
-  arrester_writ: f('runes','rings','in',4,'cracks'),
-  fulgur_writ: f('arcs','spokes','orbit',6,'runes'),
-  cinder_writ: f('flame','spokes','in',6,'runes'),
-  arraignment_writ: f('rays','rings','in',7,'runes'),
-  hoarfrost_writ: f('ice','spokes','orbit',6,'runes'),
-  rot_writ: f('spores','spiral','in',6,'runes'),
-  focal_convergence: f('rays','spokes','in',8,'sparks'),
+  tolling_writ: { ...f('chimes','rings','out',3,'runes'), relief: 'bell' },
+  arrester_writ: { ...f('runes','rings','in',4,'cracks'), relief: 'scroll' },
+  fulgur_writ: { ...f('arcs','spokes','orbit',6,'runes'), relief: 'scroll' },
+  cinder_writ: { ...f('flame','spokes','in',6,'runes'), relief: 'scroll' },
+  arraignment_writ: { ...f('rays','rings','in',7,'runes'), relief: 'scroll' },
+  hoarfrost_writ: { ...f('ice','spokes','orbit',6,'runes'), relief: 'scroll' },
+  rot_writ: { ...f('spores','spiral','in',6,'runes'), relief: 'scroll' },
+  focal_convergence: { ...f('rays','spokes','in',8,'sparks'), relief: 'lens' },
   court_of_ashes: f('flame','rings','in',9,'blades'),
   forest_of_iron_thicket: f('blades','roots','rise',9,'teeth'),
   tectonic_verdict: f('cracks','spokes','out',9,'shields'),
   brood_eclipse: f('spores','roots','out',9,'teeth'),
-  supreme_indictment: f('runes','spokes','in',9,'rays'),
-  grand_orrery: f('rays','rings','orbit',9,'blades'),
-  declination_reversal: f('sparks','spokes','in',8,'shields'),
-  worldbreaker_declination: f('sparks','rings','in',9,'cracks'),
-  worldbreaker_expel: f('sparks','spokes','out',10,'shields'),
+  supreme_indictment: { ...f('runes','spokes','in',9,'rays'), relief: 'scroll' },
+  grand_orrery: { ...f('rays','rings','orbit',9,'blades'), relief: 'orrery' },
+  declination_reversal: { ...f('sparks','spokes','in',8,'shields'), relief: 'lodestone' },
+  worldbreaker_declination: { ...f('sparks','rings','in',9,'cracks'), relief: 'lodestone' },
+  worldbreaker_expel: { ...f('sparks','spokes','out',10,'shields'), relief: 'lodestone' },
   moon_severing_sheath: f('blades','lattice','in',9,'rays'),
   corrida_estocada: f('blades','spokes','in',8,'blood'),
   colossus_unbound: f('cracks','rings','orbit',9,'shields'),
@@ -608,6 +610,11 @@ export const SKILL_BEAMS = {
   cataclysm_prism_ray: 'cataclysm', coronal_prominence: 'prominence',
   archimedes_solar_sweep: 'archimedes',
 } as const;
+export const BEAM_FOCUS = {
+  lance:'blades', braid:'souls', eye:'runes', fault:'cracks', prism:'facets', scales:'shields',
+  thread:'crescent', heliostat:'rays', zenith:'arcs', amber:'sparks', cataclysm:'facets',
+  prominence:'flame', archimedes:'rays',
+} as const satisfies Record<typeof SKILL_BEAMS[keyof typeof SKILL_BEAMS], BurstMotif>;
 export function skillBeamVoice(id: string): string | undefined {
   return Object.hasOwn(SKILL_BEAMS, id) ? `skillBeam:${id}` : undefined;
 }

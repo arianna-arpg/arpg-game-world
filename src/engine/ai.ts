@@ -19,7 +19,7 @@ import { feedingCueFlash, feedingMaterial, noteRestoreGain } from './feedingCues
 // on any brain with zero AI changes.
 // ---------------------------------------------------------------------------
 
-import { angleDiff, angleTo, dist, rand, vec, type Vec2 } from '../core/math';
+import { angleDiff, angleTo, chance, dist, rand, vec, type Vec2 } from '../core/math';
 import { wardGuardians, wardCueStyle } from './combatReadability';
 import { combatCueFlash } from './combatCues';
 import { MONSTERS } from '../data/monsters';
@@ -584,12 +584,15 @@ registerCommandKind({
       && pinned.team !== actor.team && perceiveTarget(actor, pinned, world, normalizeBrain(actor.brain ?? DEFAULT_BRAIN).base)) {
       return pinned;
     }
-    const foe = foeNear(actor, world, cmd.pos, cmd.radius ?? COMMAND_CFG.markRadius);
+    const detRange = Math.max(120, actor.sheet.get('detectionRange'));
+    const foe = foeNear(actor, world, cmd.pos, Math.max(cmd.radius ?? COMMAND_CFG.markRadius, detRange))
+      ?? foeNear(actor, world, actor.pos, detRange);
     if (foe) return foe;
     if (dist(actor.pos, cmd.pos) > COMMAND_CFG.arriveDist) {
       moveToward(actor, world, cmd.pos, dt, true);
       return 'consumed';
     }
+    if (world.time < cmd.until) return 'consumed';
     return 'done';
   },
 });
@@ -909,6 +912,34 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     actor.aiTargetId = ordered.id;
   }
 
+  // BODYGUARD DOCTRINE (minionFocusTaunted): inscribed minions actively seek
+  // out and prioritize enemies afflicted with Taunted (from warcries, Provocation, etc.).
+  if (actor.isMinion() && actor.owner && !ordered && actor.summonInst && !actor.anchoredImmobile) {
+    const sTags = skillContextTags(actor.summonInst);
+    const sExtra = instanceMods(actor.summonInst);
+    if (actor.owner.sheet.get('minionFocusTaunted', sTags, sExtra) > 0) {
+      const maxLeash = actor.guardMode ? 280 : 650;
+      let bestTaunted: Actor | undefined;
+      let bestTauntD = Infinity;
+      for (let i = 0; i < world.actors.length; i++) {
+        const e = world.actors[i];
+        if (e.dead || e.untargetable || e.passive || !world.hostileTo(actor, e)) continue;
+        if (!e.statuses.some(s => s.id === 'taunted' && s.remaining > 0)) continue;
+        if (dist(e.pos, actor.owner.pos) > maxLeash) continue;
+        const d = dist(actor.pos, e.pos);
+        if (d < bestTauntD && perceiveTarget(actor, e, world, tuning)) {
+          bestTauntD = d;
+          bestTaunted = e;
+        }
+      }
+      if (bestTaunted) {
+        target = bestTaunted;
+        best = bestTauntD;
+        actor.aiTargetId = bestTaunted.id;
+      }
+    }
+  }
+
   // DEFENSIVE PHALANX (squadMode): coordinated squads of 3 minions focus-fire
   // their squad leader's perceived target when within engagement leash.
   // Composes cleanly with guardMode (respects the 260px defensive perimeter).
@@ -959,6 +990,29 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       best = dist(actor.pos, taunter.pos);
       actor.aiTargetId = taunter.id;
       actor.aggroed = true;
+    }
+  }
+
+  // CANDIED SCENT (scent_drawn): every 1.0s, afflicted enemies have a 50%
+  // chance to voluntarily walk closer toward the scent's applier for 1.5s.
+  if (!actor.isMinion() && !actor.anchoredImmobile && actor.statuses.length > 0) {
+    const scent = actor.statuses.find(s => s.id === 'scent_drawn' && s.remaining > 0 && s.casterId !== undefined);
+    if (scent) {
+      if (world.time >= (scent.scentCheckAt ?? 0)) {
+        scent.scentCheckAt = world.time + 1.0;
+        if (chance(0.5)) scent.scentLureUntil = world.time + 1.5;
+      }
+      if (world.time < (scent.scentLureUntil ?? 0)) {
+        const applier = world.actorById(scent.casterId!);
+        if (applier && !applier.dead && !applier.untargetable) {
+          const dApp = dist(actor.pos, applier.pos);
+          if (dApp > actor.radius + applier.radius + 26) {
+            actor.facing = angleTo(actor.pos, applier.pos);
+            moveToward(actor, world, applier.pos, dt, true);
+            return;
+          }
+        }
+      }
     }
   }
 
@@ -2411,6 +2465,11 @@ function acquireTarget(
           }
         }
       }
+    }
+    if (actor.aiTargetId !== undefined && actor.aiTargetId !== target.id && actor.clamorSwapIcdLeft <= 0) {
+      actor.clamorSwapLeft = 4.0;
+      actor.clamorSwapToId = target.id;
+      actor.clamorSwapIcdLeft = 6.0;
     }
     actor.aiTargetId = target.id;
     actor.alertFrom = null;

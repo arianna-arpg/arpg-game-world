@@ -33,8 +33,8 @@ export interface OrbDef {
   /** Pickup banks charges (fixed per scoop — level scaling belongs to
    *  restores; a charge is a charge). CHARGE_DEFS personalities apply. */
   charge?: { charge: string; amount: number; max: number };
-  /** Restore amount by zone level: base + perLevel × level. */
-  amount: { base: number; perLevel?: number };
+  /** Restore amount by zone level: base + perLevel × level (+ optional pctOfMax × target max pool). */
+  amount: { base: number; perLevel?: number; pctOfMax?: number };
   /** Seconds it lies on the ground (default 12). */
   life?: number;
   /** Visual: disc radius (default 5.5) and glow blur (default 9). */
@@ -53,15 +53,15 @@ export const ORB_DEFS: Record<string, OrbDef> = {
   // founts drink them, chests and breakables spill them.
   life: {
     id: 'life', label: 'life', color: '#d04848',
-    restore: 'life', amount: { base: 12, perLevel: 2 }, hitRecovery: true,
+    restore: 'life', amount: { base: 10, perLevel: 2.2, pctOfMax: 0.06 }, hitRecovery: true,
   },
   mana: {
     id: 'mana', label: 'mana', color: '#4a78d8',
-    restore: 'mana', amount: { base: 9, perLevel: 1 }, hitRecovery: true,
+    restore: 'mana', amount: { base: 8, perLevel: 1.4, pctOfMax: 0.06 }, hitRecovery: true,
   },
   es: {
     id: 'es', label: 'shield', color: '#5ad8d8',
-    restore: 'es', amount: { base: 12, perLevel: 2 },
+    restore: 'es', amount: { base: 10, perLevel: 2.2, pctOfMax: 0.06 }, hitRecovery: true,
   },
 
   // WAKEFLAME — the funeral-vigil flame, banked as a charge. The votive

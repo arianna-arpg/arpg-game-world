@@ -144,8 +144,8 @@ const spawn = (w: World, id: string, lv: number, x: number, y: number): Actor =>
     if (p.pos.y >= yWall(520) - 40) peaked = true;
     if (peaked && p.pos.y < minYAfterPeak) minYAfterPeak = p.pos.y;
   }
-  check('fold: the gem lands a 2-rebound budget on the flight at spawn',
-    budget1 === 2, `budget ${String(budget1)}`);
+  check('fold: the gem lands a 1-rebound budget on the flight at spawn',
+    budget1 === 1, `budget ${String(budget1)}`);
   check('rebound: the flight NEVER crosses the frame wall (drawn == tested)',
     sawFlight1 && maxY1 <= yWall(520) + 3, `maxY ${maxY1.toFixed(1)} wall ${yWall(520)}`);
   check('rebound: the wall re-arms the road — the flight outflies its own range',

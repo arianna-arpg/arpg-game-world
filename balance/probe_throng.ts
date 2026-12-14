@@ -17,7 +17,7 @@ import { setSimTap } from '../src/engine/tap';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { MONSTERS } from '../src/data/monsters';
-import { makeSkillInstance, supportFits, type SkillDef } from '../src/engine/skills';
+import { makeSkillInstance, supportFits, type SkillDef, type SupportDef } from '../src/engine/skills';
 import {
   batchScaleOf, isThrongBody, THRONG_CFG, throngHeelOffset, throngMarkerOf,
   throngPocketKey, throngSightSet, throngSkillSalt, throngSpecsOn,
@@ -630,35 +630,38 @@ const step = (w: ReturnType<typeof makeSimWorld>, sec: number): void => {
   check('plies: a plied-LESS summon grows its first ply (the fabric stands up)',
     bare.pliesMax === 0 && shelled.pliesMax === 1 && shelled.plies === 1,
     `bare ${bare.pliesMax}, shelled ${shelled.pliesMax}`);
-  // THE RETUNE (user-directed): the trade's threshold is 0.5 — the gem's
-  // own +70% grant calcifies ONE ply with a 0.2 remainder staying life.
+  // THE NORMALIZED TRADE: Calcified Vigor grants +25% minionLife and trades
+  // every 50% minionLife increase into +1 carapace ply — pairing with Hardy Brood
+  // (+25% more -> 1.25 * 1.25 - 1 = +56.25% total minionLife) crosses the 50% threshold!
   const calc = mk('calcified_vigor');
-  check('trade: each 50% of granted life becomes a ply, remainder stays life',
-    calc.pliesMax === 1
-    && Math.abs(calc.maxLife() / bare.maxLife() - 1.2) < 0.02,
+  check('trade: Calcified Vigor (+25% minionLife) stays life until 50% threshold is crossed',
+    calc.pliesMax === 0
+    && Math.abs(calc.maxLife() / bare.maxLife() - 1.25) < 0.02,
     `plies ${calc.pliesMax}, life ×${(calc.maxLife() / bare.maxLife()).toFixed(2)}`);
-  // Trade + Hardy Brood: 1.2 total increase → floor(1.2/0.5) = 2 plies
-  // + a 0.2 remainder.
   const inst2 = makeSkillInstance(SKILLS.summon_skeleton, 1);
   inst2.sockets[0] = { def: SUPPORTS.calcified_vigor, level: 1 };
   inst2.sockets[1] = { def: SUPPORTS.hardy_brood, level: 1 };
   w.executeSkill(p, inst2, vec(p.pos.x + 60, p.pos.y));
   const mine2 = w.actors.filter(a => a.owner === p && a.kind === 'minion');
   const both = mine2[mine2.length - 1];
-  check('trade: deeper investment keeps calcifying, remainder stays LIFE',
-    both.pliesMax === 2 && Math.abs(both.maxLife() / bare.maxLife() - 1.2) < 0.02,
+  check('trade: Calcified Vigor + Hardy Brood (+56.25% total life) calcifies 1 ply with +6.25% remainder life',
+    both.pliesMax === 1 && Math.abs(both.maxLife() / bare.maxLife() - 1.0625) < 0.02,
     `plies ${both.pliesMax}, life ×${(both.maxLife() / bare.maxLife()).toFixed(2)}`);
-  // THE MARROWBOUND ECHO (the additive sibling — the user's exact example):
-  // +90% life AND a ply per 90% — the life KEPT whole beside the shell.
-  const echo = mk('marrowbound_vigor');
-  check('echo: 90% granted life stands whole AND sets a ply beside it',
-    echo.pliesMax === 1 && Math.abs(echo.maxLife() / bare.maxLife() - 1.9) < 0.02,
-    `plies ${echo.pliesMax}, life ×${(echo.maxLife() / bare.maxLife()).toFixed(2)}`);
-  // COMPOSITION: both gems read ONE pre-trade baseline (1.6 total) —
-  // trade floor(1.6/0.5)=3, echo floor(1.6/0.9)=1, remainder 0.1 life.
+  // MARROWBOUND VIGOR (reworked): grants 35% hit-damage recoup (recuperate) to inscribed minions!
+  const recouped = mk('marrowbound_vigor');
+  check('marrowbound_vigor: inscribed minions inherit 35% post-hit Life recuperation',
+    Math.abs(recouped.sheet.get('recuperate') - 0.35) < 0.005,
+    `recuperate=${recouped.sheet.get('recuperate').toFixed(3)}`);
+  // COMPOSITION of minionLifePlyTrade + minionLifePlyEcho sheet mechanics:
+  const echoSynth: SupportDef = {
+    id: '__probe_ply_echo', name: 'Probe Ply Echo', description: 'probe', color: '#fff',
+    mods: [mod('minionLife', 'increased', 0.9), mod('minionLifePlyEcho', 'flat', 0.9)],
+    weight: 5,
+  };
+  p.sheet.setSource('probe_calc_boost', [mod('minionLife', 'increased', 0.45)]);
   const inst3 = makeSkillInstance(SKILLS.summon_skeleton, 1);
-  inst3.sockets[0] = { def: SUPPORTS.calcified_vigor, level: 1 };
-  inst3.sockets[1] = { def: SUPPORTS.marrowbound_vigor, level: 1 };
+  inst3.sockets[0] = { def: SUPPORTS.calcified_vigor, level: 1 }; // +0.25 + 0.45 = +0.70, +0.90 = +1.60
+  inst3.sockets[1] = { def: echoSynth, level: 1 };
   w.executeSkill(p, inst3, vec(p.pos.x + 80, p.pos.y));
   const mine3 = w.actors.filter(a => a.owner === p && a.kind === 'minion');
   const composed = mine3[mine3.length - 1];
@@ -672,15 +675,17 @@ const step = (w: ReturnType<typeof makeSimWorld>, sec: number): void => {
   check('echo+trade: the rebake is idempotent (no perpetual accrual)',
     composed.pliesMax === 4
     && Math.abs(composed.maxLife() / bare.maxLife() - 1.1) < 0.02);
+  p.sheet.removeSource('probe_calc_boost');
 
-  // Batch symmetry (the quanta law): the trade reads PRE-batch investment,
-  // so a throng body calcifies at the same price as a classic summon —
-  // def plies 2 + 1 traded, life back at the un-gemmed fold.
+  // Batch symmetry (the quanta law): the trade reads PRE-batch investment
+  p.sheet.setSource('probe_throng_life', [mod('minionLife', 'increased', 0.25)]);
   w.devThrongGrant('loose_marrowgrubs');
   const anchor = p.skills.find(s => s?.def.id === 'loose_marrowgrubs')!;
+  p.sheet.removeSource('probe_throng_life');
   w.devThrongMint('loose_marrowgrubs', 1);
   const plain = w.throngBodiesOf(p, 'loose_marrowgrubs')[0];
   const plainLife = plain.maxLife();
+  p.sheet.setSource('probe_throng_life', [mod('minionLife', 'increased', 0.25)]);
   anchor.sockets[0] = { def: SUPPORTS.calcified_vigor, level: 1 };
   w.devThrongMint('loose_marrowgrubs', 1);
   const calcGrub = w.throngBodiesOf(p, 'loose_marrowgrubs')[1];

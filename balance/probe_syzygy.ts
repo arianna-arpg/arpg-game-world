@@ -291,12 +291,12 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 {
   const w = makeArena(), a = w.player;
   const sun = makeSkillInstance(SKILLS.heliacal_vesper, 1, 1);
-  assert.ok(supportFitsInst(SUPPORTS.smothering_spores, sun));
-  sun.sockets[0] = { def: SUPPORTS.smothering_spores, level: 1 };
+  assert.ok(supportFitsInst(SUPPORTS.lingering, sun));
+  sun.sockets[0] = { def: SUPPORTS.lingering, level: 1 };
   w.executeSkill(a, sun, vec(600,400));
   const body = w.projectiles[0];
   for (let i = 0; i < 150 && body.bodyRest === undefined; i++) w.update(.01);
-  check('A duration inscription extends the four-second Sun', Math.abs((body.bodyRest ?? 0) - 4.8) < .01);
+  check('A duration inscription extends the four-second Sun', Math.abs((body.bodyRest ?? 0) - 5.0) < .01);
 }
 
 // A sun must survive a pierced enemy, hang, overlap a returning crescent and burst on expiry.
@@ -409,7 +409,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Collider gives successive shots their distinct speeds',fast.speed===slow.speed*3);
   step(w,.65,.01);
   check('The pair leaves a single larger Fireball carrying its original payload',!w.projectiles.includes(slow) && w.projectiles.includes(fast)
-    && fast.radius===size*1.5 && fast.mult===1.35 && fast.inst===collider);
+    && fast.radius===size*1.5 && Math.abs(fast.mult - 2.3) < 1e-6 && fast.inst===collider);
   w.spawnProjectile(a,collider,a.pos,0); step(w,2.05,.02); w.spawnProjectile(a,collider,a.pos,0);
   check('Collider starts slow again after idle',w.projectiles.at(-1)!.speed===slow.speed);
 

@@ -67,7 +67,7 @@ export class WritInscriptions {
     if (!socketSpec(inst, 'codicil') || !full()) return false;
     if (!this.queued(owner, inst)) {
       this.queues.push({ owner, inst, tier, at: { ...at }, full, deploy });
-      noteSupportFired(inst, ['codicil_array'], this.world.time);
+      noteSupportFired(inst, ['codicil_array'], this.world.time, {pos:at,tier});
     }
     return true;
   }
@@ -118,7 +118,7 @@ export class WritInscriptions {
     }
     return () => {
       for (const [type, raw] of share) if (!other.dead) this.world.compassHit(other, owner, raw, type, 'Double Indictment');
-      noteSupportFired(inst, ['double_indictment'], this.world.time);
+      noteSupportFired(inst, ['double_indictment'], this.world.time, other);
     };
   }
 
@@ -161,9 +161,11 @@ export class WritInscriptions {
     if (opening && socketSpec(inst, 'verdict')) {
       this.openings.splice(this.openings.indexOf(opening), 1);
       const level = hostSockets(inst).find(s => s.def.verdict)!.level;
-      target.damagePoise(6 + level * .8, owner);
-      this.world.compassHit(target, owner, 4 + level * .8, type, 'Summary Judgment');
-      noteSupportFired(inst, ['summary_judgment'], now);
+      const bonusLvl = Math.max(0, level - 1);
+      const charLvl = Math.max(1, owner.level);
+      target.damagePoise(5 + 0.5 * charLvl + 1.5 * bonusLvl, owner);
+      this.world.compassHit(target, owner, 4 + 0.65 * charLvl + 1.5 * bonusLvl, type, 'Summary Judgment');
+      noteSupportFired(inst, ['summary_judgment'], now, target);
       if (target.dead) return;
     }
     let nearest: Scroll | undefined;
@@ -193,7 +195,7 @@ export class WritInscriptions {
     const at = this.world.clipHostileOutsideSanctuary(owner.team, start,
       this.world.clipShot(start, { x: start.x + (target.pos.x - start.x) * step, y: start.y + (target.pos.y - start.y) * step }, target.tier));
     this.motions.push({ owner, inst, body, tier: target.tier, at, speed: loose ? 155 : 29, until: this.world.time + (loose ? 1 : .4) });
-    noteSupportFired(inst, ['bailiffs_hand'], this.world.time);
+    noteSupportFired(inst, ['bailiffs_hand'], this.world.time, target);
   }
 
   update(dt: number): void {
@@ -232,8 +234,12 @@ export class WritInscriptions {
         if (nearSegment(p, h.at, end) > r && !crosses(before, p, h.at, end) &&
           nearSegment(h.at, before, p) > r && nearSegment(end, before, p) > r) continue;
         const key = h.end ? 'passWire' : 'splitSeal', level = hostSockets(h.inst).find(s => s.def[key])?.level;
-        if (level) this.world.compassHit(foe, h.owner, (h.end ? 3 : 5) + level * .8, skillBaseTypeOf(h.inst.def.baseDamage) ?? 'physical', h.end ? 'Process Wire' : 'Severance Toll');
-        noteSupportFired(h.inst, [h.end ? 'process_wire' : 'severance_toll'], now);
+        if (level) {
+          const bonusLvl = Math.max(0, level - 1), charLvl = Math.max(1, h.owner.level);
+          const dmg = h.end ? (3 + 0.5 * charLvl + 1 * bonusLvl) : (4 + 0.65 * charLvl + 1.5 * bonusLvl);
+          this.world.compassHit(foe, h.owner, dmg, skillBaseTypeOf(h.inst.def.baseDamage) ?? 'physical', h.end ? 'Process Wire' : 'Severance Toll');
+          noteSupportFired(h.inst, [h.end ? 'process_wire' : 'severance_toll'], now, foe);
+        }
         return false;
       }
       return true;

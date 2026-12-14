@@ -107,7 +107,7 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     site: 'area-shape queries (novas, ground zones, storms, auras, linger fields, melee swings)',
     inertOk: [
       { support: 'square_sigil', why: `the 'aoe' theme gate admits deliveries that never run a drawn shape query (plain flights, target zaps, self bursts) — the radius rider still lands; partial by design`, since: '2026-07-28' },
-      { support: 'triangle_sigil', why: `same broad 'aoe' gate as square_sigil — no shape query on the remaining fits; the 15% more damage still lands (partial by design)`, since: '2026-07-28' },
+      { support: 'triangle_sigil', why: `same broad 'aoe' gate as square_sigil — no shape query on the remaining fits; the 10% increased area of effect still lands (partial by design)`, since: '2026-07-28' },
     ],
   },
   {
