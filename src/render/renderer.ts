@@ -10605,7 +10605,7 @@ export class Renderer {
       hintY += 18;
     }
     ctx.font = '12px Verdana';
-    if (m.passivePoints > 0 && seat.couch) {
+    if (m.passivePoints > 0 && !worldInfo) {
       ctx.fillStyle = '#ffd700';
       ctx.fillText(`${m.passivePoints} passive point${m.passivePoints > 1 ? 's' : ''} — press ${hintKey('panelTree')}`, x, hintY);
       hintY += 18;

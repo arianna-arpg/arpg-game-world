@@ -2313,7 +2313,7 @@ export class UI {
     this.closeMemorySellPrompt(); // a stray sale prompt never outlives the sweep
     this.folio.sync();
     this.folioStrip.update();
-    return closed > 0;
+    return (this.couchPanelEsc?.(seatId) ?? false) || closed > 0;
   }
 
   /** The couch escape cascade for ONE seat: dismiss its topmost surface —
@@ -2321,7 +2321,6 @@ export class UI {
    *  its ordinary panels. Host-global dialogs (caravan, sail, hold, merc,
    *  borough, vocation) belong to the local hero. True = press consumed. */
   escCascadeFor(seatId: string): boolean {
-    if (this.couchPanelEsc?.(seatId)) return true;
     if (this.dismissFullWindowTree(seatId)) return true;
     if (this.cancelSalvageMode(seatId)) return true;
     if (this.closeNpcFront(seatId)) return true;
@@ -2337,6 +2336,7 @@ export class UI {
     // screen — through that leaf's own close path (the fixed rows below stay
     // as the belt for anything not enrolled).
     if (this.folio.closeFront(l => l.owner() === seatId)) { this.folioStrip.update(); return true; }
+    if (this.couchPanelEsc?.(seatId)) return true;
     // The Caravan dialog is OWNED (showCaravan stamps the seat that lingered):
     // the guest who called the escort dismisses it with their own Ⓑ. Unowned
     // (solo, every hero-opened dialog) `mine` is the hero's — as it always was.
@@ -16479,8 +16479,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   }
 
   hideAll(): void {
-    this.couchPanelHideAll?.();
     this.menuBar.closeTray();
+    this.couchPanelHideAll?.();
     if (this.treeFullWindow) this.closeTree();
     this.vaultPressCleanup?.();
     this.memoryReveal.close();

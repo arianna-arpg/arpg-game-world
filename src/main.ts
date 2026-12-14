@@ -1602,7 +1602,7 @@ function handleLocalPanels(): void {
     if (input.justPressed(kb.panelTree) || (p1PadOn && pad.justPressed(pb.panelTree))) ui.toggleTree();
     if (input.justPressed(kb.panelMap) || (p1PadOn && pad.justPressed(pb.panelMap))) ui.toggleMap();
     if (input.justPressed(kb.panelInv) || (p1PadOn && pad.justPressed(pb.panelInv))) ui.toggleInventory();
-    if ((input.justPressed(kb.panelMenu) || (p1PadOn && pad.justPressed(pb.panelMenu))) && !ui.folioWalkArmed()) ui.toggleMenu();
+    if ((input.justPressed(kb.panelMenu) || p1PadOn && pad.justPressed(pb.panelMenu)) && !ui.folioWalkArmed()) ui.toggleMenu();
   }
   if (input.justPressed(kb.pickup) || (p1PadOn && pad.justPressed(pb.pickup))) {
     world.requestMeta({ t: 'pickupItem' });
