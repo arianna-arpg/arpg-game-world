@@ -549,6 +549,70 @@ export class SeamlessAtlasLayout {
    *  keeping its Sanctuary border flush with Crossroads whenever clear (or
    *  stepping along the Watchgate axis before ever shrinking) so full Township
    *  (2600×1800 -> 2640×1800) always fits collision-free. */
+  /** Return a free `townReserveW × townReserveH` (2640×1800) expansion envelope
+   *  flush with `START_ZONE`'s hub neighbor (`gap = 0`), optionally treating
+   *  `extraBlock` as occupied so `placeRegionPlanar` never pinches shut the last
+   *  in-place Township growth pocket. */
+  private findFlushTownGrowthPocket(
+    extraBlock?: { x0: number; y0: number; x1: number; y1: number },
+  ): { x0: number; y0: number; x1: number; y1: number } | null {
+    const existing = this.seats.get(START_ZONE);
+    if (!existing) return null;
+    const wantW = SEAMLESS_CFG.townReserveW;
+    const wantH = SEAMLESS_CFG.townReserveH;
+    if (existing.w >= wantW && existing.h >= wantH) return null;
+    let hubSeat: RegionSeatRect | undefined;
+    for (const s of this.seats.values()) {
+      if (s.zoneId === START_ZONE) continue;
+      if (rectRelation(existing.plot, s.plot).flush) { hubSeat = s; break; }
+    }
+    if (!hubSeat) return null;
+    const freeAt = (x0: number, y0: number): boolean => {
+      const x1 = x0 + wantW, y1 = y0 + wantH;
+      if (extraBlock && x0 < extraBlock.x1 && x1 > extraBlock.x0 && y0 < extraBlock.y1 && y1 > extraBlock.y0) {
+        return false;
+      }
+      for (const s of this.seats.values()) {
+        if (s.zoneId === START_ZONE) continue;
+        if (x0 < s.plot.x1 && x1 > s.plot.x0 && y0 < s.plot.y1 && y1 > s.plot.y0) return false;
+      }
+      return true;
+    };
+    const hx0 = hubSeat.originPx.x, hy0 = hubSeat.originPx.y;
+    const hx1 = hx0 + hubSeat.w, hy1 = hy0 + hubSeat.h;
+    const ex0 = existing.originPx.x, ey0 = existing.originPx.y;
+    const ex1 = ex0 + existing.w;
+    const sideOnHub: Dir = ex0 >= hx1 - 60 ? 'e' : ex1 <= hx0 + 60 ? 'w' : ey0 >= hy1 - 60 ? 's' : 'n';
+    if (sideOnHub === 'e' || sideOnHub === 'w') {
+      const cx = sideOnHub === 'e' ? hx1 : hx0 - wantW;
+      const minOvl = Math.min(480, Math.min(wantH, hubSeat.h));
+      const minY = snapCell(hy0 - wantH + minOvl);
+      const maxY = snapCell(hy1 - minOvl);
+      const prefY = snapCell(ey0 + (existing.h - wantH) * 0.5);
+      const cands: number[] = [ey0, prefY, hy0, hy1 - wantH];
+      for (let y = minY; y <= maxY; y += SEAMLESS_CFG.snapPx) cands.push(y);
+      cands.sort((a, b) => Math.abs(a - prefY) - Math.abs(b - prefY));
+      for (const cy of cands) {
+        if (cy < minY || cy > maxY) continue;
+        if (freeAt(cx, cy)) return { x0: cx, y0: cy, x1: cx + wantW, y1: cy + wantH };
+      }
+    } else {
+      const cy = sideOnHub === 's' ? hy1 : hy0 - wantH;
+      const minOvl = Math.min(480, Math.min(wantW, hubSeat.w));
+      const minX = snapCell(hx0 - wantW + minOvl);
+      const maxX = snapCell(hx1 - minOvl);
+      const prefX = snapCell(ex0 + (existing.w - wantW) * 0.5);
+      const cands: number[] = [ex0, prefX, hx0, hx1 - wantW];
+      for (let x = minX; x <= maxX; x += SEAMLESS_CFG.snapPx) cands.push(x);
+      cands.sort((a, b) => Math.abs(a - prefX) - Math.abs(b - prefX));
+      for (const cx of cands) {
+        if (cx < minX || cx > maxX) continue;
+        if (freeAt(cx, cy)) return { x0: cx, y0: cy, x1: cx + wantW, y1: cy + wantH };
+      }
+    }
+    return null;
+  }
+
   syncTownSize(townDef: ZoneDef, zoneMap?: Record<string, ZoneDef>): boolean {
     const existing = this.seats.get(START_ZONE);
     if (!existing) return false;
@@ -711,7 +775,7 @@ export class SeamlessAtlasLayout {
         // 3. Spiral outward around `hubSeat` (testing centered orthogonal offsets before diagonal corners).
         const baseCx = (hx0 + hx1 - wantW) * 0.5;
         const baseCy = (hy0 + hy1 - wantH) * 0.5;
-        for (let ring = 360; ring <= 8400 && !placed; ring += 360) {
+        for (let ring = 360; ring <= 14400 && !placed; ring += 360) {
           for (let absOff = 0; absOff <= ring && !placed; absOff += 360) {
             const offs = absOff === 0 ? [0] : [absOff, -absOff];
             for (const off of offs) {
@@ -1397,6 +1461,7 @@ export class SeamlessAtlasLayout {
       };
     });
 
+    let townGrowthWitness = this.findFlushTownGrowthPocket();
     const free = (x0: number, y0: number): boolean => {
       const x1 = x0 + bw, y1 = y0 + bh;
       const inBox = x0 >= fMinX && x1 <= fMaxX && y0 >= fMinY && y1 <= fMaxY;
@@ -1418,6 +1483,12 @@ export class SeamlessAtlasLayout {
             if (polylineIntersectsRect(sm.waypoints, x0, y0, x1, y1, 45)) return false;
           }
         }
+      }
+      if (townGrowthWitness && x0 < townGrowthWitness.x1 && x1 > townGrowthWitness.x0
+        && y0 < townGrowthWitness.y1 && y1 > townGrowthWitness.y0) {
+        const alt = this.findFlushTownGrowthPocket({ x0, y0, x1, y1 });
+        if (!alt) return false;
+        townGrowthWitness = alt;
       }
       return true;
     };

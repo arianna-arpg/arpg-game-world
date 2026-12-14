@@ -6,6 +6,8 @@ import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
 import { CastBarOverlay, prepareCastBar } from './vis/castBars';
 import { CastBarContrast } from './vis/castBarContrast';
+import { beginFrameBakeBudget, endFrameBakeBudget, frameBakeBudgetLeft, noteFrameBakeMs } from './vis/bakeGovernor';
+import { acquireTileCanvas, releaseTileCanvas } from './vis/tileCanvasPool';
 import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
 import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
@@ -634,8 +636,8 @@ export class Renderer {
       id: 'snowChunks',
       count: () => this.snowChunks.size,
       bytes: () => this.snowChunks.size * VIS_CFG.ground.chunk ** 2 * 4,
-      onZoneSwap: () => this.clearSnowChunks(),
-      onRunSwap: () => this.clearSnowChunks(),
+      onZoneSwap: () => this.clearSnowChunks(false),
+      onRunSwap: () => this.clearSnowChunks(true),
     });
     registerVisCache({
       id: 'tierVeilChunks',
@@ -966,6 +968,7 @@ export class Renderer {
 
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
+    if (!cooperative) beginFrameBakeBudget();
     this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
@@ -1771,6 +1774,7 @@ export class Renderer {
       perfSlabsCommitRen(now - renT0);
     }
     } finally {
+      if (!cooperative) endFrameBakeBudget();
       this.inRenderPass = false;
     }
   }
@@ -3600,9 +3604,14 @@ export class Renderer {
   private damageRowsOut: DamageTextPopup[] = [];
   private damageRowsPool: DamageTextPopup[] = [];
 
-  private clearSnowChunks(): void {
+  private clearSnowChunks(forceRelease = false): void {
     if (!this.snowChunks.size) return;
-    for (const e of this.snowChunks.values()) if (e.img) releaseCanvas(e.img);
+    for (const e of this.snowChunks.values()) {
+      if (e.img) {
+        if (forceRelease) releaseCanvas(e.img);
+        else releaseTileCanvas(e.img);
+      }
+    }
     this.snowChunks.clear();
   }
 
@@ -3613,7 +3622,7 @@ export class Renderer {
         const k = this.snowChunks.keys().next().value as number;
         const e = this.snowChunks.get(k);
         this.snowChunks.delete(k);
-        if (e?.img) releaseCanvas(e.img);
+        if (e?.img) releaseTileCanvas(e.img);
       }
       return;
     }
@@ -3658,7 +3667,11 @@ export class Renderer {
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
     const x0 = Math.floor(this.cam.x / C), x1 = Math.floor((this.cam.x + vw) / C);
     const y0 = Math.floor(this.cam.y / C), y1 = Math.floor((this.cam.y + vh) / C);
-    const lruThreshold = Math.floor(SNOW_MAX_CHUNKS * 0.75);
+    const maxSnowChunks = Math.max(
+      SNOW_MAX_CHUNKS,
+      Math.max(1, x1 - x0 + 3) * Math.max(1, y1 - y0 + 3),
+    );
+    const lruThreshold = Math.floor(maxSnowChunks * 0.75);
     let rebakes = 0;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
@@ -3667,8 +3680,9 @@ export class Renderer {
           ? Math.max(baseEffectiveCover, world.seamlessSnowCoverAt(cx * C + C * 0.5, cy * C + C * 0.5))
           : baseEffectiveCover;
         let e = this.snowChunks.get(snowChunkKey);
-        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 4)) {
-          if (!e && rebakes >= 4) {
+        const canBakeNow = rebakes < 4 && (rebakes === 0 || frameBakeBudgetLeft());
+        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && canBakeNow)) {
+          if (!e && !canBakeNow) {
             if (chunkCover > 0.02) {
               const prevA = ctx.globalAlpha;
               ctx.globalAlpha = prevA * Math.min(1, chunkCover * SNOW_CFG.washAlpha * 0.65);
@@ -3679,14 +3693,22 @@ export class Renderer {
             continue;
           }
           rebakes++;
-          if (e?.img) releaseCanvas(e.img);
-          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, chunkCover, world), cover: chunkCover };
-          this.snowChunks.set(snowChunkKey, e);
-          while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
+          const bt0 = performance.now();
+          const nextImg = this.bakeSnowChunk(cx * C, cy * C, C, chunkCover, world, e?.img ?? undefined);
+          if (e?.img && e.img !== nextImg) releaseTileCanvas(e.img);
+          if (e) {
+            e.img = nextImg;
+            e.cover = chunkCover;
+          } else {
+            e = { img: nextImg, cover: chunkCover };
+            this.snowChunks.set(snowChunkKey, e);
+          }
+          noteFrameBakeMs(performance.now() - bt0);
+          while (this.snowChunks.size > maxSnowChunks) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
             const old = this.snowChunks.get(oldest);
-            if (old?.img) releaseCanvas(old.img);
+            if (old?.img) releaseTileCanvas(old.img);
             this.snowChunks.delete(oldest);
           }
         } else if (this.snowChunks.size > lruThreshold) {
@@ -3702,7 +3724,7 @@ export class Renderer {
    *  run ONCE per (tile, cover bucket). Cells snap to the GLOBAL wash grid
    *  (not the tile origin) so a cell straddling a tile seam paints the same
    *  noise on both sides — no seam lines. Returns null when completely dry. */
-  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, world?: World): HTMLCanvasElement | null {
+  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, world?: World, reuse?: HTMLCanvasElement): HTMLCanvasElement | null {
     const cell = SNOW_CFG.washCell;
     const seamless = !!(world && world.seamlessSurfaceActive);
     const gx0 = Math.floor(ox / cell) * cell, gy0 = Math.floor(oy / cell) * cell;
@@ -3761,9 +3783,13 @@ export class Renderer {
         if (depth <= 0.03) continue;
         if (!g) {
           VIS_TELEMETRY.snowBakes++;
-          c = document.createElement('canvas');
-          c.width = C; c.height = C;
+          c = reuse ?? acquireTileCanvas(C);
+          if (c.width !== C || c.height !== C) { c.width = C; c.height = C; }
           g = c.getContext('2d')!;
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.globalAlpha = 1;
+          g.globalCompositeOperation = 'source-over';
+          if (reuse) g.clearRect(0, 0, C, C);
           g.fillStyle = '#eaf2f7';
         }
         g.globalAlpha = depth * SNOW_CFG.washAlpha;
@@ -4903,7 +4929,10 @@ export class Renderer {
 
   private clearTierVeilChunks(releaseLamp = false): void {
     if (this.tierVeilChunks && this.tierVeilChunks.size > 0) {
-      for (const e of this.tierVeilChunks.values()) releaseCanvas(e.canvas);
+      for (const e of this.tierVeilChunks.values()) {
+        if (releaseLamp) releaseCanvas(e.canvas);
+        else releaseTileCanvas(e.canvas);
+      }
       this.tierVeilChunks.clear();
     }
     if (releaseLamp && this.tierVeilLamp) {
@@ -4937,6 +4966,8 @@ export class Renderer {
       const C = 480; // 16×16 cells @ 30px = exact cell-boundary alignment!
       const cx0 = Math.floor(x0 / C), cy0 = Math.floor(y0 / C);
       const cx1 = Math.floor((x0 + vw) / C), cy1 = Math.floor((y0 + vh) / C);
+      const maxVeilChunks = Math.max(40, Math.max(1, cx1 - cx0 + 3) * Math.max(1, cy1 - cy0 + 3));
+      let bakes = 0;
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
           const key = `${cx},${cy}`;
@@ -4945,22 +4976,35 @@ export class Renderer {
             entry.v = ver;
           }
           if (!entry || entry.v !== ver) {
-            const cv = entry?.canvas ?? document.createElement('canvas');
-            cv.width = C;
-            cv.height = C;
+            if (bakes >= 3 && (!entry || !frameBakeBudgetLeft())) {
+              if (entry) {
+                ctx.drawImage(entry.canvas, cx * C, cy * C);
+              } else {
+                ctx.fillStyle = 'rgba(6,8,6,0.82)';
+                ctx.fillRect(cx * C, cy * C, C, C);
+              }
+              continue;
+            }
+            bakes++;
+            const bt0 = performance.now();
+            const cv = entry?.canvas ?? acquireTileCanvas(C);
+            if (cv.width !== C || cv.height !== C) { cv.width = C; cv.height = C; }
             const cctx = cv.getContext('2d')!;
+            cctx.setTransform(1, 0, 0, 1, 0, 0);
+            cctx.clearRect(0, 0, C, C);
             cctx.save();
             cctx.translate(-cx * C, -cy * C);
             this.paintTierVeilRegion(cctx, world, wf, cs, cx * C, cy * C, C, C);
             cctx.restore();
+            noteFrameBakeMs(performance.now() - bt0);
             entry = { canvas: cv, v: ver };
             chunks.delete(key);
             chunks.set(key, entry);
-            while (chunks.size > 40) {
+            while (chunks.size > maxVeilChunks) {
               const oldest = chunks.keys().next().value;
               if (oldest === undefined) break;
               const old = chunks.get(oldest);
-              if (old) releaseCanvas(old.canvas);
+              if (old) releaseTileCanvas(old.canvas);
               chunks.delete(oldest);
             }
           } else {
@@ -9705,6 +9749,40 @@ export class Renderer {
     }
   }
 
+  private projStreakCache?: Map<string, HTMLCanvasElement>;
+
+  private getProjectileStreakSprite(color: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined' || typeof HTMLCanvasElement === 'undefined') return null;
+    const cache = (this.projStreakCache ??= new Map());
+    const key = `${color}|${VIS_CFG.fx.streakAlpha}`;
+    let c = cache.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    if (!(c instanceof HTMLCanvasElement)) return null;
+    if (cache.size >= 96) {
+      const oldest = cache.keys().next().value!;
+      const prev = cache.get(oldest);
+      if (prev) releaseCanvas(prev);
+      cache.delete(oldest);
+    }
+    c.width = 40;
+    c.height = 12;
+    const sctx = c.getContext('2d');
+    if (!sctx) return null;
+    const g = sctx.createLinearGradient(6, 6, 34, 6);
+    g.addColorStop(0, withAlpha(color, 0));
+    g.addColorStop(1, withAlpha(color, VIS_CFG.fx.streakAlpha));
+    sctx.strokeStyle = g;
+    sctx.lineWidth = 10;
+    sctx.lineCap = 'round';
+    sctx.beginPath();
+    sctx.moveTo(6, 6);
+    sctx.lineTo(34, 6);
+    sctx.stroke();
+    cache.set(key, c);
+    return c;
+  }
+
   private drawProjectiles(world: World): void {
     const { ctx } = this;
     this.drawTethers(world);
@@ -9734,23 +9812,33 @@ export class Renderer {
       const authoredWake = drawSkillFlightWake(ctx, p);
       if (!authoredWake) {
         drawGlow(ctx, p.pos.x, p.pos.y, p.radius * VIS_CFG.fx.glowScale, p.color, VIS_CFG.fx.glowAlpha);
-        const sx = p.pos.x - Math.cos(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const sy = p.pos.y - Math.sin(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const streak = ctx.createLinearGradient(sx, sy, p.pos.x, p.pos.y);
-        streak.addColorStop(0, withAlpha(p.color, 0));
-        streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
-        ctx.strokeStyle = streak;
-        ctx.lineWidth = Math.max(2, p.radius * 0.85);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(p.pos.x, p.pos.y);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
       }
       ctx.fillStyle = p.color;
       ctx.save();
       ctx.translate(p.pos.x, p.pos.y);
+      if (!authoredWake) {
+        const slen = p.radius * VIS_CFG.fx.streakLen;
+        const sw = Math.max(2, p.radius * 0.85);
+        const spr = this.getProjectileStreakSprite(p.color);
+        if (spr) {
+          ctx.rotate(p.dir);
+          ctx.drawImage(spr, -slen - sw * 0.5, -sw * 0.5, slen + sw, sw);
+          ctx.rotate(-p.dir);
+        } else {
+          const sx = -Math.cos(p.dir) * slen, sy = -Math.sin(p.dir) * slen;
+          const streak = ctx.createLinearGradient(sx, sy, 0, 0);
+          streak.addColorStop(0, withAlpha(p.color, 0));
+          streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
+          ctx.strokeStyle = streak;
+          ctx.lineWidth = sw;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(0, 0);
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+        }
+      }
       const r = p.radius;
       if (p.cosmeticMotif) drawCosmeticMotif(ctx, p.cosmeticMotif, p.color, 0, 0, r, p.age);
       // Native form geometry rides PROJ_FORM_GEO, the same factors as collision.

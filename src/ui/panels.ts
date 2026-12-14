@@ -159,7 +159,7 @@ import {
   canRotateStarRing, remapCrossSeamEdge, rotatedPassiveAdjacency, starNodeRing, starSocketRings,
   sanitizeRingRotations, type StarRingBand, type StarRingRotations,
 } from '../data/passiveRingRotation';
-import { AstrolabeLayers, PassiveAstrolabe, astrolabeControls, astrolabeTracks, ringInView, updateAstrolabeControls } from './passiveAstrolabe';
+import { AstrolabeLayers, PassiveAstrolabe, astrolabeControls, astrolabeTracks, ringInView, updateAstrolabeControls, type AstrolabeMountSlice } from './passiveAstrolabe';
 import { nearestTreeTarget, seedTreeProximityCircles, invalidateTreeProximity } from './treeProximity';
 import { CHOICE_GROUPS, PASSIVE_CHOICE_CFG, choiceDealClaimant, choiceDealSpent, choiceGroupOf, choiceLockReason, choiceNodeLocked, choiceOptionOf, choicePickLimit, choiceSearchText, chosenOf, graftSourcesOf, nodeChoiceOpen } from '../data/passiveChoices';
 import { passiveRefund, refundablePassiveIds } from '../engine/passiveRefund';
@@ -3525,9 +3525,7 @@ export class UI {
         if (g.skillId === d.id) graftSig += `${g.def.id}@${g.level}:${g.state},`;
       }
     }
-    const cacheKey = inspectable
-      ? `${seat?.id ?? ''}|${actor.id}|${d.id}|${inst.level}|${inst.rarity ?? ''}|${empowermentRank(inst)}|${extended ? 1 : 0}|${actor.level}:${actor.sheet.revision}|${inst.grantedBy ?? ''}|${inst.attunedForm ?? ''}|${sockSig}|${graftSig}|${inst.treeNodes?.join(',') ?? ''}`
-      : '';
+    const cacheKey = `${inspectable ? 1 : 0}|${seat?.id ?? ''}|${actor.id}|${d.id}|${inst.level}|${inst.rarity ?? ''}|${empowermentRank(inst)}|${extended ? 1 : 0}|${actor.level}:${actor.sheet.revision}|${inst.grantedBy ?? ''}|${inst.attunedForm ?? ''}|${sockSig}|${graftSig}|${inst.treeNodes?.join(',') ?? ''}`;
     if (cacheKey) {
       const hit = this.skillTipCache.get(cacheKey);
       if (hit) return hit;
@@ -9831,47 +9829,52 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     searchEdges: SVGElement[];
   } | null = null;
 
-  private pendingTreePrewarmRaf = 0;
+  private pendingTreePrewarmTimer = 0;
+  private pendingTreeLockRaf = 0;
   private pendingTreePrewarmSvg: SVGSVGElement | null = null;
-  private pendingTreePrewarmBatches: { parent: Element; nodes: Element[] }[] = [];
+  private pendingTreePrewarmSlices: (AstrolabeMountSlice & { index: boolean })[] = [];
   private pendingTreePrewarmCursor = 0;
-  private pendingTreePrewarmWarmInk = false;
+  private pendingTreePrewarmConsume: ((slice: AstrolabeMountSlice & { index: boolean }) => void) | null = null;
+  private pendingTreePrewarmFinalize: ((immediateLock: boolean) => void) | null = null;
 
   private cancelPendingTreePrewarm(): void {
-    if (this.pendingTreePrewarmRaf) {
-      cancelAnimationFrame(this.pendingTreePrewarmRaf);
-      this.pendingTreePrewarmRaf = 0;
+    if (this.pendingTreePrewarmTimer) {
+      clearTimeout(this.pendingTreePrewarmTimer);
+      this.pendingTreePrewarmTimer = 0;
+    }
+    if (this.pendingTreeLockRaf) {
+      cancelAnimationFrame(this.pendingTreeLockRaf);
+      this.pendingTreeLockRaf = 0;
     }
     this.pendingTreePrewarmSvg = null;
-    this.pendingTreePrewarmBatches.length = 0;
+    this.pendingTreePrewarmSlices.length = 0;
     this.pendingTreePrewarmCursor = 0;
-    this.pendingTreePrewarmWarmInk = false;
+    this.pendingTreePrewarmConsume = null;
+    this.pendingTreePrewarmFinalize = null;
   }
 
   private flushPendingTreePrewarmBatches(): void {
-    if (this.pendingTreePrewarmRaf) {
-      cancelAnimationFrame(this.pendingTreePrewarmRaf);
-      this.pendingTreePrewarmRaf = 0;
+    if (this.pendingTreePrewarmTimer) {
+      clearTimeout(this.pendingTreePrewarmTimer);
+      this.pendingTreePrewarmTimer = 0;
+    }
+    if (this.pendingTreeLockRaf) {
+      cancelAnimationFrame(this.pendingTreeLockRaf);
+      this.pendingTreeLockRaf = 0;
     }
     const svg = this.pendingTreePrewarmSvg;
-    const batches = this.pendingTreePrewarmBatches;
-    if (svg && this.pendingTreePrewarmCursor < batches.length) {
-      for (let i = this.pendingTreePrewarmCursor; i < batches.length; i++) {
-        const b = batches[i];
-        const frag = document.createDocumentFragment();
-        frag.append(...b.nodes);
-        b.parent.appendChild(frag);
+    const consume = this.pendingTreePrewarmConsume;
+    const finalize = this.pendingTreePrewarmFinalize;
+    if (svg && svg.isConnected && consume) {
+      const slices = this.pendingTreePrewarmSlices;
+      for (let i = this.pendingTreePrewarmCursor; i < slices.length; i++) {
+        consume(slices[i]);
       }
+      this.cancelPendingTreePrewarm();
+      finalize?.(true);
+      return;
     }
-    const warmInk = this.pendingTreePrewarmWarmInk;
-    this.pendingTreePrewarmSvg = null;
-    this.pendingTreePrewarmBatches.length = 0;
-    this.pendingTreePrewarmCursor = 0;
-    this.pendingTreePrewarmWarmInk = false;
-    if (svg && this.passiveTreeDomCache?.svg === svg) {
-      this.passiveTree.classList.add('tree-cv-lock');
-      if (warmInk) this.passiveTreeDomCache.astrolabe?.ink.warm();
-    }
+    this.cancelPendingTreePrewarm();
   }
 
   invalidatePassiveTreeDomCache(): void {
@@ -9880,7 +9883,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     this.passiveTreeDomCache?.astrolabe?.destroy();
     this.passiveTreeDomCache = null;
     this.treeViewOwner = undefined;
-    this.passiveTree.classList.remove('tree-warm', 'tree-cv-lock');
+    this.passiveTree.classList.remove('tree-warm');
     this.passiveTree.replaceChildren();
     this.panelHtml.delete(this.passiveTree);
   }
@@ -10373,7 +10376,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     ]);
     const vocationsKey = m.vocations.join(',');
     if (!DEV.passiveTreeEditor && cache?.owner === seat && cache.key === structKey && cache.svg.isConnected && this.passiveTree.contains(cache.svg)) {
-      if (!prewarm) this.passiveTree.classList.add('tree-cv-lock');
       this.passiveHoverKeyMemo = null;
       this.treeViewportInteractive = false;
       const fullChanged = this.lastTreeFullWindow !== this.treeFullWindow;
@@ -10625,13 +10627,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.treeRealm, m, adjacency, refundMode, refundableSet, nodeStateKeys,
     );
     const tracksHtml = astrolabeOpen ? astrolabeTracks() : '';
-    const edgesHtml = `${tracksHtml}<g data-vocation-edges>${vocEdgesHtml}</g>${edgeLayers.html()}<g data-vocation-gates>${vocGatesHtml}</g>`;
-    const nodesHtml = `${nodeLayers.html()}<g data-vocation-nodes>${vocNodesHtml}</g>`;
-
     const slicePrewarm = prewarm && !DEV.passiveTreeEditor && typeof requestAnimationFrame === 'function';
-    if (slicePrewarm) this.passiveTree.classList.remove('tree-cv-lock');
-    else if (!DEV.passiveTreeEditor) this.passiveTree.classList.add('tree-cv-lock');
-    const inlineSvgBody = slicePrewarm ? '' : `${edgesHtml}${nodesHtml}`;
+    const inlineSvgBody = slicePrewarm
+      ? ''
+      : `${tracksHtml}<g data-vocation-edges>${vocEdgesHtml}</g>${edgeLayers.html()}<g data-vocation-gates>${vocGatesHtml}</g>${nodeLayers.html()}<g data-vocation-nodes>${vocNodesHtml}</g>`;
 
     const realmTabs = realms.length > 1 ? `<div class="realm-tabs">${realms.map(r => `
       <button class="realm-tab ${r.id === this.treeRealm ? 'active' : ''}" data-realm="${r.id}"
@@ -10733,16 +10732,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       const nodeMap = new Map<string, { stateKey: string; g: Element | null; circle: SVGCircleElement; node: PassiveNode }>();
       let firstNodeEl: Element | null = null;
 
-      let indexRoot: Element = svg;
-      let stagingSvg: SVGSVGElement | null = null;
-      if (slicePrewarm) {
-        const wrap = document.createElement('div');
-        wrap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${edgesHtml}${nodesHtml}</svg>`;
-        stagingSvg = wrap.firstElementChild as SVGSVGElement;
-        indexRoot = stagingSvg;
-      }
-
-      const indexGroupChildren = (host: Element, inSeam: boolean): void => {
+      const indexGroupChildren = (host: Element, inSeam: boolean, topLevelOfSvg: boolean): void => {
         for (let el = host.firstElementChild; el; el = el.nextElementSibling) {
           if (el.classList.contains('passive-tree-route')) {
             const g = el as SVGGElement;
@@ -10756,14 +10746,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             baseSearchEdges.push(g);
             if (inSeam) seams.push({ baseA: a, baseB: b, route: entry });
           } else if (el.classList.contains('passive-node-visual')) {
-            if (!firstNodeEl && host === indexRoot) firstNodeEl = el;
+            if (!firstNodeEl && topLevelOfSvg) firstNodeEl = el;
             const circle = el.firstElementChild as SVGCircleElement | null;
             const nid = circle?.dataset.node;
             const node = nid ? PASSIVE_NODES[nid] : undefined;
             if (!circle || !nid || !node || node.vocation !== undefined) continue;
             nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: el, circle, node });
           } else if (el.classList.contains('tree-node')) {
-            if (!firstNodeEl && host === indexRoot) firstNodeEl = el;
+            if (!firstNodeEl && topLevelOfSvg) firstNodeEl = el;
             const circle = el as SVGCircleElement;
             const nid = circle.dataset.node;
             const node = nid ? PASSIVE_NODES[nid] : undefined;
@@ -10771,7 +10761,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: null, circle, node });
           } else if (el.tagName === 'line' && el.hasAttribute('data-a') && el.hasAttribute('data-b')) {
             baseSearchEdges.push(el as SVGElement);
-          } else if (host === indexRoot && el.hasAttribute('data-vocation-nodes') && !firstNodeEl) {
+          } else if (topLevelOfSvg && el.hasAttribute('data-vocation-nodes') && !firstNodeEl) {
             firstNodeEl = el;
           } else if (
             el.tagName === 'g' &&
@@ -10781,113 +10771,119 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             !el.hasAttribute('data-vocation-nodes') &&
             !el.hasAttribute('data-star-track')
           ) {
-            indexGroupChildren(el, inSeam || el.hasAttribute('data-star-seam'));
+            indexGroupChildren(el, inSeam || el.hasAttribute('data-star-seam'), false);
           }
         }
       };
-      indexGroupChildren(indexRoot, false);
 
-      const { vocationEdges, vocationGates } = this.indexVocationElements(indexRoot as SVGSVGElement, m, nodeStateKeys, nodeMap);
-      if (stagingSvg) {
-        const BATCH_SIZE = 340;
-        const batches: { parent: Element; nodes: Element[] }[] = [];
-        const enqueueChildren = (targetParent: Element, children: Element[]): void => {
-          for (let i = 0; i < children.length; i += BATCH_SIZE) {
-            batches.push({ parent: targetParent, nodes: children.slice(i, i + BATCH_SIZE) });
-          }
-        };
-        const topChildren = Array.from(stagingSvg.children);
-        let directBucket: Element[] = [];
-        const flushDirect = (): void => {
-          if (!directBucket.length) return;
-          enqueueChildren(svg, directBucket);
-          directBucket = [];
-        };
-        for (const child of topChildren) {
-          if (child.tagName === 'g' && child.childElementCount > BATCH_SIZE) {
-            flushDirect();
-            const ink = child.querySelector<SVGGElement>(':scope > [data-star-ink]');
-            if (ink && ink.childElementCount > BATCH_SIZE) {
-              const inner = Array.from(ink.children);
-              ink.replaceChildren();
-              svg.appendChild(child);
-              enqueueChildren(ink, inner);
-            } else {
-              const inner = Array.from(child.children);
-              child.replaceChildren();
-              svg.appendChild(child);
-              enqueueChildren(child, inner);
-            }
-          } else {
-            directBucket.push(child);
-          }
+      const finalizeMountedSvg = (_immediateLock: boolean): void => {
+        if (!firstNodeEl) {
+          firstNodeEl = svg.querySelector(':scope > [data-vocation-gates]')?.nextElementSibling ?? null;
         }
-        flushDirect();
+        const { vocationEdges, vocationGates } = this.indexVocationElements(svg, m, nodeStateKeys, nodeMap);
+        const searchEdges = vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges;
+        const highlightNodeById = new Map<string, Element>();
+        const allCircles: SVGCircleElement[] = [];
+        for (const [nid, entry] of nodeMap) {
+          highlightNodeById.set(nid, entry.circle);
+          allCircles.push(entry.circle);
+        }
+        seedPassiveRouteHighlights(svg, searchEdges, highlightNodeById);
+        seedTreeProximityCircles(svg, '.tree-node', allCircles, layered);
+
+        const viewportEl = svg.parentElement as HTMLElement | null;
+        const backdropEl = viewportEl?.querySelector<HTMLCanvasElement>(':scope > .tree-panzoom-backdrop') ?? null;
+        const stage = viewportEl ? new TreeViewportStage(viewportEl, svg, backdropEl, viewBoxRect) : undefined;
+
+        this.passiveTreeDomCache = {
+          key: structKey,
+          artStamp: this.passiveTreeArtStamp,
+          vocationsKey,
+          layered,
+          svg,
+          owner: seat, rotation: ringRot, seams,
+          stage,
+          astrolabe: layered ? new PassiveAstrolabe(svg, ringRot) : undefined,
+          firstNodeEl,
+          nodes: nodeMap,
+          routes: routeMap,
+          vocationEdges,
+          vocationGates,
+          baseSearchEdges,
+          searchEdges,
+        };
+        this.applyTreeSearch();
+        if (astrolabeOpen && !astrolabeWhy) {
+          this.passiveTreeDomCache.astrolabe?.ink.warm();
+        }
+        if (ringRot.middle || ringRot.outer) {
+          this.syncAstrolabeRoutes(this.passiveTreeDomCache, ringRot);
+          this.patchPassiveRouteStates(this.passiveTreeDomCache, m.allocated);
+          this.applyTreeSearch();
+        }
+      };
+
+      if (slicePrewarm) {
+        const stagingSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const directStaging = (): Element => stagingSvg;
+        const slices: (AstrolabeMountSlice & { index: boolean })[] = [];
+        if (tracksHtml) slices.push({ ensureParent: directStaging, html: tracksHtml, inSeam: false, index: false });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-edges>${vocEdgesHtml}</g>`, inSeam: false, index: false });
+        for (const s of edgeLayers.mountPlan(stagingSvg)) slices.push({ ...s, index: true });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-gates>${vocGatesHtml}</g>`, inSeam: false, index: false });
+        for (const s of nodeLayers.mountPlan(stagingSvg)) slices.push({ ...s, index: true });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-nodes>${vocNodesHtml}</g>`, inSeam: false, index: false });
+
+        const parserWrap = document.createElement('div');
+        const consume = (slice: AstrolabeMountSlice & { index: boolean }): void => {
+          const targetParent = slice.ensureParent();
+          if (!slice.html) return;
+          parserWrap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${slice.html}</svg>`;
+          const parsedSvg = parserWrap.firstElementChild as SVGSVGElement | null;
+          if (!parsedSvg) return;
+          if (slice.index) indexGroupChildren(parsedSvg, slice.inSeam, targetParent === stagingSvg);
+          const frag = document.createDocumentFragment();
+          frag.append(...parsedSvg.childNodes);
+          targetParent.appendChild(frag);
+        };
+
         this.pendingTreePrewarmSvg = svg;
-        this.pendingTreePrewarmBatches = batches;
+        this.pendingTreePrewarmSlices = slices;
         this.pendingTreePrewarmCursor = 0;
-        this.pendingTreePrewarmWarmInk = !!(astrolabeOpen && !astrolabeWhy);
+        this.pendingTreePrewarmConsume = consume;
+        this.pendingTreePrewarmFinalize = (immediateLock: boolean) => {
+          const frag = document.createDocumentFragment();
+          frag.append(...stagingSvg.childNodes);
+          svg.appendChild(frag);
+          finalizeMountedSvg(immediateLock);
+        };
+
         const stepPrewarm = (): void => {
-          this.pendingTreePrewarmRaf = 0;
-          if (this.pendingTreePrewarmSvg !== svg || !svg.isConnected || this.passiveTreeDomCache?.svg !== svg) {
+          this.pendingTreePrewarmTimer = 0;
+          if (this.pendingTreePrewarmSvg !== svg || !svg.isConnected) {
             this.cancelPendingTreePrewarm();
             return;
           }
-          if (this.pendingTreePrewarmCursor < this.pendingTreePrewarmBatches.length) {
-            const b = this.pendingTreePrewarmBatches[this.pendingTreePrewarmCursor++];
-            const frag = document.createDocumentFragment();
-            frag.append(...b.nodes);
-            b.parent.appendChild(frag);
-            this.pendingTreePrewarmRaf = requestAnimationFrame(stepPrewarm);
+          if (this.pendingTreePrewarmCursor < this.pendingTreePrewarmSlices.length) {
+            const t0 = performance.now();
+            while (this.pendingTreePrewarmCursor < this.pendingTreePrewarmSlices.length) {
+              consume(this.pendingTreePrewarmSlices[this.pendingTreePrewarmCursor++]);
+              if (performance.now() - t0 >= 4.0) break;
+            }
+            this.pendingTreePrewarmTimer = window.setTimeout(stepPrewarm, 8);
             return;
           }
-          const warmInk = this.pendingTreePrewarmWarmInk;
+          const finalize = this.pendingTreePrewarmFinalize;
           this.cancelPendingTreePrewarm();
-          this.passiveTree.classList.add('tree-cv-lock');
-          if (warmInk) this.passiveTreeDomCache?.astrolabe?.ink.warm();
+          finalize?.(false);
         };
-        this.pendingTreePrewarmRaf = requestAnimationFrame(stepPrewarm);
-      }
-      const searchEdges = vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges;
-      const highlightNodeById = new Map<string, Element>();
-      const allCircles: SVGCircleElement[] = [];
-      for (const [nid, entry] of nodeMap) {
-        highlightNodeById.set(nid, entry.circle);
-        allCircles.push(entry.circle);
-      }
-      seedPassiveRouteHighlights(svg, searchEdges, highlightNodeById);
-      seedTreeProximityCircles(svg, '.tree-node', allCircles, layered);
-
-      const viewportEl = svg.parentElement as HTMLElement | null;
-      const backdropEl = viewportEl?.querySelector<HTMLCanvasElement>(':scope > .tree-panzoom-backdrop') ?? null;
-      const stage = viewportEl ? new TreeViewportStage(viewportEl, svg, backdropEl, viewBoxRect) : undefined;
-
-      this.passiveTreeDomCache = {
-        key: structKey,
-        artStamp: this.passiveTreeArtStamp,
-        vocationsKey,
-        layered,
-        svg,
-        owner: seat, rotation: ringRot, seams,
-        stage,
-        astrolabe: layered ? new PassiveAstrolabe(svg, ringRot) : undefined,
-        firstNodeEl,
-        nodes: nodeMap,
-        routes: routeMap,
-        vocationEdges,
-        vocationGates,
-        baseSearchEdges,
-        searchEdges,
-      };
-      this.applyTreeSearch();
-      if (!slicePrewarm && astrolabeOpen && !astrolabeWhy) this.passiveTreeDomCache.astrolabe?.ink.warm();
-      if (ringRot.middle || ringRot.outer) {
-        this.syncAstrolabeRoutes(this.passiveTreeDomCache, ringRot);
-        this.patchPassiveRouteStates(this.passiveTreeDomCache, m.allocated);
-        this.applyTreeSearch();
+        this.pendingTreePrewarmTimer = window.setTimeout(stepPrewarm, 8);
+      } else {
+        indexGroupChildren(svg, false, true);
+        finalizeMountedSvg(true);
       }
     } else {
-      this.passiveTree.classList.remove('tree-warm', 'tree-cv-lock');
+      this.passiveTree.classList.remove('tree-warm');
       this.passiveTreeDomCache = null;
       if (svg) invalidateTreeProximity(svg);
       this.applyTreeSearch();

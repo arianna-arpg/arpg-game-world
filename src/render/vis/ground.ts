@@ -30,6 +30,8 @@ import { liquidBodyIsLive, paintBlendUnderlay, paintLiquidStatics, type DoodadVi
 import { paintStructureFloors } from './floors';
 import { paintRegionMasonry, paintRegionFoliage } from './regionMaterials';
 import { releaseCanvas } from './sprites';
+import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
+import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
 import { VIS_ABLATE, VIS_CFG, VIS_TELEMETRY } from './visConfig';
 import { registerDoodadFamily } from '../../engine/doodadFamilies';
 
@@ -220,11 +222,12 @@ interface StaticGroup {
  *  flight so the stale scan doesn't re-enqueue it every frame. */
 interface ChunkEntry { img: HTMLCanvasElement | ImageBitmap | null; pending: boolean; v: number; b: number; at: number }
 
-/** Free a chunk image either way (bitmaps close, canvases zero their store). */
-function dropChunkImg(img: HTMLCanvasElement | ImageBitmap | null): void {
+/** Free a chunk image either way (bitmaps close, canvases return to tile pool). */
+function dropChunkImg(img: HTMLCanvasElement | ImageBitmap | null, forceRelease = false): void {
   if (!img) return;
   if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
-  else releaseCanvas(img as HTMLCanvasElement);
+  else if (forceRelease) releaseCanvas(img as HTMLCanvasElement);
+  else releaseTileCanvas(img as HTMLCanvasElement);
 }
 
 interface PlaneGroundState {
@@ -531,8 +534,13 @@ export class GroundRenderer {
       y1 = Math.min(Math.floor(Math.max(0, world.arenaHull.h - 1) / C), y1);
     }
     const bakeT0 = performance.now();
+    const effectiveMaxChunks = Math.max(
+      VIS_CFG.ground.maxChunks,
+      Math.max(1, x1 - x0 + 3) * Math.max(1, y1 - y0 + 3),
+    );
+    const unlimitedGround = !Number.isFinite(VIS_CFG.ground.bakeBudgetMs);
     const budgetLeft = (): boolean =>
-      performance.now() - bakeT0 < VIS_CFG.ground.bakeBudgetMs;
+      unlimitedGround || (performance.now() - bakeT0 < VIS_CFG.ground.bakeBudgetMs && frameBakeBudgetLeft());
 
     // The async swap needs createImageBitmap and the config's word; with
     // both, snapLaneAsync routes each bake by recent demand (steady = sync,
@@ -595,7 +603,7 @@ export class GroundRenderer {
           { img: this.bake(world, wf, m.cx, m.cy), pending: false, v: ver, b: this.bedsRev, at: ++this.bakeSeq });
       }
       bakedNew = true;
-      this.evictOverCap();
+      this.evictOverCap(effectiveMaxChunks);
     }
     stale.sort((a, b) => a.entry.at - b.entry.at);
     for (const s of stale) {
@@ -656,7 +664,7 @@ export class GroundRenderer {
             this.chunks.set(key,
               { img: this.bake(world, wf, cx, cy), pending: false, v: ver, b: this.bedsRev, at: ++this.bakeSeq });
           }
-          this.evictOverCap();
+          this.evictOverCap(effectiveMaxChunks);
           break outer;
         }
       }
@@ -732,8 +740,8 @@ export class GroundRenderer {
 
   /** Drop least-recently-used chunks past the cache cap, freeing their
    *  backing stores eagerly (see releaseCanvas). */
-  private evictOverCap(): void {
-    while (this.chunks.size > VIS_CFG.ground.maxChunks) {
+  private evictOverCap(maxChunks: number = VIS_CFG.ground.maxChunks): void {
+    while (this.chunks.size > maxChunks) {
       const oldest = this.chunks.keys().next().value;
       if (oldest === undefined) break;
       const old = this.chunks.get(oldest);
@@ -1001,6 +1009,7 @@ export class GroundRenderer {
 
   private bake(world: World, wf: CellWalkField | null, cx: number, cy: number,
     reuse?: HTMLCanvasElement): HTMLCanvasElement {
+    const bt0 = performance.now();
     VIS_TELEMETRY.groundBakes++;
 
     const CFG = VIS_CFG.ground;
@@ -1009,9 +1018,12 @@ export class GroundRenderer {
     const resolved = this.resolveChunkThemes(world, ox, oy, C);
     const theme = resolved.theme;
     const chunkSeed = resolved.seed;
-    const c = reuse ?? document.createElement('canvas');
-    c.width = C; c.height = C;
+    const c = reuse ?? acquireTileCanvas(C);
+    if (c.width !== C || c.height !== C) { c.width = C; c.height = C; }
     const ctx = c.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
 
     // --- Base + noise mottle: the floor stops being one flat rectangle. ---
     // The tone swing is HUE-PRESERVING: lightness moves, saturation gets a
@@ -1571,6 +1583,7 @@ export class GroundRenderer {
 
     // --- Walk-grid pass: static region visuals, walls, bevel + AO. --------
     if (wf) this.bakeRegions(ctx, world, wf, ox, oy, C, resolved);
+    noteFrameBakeMs(performance.now() - bt0);
     return c;
   }
 

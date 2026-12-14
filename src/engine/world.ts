@@ -9623,7 +9623,7 @@ export class World {
     // is merely FOUND. On sweep-filled ground this is one no-op scan; real
     // work only follows a long teleport/sail into thin chart, at a zone-load
     // boundary that is already paying for a layout build.
-    if (!isCave && FORECHART_CFG.enabled && def.objective.kind !== 'safe') {
+    if (!staging && !isCave && FORECHART_CFG.enabled && def.objective.kind !== 'safe') {
       this.chartWithin(def.map, FORECHART_CFG.horizon, def.dimension ?? 'surface');
     }
 

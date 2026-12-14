@@ -321,6 +321,7 @@ export class SeamlessPlaneState {
   readonly walk: TiledWalkField;
   readonly mounted = new Map<string, MountedRegionRuntime>();
   readonly pendingMounts = new Map<string, PendingRegionMount>();
+  pendingCapSweep = false;
   readonly mountedSeatList: RegionSeatRect[] = [];
   readonly mountedAndNeighborSeats: RegionSeatRect[] = [];
   readonly mountedSanctuarySeats: RegionSeatRect[] = [];
@@ -343,6 +344,7 @@ export class SeamlessPlaneState {
   clear(reseed?: number): void {
     this.mounted.clear();
     this.pendingMounts.clear();
+    this.pendingCapSweep = false;
     this.mountedSeatList.length = 0;
     this.mountedAndNeighborSeats.length = 0;
     this.mountedSanctuarySeats.length = 0;
@@ -411,6 +413,8 @@ export class SeamlessCoordinator {
   get mounted(): Map<string, MountedRegionRuntime> { return this.currentPlane.mounted; }
   get hasMountedLockedGateOrPocket(): boolean { return this.currentPlane.hasMountedLockedGateOrPocket; }
   private get pendingMounts(): Map<string, PendingRegionMount> { return this.currentPlane.pendingMounts; }
+  private get pendingCapSweep(): boolean { return this.currentPlane.pendingCapSweep; }
+  private set pendingCapSweep(v: boolean) { this.currentPlane.pendingCapSweep = v; }
   private get mountedSeatList(): RegionSeatRect[] { return this.currentPlane.mountedSeatList; }
   private get mountedSanctuarySeats(): RegionSeatRect[] { return this.currentPlane.mountedSanctuarySeats; }
   get isSurfacePlane(): boolean { return this.active && this.activeZ === 0; }
@@ -1272,6 +1276,7 @@ export class SeamlessCoordinator {
   suspendSurface(): void {
     if (!this.active) return;
     this.pendingMounts.clear();
+    this.pendingCapSweep = false;
     this.syncUntaggedEntities();
     this.syncActiveRuntimeFromWorld();
     if (this.world.zone?.id) {
@@ -1354,11 +1359,22 @@ export class SeamlessCoordinator {
     }
 
     // 3a. Always demote distant regions (> ringOutPx) promptly so memory stays
-    //     compact even while new approached regions are staging in `pendingMounts`.
+    //     compact even while new approached regions are staging in `pendingMounts`,
+    //     and run any deferred `enforceMountedCap` sweep on its own frame so mount
+    //     and unmount never stack onto the same frame.
     let ranStageThisFrame = false;
     if (this.demoteDistantRegions(2)) {
+      this.pendingCapSweep = false;
       this.refreshWorldDerivedLists();
       ranStageThisFrame = true;
+    } else if (this.pendingCapSweep) {
+      this.pendingCapSweep = false;
+      const beforeCap = this.mounted.size;
+      this.enforceMountedCap();
+      if (this.mounted.size !== beforeCap) {
+        this.refreshWorldDerivedLists();
+        ranStageThisFrame = true;
+      }
     }
 
     // 3b. Advance at most ONE staged background mount micro-step per frame so
@@ -1369,13 +1385,13 @@ export class SeamlessCoordinator {
       const d = seat ? this.approachDistanceTo(job.zoneId, seat) : 0;
       if (seat && d > SEAMLESS_CFG.ringOutPx) {
         this.pendingMounts.delete(job.zoneId);
-      } else if (seat && d <= 280) {
+      } else if (seat && d <= 96) {
         // Player dashed right up to the border: finish immediately so zero pop-in occurs!
         this.flushPendingMount(job.zoneId);
         ranStageThisFrame = true;
-      } else if (seat && d <= 520) {
-        // Player is sprinting rapidly toward this border: advance two micro-stages so
-        // the slice commits cleanly ahead of arrival without stacking all stages on one frame!
+      } else if (seat && d <= 240) {
+        // Player is sprinting rapidly right into this border: advance two micro-stages so
+        // the slice commits cleanly ahead of arrival without double-stepping during normal walks!
         this.stepPendingMount(job);
         if (this.pendingMounts.has(job.zoneId)) this.stepPendingMount(job);
         ranStageThisFrame = true;
@@ -2591,10 +2607,10 @@ export class SeamlessCoordinator {
 
     this.commitPreparedSlice(job.zoneId, def, seat, job.slice!);
     this.pendingMounts.delete(job.zoneId);
-    const beforeCap = this.mounted.size;
-    this.enforceMountedCap();
-    if (this.mounted.size !== beforeCap) this.refreshWorldDerivedLists();
-    else this.world.syncSeamlessActiveOfferingIdx();
+    if (this.mounted.size > SEAMLESS_CFG.maxMountedRegions) {
+      this.pendingCapSweep = true;
+    }
+    this.world.syncSeamlessActiveOfferingIdx();
     return true;
   }
 
