@@ -38,17 +38,25 @@
 // ---------------------------------------------------------------------------
 
 import { PAD_CFG, PadState, PadTuning, synthEscape } from '../core/gamepad';
+import type { CouchBerth } from '../data/couch';
 import { menuMouseEvent } from '../core/input';
 import { panelMoveEpoch } from './panelmove';
 import { hideTooltip } from './tooltip';
 import { Z_LADDER } from './zorder';
 
-/** The pad pointer's pointerId — every synthetic event it dispatches wears
- *  this, so a panel can tell the pad's press from a mouse's (the held-Ⓐ
- *  lock on a bag tile, ui/panels.ts LOCK_HOLD_CFG) without sniffing
- *  pointerType, which stays 'mouse' so every hover/drag consumer treats the
- *  ring exactly like the real thing. */
+/** Base pointerId for P1's pad pointer (guests take PAD_POINTER_ID + 1..3).
+ *  isPadPointerId() matches every local controller's virtual cursor. */
 export const PAD_POINTER_ID = 7;
+export function isPadPointerId(id: number): boolean {
+  return id >= PAD_POINTER_ID && id <= PAD_POINTER_ID + 7;
+}
+
+export interface PadPointerOptions {
+  pointerId?: number;
+  color?: string;
+  badge?: string | (() => string | null);
+  berth?: CouchBerth;
+}
 
 const instances = new Set<PadPointer>();
 
@@ -59,10 +67,15 @@ export function retopPadPointers(): void {
 export class PadPointer {
   /** The pointer owns the pad this frame (menus up + pad recently active). */
   active = false;
+  readonly pointerId: number;
   position(): { x: number; y: number } { return { x: this.x, y: this.y }; }
   private x = window.innerWidth / 2;
   private y = window.innerHeight / 2;
   private ring: HTMLDivElement;
+  private dot: HTMLDivElement;
+  private badgeEl: HTMLDivElement;
+  private badgeSource: string | (() => string | null) | undefined;
+  private lastBadgeText = '';
   /** Element currently under the ring — the synthetic :hover anchor. */
   private hovered: Element | null = null;
   /** Ⓐ is held: the pointerdown target anchoring the drag. Subsequent moves
@@ -82,22 +95,64 @@ export class PadPointer {
    *  close the guest's own panels first — their cancel, their cascade. */
   onCancel: () => void = synthEscape;
 
-  constructor(private pad: PadState, private tuning: () => PadTuning) {
+  constructor(private pad: PadState, private tuning: () => PadTuning, opts?: PadPointerOptions) {
+    this.pointerId = opts?.pointerId ?? PAD_POINTER_ID;
+    this.badgeSource = opts?.badge;
+    const col = opts?.color ?? '#c8a84b';
     this.ring = document.createElement('div');
     if ('popover' in this.ring) this.ring.popover = 'manual';
     // Self-contained styling — no stylesheet dependency, renders over any panel.
     this.ring.style.cssText =
       'position:fixed;inset:auto;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;padding:0;background:transparent;overflow:visible;'
-      + `border:2px solid #c8a84b;border-radius:50%;pointer-events:none;z-index:${Z_LADDER.padPointer};`
-      + 'box-shadow:0 0 8px rgba(200,168,75,0.8),inset 0 0 4px rgba(200,168,75,0.5);'
+      + `border:2px solid ${col};border-radius:50%;pointer-events:none;z-index:${Z_LADDER.padPointer};`
+      + `box-shadow:0 0 8px ${col}cc,inset 0 0 4px ${col}80;`
       + 'display:none;';
-    const dot = document.createElement('div');
-    dot.style.cssText =
+    this.dot = document.createElement('div');
+    this.dot.style.cssText =
       'position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;'
-      + 'border-radius:50%;background:#c8a84b;';
-    this.ring.appendChild(dot);
+      + `border-radius:50%;background:${col};`;
+    this.badgeEl = document.createElement('div');
+    this.badgeEl.style.cssText =
+      `position:absolute;left:18px;top:14px;padding:1px 5px;border-radius:8px;font:bold 9px/1.2 Verdana,sans-serif;`
+      + `color:#0b0a10;background:${col};box-shadow:0 1px 4px rgba(0,0,0,0.75);white-space:nowrap;display:none;`;
+    this.ring.appendChild(this.dot);
+    this.ring.appendChild(this.badgeEl);
     document.body.appendChild(this.ring);
+    if (opts?.berth) this.parkInBerth(opts.berth);
+    this.syncBadge();
     instances.add(this);
+  }
+
+  /** Seat the pointer comfortably inside its player's assigned screen berth. */
+  parkInBerth(berth: CouchBerth): void {
+    const w = Math.max(320, window.innerWidth), h = Math.max(240, window.innerHeight);
+    switch (berth) {
+      case 'left': this.x = w * 0.25; this.y = h * 0.45; break;
+      case 'right': this.x = w * 0.75; this.y = h * 0.45; break;
+      case 'top-left': this.x = w * 0.25; this.y = h * 0.26; break;
+      case 'top-right': this.x = w * 0.75; this.y = h * 0.26; break;
+      case 'bottom-left': this.x = w * 0.25; this.y = h * 0.68; break;
+      case 'bottom-right': this.x = w * 0.75; this.y = h * 0.68; break;
+    }
+    if (this.active) this.place(this.x, this.y);
+  }
+
+  setVisuals(color: string, badge?: string | (() => string | null)): void {
+    this.ring.style.borderColor = color;
+    this.ring.style.boxShadow = `0 0 8px ${color}cc,inset 0 0 4px ${color}80`;
+    this.dot.style.background = color;
+    this.badgeEl.style.background = color;
+    if (badge !== undefined) this.badgeSource = badge;
+    this.syncBadge();
+  }
+
+  private syncBadge(): void {
+    const raw = typeof this.badgeSource === 'function' ? this.badgeSource() : (this.badgeSource ?? '');
+    const txt = raw ?? '';
+    if (txt === this.lastBadgeText) return;
+    this.lastBadgeText = txt;
+    this.badgeEl.textContent = txt;
+    this.badgeEl.style.display = txt ? 'block' : 'none';
   }
 
   /** Once per frame from the main loop. `menuMode` = a blocking DOM surface
@@ -112,10 +167,15 @@ export class PadPointer {
         this.place(this.x, this.y); // re-clamp after any resize away
       } else {
         try { this.ring.hidePopover?.(); } catch {}
+        // Mask still-held confirm/cancel buttons through physical release so a
+        // click that closed the last menu never bleeds into a combat attack.
+        this.pad.consumeUntilRelease(PAD_CFG.pointer.confirm);
+        this.pad.consumeUntilRelease(PAD_CFG.pointer.cancel);
         this.retire();              // never leave a drag/hover dangling
       }
     }
     if (!this.active) return;
+    this.syncBadge();
 
     // --- glide: move stick drives the cursor (curved magnitude = precision) ---
     const t = this.tuning();
@@ -227,7 +287,12 @@ export class PadPointer {
   }
 
   private pointerInit(buttons: number, related: Element | null = null): PointerEventInit {
-    return { ...this.mouseInit(buttons, related), pointerId: PAD_POINTER_ID, pointerType: 'mouse', isPrimary: true };
+    return {
+      ...this.mouseInit(buttons, related),
+      pointerId: this.pointerId,
+      pointerType: 'mouse',
+      isPrimary: this.pointerId === PAD_POINTER_ID,
+    };
   }
 
   /** Move the synthetic hover from the current element to `next`, dispatching

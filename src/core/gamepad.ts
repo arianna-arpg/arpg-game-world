@@ -19,6 +19,12 @@
 // live tests and headless smokes can drive the pad without hardware.
 // ---------------------------------------------------------------------------
 
+import {
+  padPool, isPadMeaningfullyActive, formatPadShortName,
+  type DetectedPadSummary,
+} from './padPool';
+export { padPool, formatPadShortName, type DetectedPadSummary };
+
 /** Engine-side pad tunables. The player-facing subset (deadzone, aim reach,
  *  pointer speed, stick swap) lives in Settings.pad and OVERRIDES these; what
  *  remains here is feel plumbing a player rarely wants to touch — but a mod
@@ -164,10 +170,11 @@ export interface FakePad {
   /** Hardware-semantics knobs (couch rigs). timestamp lets indexed fakes
    *  compete for the ROAMING read exactly like real pads (freshest wins —
    *  the couch claim deadlock lived in this rig-vs-hardware divergence);
-   *  id is the device identity the couch re-bind matches on. Both optional:
-   *  a rig that sets neither keeps the classic first-slot-wins read. */
+   *  id is the device identity the couch re-bind matches on; mapping lets
+   *  rigs exercise Steam Input virtual+raw shadow-twin deduplication. */
   timestamp?: number;
   id?: string;
+  mapping?: string;
 }
 
 declare global {
@@ -186,48 +193,41 @@ interface PadSource {
 
 const EMPTY_PAD_INDICES: readonly number[] = Object.freeze([]);
 const protoGetGamepads = typeof Navigator !== 'undefined' ? Navigator.prototype.getGamepads : undefined;
-let hwPadTrackingInstalled = false;
-let hwPadCount = 0;
+let lastFakeArrayRef: unknown = null;
 
-/** Latch hardware gamepad presence via window events + one initial probe so
- *  60–240 Hz ticks skip Chromium's synchronous getGamepads() IPC when zero
- *  hardware controllers are connected. Test stubs replacing navigator.getGamepads
- *  bypass the hardware latch automatically. */
-function hasHardwarePads(): boolean {
-  if (typeof navigator === 'undefined' || !navigator.getGamepads) return false;
-  if (!hwPadTrackingInstalled) {
-    hwPadTrackingInstalled = true;
-    for (const p of navigator.getGamepads()) {
-      if (p && p.connected) hwPadCount++;
-    }
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('gamepadconnected', () => { hwPadCount++; });
-      window.addEventListener('gamepaddisconnected', () => { hwPadCount = Math.max(0, hwPadCount - 1); });
-    }
+function syncFakePoolIfNeeded(fakes: (FakePad | null | undefined)[]): boolean {
+  if (fakes !== lastFakeArrayRef) {
+    lastFakeArrayRef = fakes;
+    padPool.reset();
   }
-  if (protoGetGamepads !== undefined && navigator.getGamepads !== protoGetGamepads) return true;
-  return hwPadCount > 0;
+  const hasShadowMeta = fakes.some(f => !!f && f.mapping !== undefined);
+  if (hasShadowMeta) {
+    const maxTs = fakes.reduce((m, f) => Math.max(m, f?.timestamp ?? 0), 0);
+    padPool.sweepFakeArray(fakes, maxTs > 0 ? maxTs : (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+  }
+  return hasShadowMeta;
 }
 
 /** Read one specific pad slot (couch seats bind by index). Fakes win. */
 function readPadAt(index: number): PadSource | null {
+  if (index < 0) return null;
   if (typeof window !== 'undefined') {
     const fake = window.__fakePads?.[index];
     if (fake) return fake;
     if (window.__fakePads) return null; // an indexed fake rig owns the whole census
   }
-  if (!hasHardwarePads()) return null;
-  const p = navigator.getGamepads()[index];
+  const raw = padPool.readHardwareArray(protoGetGamepads);
+  if (!raw) return null;
+  const p = raw[index];
   return p && p.connected ? p : null;
 }
 
 /** The device read behind PadState.poll. Bound to a slot when `index` is set
- *  (a couch seat's claimed pad); otherwise the classic solo read — the most
- *  recently active connected pad — SKIPPING any slots in `exclude` (pads
- *  claimed by couch guests must never steer the hero's merged input). With
- *  no index and no exclusions this is byte-identical to the original read.
- *  Returns the winning SLOT too (null for the legacy any-pad fake) — the
- *  couch join scan excludes the hero's live pad through it. */
+ *  (an explicitly assigned P1 or couch guest pad); otherwise the solo read —
+ *  STICKY on the current pad until another non-excluded, non-ignored,
+ *  non-shadow pad produces genuine above-deadzone activity. Idle sub-deadzone
+ *  sensor drift (e.g. a docked Steam Deck's built-in controller at slot 0)
+ *  can therefore NEVER hijack an active controller. */
 function readPadSource(index?: number, exclude?: ReadonlySet<number>):
   { src: PadSource; index: number | null } | null {
   if (index !== undefined) {
@@ -236,59 +236,155 @@ function readPadSource(index?: number, exclude?: ReadonlySet<number>):
   }
   if (typeof window !== 'undefined') {
     if (window.__fakePads) {
-      // Indexed fake rig: compete by timestamp exactly like the physical scan
-      // below — the freshest-wins roam is REAL pad behavior, and hiding it from
-      // the rig is how the couch claim deadlock shipped. Fakes without
-      // timestamps all tie at 0 and the first connected slot wins, preserving
-      // the classic rig semantics every older probe was written against.
-      let bestF: { src: PadSource; index: number } | null = null;
-      let bestTs = -Infinity;
-      for (let i = 0; i < window.__fakePads.length; i++) {
-        if (exclude?.has(i)) continue;
-        const f = window.__fakePads[i];
-        if (f && (f.timestamp ?? 0) > bestTs) { bestF = { src: f, index: i }; bestTs = f.timestamp ?? 0; }
+      const fakes = window.__fakePads;
+      syncFakePoolIfNeeded(fakes);
+      const anyTimestamped = fakes.some(f => !!f && f.timestamp !== undefined);
+      if (!anyTimestamped) {
+        for (let i = 0; i < fakes.length; i++) {
+          if (!padPool.slotEligible(i, exclude)) continue;
+          const f = fakes[i];
+          if (f) return { src: f, index: i };
+        }
+        return null;
       }
-      return bestF;
+      // Timestamped fakes: prefer genuinely active (above-deadzone) pads by
+      // freshest timestamp; if none are currently deflected/pressed, hold the
+      // sticky solo slot (preventing sub-deadzone noise on another pad from
+      // stealing control), falling back to highest timestamp on cold boot.
+      let bestActive: { src: PadSource; index: number } | null = null;
+      let bestActiveTs = -Infinity;
+      let bestAny: { src: PadSource; index: number } | null = null;
+      let bestAnyTs = -Infinity;
+      for (let i = 0; i < fakes.length; i++) {
+        if (!padPool.slotEligible(i, exclude)) continue;
+        const f = fakes[i];
+        if (!f) continue;
+        const ts = f.timestamp ?? 0;
+        if (ts > bestAnyTs) { bestAny = { src: f, index: i }; bestAnyTs = ts; }
+        if (isPadMeaningfullyActive(f) && ts > bestActiveTs) {
+          bestActive = { src: f, index: i };
+          bestActiveTs = ts;
+        }
+      }
+      if (bestActive) {
+        padPool.stickySoloSlot = bestActive.index;
+        return bestActive;
+      }
+      const sticky = padPool.stickySoloSlot;
+      if (sticky !== null && padPool.slotEligible(sticky, exclude) && fakes[sticky]) {
+        return { src: fakes[sticky]!, index: sticky };
+      }
+      if (bestAny) padPool.stickySoloSlot = bestAny.index;
+      return bestAny;
     }
     if (window.__fakePad) return { src: window.__fakePad, index: null };
   }
-  if (!hasHardwarePads()) return null;
-  let best: Gamepad | null = null;
-  for (const p of navigator.getGamepads()) {
-    if (p && p.connected && !exclude?.has(p.index) && (!best || p.timestamp > best.timestamp)) best = p;
+  const raw = padPool.readHardwareArray(protoGetGamepads);
+  if (!raw) return null;
+  let bestActive: Gamepad | null = null;
+  let bestActiveMeaningfulMs = -Infinity;
+  let bestFallback: Gamepad | null = null;
+  for (let i = 0; i < raw.length; i++) {
+    const p = raw[i];
+    if (!p || !p.connected || !padPool.slotEligible(p.index, exclude)) continue;
+    if (!bestFallback || (p.mapping === 'standard' && bestFallback.mapping !== 'standard')) {
+      bestFallback = p;
+    }
+    const meaningfulNow = isPadMeaningfullyActive(p);
+    const lastMs = padPool.lastMeaningfulAt(p.index);
+    if (meaningfulNow || lastMs > -Infinity) {
+      const score = meaningfulNow ? Number.MAX_SAFE_INTEGER - (100 - i) : lastMs;
+      if (score > bestActiveMeaningfulMs) {
+        bestActiveMeaningfulMs = score;
+        bestActive = p;
+      }
+    }
   }
-  return best ? { src: best, index: best.index } : null;
+  if (bestActive && isPadMeaningfullyActive(bestActive)) {
+    padPool.stickySoloSlot = bestActive.index;
+    return { src: bestActive, index: bestActive.index };
+  }
+  const sticky = padPool.stickySoloSlot;
+  if (sticky !== null && padPool.slotEligible(sticky, exclude)) {
+    const sp = raw[sticky];
+    if (sp && sp.connected) return { src: sp, index: sp.index };
+  }
+  const chosen = bestActive ?? bestFallback;
+  if (chosen) {
+    padPool.stickySoloSlot = chosen.index;
+    return { src: chosen, index: chosen.index };
+  }
+  return null;
 }
 
-/** Connected pad slots (couch join census). Fake rigs count their fakes. */
-export function connectedPadIndices(): number[] {
+/** Connected eligible physical pad slots (excludes shadow twins and user-ignored slots by default). */
+export function connectedPadIndices(opts?: { includeIgnored?: boolean; includeShadows?: boolean }): number[] {
+  const incIgnored = !!opts?.includeIgnored;
+  const incShadows = !!opts?.includeShadows;
   if (typeof window !== 'undefined') {
     if (window.__fakePads) {
+      syncFakePoolIfNeeded(window.__fakePads);
       const out: number[] = [];
-      for (let i = 0; i < window.__fakePads.length; i++) if (window.__fakePads[i]) out.push(i);
+      for (let i = 0; i < window.__fakePads.length; i++) {
+        if (!window.__fakePads[i]) continue;
+        if (!incIgnored && padPool.isIgnored(i)) continue;
+        if (!incShadows && padPool.shadowPrimaryOf(i) !== null) continue;
+        out.push(i);
+      }
       return out;
     }
     if (window.__fakePad) return [0];
   }
-  if (!hasHardwarePads()) return EMPTY_PAD_INDICES as number[];
+  const raw = padPool.readHardwareArray(protoGetGamepads);
+  if (!raw) return EMPTY_PAD_INDICES as number[];
   const out: number[] = [];
-  for (const p of navigator.getGamepads()) if (p && p.connected) out.push(p.index);
+  for (const p of raw) {
+    if (!p || !p.connected) continue;
+    if (!incIgnored && padPool.isIgnored(p.index)) continue;
+    if (!incShadows && padPool.shadowPrimaryOf(p.index) !== null) continue;
+    out.push(p.index);
+  }
   return out;
+}
+
+/** Summary of all connected controllers (including ignored/shadow status) for the Co-op Controller Bar. */
+export function detectedPadsSummary(): DetectedPadSummary[] {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (typeof window !== 'undefined') {
+    if (window.__fakePads) {
+      syncFakePoolIfNeeded(window.__fakePads);
+      return padPool.summarize(window.__fakePads, now);
+    }
+    if (window.__fakePad) {
+      return padPool.summarize([{ ...window.__fakePad, id: window.__fakePad.id ?? 'Virtual Pad', index: 0 }], now);
+    }
+  }
+  const raw = padPool.readHardwareArray(protoGetGamepads);
+  if (!raw) return [];
+  return padPool.summarize(raw, now);
+}
+
+export function setPadSlotIgnored(index: number, ignore: boolean): void {
+  padPool.setIgnored(index, ignore);
+}
+
+export function isPadSlotIgnored(index: number): boolean {
+  return padPool.isIgnored(index);
 }
 
 /** Device identity of a pad slot (the couch re-bind's match key; null =
  *  nothing connected there). Real pads report the browser's id string;
- *  indexed fakes may carry one ('fake:<slot>' when unset). NOTE the Gamepad
- *  API exposes no serials — identical twin controllers share an id, which
- *  is why the re-bind's newcomer rule exists (net/couch.ts). */
+ *  indexed fakes may carry one ('fake:<slot>' when unset). */
 export function padIdAt(index: number): string | null {
+  if (index < 0) return null;
   if (typeof window !== 'undefined') {
     const fake = window.__fakePads?.[index];
     if (fake) return fake.id ?? `fake:${index}`;
     if (window.__fakePads) return null;
   }
-  if (!hasHardwarePads()) return null;
-  const p = navigator.getGamepads()[index];
+  const raw = padPool.readHardwareArray(protoGetGamepads);
+  if (!raw) return null;
+  const p = raw[index];
   return p && p.connected ? p.id : null;
 }
 
@@ -299,7 +395,22 @@ export function padButtonDown(index: number, button: PadButton): boolean {
   const src = readPadAt(index);
   if (!src) return false;
   const i = PAD_BUTTON_ORDER.indexOf(button);
-  return buttonValue(src.buttons[i]) >= 0.5;
+  const threshold = (button === 'lt' || button === 'rt') ? PAD_CFG.triggerThreshold : 0.5;
+  return buttonValue(src.buttons[i]) >= threshold;
+}
+
+/** Raw horizontal D-pad / Left-Stick navigation sign (-1, 0, +1) on a specific pad slot
+ *  — allows claimed seat cards in Co-op Setup to cycle class/vessel picks directly from
+ *  each player's own controller without fighting over one virtual mouse cursor. */
+export function padHorizontalNav(index: number, deadzone = 0.48): -1 | 0 | 1 {
+  const src = readPadAt(index);
+  if (!src) return 0;
+  if (padButtonDown(index, 'left') || padButtonDown(index, 'lb')) return -1;
+  if (padButtonDown(index, 'right') || padButtonDown(index, 'rb')) return 1;
+  const lx = src.axes[0] ?? 0;
+  if (lx <= -deadzone) return -1;
+  if (lx >= deadzone) return 1;
+  return 0;
 }
 
 const buttonValue = (b: number | { pressed?: boolean; value?: number } | undefined): number => {
@@ -399,7 +510,15 @@ export class PadState {
    *  button is seen UP on a stable read (a release before adoption frees it
    *  — genuine later presses always flow). Empty outside the claim moment. */
   private swallowEdge = new Set<string>();
+  /** Codes masked from isDown/justPressed until physically observed UP (prevents a
+   *  menu/dialogue-closing button hold from bleeding into a combat swing on close). */
+  private heldMask = new Set<string>();
   suppressNextEdge(code: string): void { this.swallowEdge.add(code); }
+  consumeUntilRelease(code: string): void {
+    if (!code) return;
+    this.pressed.delete(code);
+    this.heldMask.add(code);
+  }
 
   constructor(private tuning: () => PadTuning) {}
 
@@ -422,6 +541,7 @@ export class PadState {
     if (!src || prevSource !== this.sourceIndex) this.menuAimHeld = false;
     if (!src) {
       if (this.connected) { this.down.clear(); this.pressed.clear(); }
+      this.heldMask.clear();
       this.connected = false;
       this.move.x = this.move.y = this.moveMag = 0;
       this.aimStick.x = this.aimStick.y = this.aimMag = 0;
@@ -460,6 +580,12 @@ export class PadState {
     // adoption frame skips the prune: the held claim press is the target.)
     if (prevSource === this.sourceIndex && this.swallowEdge.size > 0) {
       for (const c of this.swallowEdge) if (!next.has(c)) this.swallowEdge.delete(c);
+    }
+    if (this.heldMask.size > 0) {
+      for (const c of this.heldMask) {
+        if (!next.has(c)) this.heldMask.delete(c);
+        else this.pressed.delete(c);
+      }
     }
     if (next.size > 0) this.lastActive = nowSec;
 
@@ -514,11 +640,16 @@ export class PadState {
 
   /** True once per physical press of the bound button ('' never fires). */
   justPressed(code: string): boolean {
-    if (code && this.pressed.has(code)) { this.pressed.delete(code); return true; }
+    if (code && !this.heldMask.has(code) && this.pressed.has(code)) {
+      this.pressed.delete(code);
+      return true;
+    }
     return false;
   }
 
-  isDown(code: string): boolean { return !!code && this.down.has(code); }
+  isDown(code: string): boolean {
+    return !!code && !this.heldMask.has(code) && this.down.has(code);
+  }
 
   /** The pad has spoken recently — it owns pad-flavored UX (pointer mode). */
   activeRecently(nowSec: number): boolean {

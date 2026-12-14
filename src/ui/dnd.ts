@@ -139,9 +139,11 @@ export function registerDropTarget(def: DropTargetDef): void {
 // --- live gesture state ------------------------------------------------------
 
 /** A press that may yet become a drag. */
-let armed: { el: HTMLElement; kind: string; arg: string; x: number; y: number } | null = null;
+let armed: { el: HTMLElement; kind: string; arg: string; x: number; y: number; pointerId: number } | null = null;
 /** The payload in the air (either gesture), or null. */
 let carried: DragPayload | null = null;
+/** Pointer ID owning the active carry so other local players' cursors cannot hijack or drop it. */
+let carriedPointerId: number | null = null;
 /** 'drag' = press-glide-release; 'lift' = click-lift (drops on click). */
 let mode: 'drag' | 'lift' = 'drag';
 let ghost: HTMLDivElement | null = null;
@@ -150,9 +152,6 @@ let cursorEl: Element | null = null;
 let lastRawHit: Element | null | undefined = undefined;
 let pointerX = 0, pointerY = 0;
 let scrollHoverRaf = 0;
-let dragMoveRaf = 0;
-let dragMovePending = false;
-let dragMoveX = 0, dragMoveY = 0;
 let lastMark = 0;
 let domDirty = true;
 const markedCan = new Set<HTMLElement>();
@@ -300,8 +299,9 @@ const DND_OBSERVE_OPTS: MutationObserverInit = {
   attributeFilter: ['class', 'data-drop', 'data-drag'],
 };
 
-function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number): void {
+function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number, pointerId: number | null = null): void {
   carried = payload;
+  carriedPointerId = pointerId;
   if (dndObserver && document.body) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   acceptsMemo.clear();
   lastRawHit = undefined;
@@ -397,10 +397,9 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   const p = carried;
   armed = null;
   carried = null;
+  carriedPointerId = null;
   dndObserver?.disconnect();
   if (scrollHoverRaf) { cancelAnimationFrame(scrollHoverRaf); scrollHoverRaf = 0; }
-  if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
-  dragMovePending = false;
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = false;
@@ -484,6 +483,7 @@ function install(): void {
   }
 
   document.addEventListener('pointerdown', (e) => {
+    if (carried && carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
     swallowClick = false;
     swallowContext = false;
     if (carried) {
@@ -501,7 +501,7 @@ function install(): void {
     const s = parseAttr(e.target as Element, 'data-drag');
     const src = s ? SOURCES.get(s.kind) : undefined;
     if (s && src && !ownedByInnerControl(e.target, s.el, !src.clickLift)) {
-      armed = { ...s, x: e.clientX, y: e.clientY };
+      armed = { ...s, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
     }
   }, true);
 
@@ -510,50 +510,27 @@ function install(): void {
     hover(x, y);
     moveGhost(x, y);
   };
-  const flushCarriedMove = (): void => {
-    if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
-    if (dragMovePending && carried) {
-      dragMovePending = false;
-      applyCarriedMove(dragMoveX, dragMoveY);
-    } else {
-      dragMovePending = false;
-    }
-  };
 
   document.addEventListener('pointermove', (e) => {
-    if (armed && !carried) {
+    if (armed && !carried && e.pointerId === armed.pointerId) {
       const dx = e.clientX - armed.x, dy = e.clientY - armed.y;
       if (dx * dx + dy * dy >= DND_CFG.threshold * DND_CFG.threshold) {
+        const pid = armed.pointerId;
         const src = SOURCES.get(armed.kind)!;
         const p = armed.el.isConnected ? src.payload(armed.arg, armed.el, { x: armed.x, y: armed.y }) : null;
         armed = null;
-        if (p) lift(p, 'drag', e.clientX, e.clientY);
+        if (p) lift(p, 'drag', e.clientX, e.clientY, pid);
       }
     }
-    if (carried) {
-      if (!dragMoveRaf && typeof requestAnimationFrame === 'function') {
-        applyCarriedMove(e.clientX, e.clientY);
-        dragMoveRaf = requestAnimationFrame(() => {
-          dragMoveRaf = 0;
-          if (dragMovePending && carried) {
-            dragMovePending = false;
-            applyCarriedMove(dragMoveX, dragMoveY);
-          }
-        });
-      } else if (typeof requestAnimationFrame === 'function') {
-        dragMoveX = e.clientX;
-        dragMoveY = e.clientY;
-        dragMovePending = true;
-      } else {
-        applyCarriedMove(e.clientX, e.clientY);
-      }
+    if (carried && (carriedPointerId === null || e.pointerId === carriedPointerId)) {
+      applyCarriedMove(e.clientX, e.clientY);
     }
   }, true);
 
   document.addEventListener('pointerup', (e) => {
-    armed = null;
+    if (armed && e.pointerId === armed.pointerId) armed = null;
     if (!carried || mode !== 'drag') return;
-    flushCarriedMove();
+    if (carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
     // The browser's follow-up click must not re-fire source verbs — but it
     // arrives within the same input burst or not at all (release off-window,
     // synthetic ups), so the swallow DECAYS rather than lying in wait for
@@ -563,9 +540,9 @@ function install(): void {
     drop(targetAt(e.clientX, e.clientY));
   }, true);
 
-  document.addEventListener('pointercancel', () => {
-    armed = null;
-    if (carried && mode === 'drag') drop(null);
+  document.addEventListener('pointercancel', (e) => {
+    if (armed && e.pointerId === armed.pointerId) armed = null;
+    if (carried && mode === 'drag' && (carriedPointerId === null || e.pointerId === carriedPointerId)) drop(null);
   }, true);
 
   document.addEventListener('scroll', () => {

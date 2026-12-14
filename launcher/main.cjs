@@ -1143,6 +1143,12 @@ function createGameWindow(opts) {
   if (cfg.window.maximized && !fullscreen && opts?.show !== false) w.maximize();
   w.webContents.on('did-finish-load', () => {
     if (cfg.window.zoom && cfg.window.zoom !== 1) w.webContents.setZoomFactor(cfg.window.zoom);
+    // Ensure Chromium grants document focus on gamescope / Steam Deck Game Mode
+    // so navigator.getGamepads() delivers multi-controller input from frame 1.
+    if (opts?.show !== false && !w.isDestroyed()) {
+      w.focus();
+      w.webContents.focus();
+    }
   });
   // No application menu exists (real-game feel), so provide the essentials:
   w.webContents.on('before-input-event', (e, input) => {

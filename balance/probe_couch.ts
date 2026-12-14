@@ -43,12 +43,20 @@ import { vec } from '../src/core/math';
 import { NullInput, type MetaAction } from '../src/net/intent';
 import { CLASSES } from '../src/data/classes';
 import { FEATURE } from '../src/meta/account';
-import { COUCH_CFG } from '../src/data/couch';
+import { COUCH_CFG, couchBerthFor, couchCameraSpec, couchMinPads } from '../src/data/couch';
 import { couchFit, couchConfineRect } from '../src/render/camera';
 import { rebuildSavedMeta, serializeCharacter, serializeCouchGuest } from '../src/meta/character';
 import { rollItem } from '../src/engine/itemgen';
-import { PadState, type FakePad, type PadTuning } from '../src/core/gamepad';
+import {
+  connectedPadIndices, detectedPadsSummary, PadState, setPadSlotIgnored,
+  type FakePad, type PadTuning,
+} from '../src/core/gamepad';
 import { CouchClaimSession, findRebindSlot } from '../src/net/couch';
+import { LocalSeatRoster, resolveGuestChoices } from '../src/net/localRoster';
+import {
+  deserializeSettings, ensureSeatProfile, serializeSettings, SETTINGS_SCHEMA_VERSION,
+} from '../src/meta/settings';
+import { evaluatePartyGather, PARTY_TRANSIT_CFG } from '../src/engine/partyTransit';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
@@ -583,6 +591,309 @@ const CAM = COUCH_CFG.camera;
   check('re-bind: an unknown identity re-binds nowhere (parked, never a hijack)',
     findRebindSlot(null, lostSeen, new Set()) === null);
   delete W.__fakePads;
+}
+
+// ---------- STEAM DECK DOCKED + STEAM INPUT SHADOW TWINS + DRIFT IMMUNITY
+{
+  const W = (globalThis as unknown as { window: { __fakePads?: (FakePad | null | undefined)[] } }).window;
+  const TUNE: PadTuning = {
+    deadzone: 0.18, stickCurve: 1.5, aimCurve: 1.5, triggerThreshold: 0.35,
+    aimMinRadius: 70, aimMaxRadius: 460, pointerSpeed: 1100, swapSticks: false,
+  };
+  const zeros = (): number[] => Array.from({ length: 17 }, () => 0);
+  const btnMask = (...idxs: number[]): number[] => {
+    const b = zeros();
+    for (const idx of idxs) b[idx] = 1;
+    return b;
+  };
+  const pads: (FakePad | null | undefined)[] = [];
+  W.__fakePads = pads;
+
+  // Slot 0: Steam Deck Built-in Neptune controller emitting sub-deadzone 0.03 drift
+  pads[0] = {
+    axes: [0.03, -0.02, 0.01, 0],
+    buttons: zeros(),
+    timestamp: 1000,
+    id: 'Valve Software Steam Deck Controller (Vendor: 28de Product: 1205)',
+    mapping: 'standard',
+  };
+  // Slot 1: P1 Xbox controller holding right movement + RT primary
+  pads[1] = {
+    axes: [0.85, 0, 0, 0],
+    buttons: btnMask(7),
+    timestamp: 1100,
+    id: 'Microsoft X-Box One S pad (Vendor: 045e Product: 02ea)',
+    mapping: 'standard',
+  };
+  // Slot 2: P2 DualSense raw evdev pad pressing Ⓐ
+  pads[2] = {
+    axes: [0, 0, 0, 0],
+    buttons: btnMask(0),
+    timestamp: 2000,
+    id: 'Sony Interactive Entertainment Wireless Controller (Vendor: 054c Product: 0ce6)',
+    mapping: 'standard',
+  };
+  // Slot 3: Steam Input virtual XInput shadow twin firing Ⓐ 15ms later (≤ 42ms window)
+  pads[3] = {
+    axes: [0, 0, 0, 0],
+    buttons: btnMask(0),
+    timestamp: 2015,
+    id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)',
+    mapping: 'standard',
+  };
+  // Slot 4: P3 8BitDo controller
+  pads[4] = {
+    axes: [0, -0.75, 0, 0],
+    buttons: zeros(),
+    timestamp: 1950,
+    id: '8BitDo Ultimate Wireless (Vendor: 2dc8 Product: 3106)',
+    mapping: 'standard',
+  };
+
+  const summary1 = detectedPadsSummary();
+  const deckPad = summary1.find(p => p.index === 0);
+  check('steam deck: built-in Neptune controller recognized',
+    !!deckPad && deckPad.isSteamDeckBuiltIn);
+
+  const shadowTwin = summary1.find(p => p.shadowOf !== null);
+  const connected1 = connectedPadIndices();
+  check('shadow twin: synchronized Steam Input virtual/raw duplicate quarantined',
+    !!shadowTwin && shadowTwin.index === 2 && shadowTwin.shadowOf === 3 && connected1.length === 4,
+    `connected=${JSON.stringify(connected1)}`);
+
+  // Self-healing: sustained >130ms independent input on one device while the other rests unlinks them!
+  pads[2] = { ...pads[2]!, buttons: zeros(), timestamp: 2100 };
+  pads[3] = { ...pads[3]!, buttons: zeros(), timestamp: 2110 };
+  detectedPadsSummary();
+  pads[2] = { ...pads[2]!, buttons: btnMask(1), timestamp: 2200 }; // divergence starts at t=2200
+  detectedPadsSummary();
+  pads[2] = { ...pads[2]!, buttons: btnMask(1), timestamp: 2360 }; // sustained 160ms (>= 130ms) while slot 3 idle!
+  const summaryHealed = detectedPadsSummary();
+  check('shadow twin: independent input >130ms self-heals twin into a distinct controller',
+    summaryHealed.every(p => p.shadowOf === null) && connectedPadIndices().length === 5);
+
+  // Ignore/Enable slot toggle (e.g. muting built-in Deck pad if desired)
+  setPadSlotIgnored(0, true);
+  check('ignore slot: muting slot 0 removes it from connectedPadIndices',
+    !connectedPadIndices().includes(0));
+  setPadSlotIgnored(0, false);
+  check('ignore slot: re-enabling slot 0 restores it',
+    connectedPadIndices().includes(0));
+
+  // Sub-deadzone drift immunity under LocalSeatRoster:
+  // Lock P1 to Slot 1; advance Slot 0's timestamp with 0.04 drift noise while P1 holds steady at timestamp 1100!
+  const settings = deserializeSettings({ schemaVersion: SETTINGS_SCHEMA_VERSION, keybinds: {} })!;
+  const heroPad = new PadState(() => TUNE);
+  const roster = new LocalSeatRoster(heroPad, () => settings);
+  roster.setP1Pad(1, true);
+  pads[0] = { ...pads[0]!, axes: [0.04, -0.03, 0, 0], timestamp: 9999 }; // fresh noisy Deck stamp!
+  heroPad.poll(50.0);
+  check('drift immunity: noisy idle Deck slot 0 never hijacks P1 or drops held movement/RT',
+    heroPad.sourceIndex === 1 && heroPad.move.x > 0.7 && heroPad.isDown('pad:rt'));
+
+  delete W.__fakePads;
+}
+
+// ---------- PC HYBRID (KB+M + 1 PAD AT SLOT 0) + 4P BERTHS + PER-SEAT PROFILES
+{
+  const W = (globalThis as unknown as { window: { __fakePads?: (FakePad | null | undefined)[] } }).window;
+  const zeros = (): number[] => Array.from({ length: 17 }, () => 0);
+  const btnMask = (...idxs: number[]): number[] => {
+    const b = zeros();
+    for (const idx of idxs) b[idx] = 1;
+    return b;
+  };
+  const pads: (FakePad | null | undefined)[] = [];
+  W.__fakePads = pads;
+
+  check('pc hybrid: minPads ships as 1 out of the box (no URL flag required)',
+    COUCH_CFG.join.minPads === 1 && couchMinPads() === 1);
+  check('4p config: maxLocal ships as 4 and multi-player camera widens stretch floor',
+    COUCH_CFG.join.maxLocal === 4 && couchCameraSpec(4).maxStretch < couchCameraSpec(2).maxStretch);
+
+  // Sole controller at Slot 0 holding Ⓐ from the join press
+  pads[0] = { axes: [0, 0, 0.8, 0], buttons: btnMask(0, 2), timestamp: 500, id: 'pad0' };
+  pads[1] = { axes: [0.7, 0, 0, 0], buttons: btnMask(7), timestamp: 510, id: 'pad1' };
+  pads[2] = { axes: [-0.7, 0, 0, 0], buttons: zeros(), timestamp: 520, id: 'pad2' };
+
+  const settings = deserializeSettings({ schemaVersion: SETTINGS_SCHEMA_VERSION, keybinds: {} })!;
+  // Customize P2 ('p2'): Southpaw (swapSticks), Invert Move, and Primary on Ⓧ ('pad:x')
+  const p2Prof = ensureSeatProfile(settings, 'p2');
+  p2Prof.pad = { swapSticks: true };
+  p2Prof.invertMove = true;
+  p2Prof.padBinds = { skillSlot0: 'pad:x' };
+
+  // Round-trip settings serialization to prove seatProfiles persist cleanly
+  const roundTripped = deserializeSettings(serializeSettings(settings))!;
+  check('seat profiles: serialize/deserialize preserves per-seat binds and feel overrides',
+    roundTripped.seatProfiles.p2?.pad?.swapSticks === true
+    && roundTripped.seatProfiles.p2?.invertMove === true
+    && roundTripped.seatProfiles.p2?.padBinds?.skillSlot0 === 'pad:x');
+
+  const TUNE: PadTuning = {
+    deadzone: 0.18, stickCurve: 1.5, aimCurve: 1.5, triggerThreshold: 0.35,
+    aimMinRadius: 70, aimMaxRadius: 460, pointerSpeed: 1100, swapSticks: false,
+  };
+  const heroPad = new PadState(() => TUNE);
+  const roster = new LocalSeatRoster<string>(heroPad, () => roundTripped);
+  roster.setP1KeyboardMouse(true);
+  heroPad.poll(60.0);
+  check('pc hybrid: P1 locked to KB+M reads zero controller input even with active pads',
+    !roster.p1UsesPad() && !heroPad.connected && heroPad.sourceIndex === null);
+
+  seedGlobalRandom(42);
+  const w = makeSimWorld(CLASSES[0].id, 1);
+
+  const g2 = roster.mintGuestSeat({
+    world: w, padIdx: 0, cls: CLASSES[1],
+    suspended: () => false,
+    makePointer: (_id, num, _gp, _t, berth) => `ptr${num}:${berth}`,
+  })!;
+  check('2p berths: P1=left, P2=right on sole controller at slot 0',
+    roster.p1Berth() === 'left' && g2.seat.couch?.berth === 'right' && g2.seat.couch?.playerNum === 2);
+
+  // Confirming Ⓐ hold was masked by consumeUntilRelease('pad:a') at mint!
+  g2.guest.gpad.poll(60.1);
+  check('release mask: confirming Ⓐ hold is suppressed until physical release',
+    !g2.guest.gpad.isDown('pad:a') && !g2.guest.gpad.justPressed('pad:a'));
+  // Meanwhile P2's custom Southpaw (axes[2]=0.8 -> move.x) + Invert (-0.8) + Primary on Ⓧ (btn 2) work!
+  const p2Intent = g2.guest.source.poll(g2.seat.actor, w, 1 / 60)!;
+  check('seat profiles: P2 Southpaw + InvertMove + custom Ⓧ primary bind drive P2 intent',
+    p2Intent.dx < -0.5 && p2Intent.held[0] === true && p2Intent.edge[0] === true);
+
+  // Release Ⓐ then press Ⓐ again -> edges cleanly!
+  pads[0] = { axes: [0, 0, 0, 0], buttons: zeros(), timestamp: 600, id: 'pad0' };
+  g2.guest.gpad.poll(60.2);
+  pads[0] = { axes: [0, 0, 0, 0], buttons: btnMask(0), timestamp: 700, id: 'pad0' };
+  g2.guest.gpad.poll(60.3);
+  check('release mask: subsequent Ⓐ press after physical release edges normally',
+    g2.guest.gpad.isDown('pad:a') && g2.guest.gpad.justPressed('pad:a'));
+
+  // Add P3 and P4 -> verify 4-corner berth assignment!
+  const g3 = roster.mintGuestSeat({
+    world: w, padIdx: 1, cls: CLASSES[2],
+    suspended: () => false,
+    makePointer: (_id, num, _gp, _t, berth) => `ptr${num}:${berth}`,
+  })!;
+  check('3p berths: P1=bottom-left, P2=bottom-right, P3=top-left',
+    roster.p1Berth() === 'bottom-left'
+    && g2.seat.couch?.berth === 'bottom-right'
+    && g3.seat.couch?.berth === 'top-left');
+
+  // Verify P3 still uses default RT primary (not P2's custom Ⓧ)
+  g3.guest.gpad.poll(60.3);
+  const p3Intent = g3.guest.source.poll(g3.seat.actor, w, 1 / 60)!;
+  check('seat profiles: P3 keeps default sticks & RT primary independently of P2',
+    p3Intent.dx > 0.5 && p3Intent.held[0] === true);
+
+  const g4 = roster.mintGuestSeat({
+    world: w, padIdx: 2, cls: CLASSES[0],
+    suspended: () => false,
+    makePointer: (_id, num, _gp, _t, berth) => `ptr${num}:${berth}`,
+  })!;
+  check('4p berths: P4 claims top-right and world seats all 4 local players',
+    g4.seat.couch?.berth === 'top-right' && w.couchHeroes().length === 4);
+
+  // Drop P3 and P4 -> 2P berths restore to left/right!
+  roster.removeGuest(g3.seat.id, w, () => {});
+  roster.removeGuest(g4.seat.id, w, () => {});
+  check('berth recompute: dropping back to 2 players restores left/right berths',
+    roster.p1Berth() === 'left' && g2.seat.couch?.berth === 'right' && couchBerthFor(1, 2) === 'left');
+
+  delete W.__fakePads;
+}
+
+// ---------- IMMORTAL-LANE GUEST CHOICES (VESSELS + NEW VESSEL + COMPANION)
+{
+  seedGlobalRandom(77);
+  const w = makeSimWorld(CLASSES[0].id, 1);
+  const acc = w.account;
+  acc.features.add(FEATURE.IMMORTAL);
+  acc.roster = [
+    { charId: 'v_host', modeId: 'immortal', slot: 100, classId: CLASSES[0].id, name: 'HostVessel', level: 12, stage: 0, savedAt: 1 },
+  ];
+
+  // Case 1: Only 1 Immortal slot unlocked (occupied by P1) -> Session Companion fallback available!
+  const choicesLockedSlot = resolveGuestChoices(acc, 'immortal', new Set(['v_host']));
+  check('immortal choices: 1-slot account still offers Session Companion fallback',
+    choicesLockedSlot.length > 0
+    && choicesLockedSlot.every(c => c.pick.kind === 'class' && c.pick.companion === true));
+
+  // Case 2: Unlock 2nd Immortal slot with no 2nd vessel sworn yet -> offers Swear New Vessel + Companion!
+  acc.features.add(FEATURE.IMMORTAL_SLOT_2);
+  const choicesFreeSlot = resolveGuestChoices(acc, 'immortal', new Set(['v_host']));
+  check('immortal choices: free roster slot offers Swear New Vessel alongside Companion',
+    choicesFreeSlot.some(c => c.pick.kind === 'newVessel')
+    && choicesFreeSlot.some(c => c.pick.kind === 'class' && c.pick.companion === true));
+
+  // Case 3: Unlock 3rd slot; add an unfallen vessel + a fallen vessel -> offers unfallen, excludes host & fallen!
+  acc.features.add(FEATURE.IMMORTAL_SLOT_3);
+  acc.roster.push(
+    { charId: 'v_guest_ok', modeId: 'immortal', slot: 101, classId: CLASSES[1].id, name: 'ReadyVessel', level: 9, stage: 1, savedAt: 2 },
+    { charId: 'v_fallen', modeId: 'immortal', slot: 102, classId: CLASSES[2].id, name: 'FallenVessel', level: 15, stage: 1, savedAt: 3, fallen: { fee: 120, at: 3, level: 15 } },
+  );
+  const choicesRoster = resolveGuestChoices(acc, 'immortal', new Set(['v_host']));
+  const vesselKeys = choicesRoster.filter(c => c.pick.kind === 'vessel').map(c => c.key);
+  check('immortal choices: lists unfallen unoccupied vessel and excludes host & fallen vessels',
+    vesselKeys.length === 1 && vesselKeys[0] === 'vessel:v_guest_ok');
+}
+
+// ---------- PARTY TRANSIT & SEAMLESS-READY GATHER (SOLO + GUEST + SPLIT)
+{
+  seedGlobalRandom(91);
+  const w = makeSimWorld(CLASSES[0].id, 1);
+  const portalPos = { x: 200, y: 200 };
+
+  // 1. Solo invariance
+  const soloEval = evaluatePartyGather(w.seats, portalPos, 0.5);
+  check('party transit solo: exact baseDwell with zero gather pips',
+    soloEval.requiredSec === 0.5 && soloEval.gathered && soloEval.pips === undefined);
+
+  // 2. Add couch guest P2
+  const guest = w.addSeat('c1', CLASSES[1], new NullInput());
+  guest.couch = { pad: 1, side: 'right', playerNum: 2, berth: 'right', profileKey: 'p2' };
+
+  // Split party: P2 stands on portal (200,200), P1 is far away (700, 200) > gatherRadius (260)
+  w.player.pos = vec(700, 200);
+  guest.actor.pos = vec(200, 200);
+  const splitEval = evaluatePartyGather(w.seats, portalPos, 0.5);
+  check('party transit split: stretches dwell to splitDwellSec and flags 1 far + 1 near pip',
+    splitEval.requiredSec === PARTY_TRANSIT_CFG.splitDwellSec
+    && !splitEval.gathered
+    && splitEval.pips?.length === 2
+    && splitEval.pips[0].near === false
+    && splitEval.pips[1].near === true);
+
+  // Gathered party: P1 steps close (320, 200 -> dist 120 <= 260)
+  w.player.pos = vec(320, 200);
+  const gatheredEval = evaluatePartyGather(w.seats, portalPos, 0.5);
+  check('party transit gathered: restores instant 0.5s baseDwell with all pips near',
+    gatheredEval.requiredSec === 0.5
+    && gatheredEval.gathered
+    && gatheredEval.pips?.every(p => p.near) === true);
+
+  // Live zone exit test: GUEST (P2) initiates portal travel while P1 stands outside the exit ring!
+  const targetZoneId = Object.keys(w.zoneMap).find(id => id !== w.zone.id);
+  if (targetZoneId) {
+    w.zone.exits = [{ to: targetZoneId, side: 'e' }];
+    w.exits = [{ pos: vec(200, 200), radius: 36, to: targetZoneId, label: 'East Road', defIndex: 0 }];
+    w.objectiveDone = true;
+    const startZone = w.zone.id;
+
+    // Split: P1 at 700,200, P2 idle ON the exit at 200,200 — 0.8s must NOT yank P1 yet!
+    w.player.pos = vec(700, 200);
+    guest.actor.pos = vec(200, 200);
+    for (let i = 0; i < 8; i++) w.update(0.1);
+    const viewSplit = w.exitDwellView();
+    check('party transit live: guest starts exit dwell ring with pips without premature yank',
+      w.zone.id === startZone && !!viewSplit && (viewSplit.pips?.length ?? 0) === 2);
+
+    // Now P1 walks near (within gatherRadius = 260, still outside exit radius = 36!) -> instant travel!
+    w.player.pos = vec(300, 200);
+    w.update(0.05);
+    check('party transit live: guest-initiated portal transitions party immediately once P1 gathers',
+      w.zone.id === targetZoneId, `zone=${w.zone.id}`);
+  }
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`);

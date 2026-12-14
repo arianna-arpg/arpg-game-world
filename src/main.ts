@@ -31,13 +31,14 @@ import { Input, isMenuMouseEvent } from './core/input';
 import { HotbarTooltip, type HotbarHoverTarget } from './ui/hotbarTooltip';
 import { LoadingScreen, type LoadingLease } from './ui/loadingScreen';
 import { preparePlayerAbilityArtwork } from './ui/prepareAbilityArtwork';
-import { PAD_CFG, PadState, connectedPadIndices, padIdAt, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
-import { COUCH_CFG } from './data/couch';
-import { CouchClaimSession, findRebindSlot, PadSeatInput } from './net/couch';
-import { CouchJoinOverlay, type CouchJoinChoice, type CouchJoinView } from './ui/couchJoin';
+import { PAD_CFG, PadState, connectedPadIndices, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
+import { couchPlayerInfo } from './data/couch';
+import { LocalSeatRoster, type StagedGuestSpec } from './net/localRoster';
 import { applyCursor } from './core/cursor';
 import { assistAim, AIM_ASSIST } from './engine/aimassist';
-import { PadPointer } from './ui/padpointer';
+import { PAD_POINTER_ID, PadPointer } from './ui/padpointer';
+import { CoopSetupController, type OnlineHostHandle, type P1StartChoice } from './ui/coopSetup';
+import { CouchPanelManager } from './ui/couchPanels';
 import { DialogueUI, type DialogueActionContext } from './ui/dialogue';
 import { DIALOGUE_CFG } from './data/dialogue';
 import { NpcConversationUI, conversationHasRewards, conversationHasVocations } from './ui/npcConversation';
@@ -84,7 +85,7 @@ import './data/bountyPassages';
 import './data/bountyExpeditions'; // side-effect: the bounty board's 'expedition' kind (an authored map minted at the take)
 import { updateAI } from './engine/ai';
 import { visibilityFrameTiming, visibilityDiagnosticsEnabled } from './render/vis/visibilityDiagnostics';
-import { World, type Seat } from './engine/world';
+import { World } from './engine/world';
 import { applyLab, ULT_QA } from './engine/ultimates'; // THE LAB LEVER — the dev panel's Lab tab; __game.ultqa is its console twin
 import { sceneBegin, sceneCardAck, sceneDue, muTakeClassRequest, muOfferOf } from './engine/scenes';
 import { MU_CFG, MU_SCENE_ID } from './data/mu';
@@ -110,7 +111,6 @@ import { serializeSnapshot, applySnapshot, serializeZone, applyZone } from './ne
 import { answerSkillInspection, connectSkillInspection, receiveSkillInspection } from './net/skillInspection';
 import { RemoteInput } from './net/remote';
 import { WebRtcTransport } from './net/webrtc';
-import { openCoopLobby } from './ui/lobby';
 import { CLASSES, type ClassDef } from './data/classes';
 import { SKILLS as CLIP_SKILLS } from './data/skills';
 import { makeSkillGem as clipSkillGem } from './engine/skills';
@@ -138,21 +138,26 @@ import {
 import { settleClassUnlocks, reconcileClassBundleGems } from './meta/unlocks';
 import { rememberKitPicks, resolveClassKit } from './meta/classkit';
 import {
+  ACCOUNT_KEY, SETTINGS_KEY,
   loadAccount, loadAccountAsync, loadSettings, loadSettingsAsync,
   saveAccount, saveAccountDurable, saveSettings, resetAccount,
   saveSuppressed, suppressSaves, flushPendingDiskSaves,
-  flushBrowserStorageSync, resetDiskEndpointProbe,
+  flushBrowserStorageSync, resetDiskEndpointProbe, storageWriteGeneration,
 } from './meta/persistence';
 import {
-  applySavedCharacter, clearCharacter, loadCharacter, loadCharacterAsync,
+  applySavedCharacter, CHAR_SLOT, charKeyFor, clearCharacter, loadCharacter, loadCharacterAsync,
   loadRosterSave, persistRun, persistRunDurable,
-  rebuildSavedMeta, saveCouchGuest,
+  rebuildSavedMeta, saveCouchGuest, serializeCouchGuest,
   type CharacterSave,
 } from './meta/character';
 import { resolveResumeSpawn } from './meta/worldstate';
-import { DEFAULT_MODE_ID, freeRosterSlot, mintCharId, modeById, rosterCapacity, type RosterEntry } from './meta/modes';
+import { DEFAULT_MODE_ID, freeRosterSlot, mintCharId, modeById, type RosterEntry } from './meta/modes';
 import { healMercEngagements, releaseMercsOf } from './meta/mercs';
-import type { Settings } from './meta/settings';
+import {
+  resolveSeatImprovisedStrike, resolveSeatInvertMove,
+  resolveSeatPadBinds, resolveSeatPadOptions, resolveSeatPadTuning,
+  type Settings,
+} from './meta/settings';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 // Run after modal capture handlers and before a menu key can become gameplay input.
@@ -267,6 +272,9 @@ let ptTrig = NaN;
 let ptMinRad = NaN;
 
 const padTuning = (): PadTuning => {
+  if (localRosterRef && (localRosterRef.active || localRosterRef.p1Mode === 'pad')) {
+    return resolveSeatPadTuning(settings, 'p1');
+  }
   const sp = settings.pad;
   if (
     cachedPadTuning !== null
@@ -308,8 +316,14 @@ const padTuning = (): PadTuning => {
   };
   return cachedPadTuning;
 };
+let localRosterRef: LocalSeatRoster<PadPointer> | null = null;
 const pad = new PadState(padTuning);
-const padPointer = new PadPointer(pad, padTuning);
+const localRoster = new LocalSeatRoster<PadPointer>(pad, () => settings);
+localRosterRef = localRoster;
+const padPointer = new PadPointer(pad, padTuning, {
+  color: couchPlayerInfo(1).color,
+  badge: () => (localRoster.active ? 'P1' : null),
+});
 // AIM ARBITRATION: the last device to speak owns the reticle. Any right-stick
 // deflection hands it to the pad instantly; the mouse must accumulate a
 // DELIBERATE bit of travel (PAD_CFG.mouseReclaimPx) to take it back, so an
@@ -549,19 +563,27 @@ const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   hudHoverHit.target = target;
   return hudHoverHit;
 }, (actor, skill) => ui.hotbarSkillTooltip(actor, skill), () => renderer.hudClusterRects);
-// The rebind view captures pad buttons through these (panels never touch the
-// device layer directly — same altitude as its getSettings/saveSettings deps).
-ui.armPadCapture = (cb) => pad.armCapture(cb);
-ui.disarmPadCapture = () => pad.disarmCapture();
+// The rebind view captures pad buttons through these across P1 + any seated guests.
+ui.armPadCapture = (cb) => {
+  const wrapped = (code: string): void => {
+    pad.disarmCapture();
+    for (const g of localRoster.guests.values()) g.gpad.disarmCapture();
+    cb(code);
+  };
+  pad.armCapture(wrapped);
+  for (const g of localRoster.guests.values()) g.gpad.armCapture(wrapped);
+};
+ui.disarmPadCapture = () => {
+  pad.disarmCapture();
+  for (const g of localRoster.guests.values()) g.gpad.disarmCapture();
+};
 // DEVICE OF THE MOMENT: bind hints, '{bind:…}' prompt tokens, and slot labels
-// all follow whichever device spoke last (the pad's recency window —
-// PAD_CFG.activeWindow). One arbiter, injected at the same altitude as the
-// settings getters: neither surface ever touches the device layer directly.
-const padActiveNow = (): boolean => pad.activeAtLastPoll();
+// follow whichever device spoke last — unless P1 is explicitly locked to KB+M.
+const padActiveNow = (): boolean => localRoster.p1UsesPad() && pad.activeAtLastPoll();
 renderer.getPadActive = padActiveNow;
 // A keyboard movement takes the prompt back until the controller speaks again.
 let padActivityAtKeyboardMove = -Infinity;
-renderer.getMovementPadActive = () => pad.connected && pad.lastActive > padActivityAtKeyboardMove;
+renderer.getMovementPadActive = () => localRoster.p1UsesPad() && pad.connected && pad.lastActive > padActivityAtKeyboardMove;
 ui.getPadActive = padActiveNow;
 // THE MENU BAR's 'bar' anchor seats off the hero's DRAWN HUD cluster — the
 // rect the renderer published this frame (drawn == seated).
@@ -650,15 +672,17 @@ function startGame(
   classDef: ClassDef, manifest?: ExpeditionManifest, modeId?: string, name?: string,
   graftSkillId?: string | null, kitPicks?: Record<string, string>,
 ): void {
-  couchReset(); // a new world seats no ghosts — guests re-join from the menu
+  carryMuGuestsToStaged();
+  couchReset(true); // preserve any staged co-op party across world creation
   // THE PROLOGUE GATE (engine/scenes.ts), read FIRST — before a roster mode
   // pushes its vessel and muddies the virgin-account test: an account that
   // has never played walks the one-time opening scene; everyone else starts
   // at the bedside as always. `?prologue` re-runs it deliberately for this
   // page load (the ?couchpads lever precedent) — a veteran re-watching the
   // opening, or a dev testing it, without touching the account gate.
-  const prologueDue = sceneDue(account, 'prologue')
-    || new URLSearchParams(location.search).has('prologue');
+  const coopLaunch = localRoster.stagedGuests.length > 0 || coopActive();
+  const prologueDue = !coopLaunch && (sceneDue(account, 'prologue')
+    || new URLSearchParams(location.search).has('prologue'));
   // The LIFE-CONTRACT (meta/modes.ts): class select passes the sworn mode.
   // A roster mode binds an account VESSEL at creation — the character saves
   // cross-session into its own slot from its first breath.
@@ -728,6 +752,7 @@ function startGame(
   // mid-scene autosave resumes at the ordinary wake.
   if (prologueDue) sceneBegin(world, 'prologue');
   running = true;
+  if (!prologueDue) seatStagedGuests(true);
 }
 
 /** Loading cancellation returns to the current save without writing the toy. */
@@ -779,7 +804,7 @@ const startPicked = (d: ClassDef, modeId?: string, name?: string, kitPicks?: Rec
  *  roster vessel is minted. The wisp strips the provisional class to nothing;
  *  taking a vessel calls startPicked, which discards this world wholesale. */
 function startMu(): void {
-  couchReset();
+  couchReset(true);
   world = adoptWorld(new World(account, Object.freeze(buildManifest(account, rollSeed()))));
   const cls = CLASSES.find(c => c.id === MU_CFG.provisionalClass) ?? CLASSES[0];
   world.createPlayer(cls, { modeId: DEFAULT_MODE_ID, startingCompanions: false, startingFlasks: false });
@@ -789,6 +814,7 @@ function startMu(): void {
   pendingDeathScreen = null; // the dead run's fade is over — Mu owns the screen now
   sceneBegin(world, MU_SCENE_ID);
   running = true;
+  seatStagedGuests(false);
 }
 
 /** THE BEGIN PRESS (the start menu's one primary button): a virgin account —
@@ -797,8 +823,9 @@ function startMu(): void {
  *  stands IN the world. The legacy class screen remains beneath (co-op
  *  rejoin offers still call it directly). */
 function beginPressed(): void {
-  const prologueDue = sceneDue(account, 'prologue')
-    || new URLSearchParams(location.search).has('prologue');
+  const coopLaunch = localRoster.stagedGuests.length > 0 || coopActive();
+  const prologueDue = !coopLaunch && (sceneDue(account, 'prologue')
+    || new URLSearchParams(location.search).has('prologue'));
   if (prologueDue) {
     startPicked(CLASSES.find(c => c.id === MU_CFG.provisionalClass) ?? CLASSES[0]);
     return;
@@ -875,7 +902,7 @@ function resumeRosterChar(entry: RosterEntry): void {
     if (!loading.current) return;
     const card = account.roster.find(r => r.slot === entry.slot && r.charId === entry.charId && r.modeId === entry.modeId && !r.fallen);
     if (!card) { toStartMenu('The selected vessel changed during Continue.'); return; }
-    couchReset();
+    couchReset(true);
     const classDef = save && CLASSES.find(c => c.id === save.classId);
     if (!save || !classDef) {
       ui.showStartMenu(startPicked, resumeGame, openLobby, resumeRosterChar);
@@ -898,6 +925,7 @@ function resumeRosterChar(entry: RosterEntry): void {
     deathShown = false;
     running = true;
     ui.hideAll();
+    seatStagedGuests(true);
   }, 'Recalling your vessel');
 }
 
@@ -909,7 +937,7 @@ function resumeGame(preloaded?: CharacterSave | null): void {
 
 /** The existing synchronous restore owner, called only by the current loading lease. */
 function resumeGameNow(preloaded?: CharacterSave | null): void {
-  couchReset();
+  couchReset(true);
   const save = preloaded ?? loadCharacter();
   const classDef = save && CLASSES.find(c => c.id === save.classId);
   // A saved character is always resumable — resume must NOT depend on the
@@ -934,6 +962,7 @@ function resumeGameNow(preloaded?: CharacterSave | null): void {
   ui.resetRunView();        // same rule as startGame: fresh World, fresh view state
   deathShown = false;
   running = true;
+  seatStagedGuests(true);
 }
 
 // Dev/debug handle (also keeps headless testing possible when rAF is paused).
@@ -966,6 +995,9 @@ declare global {
       ultqa: (on?: boolean) => boolean;
       pad: () => PadState;
       padPointer: () => PadPointer;
+      coopRoster: () => LocalSeatRoster<PadPointer>;
+      coopSetup: () => CoopSetupController;
+      couchPanels: () => CouchPanelManager;
       fakePad: (p: FakePad | null) => void;
       step: (frames?: number, dtMs?: number) => void;
       /** THE AGENT SEAT: drive the local hero from a PlayerInputSource (null = keyboard/mouse). */
@@ -1029,6 +1061,9 @@ window.__game = {
   ultqa: (on = true) => { applyLab({ active: on }); return ULT_QA.active; },
   // Controller state + the hardware stand-in (tests: __game.fakePad({axes,buttons})).
   pad: () => pad, padPointer: () => padPointer,
+  coopRoster: () => localRoster,
+  coopSetup: () => coopSetup,
+  couchPanels: () => couchPanels,
   fakePad: (p) => { window.__fakePad = p; },
   // Drive N frames synchronously — the antidote to rAF freezing in hidden
   // tabs; the ONLY way input polling (incl. the pad) runs under a harness.
@@ -1210,16 +1245,39 @@ if (DEV.mapForge || devPanelOptIn) mountMapForge(ui, () => world);
 ui.showStartMenu(startPicked, resumeGame, openLobby, resumeRosterChar);
 ui.setContinueSave(loadCharacter());          // instant: localStorage cache
 const diskHydrated = (async (): Promise<void> => {
+  const bootAccGen = storageWriteGeneration(ACCOUNT_KEY);
+  const bootSetGen = storageWriteGeneration(SETTINGS_KEY);
+  const bootCharGen = storageWriteGeneration(charKeyFor(CHAR_SLOT));
+  const bootLedgerSnap = { ...account.ledger };
+  const bootFeaturesSnap = new Set(account.features);
   const [a, s, c] = await Promise.all([loadAccountAsync(), loadSettingsAsync(), loadCharacterAsync()]);
-  Object.assign(account, a);                  // mutate-in-place: shared refs stay valid
-  reconcileClassBundleGems(account);
-  Object.assign(settings, s);
-  applyUiScale(settings.uiScale);             // the disk save may carry a different dial
-  applyCursor(settings.cursor);
-  applyInterfaceStyle(settings.interfaceStyle);
-  configureInspection(settings);
-  ui.setContinueSave(c);                       // disk save wins (re-renders the menu)
-  ui.setStartMenuNotice(saveResetNotice());
+  const accUntouched = !running && storageWriteGeneration(ACCOUNT_KEY) === bootAccGen;
+  if (accUntouched) {
+    // Preserve any in-memory ledger/feature mutations made synchronously before hydration settled.
+    const addedLedger: Record<string, number> = {};
+    for (const [k, v] of Object.entries(account.ledger)) {
+      if (bootLedgerSnap[k] !== v) addedLedger[k] = v;
+    }
+    const addedFeatures: string[] = [];
+    for (const f of account.features) {
+      if (!bootFeaturesSnap.has(f)) addedFeatures.push(f);
+    }
+    Object.assign(account, a);                  // mutate-in-place: shared refs stay valid
+    Object.assign(account.ledger, addedLedger);
+    for (const f of addedFeatures) account.features.add(f);
+    reconcileClassBundleGems(account);
+  }
+  if (storageWriteGeneration(SETTINGS_KEY) === bootSetGen) {
+    Object.assign(settings, s);
+    applyUiScale(settings.uiScale);             // the disk save may carry a different dial
+    applyCursor(settings.cursor);
+    applyInterfaceStyle(settings.interfaceStyle);
+    configureInspection(settings);
+  }
+  if (!running && storageWriteGeneration(charKeyFor(CHAR_SLOT)) === bootCharGen) {
+    ui.setContinueSave(c);                      // disk save wins (re-renders the menu)
+    ui.setStartMenuNotice(saveResetNotice());
+  }
   // Workshop disk reconcile: the save file is the cross-session authority
   // (another machine, a cleared browser profile). When it changed anything,
   // re-run the content sweep so the adopted defs get linted too (rare — the
@@ -1229,7 +1287,7 @@ const diskHydrated = (async (): Promise<void> => {
   if (workshopChanged || atlasChanged) runBootValidateNow();
   // SELF-HEAL: release merc engagements whose patron no longer exists anywhere
   // (a run save wiped without its death flow ever running).
-  if (healMercEngagements(account, [c?.charId, ...account.roster.map(r => r.charId)]) > 0) {
+  if (accUntouched && healMercEngagements(account, [c?.charId, ...account.roster.map(r => r.charId)]) > 0) {
     saveAccount(account);
   }
 })();
@@ -1250,11 +1308,17 @@ function readLocalInput(dt: number): PlayerInput | null {
   if (ui.escapeMenuOpen || ui.couchJoinOpen) return null;
 
   const kb = settings.keybinds;
-  const pb = settings.padBinds;
-  // While the menu pointer owns the pad, its buttons/sticks are UI gestures,
-  // not gameplay intent (Ⓐ under an inventory must never also swing a sword).
-  // The keyboard/mouse half keeps flowing either way.
-  const padLive = !padPointer.active;
+  const coopP1 = localRoster.active || localRoster.p1Mode === 'pad';
+  const pb = coopP1 ? resolveSeatPadBinds(settings, 'p1') : settings.padBinds;
+  const p1PadOpts = coopP1 ? resolveSeatPadOptions(settings, 'p1') : settings.pad;
+  const p1Invert = coopP1 ? resolveSeatInvertMove(settings, 'p1') : settings.invertMove;
+  const p1Improvised = coopP1 ? resolveSeatImprovisedStrike(settings, 'p1') : settings.improvisedStrike;
+  // While the menu pointer owns the pad (or P1 is locked to KB+M), pad buttons/sticks
+  // do not contribute to P1's gameplay intent.
+  const padLive = localRoster.p1UsesPad() && !padPointer.active;
+  if (!localRoster.p1UsesPad() && (aimSource === 'pad' || mouseHandoff)) {
+    aimSource = 'mouse'; mouseReclaim = 0; mouseHandoff = null; padLock = null; padAimView = null;
+  }
   const dialoguePadDown = (code: string): boolean => !dialoguePadHeld.has(code) && pad.isDown(code);
   const dialoguePadPressed = (code: string): boolean => !dialoguePadHeld.has(code) && pad.justPressed(code);
   // THE PRESSABLE BAR's press: armed on the mouse's down edge over a slot,
@@ -1282,17 +1346,10 @@ function readLocalInput(dt: number): PlayerInput | null {
   // The move stick adds its ANALOG vector — deflection rides straight into
   // moveActor, so half-tilt is a slow stalk without any new movement path.
   if (padLive) { dx += pad.move.x; dy += pad.move.y; }
-  const breakawayAxis = settings.invertMove ? dx : undefined;
+  const breakawayAxis = p1Invert ? dx : undefined;
   if (input.keys.has(kb.moveLeft) || input.keys.has(kb.moveRight)
     || input.keys.has(kb.moveUp) || input.keys.has(kb.moveDown)) padActivityAtKeyboardMove = pad.lastActive;
-  // INVERTED MOVEMENT (Settings.invertMove): the player's own standard,
-  // applied at the DEVICE layer — one flip for keys and stick alike,
-  // before intent enters the wire (southpaw swaps WHICH stick moves; this
-  // flips WHICH WAY movement goes). The widdershins hex flips again at the
-  // engine's one mover, so a by-choice inverted hero who is hexed plays
-  // STANDARD for the duration — two turns make a true; the XOR is the
-  // design, not an accident.
-  if (settings.invertMove) { dx = -dx; dy = -dy; }
+  if (p1Invert) { dx = -dx; dy = -dy; }
 
   // Aim: the mouse cursor — unless the pad owns the reticle (last device to
   // speak wins). Pad aim is the stick's direction at deflection-scaled reach
@@ -1324,8 +1381,8 @@ function readLocalInput(dt: number): PlayerInput | null {
       // the write-back below COMPOUNDS frame over frame — correct the blend
       // so the settle/track rate matches strength-per-frame at glideRefHz on
       // any monitor. A live stick frame is absolute (no compounding).
-      const mode = settings.pad.assistMode;
-      const sBase = settings.pad.aimAssist;
+      const mode = p1PadOpts.assistMode;
+      const sBase = p1PadOpts.aimAssist;
       const strength = (mode === 'cursor' && pad.aimMag === 0 && sBase < 1)
         ? 1 - Math.pow(1 - sBase, dt * AIM_ASSIST.glideRefHz)
         : sBase;
@@ -1404,7 +1461,7 @@ function readLocalInput(dt: number): PlayerInput | null {
   // local input-shaping, exactly like a keybind. Each co-op peer's setting
   // shapes only their own hands.
   if (world.harvestSymbolsActive(p)) return { dx, dy, breakawayAxis, aim, held, edge };
-  if (!settings.improvisedStrike && !p.casting?.leydenSequence) {
+  if (!p1Improvised && !p.casting?.leydenSequence) {
     for (let i = 0; i < held.length; i++) {
       if (!p.skills[i]) { held[i] = false; edge[i] = false; }
     }
@@ -1457,7 +1514,11 @@ function handleLocalPanels(): void {
   // death screen. (A downed local hero in co-op likewise can't toggle panels.)
   if (world.player.dead || world.player.downed) return;
   const kb = settings.keybinds;
-  if (dialogue.open && !padPointer.active) {
+  const p1PadOn = localRoster.p1UsesPad();
+  const pb = (localRoster.active || localRoster.p1Mode === 'pad')
+    ? resolveSeatPadBinds(settings, 'p1')
+    : settings.padBinds;
+  if (dialogue.open && p1PadOn && !padPointer.active) {
     const next = PAD_CFG.pointer.confirm, back = PAD_CFG.pointer.cancel;
     const cancel = pad.justPressed(back);
     const advance = pad.justPressed(next);
@@ -1538,31 +1599,39 @@ function handleLocalPanels(): void {
     return;
   }
   if (ui.escapeMenuOpen) return;
-  if (!ui.blockingFor(world.localSeat.id) && (input.justPressed(kb.townPortal) || (!padPointer.active && pad.justPressed(settings.padBinds.townPortal)))) {
+  if (!ui.blockingFor(world.localSeat.id) && (input.justPressed(kb.townPortal) || (p1PadOn && !padPointer.active && pad.justPressed(pb.townPortal)))) {
     world.requestMeta({ t: 'townPortal' });
   }
-  // THE COMPANION STANCE (engine/companionStances.ts): one press walks every
-  // bonded beast's conduct on the bar — host-judged like every meta intent.
   if (!ui.blockingFor(world.localSeat.id) && (input.justPressed(kb.companionStance)
-    || (!padPointer.active && pad.justPressed(settings.padBinds.companionStance)))) {
+    || (p1PadOn && !padPointer.active && pad.justPressed(pb.companionStance)))) {
     world.requestMeta({ t: 'companionStance' });
   }
-  // Panel toggles answer to key OR pad bind — and the pad ones deliberately
-  // stay live in pointer mode (the D-pad flips panels while browsing them).
-  const pb = settings.padBinds;
-  if (input.justPressed(kb.panelChar) || pad.justPressed(pb.panelChar)) ui.toggleCharSheet();
-  if (input.justPressed(kb.panelTree) || pad.justPressed(pb.panelTree)) ui.toggleTree();
-  if (input.justPressed(kb.panelMap) || pad.justPressed(pb.panelMap)) ui.toggleMap();
-  if (input.justPressed(kb.panelInv) || pad.justPressed(pb.panelInv)) ui.toggleInventory();
-  // THE MENU BAR's tray (ui/menubar.ts): the bind fans the pages. Its
-  // default key is Tab, which THE FOLIO also walks while a book of two or
-  // more leaves stands — the walk wins then (folioWalkArmed).
-  if ((input.justPressed(kb.panelMenu) || pad.justPressed(pb.panelMenu)) && !ui.folioWalkArmed()) ui.toggleMenu();
-  // GEAR pickup — a META intent (host-validated, co-op-replicated), not raw
-  // world poking; the open bag re-renders so the grab appears instantly.
-  if (input.justPressed(kb.pickup) || pad.justPressed(pb.pickup)) {
+  // In local co-op, P1's character panels open in P1's docked berth so P1..P4 can
+  // browse builds simultaneously without stealing or covering each other's panels.
+  if (couchActive()) {
+    const p1Id = world.localSeat.id;
+    if (p1PadOn && couchPanels.isOpen(p1Id)) {
+      if (pad.justPressed('pad:lb')) couchPanels.stepTab(p1Id, -1);
+      else if (pad.justPressed('pad:rb')) couchPanels.stepTab(p1Id, 1);
+    }
+    if (input.justPressed(kb.panelChar) || (p1PadOn && pad.justPressed(pb.panelChar))) couchPanels.toggle(p1Id, 'stats');
+    if (input.justPressed(kb.panelTree) || (p1PadOn && pad.justPressed(pb.panelTree))) couchPanels.toggle(p1Id, 'passives');
+    if (input.justPressed(kb.panelMap) || (p1PadOn && pad.justPressed(pb.panelMap))) ui.toggleMap(p1Id);
+    if (input.justPressed(kb.panelInv) || (p1PadOn && pad.justPressed(pb.panelInv))) couchPanels.toggle(p1Id, 'bag');
+    if ((input.justPressed(kb.panelMenu) || (p1PadOn && pad.justPressed(pb.panelMenu))) && !ui.folioWalkArmed()) {
+      couchPanels.toggle(p1Id, 'arts');
+    }
+  } else {
+    if (input.justPressed(kb.panelChar) || (p1PadOn && pad.justPressed(pb.panelChar))) ui.toggleCharSheet();
+    if (input.justPressed(kb.panelTree) || (p1PadOn && pad.justPressed(pb.panelTree))) ui.toggleTree();
+    if (input.justPressed(kb.panelMap) || (p1PadOn && pad.justPressed(pb.panelMap))) ui.toggleMap();
+    if (input.justPressed(kb.panelInv) || (p1PadOn && pad.justPressed(pb.panelInv))) ui.toggleInventory();
+    if ((input.justPressed(kb.panelMenu) || p1PadOn && pad.justPressed(pb.panelMenu)) && !ui.folioWalkArmed()) ui.toggleMenu();
+  }
+  if (input.justPressed(kb.pickup) || (p1PadOn && pad.justPressed(pb.pickup))) {
     world.requestMeta({ t: 'pickupItem' });
     if (ui.inventoryOpen) ui.refreshInventory();
+    couchPanels.refreshAll();
   }
 }
 
@@ -1581,233 +1650,265 @@ function spawnCoopAlly(): void {
 }
 
 // ---------------------------------------------------------------------------
-// THE COUCH SESSION (data/couch.ts) — a second LOCAL player on this screen.
-// A guest is an ordinary Seat: its intent is a PadSeatInput on a claimed pad,
-// its panels dock to its flank, its vessel (immortal lane) persists to its
-// own roster slot. Everything here short-circuits to nothing with no guests
-// seated — the solo invariant. main.ts owns the session (the world owns only
-// the seats), exactly as it owns the net transport.
+// THE LOCAL CO-OP SESSION (1–4 Local Players + Hybrid Online Co-op)
+//
+// Managed by LocalSeatRoster (explicit device assignment, newcomer auto-rebind,
+// per-seat profiles), CoopSetupController (Front Screen Co-op Hub + In-Run Party
+// Manager), and CouchPanelManager (simultaneous docked per-player build panels).
+// Zero guests = 100% byte-identical solo path.
 // ---------------------------------------------------------------------------
-interface CouchGuestCtx {
-  seatId: string;
-  /** The claimed pad slot; -1 while the device is LOST (identity sweep). */
-  padIdx: number;
-  /** Device identity captured at claim — the re-bind's match key. */
-  padId: string | null;
-  /** Census snapshot from the frame the bound pad vanished: slots already
-   *  standing then may never be adopted (findRebindSlot's newcomer rule).
-   *  Undefined while the pad is alive. */
-  lostSeen?: Set<number>;
-  gpad: PadState;
-  source: PadSeatInput;
-  pointer: PadPointer;
-  /** Immortal-lane vessel context: the roster slot + the join-time save
-   *  (its dormant menagerie rides back out verbatim at persist). */
-  vessel?: { slot: number; save: CharacterSave };
-}
-const couchGuests = new Map<string, CouchGuestCtx>();
-const couchPadSet = new Set<number>();
-const couchClaim = new CouchClaimSession(pad);
-const couchOverlay = new CouchJoinOverlay();
-let couchClaimPad: number | null = null;
-let couchSeatSerial = 0;
-/** Last frame's connected-pad census — the pause menu's couch row re-renders
- *  the moment it moves (a controller is invisible to the browser until its
- *  first button press; the row asks for that press, so it must reward it). */
+
 let couchPadCensus = -1;
 
-function couchActive(): boolean { return couchGuests.size > 0; }
+const couchPanels = new CouchPanelManager({
+  getWorld: () => world,
+  getSettings: () => settings,
+  getP1Mode: () => localRoster.p1Mode,
+  onOpenParkPointer: (seatId, berth) => {
+    if (seatId === world.localSeat.id) {
+      if (!padPointer.active) padPointer.parkInBerth(berth);
+    } else {
+      const g = localRoster.guests.get(seatId);
+      if (g && !g.pointer.active) g.pointer.parkInBerth(berth);
+    }
+  },
+});
 
-// The hero's merged pad read skips claimed guest pads (null = byte-identical
-// classic read while no guest is seated).
-pad.padExclude = () => (couchPadSet.size ? couchPadSet : null);
+ui.couchPanelBlocking = (seatId) => couchPanels.isOpen(seatId);
+ui.couchPanelEsc = (seatId) => couchPanels.close(seatId);
+ui.couchPanelHideAll = () => couchPanels.closeAll();
+ui.couchPanelRects = () => couchPanels.obstructionRects();
 
-/** A guest's gameplay parks while a global surface is up or its own pointer
- *  owns its pad (its panels are open) — the guest twin of P1's padLive gate. */
+function couchActive(): boolean { return localRoster.active; }
+
 function couchGuestSuspended(id: string): boolean {
-  const g = couchGuests.get(id);
+  const g = localRoster.guests.get(id);
   return !g || ui.escapeMenuOpen || ui.couchJoinOpen || g.pointer.active;
 }
 
-/** THE IDENTITY RE-BIND (per guest, per frame): a claimed pad that vanishes
- *  (Bluetooth sleep, Steam Input device churn) releases its slot back to the
- *  hero's pool and parks the seat — the flank HUD says so — and when a pad
- *  wearing the SAME device id arrives at a NEWCOMER slot, the seat follows
- *  it there by itself (net/couch.ts findRebindSlot owns the match law). */
-function couchGuestPadSweep(g: CouchGuestCtx): void {
-  const atBound = g.padIdx >= 0 ? padIdAt(g.padIdx) : null;
-  if (atBound !== null && (g.padId === null || atBound === g.padId)) {
-    g.lostSeen = undefined; // the claimed device stands where we left it
+function makeGuestPointer(
+  seatId: string,
+  playerNum: 2 | 3 | 4,
+  gpad: PadState,
+  tuning: () => PadTuning,
+  berth: import('./data/couch').CouchBerth,
+): PadPointer {
+  const info = couchPlayerInfo(playerNum);
+  const ptr = new PadPointer(gpad, tuning, {
+    pointerId: PAD_POINTER_ID + (playerNum - 1),
+    color: info.color,
+    badge: info.label,
+    berth,
+  });
+  ptr.onCancel = () => couchGuestCancel(seatId);
+  return ptr;
+}
+
+/** Snapshot any active local couch party before world teardown (Mu->Run or Wipe->Rise Again)
+ *  so friends stay paired to their controllers across runs; explicit menu exits still call couchReset(false). */
+function carryPartyToStaged(): void {
+  if (localRoster.guests.size === 0) return;
+  if (localRoster.stagedGuests.length > 0) return;
+  const staged: StagedGuestSpec[] = [];
+  for (const g of localRoster.guests.values()) {
+    if (g.padIdx < 0) continue;
+    const seat = world.seats.find(s => s.id === g.seatId);
+    const clsId = seat?.meta.classDef.id ?? CLASSES[0].id;
+    staged.push({
+      playerNum: g.playerNum,
+      padIdx: g.padIdx,
+      padId: g.padId,
+      pick: { kind: 'class', classId: clsId },
+    });
+  }
+  localRoster.stagedGuests = staged;
+  localRoster.p1Pinned = true;
+}
+
+function carryMuGuestsToStaged(): void {
+  if (world.scene?.def.id !== MU_SCENE_ID) return;
+  carryPartyToStaged();
+}
+
+/** Seat one guest spec (mortal class, existing vessel, new vessel, or companion)
+ *  into the active host world (works for both LocalTransport and WebRtcTransport host!). */
+function seatGuestFromSpec(spec: StagedGuestSpec): void {
+  if (!net.isHost) return;
+  const activeSceneId = world.scene?.def.id;
+  if (activeSceneId && activeSceneId !== MU_SCENE_ID) return;
+
+  // Release any solo menu pause and clear P1's solo centered panels on first guest join.
+  world.timeflow.releaseKind('menu');
+  if (localRoster.guests.size === 0 && running) {
+    ui.hideAllFor(world.localSeat.id);
+  }
+
+  const addPeer = (info: { id: string; name: string; classId: string }): void => {
+    if (net instanceof LocalTransport) net.addLocalSeat(info);
+  };
+  const syncBerthPointers = (): void => {
+    localRoster.recomputeWorldBerths(world, (g, berth) => {
+      if (!g.pointer.active) g.pointer.parkInBerth(berth);
+    });
+  };
+
+  const inMu = activeSceneId === MU_SCENE_ID;
+  const laneImmortal = !inMu && modeById(world.meta.modeId).save === 'roster';
+
+  // 1. Existing Immortal Vessel (async disk-first load with generation guard)
+  if (spec.pick.kind === 'vessel' && laneImmortal) {
+    const entry = account.roster.find(r => r.charId === (spec.pick as { kind: 'vessel'; charId: string }).charId && !r.fallen);
+    if (!entry) return;
+    const gen = localRoster.joinGeneration;
+    const targetWorld = world;
+    void (async (): Promise<void> => {
+      const save = await loadRosterSave(entry.slot);
+      if (gen !== localRoster.joinGeneration || world !== targetWorld || !running) return;
+      const built = save && rebuildSavedMeta(save);
+      const cls = save && CLASSES.find(c => c.id === save.classId);
+      if (!save || !built || !cls) return;
+      const minted = localRoster.mintGuestSeat({
+        world,
+        padIdx: spec.padIdx,
+        cls,
+        playerNum: spec.playerNum,
+        vessel: { slot: entry.slot, save },
+        suspended: couchGuestSuspended,
+        makePointer: makeGuestPointer,
+        onAddPeer: addPeer,
+      });
+      if (minted) {
+        world.adoptSeatMeta(minted.seat, built.meta, save.bar, save.level);
+        minted.seat.couchDeaths = built.deaths;
+        if (!minted.seat.meta.charId) minted.seat.meta.charId = entry.charId;
+        minted.seat.couch!.charId = minted.seat.meta.charId;
+        minted.seat.couch!.rosterSlot = entry.slot;
+        syncBerthPointers();
+      }
+    })();
     return;
   }
-  if (g.padIdx >= 0) {
-    // First frame of loss — or a STRANGER at the bound slot (that slot may
-    // be P1's own controller returning; the hero's roam must be free to
-    // take it). Release the claim and snapshot the census: only a slot
-    // appearing AFTER this moment may re-bind.
-    couchPadSet.delete(g.padIdx);
-    g.padIdx = -1;
-    g.gpad.padIndex = -1; // a bound read at -1 reads nothing — the seat parks
-    const seat = world.seats.find(s => s.id === g.seatId);
-    if (seat?.couch) seat.couch.pad = -1;
-    g.lostSeen = new Set(connectedPadIndices());
-  }
-  const slot = findRebindSlot(g.padId, g.lostSeen ?? new Set(), couchPadSet);
-  if (slot !== null) {
-    g.padIdx = slot;
-    g.gpad.padIndex = slot;
-    couchPadSet.add(slot);
-    const seat = world.seats.find(s => s.id === g.seatId);
-    if (seat?.couch) seat.couch.pad = slot;
-    g.lostSeen = undefined;
-  }
-}
 
-/** THE LANE LAW: the guest joins the run's OWN lane — an immortal run seats
- *  another vessel from this account's roster (a second immortal slot must be
- *  unlocked); a mortal run seats a fresh, disposable hero (the net join's
- *  Tier-0 idiom). */
-function couchLaneImmortal(): boolean { return modeById(world.meta.modeId).save === 'roster'; }
-
-function couchChoices(): CouchJoinChoice[] {
-  if (!couchLaneImmortal()) {
-    return CLASSES.filter(c => isClassUnlocked(account, c.id)).map(c => ({
-      key: 'class:' + c.id, title: c.name, sub: c.description, color: c.color,
-    }));
-  }
-  const mode = modeById(world.meta.modeId);
-  if (rosterCapacity(account, mode) < COUCH_CFG.join.immortalSlotsNeeded) {
-    return [{
-      key: 'none', title: 'A second Immortal slot is required', color: '#8a8678', sub: '',
-      disabled: 'Unlock another Immortal vessel slot in the Vault to bring a second vessel to the couch.',
-    }];
-  }
-  // THE FALLEN LOCK: a fallen vessel cannot couch-join — the covenant gates
-  // every entry into play, not just the solo resume.
-  const rows = account.roster.filter(r =>
-    r.modeId === mode.id && r.charId !== world.meta.charId && !r.fallen);
-  if (!rows.length) {
-    const fallenOnly = account.roster.some(r =>
-      r.modeId === mode.id && r.charId !== world.meta.charId && r.fallen);
-    return [{
-      key: 'none', color: '#8a8678', sub: '',
-      title: fallenOnly ? 'Every other vessel lies fallen' : 'No second vessel sworn',
-      disabled: fallenOnly
-        ? 'Resurrect a vessel in the Vault first — a fallen Immortal cannot take the couch.'
-        : 'Swear another Immortal from the start menu first — the couch seats an existing vessel.',
-    }];
-  }
-  return rows.map(r => ({
-    key: 'vessel:' + r.charId,
-    title: `${r.name} — Level ${r.level}`,
-    sub: `${CLASSES.find(c => c.id === r.classId)?.name ?? r.classId} · ${mode.name}`,
-    color: mode.color,
-  }));
-}
-
-function couchJoinView(): CouchJoinView {
-  const lane = couchLaneImmortal()
-    ? 'Immortal run — a second VESSEL from this account joins.'
-    : 'Mortal run — a fresh hero joins for this run (the run is the character).';
-  return couchClaimPad === null
-    ? {
-      phase: 'claim', lane,
-      message: 'Press Ⓐ on the JOINING controller to claim it.',
-      choices: [], onPick: () => { /* no choices yet */ }, onCancel: closeCouchJoin,
+  // 2. Swear a Brand-New Immortal Vessel into a free Vault roster slot
+  if (spec.pick.kind === 'newVessel' && laneImmortal) {
+    const cls = CLASSES.find(c => c.id === (spec.pick as { kind: 'newVessel'; classId: string }).classId) ?? CLASSES[0];
+    const mode = modeById(world.meta.modeId);
+    const slot = freeRosterSlot(account, mode);
+    if (slot !== null) {
+      const charId = mintCharId();
+      const charName = spec.pick.name?.trim() || cls.name;
+      account.roster.push({
+        charId, modeId: mode.id, slot, classId: cls.id, name: charName,
+        level: 1, stage: 0, savedAt: Date.now(),
+      });
+      saveAccount(account);
+      const minted = localRoster.mintGuestSeat({
+        world,
+        padIdx: spec.padIdx,
+        cls,
+        playerNum: spec.playerNum,
+        suspended: couchGuestSuspended,
+        makePointer: makeGuestPointer,
+        onAddPeer: addPeer,
+      });
+      if (minted) {
+        minted.seat.meta.modeId = mode.id;
+        minted.seat.meta.modeStage = 0;
+        minted.seat.meta.charId = charId;
+        minted.seat.meta.name = charName;
+        minted.seat.couch!.charId = charId;
+        minted.seat.couch!.rosterSlot = slot;
+        const initialSave = serializeCouchGuest(world, minted.seat, { companions: [], throng: [], throngClaimed: [] });
+        minted.guest.vessel = { slot, save: initialSave };
+        saveCouchGuest(account, world, minted.seat, slot, initialSave);
+        syncBerthPointers();
+      }
+      return;
     }
-    : {
-      phase: 'pick', lane,
-      message: `Controller ${couchClaimPad + 1} claimed — choose who joins.`,
-      choices: couchChoices(), onPick: couchJoin, onCancel: closeCouchJoin,
-    };
+    // Fallback gracefully to Session Companion if slot filled concurrently
+  }
+
+  // 3. Mortal Hero or Immortal-lane Session Companion
+  const classId = spec.pick.kind === 'vessel'
+    ? (account.roster.find(r => r.charId === (spec.pick as { kind: 'vessel'; charId: string }).charId)?.classId ?? CLASSES[0].id)
+    : spec.pick.classId;
+  const cls = CLASSES.find(c => c.id === classId) ?? CLASSES[0];
+  const minted = localRoster.mintGuestSeat({
+    world,
+    padIdx: spec.padIdx,
+    cls,
+    playerNum: spec.playerNum,
+    suspended: couchGuestSuspended,
+    makePointer: makeGuestPointer,
+    onAddPeer: addPeer,
+  });
+  if (minted) {
+    if (inMu) {
+      minted.seat.actor.relicEffectsSuppressed = true;
+      minted.seat.actor.invulnerable = true;
+      minted.seat.actor.untargetable = true;
+      for (let i = 0; i < minted.seat.actor.skills.length; i++) minted.seat.actor.skills[i] = null;
+    }
+    syncBerthPointers();
+  }
 }
+
+function seatStagedGuests(consume: boolean): void {
+  if (!localRoster.stagedGuests.length || !net.isHost) return;
+  const specs = [...localRoster.stagedGuests];
+  if (consume) localRoster.stagedGuests = [];
+  for (const spec of specs) seatGuestFromSpec(spec);
+}
+
+const coopSetup = new CoopSetupController({
+  getWorld: () => world,
+  getAccount: () => account,
+  getSettings: () => settings,
+  saveSettings: () => saveSettings(settings),
+  getContinueSave: () => loadCharacter(),
+  roster: localRoster,
+  isRunning: () => running,
+  onLaunchLocal: (p1: P1StartChoice) => {
+    if (p1.kind === 'continue') {
+      resumeGame(p1.save);
+    } else if (p1.kind === 'roster') {
+      resumeRosterChar(p1.entry);
+    } else if (p1.kind === 'mu') {
+      void withLoadingScreen(() => startMu(), 'Beyond the veil');
+    } else {
+      startPicked(p1.cls, p1.modeId);
+    }
+  },
+  onJoinInRun: (spec) => seatGuestFromSpec(spec),
+  onLeaveInRun: (seatId) => couchLeave(seatId),
+  getOnlineCallbacks: () => buildOnlineLobbyCallbacks(),
+  onOpenChange: (isOpen) => {
+    ui.couchJoinOpen = isOpen && running;
+    if (!isOpen && running) {
+      world.timeflow.release('menu:couchJoin');
+    }
+  },
+});
 
 function openCouchJoin(): void {
-  if (!running || !net.isHost || !(net instanceof LocalTransport)) return;
-  if (world.couchSeats().length >= COUCH_CFG.join.maxLocal - 1) return;
-  couchClaimPad = null;
-  // Freeze the hero's roaming read where it stands: the claim scan and the
-  // roam must never race for the joining pad's first press (the Deck bug —
-  // the roam adopted the press and the scan then excluded it, forever).
-  couchClaim.arm(couchPadSet);
+  if (!running || !net.isHost) return;
+  const activeSceneId = world.scene?.def.id;
+  if (activeSceneId && activeSceneId !== MU_SCENE_ID) return;
   ui.couchJoinOpen = true;
-  // The ceremony is a menu: solo holds the world (the allowHold policy — a
-  // live couch keeps running, exactly like the pause law).
   world.timeflow.holdSurface('menu:couchJoin');
-  couchOverlay.show(couchJoinView());
+  coopSetup.openInRun();
 }
 
 function closeCouchJoin(): void {
+  if (coopSetup.open) coopSetup.close();
   ui.couchJoinOpen = false;
-  couchClaimPad = null;
-  couchClaim.release();
   world.timeflow.release('menu:couchJoin');
-  couchOverlay.hide();
 }
 
-/** Mint the guest seat: transport peer + PadState bound to the claimed pad +
- *  the PadSeatInput source + a pointer of its own, flank-tagged. */
-function mintCouchSeat(padIdx: number, cls: ClassDef, vessel?: CouchGuestCtx['vessel']): Seat | null {
-  if (!(net instanceof LocalTransport)) return null;
-  const id = 'c' + (++couchSeatSerial);
-  net.addLocalSeat({ id, name: vessel?.save.name ?? cls.name, classId: cls.id });
-  const gpad = new PadState(padTuning);
-  gpad.padIndex = padIdx;
-  const source = new PadSeatInput(gpad, {
-    tuning: padTuning,
-    binds: () => settings.padBinds,
-    assist: () => ({ mode: settings.pad.assistMode, strength: settings.pad.aimAssist }),
-    improvisedStrike: () => settings.improvisedStrike,
-    invertMove: () => settings.invertMove,
-    suspended: () => couchGuestSuspended(id),
-  });
-  const seat = world.addSeat(id, cls, source, { startingCompanions: !vessel, startingFlasks: !vessel });
-  const side = COUCH_CFG.join.sides[
-    Math.min(COUCH_CFG.join.sides.length - 1, world.couchSeats().length + 1)] ?? 'right';
-  seat.couch = { pad: padIdx, side };
-  const pointer = new PadPointer(gpad, padTuning);
-  pointer.onCancel = () => couchGuestCancel(id);
-  couchGuests.set(id, { seatId: id, padIdx, padId: padIdAt(padIdx), gpad, source, pointer, vessel });
-  couchPadSet.add(padIdx);
-  return seat;
-}
-
-/** The pick handler: 'class:<id>' seats a fresh mortal-lane hero; 'vessel:
- *  <charId>' loads + grafts the roster vessel (async disk-first read). */
-function couchJoin(pick: string): void {
-  if (couchClaimPad === null) return;
-  const padIdx = couchClaimPad;
-  if (pick.startsWith('class:')) {
-    const cls = CLASSES.find(c => c.id === pick.slice('class:'.length));
-    if (cls) mintCouchSeat(padIdx, cls);
-    closeCouchJoin();
-    return;
-  }
-  if (!pick.startsWith('vessel:')) return;
-  const charId = pick.slice('vessel:'.length);
-  const entry = account.roster.find(r => r.charId === charId);
-  if (!entry) { closeCouchJoin(); return; }
-  void (async (): Promise<void> => {
-    const save = await loadRosterSave(entry.slot);
-    const built = save && rebuildSavedMeta(save);
-    const cls = save && CLASSES.find(c => c.id === save.classId);
-    if (!save || !built || !cls) { closeCouchJoin(); return; }
-    const seat = mintCouchSeat(padIdx, cls, { slot: entry.slot, save });
-    if (seat) {
-      world.adoptSeatMeta(seat, built.meta, save.bar, save.level);
-      seat.couchDeaths = built.deaths;
-      if (!seat.meta.charId) seat.meta.charId = entry.charId;
-      seat.couch!.charId = seat.meta.charId;
-      seat.couch!.rosterSlot = entry.slot;
-    }
-    closeCouchJoin();
-  })();
-}
-
-/** Persist every seated guest VESSEL to its own roster slot (the persistRun
- *  sibling; disposable mortal-lane guests carry nothing to save). */
+/** Persist every seated guest VESSEL to its own roster slot. */
 function persistCouchGuests(durable = false): void {
-  for (const g of couchGuests.values()) {
+  if (world.scene) return;
+  for (const g of localRoster.guests.values()) {
     if (!g.vessel) continue;
     const seat = world.seats.find(s => s.id === g.seatId);
     if (!seat) continue;
@@ -1815,75 +1916,81 @@ function persistCouchGuests(durable = false): void {
   }
 }
 
-/** A guest leaves mid-run (the escape row): vessel saved, seat removed, pad
- *  released — the frame narrows back to the hero on its own smoothing. */
+/** A guest leaves mid-run: vessel saved, seat removed, pad released, berths recomputed. */
 function couchLeave(id: string): void {
-  const g = couchGuests.get(id);
+  const g = localRoster.guests.get(id);
   if (!g) return;
   persistCouchGuests();
-  world.removeSeat(id);
-  if (net instanceof LocalTransport) net.removeLocalSeat(id);
-  g.pointer.dispose();
-  couchGuests.delete(id);
-  couchPadSet.delete(g.padIdx);
-  renderer.couchAims = [];
-  renderer.couchPadLost = [];
+  couchPanels.close(id);
+  localRoster.removeGuest(
+    id,
+    world,
+    p => p.dispose(),
+    peerId => { if (net instanceof LocalTransport) net.removeLocalSeat(peerId); },
+    (rem, berth) => { if (!rem.pointer.active) rem.pointer.parkInBerth(berth); },
+  );
+  if (!localRoster.active) {
+    couchPanels.closeAll();
+    renderer.couchAims = [];
+    renderer.couchPadLost = [];
+  }
 }
 
-/** Tear the whole couch session down (run end / menu). Persistence is the
- *  CALLER's duty first — this only drops the session machinery. */
-function couchReset(): void {
-  for (const g of couchGuests.values()) g.pointer.dispose();
-  couchGuests.clear();
-  couchPadSet.clear();
+/** Tear the whole couch session down (run end / menu). */
+function couchReset(keepStaged = false): void {
+  couchPanels.closeAll();
+  localRoster.resetSession(p => p.dispose(), keepStaged);
   renderer.couchAims = [];
   renderer.couchPadLost = [];
+  renderer.p1DeviceMode = localRoster.p1Mode;
   if (ui.couchJoinOpen) closeCouchJoin();
 }
 
 /** The guest's Ⓑ/cancel cascade — their panels first, then the shared pause. */
 function couchGuestCancel(id: string): void {
-  if (ui.couchJoinOpen) { closeCouchJoin(); return; }
+  if (ui.couchJoinOpen || coopSetup.open) { closeCouchJoin(); return; }
   if (ui.escCascadeFor(id)) return;
   synthEscape();
 }
 
-/** Per-frame couch work, right after the hero's own device poll: guest pads
- *  poll on the same wall clock, guest pointers wake on THEIR OWN blocking
- *  surfaces, the join overlay runs its claim scan, and the renderer gets the
- *  guests' reticles in their class tints. No guests = nothing. */
+/** Per-frame couch work, right after the hero's own device poll. */
 function couchTick(dt: number, nowSec: number): void {
-  if (couchGuests.size > 0) {
-    for (const g of couchGuests.values()) {
-      couchGuestPadSweep(g);
+  renderer.p1DeviceMode = localRoster.p1Mode;
+
+  if (localRoster.active || localRoster.p1Mode === 'pad') {
+    localRoster.sweepPadConnections(world);
+  }
+
+  if (localRoster.guests.size > 0) {
+    for (const g of localRoster.guests.values()) {
       const menuMode = ui.blockingFor(g.seatId) || !running;
-      g.gpad.poll(nowSec, !menuMode);
+      g.gpad.poll(nowSec, !menuMode && !loadingScreen.padQuarantined);
+      if (loadingScreen.padQuarantined) {
+        g.gpad.move.x = g.gpad.move.y = g.gpad.aimStick.x = g.gpad.aimStick.y = 0;
+        g.gpad.moveMag = g.gpad.aimMag = 0;
+        g.gpad.down.clear();
+        g.gpad.pressed.clear();
+      }
       g.pointer.update(dt, menuMode, nowSec);
-      // Guest START = the shared pause (either player may pause the couch).
-      if (g.gpad.justPressed(PAD_CFG.escapeButton)) synthEscape();
+      if (!coopSetup.open && g.gpad.justPressed(PAD_CFG.escapeButton)) synthEscape();
     }
   }
-  // The pause menu's couch row gates on the pad census — re-render it live
-  // as controllers announce themselves (a pad is invisible to the browser
-  // until its first button press; the disabled row asks for exactly that
-  // press, so the press must enable the row while the menu still shows).
+
   const census = connectedPadIndices().length;
   if (census !== couchPadCensus) {
     couchPadCensus = census;
     if (ui.escapeMenuOpen) ui.refreshEscapeCouchRow();
   }
-  if (ui.couchJoinOpen) {
-    if (couchClaimPad === null) {
-      const hit = couchClaim.scan(COUCH_CFG.join.claimButton, couchPadSet);
-      if (hit !== null) couchClaimPad = hit;
-    }
-    couchOverlay.update(couchJoinView());
+
+  if (coopSetup.open) {
+    coopSetup.tick(dt);
   }
-  if (couchGuests.size > 0) {
-    // The flank banner: seats whose CONTROLLER left (identity sweep above).
+
+  if (localRoster.active || localRoster.p1Mode === 'pad') {
     const lost: string[] = [];
+    if (localRoster.p1PadDisconnected() && world.localSeat) lost.push(world.localSeat.id);
     const aims: typeof renderer.couchAims = [];
-    for (const g of couchGuests.values()) {
+    for (const g of localRoster.guests.values()) {
       if (g.padIdx < 0) lost.push(g.seatId);
       const seat = world.seats.find(s => s.id === g.seatId);
       const a = g.source.aimView();
@@ -1896,23 +2003,46 @@ function couchTick(dt: number, nowSec: number): void {
   }
 }
 
-/** Guest panel toggles + pickup, off the guest's OWN pad binds — the couch
- *  twin of handleLocalPanels (host branch only; guests exist only there). */
+/** Guest panel toggles, dialogue participation, and pickup off each guest's OWN pad binds. */
 function handleCouchPanels(): void {
-  if (couchGuests.size === 0 || ui.escapeMenuOpen || ui.couchJoinOpen) return;
-  const pb = settings.padBinds;
-  for (const g of couchGuests.values()) {
+  if (localRoster.guests.size === 0 || ui.escapeMenuOpen || ui.couchJoinOpen) return;
+  for (const g of localRoster.guests.values()) {
     const seat = world.seats.find(s => s.id === g.seatId);
     if (!seat || seat.actor.dead || seat.actor.downed) continue;
+
+    // Shared NPC dialogue: any guest can advance with Ⓐ or close with Ⓑ!
+    if (dialogue.open && !g.pointer.active) {
+      const next = PAD_CFG.pointer.confirm, back = PAD_CFG.pointer.cancel;
+      if (g.gpad.justPressed(back)) {
+        g.gpad.consumeUntilRelease(back);
+        dialogue.close();
+        continue;
+      }
+      if (g.gpad.justPressed(next)) {
+        g.gpad.consumeUntilRelease(next);
+        dialogue.advance();
+        continue;
+      }
+    }
+
+    const pb = resolveSeatPadBinds(settings, g.profileKey);
     if (!g.pointer.active && g.gpad.justPressed(pb.townPortal)) world.applyAction(seat, { t: 'townPortal' });
     if (!g.pointer.active && g.gpad.justPressed(pb.companionStance)) world.applyAction(seat, { t: 'companionStance' });
-    if (g.gpad.justPressed(pb.panelChar)) ui.toggleCharSheet(g.seatId);
-    if (g.gpad.justPressed(pb.panelTree)) ui.toggleTree(g.seatId);
+
+    if (couchPanels.isOpen(g.seatId)) {
+      if (g.gpad.justPressed('pad:lb')) couchPanels.stepTab(g.seatId, -1);
+      else if (g.gpad.justPressed('pad:rb')) couchPanels.stepTab(g.seatId, 1);
+    }
+
+    if (g.gpad.justPressed(pb.panelChar)) couchPanels.toggle(g.seatId, 'stats');
+    if (g.gpad.justPressed(pb.panelTree)) couchPanels.toggle(g.seatId, 'passives');
     if (g.gpad.justPressed(pb.panelMap)) ui.toggleMap(g.seatId);
-    if (g.gpad.justPressed(pb.panelInv)) ui.toggleInventory(g.seatId);
+    if (g.gpad.justPressed(pb.panelInv)) couchPanels.toggle(g.seatId, 'bag');
+    if (g.gpad.justPressed(pb.panelMenu)) couchPanels.toggle(g.seatId, 'arts');
     if (g.gpad.justPressed(pb.pickup)) {
       world.applyAction(seat, { t: 'pickupItem' });
       if (ui.inventoryOpen) ui.refreshInventory();
+      couchPanels.refreshAll();
     }
   }
 }
@@ -1955,7 +2085,7 @@ function pollCaravanReturn(): void {
 // The pause-menu row (panels.ts gates it on pads + a free guest seat).
 ui.onCouchJoin = openCouchJoin;
 ui.onCouchLeave = () => {
-  for (const id of [...couchGuests.keys()]) couchLeave(id);
+  for (const id of [...localRoster.guests.keys()]) couchLeave(id);
 };
 
 // --- FRAME TELEMETRY (always on; read via __game.perfFrames) -----------------
@@ -2111,7 +2241,15 @@ function tick(now: number): void {
   last = now;
 
   // Loading owns simulation, rendering and input while its independent toy runs.
-  if (loadingScreen.active) { hotbarTooltip.clear(); input.clearForLoading(); pad.poll(now / 1000, false); pad.endFrame(); net.drainInputs(); return; }
+  if (loadingScreen.active) {
+    hotbarTooltip.clear();
+    input.clearForLoading();
+    pad.poll(now / 1000, false);
+    pad.endFrame();
+    for (const g of localRoster.guests.values()) { g.gpad.poll(now / 1000, false); g.gpad.endFrame(); }
+    net.drainInputs();
+    return;
+  }
 
   // Update the buffer before projecting this frame's viewport pointer.
   renderScaleTick(now);
@@ -2190,17 +2328,19 @@ function tick(now: number): void {
     // menu never depends on a remembered keybind. The veil hides the run HUD
     // cluster; this button was never part of it.
     ui.menuBarSync(dt, running);
-    padPointer.update(dt, menuMode, nowSec);
+    const p1PadOn = localRoster.p1UsesPad();
+    padPointer.update(dt, menuMode && p1PadOn, nowSec);
     couchTick(dt, nowSec);
-    const inspectPad = settings.padBinds.inspectTooltips;
-    let inspectPadDown = !!inspectPad && pad.isDown(inspectPad);
-    if (!inspectPadDown && inspectPad && couchGuests.size > 0) {
-      for (const g of couchGuests.values()) {
-        if (g.gpad.isDown(inspectPad)) { inspectPadDown = true; break; }
+    const p1Inspect = resolveSeatPadBinds(settings, localRoster.active || localRoster.p1Mode === 'pad' ? 'p1' : undefined).inspectTooltips;
+    let inspectPadDown = p1PadOn && !!p1Inspect && pad.isDown(p1Inspect);
+    if (!inspectPadDown && localRoster.guests.size > 0) {
+      for (const g of localRoster.guests.values()) {
+        const gInsp = resolveSeatPadBinds(settings, g.profileKey).inspectTooltips;
+        if (gInsp && g.gpad.isDown(gInsp)) { inspectPadDown = true; break; }
       }
     }
     setInspectionPadHeld(inspectPadDown && document.hasFocus() && !loadingScreen.active && !loadingScreen.padQuarantined);
-    if (pad.justPressed(PAD_CFG.escapeButton)) synthEscape();
+    if (p1PadOn && !coopSetup.open && pad.justPressed(PAD_CFG.escapeButton)) synthEscape();
 
     if (running) {
       if (net.isHost) {
@@ -2418,6 +2558,7 @@ function tick(now: number): void {
     hotbarTooltip.update(now);
     input.endFrame();
     pad.endFrame();
+    for (const g of localRoster.guests.values()) g.gpad.endFrame();
   } finally {
     frameDialogueAvail = null;
   }
@@ -2507,6 +2648,7 @@ function hostTail(dt: number): void {
   if (uiRefreshTimer <= 0) {
     uiRefreshTimer = 0.5;
     liveRefreshGuard.refreshLivePanels(ui, world);
+    couchPanels.refreshAll();
   }
 
   if (world.accountDirty) {
@@ -2589,7 +2731,8 @@ function hostTail(dt: number): void {
     // COUCH: guest vessels ride home before the world is torn down (mortal-
     // lane guests carry nothing); the session machinery drops with the run.
     persistCouchGuests();
-    couchReset();
+    carryPartyToStaged();
+    couchReset(true);
     ui.hideAll();
     // THE RECKONING MINT: the run's carried essence — the local hero plus
     // every couch vessel (one account, one harvest; mercs and remote guests
@@ -2946,50 +3089,79 @@ function onDeathDismiss(): void {
   }
 }
 
-/** Open the co-op lobby (copy-paste WebRTC signaling). HOST keeps running the sim
- *  and accepts joiners; a JOINER becomes a render-only client of the host. */
-function openLobby(): void {
-  // Class choice is restricted to what THIS player has unlocked in their own
-  // Vault (the host gates by the host's account, each joiner by their own) — a
-  // real gameplay choice, not a free pick of every class.
+let activeHostSession: OnlineHostHandle | null = null;
+
+function createHostHandle(rtc: WebRtcTransport, initialInvite: string): OnlineHostHandle {
+  const handle: OnlineHostHandle = {
+    invite: initialInvite,
+    accept: (resp: string) => rtc.acceptAnswer(resp),
+    newInvite: async () => {
+      const fresh = await rtc.createInvite();
+      handle.invite = fresh;
+      return fresh;
+    },
+    peerCount: () => Math.max(0, rtc.peers().length - 1),
+  };
+  activeHostSession = handle;
+  return handle;
+}
+
+function buildOnlineLobbyCallbacks() {
   const unlocked = CLASSES.filter(c => isClassUnlocked(account, c.id));
-  openCoopLobby({
+  return {
     classes: (unlocked.length ? unlocked : CLASSES).map(c => ({ id: c.id, name: c.name, color: c.color, description: c.description })),
-    host: async (classId) => {
+    getActiveHost: () => (net instanceof WebRtcTransport && net.isHost ? activeHostSession : null),
+    hostCurrentRun: async () => {
+      if (net instanceof WebRtcTransport && net.isHost && activeHostSession) {
+        return activeHostSession;
+      }
       const rtc = new WebRtcTransport();
       try {
         rtc.onPeerJoin(onRemoteJoin);
         rtc.onPeerLeave(onRemoteLeave);
-        // THE SEED THREAD: a joiner is welcomed into our CURRENT run, so hand the
-        // transport a live READ of the manifest seed rather than a snapshot of
-        // it — "Rise Again" mints a fresh manifest, and a joiner arriving after
-        // that must be seated in the run actually being played.
+        rtc.setSeedSource(() => world.manifest.seed);
+        await rtc.host({ name: world.meta.name || 'Host', classId: world.meta.classDef.id });
+        const invite = await rtc.createInvite();
+        net = rtc;
+        wireSession();
+        lastSentZone = '';
+        world.timeflow.releaseKind('menu');
+        return createHostHandle(rtc, invite);
+      } catch (e) { rtc.leave(); throw e; }
+    },
+    host: async (classId: string) => {
+      const rtc = new WebRtcTransport();
+      try {
+        rtc.onPeerJoin(onRemoteJoin);
+        rtc.onPeerLeave(onRemoteLeave);
         rtc.setSeedSource(() => world.manifest.seed);
         await rtc.host({ name: 'Host', classId });
-        const invite = await rtc.createInvite();   // fallible WebRTC work FIRST
-        net = rtc;                                 // commit globals only on success
-        wireSession();                             // run-lifecycle channel (runEnd/rejoin/newRun)
+        const invite = await rtc.createInvite();
+        net = rtc;
+        wireSession();
         if (!await withLoadingScreen(() => startGame(CLASSES.find(c => c.id === classId) ?? CLASSES[0])))
-          throw Error('World entry cancelled'); // loading cancellation cannot return a stale invite
-        // newInvite mints a FRESH offer for the NEXT joiner (star topology — each
-        // peer gets its own RTCPeerConnection), so >2-player co-op actually works.
-        return { invite, accept: (resp: string) => rtc.acceptAnswer(resp), newInvite: () => rtc.createInvite() };
-      } catch (e) { rtc.leave(); throw e; }        // net + world stay untouched on failure
+          throw Error('World entry cancelled');
+        return createHostHandle(rtc, invite);
+      } catch (e) { rtc.leave(); throw e; }
     },
-    join: async (offer, classId) => {
+    join: async (offer: string, classId: string) => {
       const rtc = new WebRtcTransport();
       const cls = CLASSES.find(c => c.id === classId) ?? CLASSES[0];
       try {
         net = rtc;
         subscribeToHost();
-        wireSession();                             // run-lifecycle channel (runEnd/newRun)
+        wireSession();
         const { answer, joined } = await rtc.createAnswer(offer, { name: 'Joiner', classId, cosmeticLoadout: account.cosmetics.loadout });
         const connected = joined.then(({ self, seed }) => startAsClient(cls, self, seed));
         return { answer, connected };
-      } catch (e) { resetToLocal(); throw e; }     // a bad paste must revert net to LocalTransport
+      } catch (e) { resetToLocal(); throw e; }
     },
-    onClose: () => { /* host keeps playing; a non-started joiner just closes */ },
-  });
+  };
+}
+
+/** Open the unified 1–4P Local + Online Co-op Hub from the Front Screen. */
+function openLobby(): void {
+  coopSetup.openFront();
 }
 
 /** Become a render-only CLIENT of a host: a shell World backs the camera/HUD/
@@ -3023,6 +3195,7 @@ function startAsClient(classDef: ClassDef, selfSeat: string, hostSeed: number): 
 /** Drop any co-op transport back to a fresh LocalTransport, so the NEXT run is
  *  plain single-player (never serializes). Idempotent. */
 function resetToLocal(): void {
+  activeHostSession = null;
   unsubscribeFromHost();
   sessionDispose?.(); sessionDispose = null;
   // Dropped BEFORE net.leave() below: closing our own channels fires the client
