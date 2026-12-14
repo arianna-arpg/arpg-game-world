@@ -152,6 +152,23 @@ const linked=socketExample((world,index)=>{
   assert.equal(compactChargeCounters(marks,54,bank),marks);
 });
 assert.deepEqual(linked.map(s=>[s.rounds,...s.marks.filter(m=>m.meter).map(m=>m.meter!.count)]),[[3,0,3],[2,1,0],[1,2,2],[0,3,0]]);
+// A real Crit trigger, including the armed, rejected and cooldown paths.
+// Only chance is fixed so a missed roll cannot make this probe flaky.
+{
+  const sim=makeSimWorld('magician',2342), owner=sim.player;
+  const host=makeSkillGem({...SKILLS.firebolt,requirements:undefined,cooldown:0,useTime:.2},1,'rare');
+  host.sockets[0]={def:{...SUPPORTS.cast_on_crit,trigger:{on:'crit',guaranteed:true,icd:1}},level:1};
+  owner.skills[0]=host;
+  const fire=()=>sim.rollTriggers(owner,'crit',{aim:{x:owner.pos.x+90,y:owner.pos.y}});
+  const stamp=()=>supportMarks(sim,owner,host)[0]?.pulse;
+  (host.state??={}).triggerOff=true;
+  fire(); assert.equal(stamp(),undefined);
+  host.state.triggerOff=false;
+  fire(); const first=stamp();
+  assert.ok(first && first.at===sim.time && first.x===owner.pos.x);
+  sim.time+=.4; fire(); assert.equal(stamp()?.at,first.at,'A cooling trigger stays quiet');
+  sim.time+=.2; assert.equal(stamp(),undefined);
+}
 const bankWorld=makeSimWorld('warrior',2340), keeper=bankWorld.player;
 function equipBank(id:string) {
   const example=examples.find(e=>e.mark.id===id)!;
@@ -211,13 +228,18 @@ const row=wornBuffRows(actor,true).find(r=>r.id==='tempo');
 assert.deepEqual(row?.supportSources,['metronome']);
 assert.ok(row?.details?.some(line=>line.includes('Metronome')));
 assert.equal(marks().find(m=>m.id==='metronome')?.fired,true);
-assert.ok(!marks().find(m=>m.id==='skewering_blows')?.fired);
+assert.ok(target.statuses.some(s=>s.id==='impaled'));
+assert.equal(marks().find(m=>m.id==='skewering_blows')?.pulse?.x,target.pos.x,
+  'The same strike can plant a spear and grant tempo with separate attribution');
 assert.ok(!wornBuffRows(target).some(r=>r.id==='tempo'));
 const mirror=makeSimWorld('warrior',8938);
 applySnapshot(mirror,serializeSnapshot(w,1));
 const replica=mirror.player;
 assert.deepEqual(wornBuffRows(replica).find(r=>r.id==='tempo')?.supportSources,['metronome']);
 assert.equal(replica.supportPresentation?.cleave.find(m=>m.id==='metronome')?.fired,true);
+const localPulse=marks().find(m=>m.id==='metronome')?.pulse;
+assert.ok(localPulse && Number.isFinite(localPulse.at));
+assert.deepEqual(replica.supportPresentation?.cleave.find(m=>m.id==='metronome')?.pulse,localPulse);
 w.time+=0.6;
 assert.ok(!marks().some(m=>m.fired),'completed proc pulse expires');
 actor.buffs.delete('tempo');
@@ -300,9 +322,26 @@ assert.ok(fieldWorld.useSkill(bearer,field,bearer.pos,true));
 assert.equal(fieldMark().lit,false);
 field.sockets[0]={def:SUPPORTS.miasmic_ground,level:1};
 assert.ok(fieldWorld.executeSkill(bearer,field,bearer.pos));
+assert.ok(fieldMark().useAt!==undefined,'The host emits a separate, quieter use signal');
 assert.deepEqual(fieldMark().meter,{count:1,cap:1});
 assert.ok(fieldWorld.executeSkill(bearer,field,bearer.pos));
 assert.equal(fieldMark().meter?.count,1,'relocating a patch replaces the previous one');
+// A guaranteed grant still needs a recipient who accepts the effect.
+{
+  const serrated=makeSkillGem(SKILLS.cleave,1,'rare');
+  serrated.sockets[0]={def:{...SUPPORTS.serrated_edge,mods:[mod('apply_bleed','flat',1)]},level:1};
+  const foe=w.createMonster('zombie',1,'enemy');
+  foe.pos={x:actor.pos.x+24,y:actor.pos.y};
+  foe.sheet.setSource('test',[mod('life','override',100000),mod('evasion','override',0),mod('blockChance','override',0)]);
+  foe.fillResources(); w.actors.push(foe);
+  foe.sheet.setSource('immunity',[mod('debuffImmunity','flat',1)]);
+  hit(actor,serrated,foe);
+  foe.sheet.setSource('immunity',[]);
+  const mark=()=>supportMarks(w,actor,serrated)[0];
+  assert.ok(!mark().fired,'The rejected status cannot claim an activation');
+  for(let i=0;i<8 && !mark().fired;i++) hit(actor,serrated,foe);
+  assert.equal(mark().pulse?.x,foe.pos.x);
+}
 const reflex=makeSkillGem(SKILLS.dash,1,'rare');
 const socket={def:SUPPORTS.muscle_memory,level:1};
 reflex.sockets[0]=socket;

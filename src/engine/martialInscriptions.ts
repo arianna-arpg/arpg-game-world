@@ -134,7 +134,7 @@ export class MartialInscriptions {
     if (!gem || target.dead || target.invulnerable) return;
     study.angle = undefined;
     study.progress = 0;
-    noteSupportFired(inst, [gem.def.id], this.world.time);
+    noteSupportFired(inst, [gem.def.id], this.world.time, target);
     this.world.ruptureChiPoint(target, study.owner, 8 + 1.25 * Math.max(1, study.owner.level) + 3 * Math.max(0, gem.level - 1));
   }
 

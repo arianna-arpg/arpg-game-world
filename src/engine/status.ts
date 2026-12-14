@@ -2192,6 +2192,8 @@ export interface ActiveStatus {
   sourceName: string;
   /** Spreads to the victim's nearby allies if it dies while afflicted. */
   propagates?: boolean;
+  /** Art that supplied a successful propagation roll. Distinct from damage credit. */
+  propagationArt?: string;
   /** A separately granted terminal payload on a hit-discharge status. */
   ruptureFuse?: true;
   /** Unspent damage, released according to the status's trigger. */
@@ -2222,7 +2224,7 @@ export interface ActiveStatus {
    *  applying skill's graft) + the tick-damage accumulated toward the
    *  next hatch roll (fed by Actor.updateTimers, spent by the world). */
   brood?: {
-    monsterId: string; perDamage: number; duration: number; max: number;
+    sourceArt?: string; monsterId: string; perDamage: number; duration: number; max: number;
     ppm?: number; expiryChance?: number; lastAt?: number; dryTicks?: number;
   };
   broodAcc?: number;

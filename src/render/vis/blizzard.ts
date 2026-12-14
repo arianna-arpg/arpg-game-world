@@ -91,7 +91,10 @@ export function drawBlizzard(ctx: CanvasRenderingContext2D, field: SkillFieldVis
       for (let k = 0; k < 3; k++) {
         const angle = a + k * 2.1;
         ctx.moveTo(landingX, landingY);
-        ctx.lineTo(landingX + Math.cos(angle) * lengthNow, landingY + Math.sin(angle) * lengthNow * .56);
+        const dx = Math.cos(angle)*lengthNow, dy = Math.sin(angle)*lengthNow;
+        ctx.lineTo(landingX+dx,landingY+dy*.56);
+        ctx.moveTo(landingX+dx*.48,landingY+dy*.27);
+        ctx.lineTo(landingX+dx*.64-dy*.23,landingY+dy*.36+dx*.14);
       }
       ctx.stroke();
     }

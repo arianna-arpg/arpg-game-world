@@ -1,160 +1,144 @@
-import { shade } from './color';
+import { shade, withAlpha } from './color';
 import { drawSkillMark } from './skillBurstVoice';
+import { drawRelief } from './skillRelief';
+import type { BurstMotif } from '../../data/skillVisuals';
 
 export type PillarLink = 'script' | 'recallScript' | 'refraction' | 'marionette' | 'flux' | 'filings' | 'pinch' | 'splinter' | 'reins' | 'meridian' | 'vine' | 'snapVine' | 'capacitor';
 
-/** Coordinates run from sender to recipient. Keep the ends pinned, even for a short link. */
-export function drawPillarLink(ctx: CanvasRenderingContext2D, form: PillarLink, length: number,
-  age: number, color: string): void {
-  const span = Math.min(length * .07, 7);
-  const ink = shade(color, -.65), glint = shade(color, .62);
-  ctx.lineJoin = 'round';
-  if (form === 'snapVine') {
-    // The jaw follows the lash and closes on the recipient as the stem goes taut.
-    const jaw = Math.min(length * .19, 13), hinge = length - jaw;
-    const curl = (1-age)*span*2.3, gape = jaw*(1-age)*.94;
-    ctx.beginPath(); ctx.moveTo(0,0);
-    ctx.bezierCurveTo(length*.30,-curl,length*.51,curl*1.6,hinge,0);
-    ctx.lineWidth=2.3; ctx.strokeStyle=color; ctx.stroke();
-    for (const side of [-1,1]) {
-      ctx.beginPath(); ctx.moveTo(hinge,0);
-      ctx.quadraticCurveTo(hinge+jaw*.44,side*gape*1.6,length,side*gape);
-      ctx.lineTo(hinge+jaw*.77,side*gape*.65); ctx.lineTo(hinge+jaw*.66,side*gape*.28);
-      ctx.lineTo(hinge+jaw*.54,side*gape*.62); ctx.closePath();
-      ctx.fillStyle=color; ctx.fill(); ctx.strokeStyle=glint; ctx.lineWidth=.75; ctx.stroke();
+/** In the sender's frame. Keep the path and its moving fittings on the
+ * same curve, including a short transfer between overlapping bodies. */
+export function drawPillarLink(c: CanvasRenderingContext2D, form: PillarLink, length: number,
+  age: number, color: string, accent: string): void {
+  const s = Math.min(length * .078, 8), beat = Math.sin(Math.PI * age);
+  const ink = shade(color,-.76), glint = shade(color,.72);
+  c.lineJoin = c.lineCap = 'round';
+  function cord(width = 1.4, tint = color) {
+    c.strokeStyle = ink; c.lineWidth = width + 1.9; c.stroke();
+    c.strokeStyle = tint; c.lineWidth = width; c.stroke();
+  }
+  function cut(x: number, y: number, angle: number, motif: BurstMotif, scale: number, tint = accent) {
+    c.save(); c.translate(x,y); c.rotate(angle);
+    c.fillStyle = tint; c.strokeStyle = shade(tint,.62); c.lineWidth = 1.4;
+    drawSkillMark(c,motif,s*scale,age);
+    c.restore();
+  }
+  function rivet(x: number, y: number, r: number) {
+    c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle=ink; c.fill();
+    c.strokeStyle=accent; c.lineWidth=1.25; c.stroke();
+    c.beginPath(); c.arc(x-r*.15,y-r*.2,r*.36,0,Math.PI*2); c.fillStyle=glint; c.fill();
+  }
+  const mid = length * .5;
+  if (form === 'vine' || form === 'snapVine') {
+    const snap = form === 'snapVine', jaw = snap ? s * 2.1 : 0, end = length-jaw;
+    const curl = s * (snap ? 2.3*(1-age) : 1.55);
+    c.beginPath(); c.moveTo(0,0); c.bezierCurveTo(end/3,-curl,2*end/3,curl,end,0); cord(2.25);
+    for (let i=0;i<5;i++) {
+      const u=.17+i*.155, side=i%2?1:-1;
+      const y=3*curl*u*(1-u)*(2*u-1);
+      const grow=snap? .76 : Math.min(1,Math.max(0,(age-u+.25)*5));
+      if (!grow) continue;
+      const a=side*(snap?.87:1.2-.62*grow), size=s*grow;
+      cut(end*u+size*Math.cos(a),y+size*Math.sin(a),a,snap?'teeth':'petals',grow,color);
+    }
+    if (snap) for (const side of [-1,1]) {
+      const gape=side*jaw*(1-age)*.94;
+      c.beginPath(); c.moveTo(end,0); c.quadraticCurveTo(end+jaw*.46,gape*1.6,length,gape);
+      c.lineTo(end+jaw*.77,gape*.63); c.lineTo(end+jaw*.66,gape*.18);
+      c.lineTo(end+jaw*.44,gape*.58); c.closePath();
+      c.fillStyle=color; c.fill(); c.strokeStyle=accent; c.lineWidth=.95; c.stroke();
     }
     return;
   }
   if (form === 'pinch') {
-    // Lobes tether both poles to one waist. The collar squeezes as they meet.
-    const mid = length / 2, bow = span * (2.6 - age);
-    ctx.beginPath();
-    for (const side of [-1, 1]) {
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(mid * .48, side * bow, mid, 0);
-      ctx.quadraticCurveTo(mid * 1.52, side * bow, length, 0);
+    const bow=s*(2.8-age*1.4);
+    c.beginPath();
+    for (const side of [-1,1]) {
+      c.moveTo(0,0); c.quadraticCurveTo(mid*.5,side*bow,mid,0);
+      c.quadraticCurveTo(mid*1.5,side*bow,length,0);
     }
-    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(mid, 0, span * .48, span * (1.4 - age * .65), 0, 0, Math.PI * 2);
-    ctx.fillStyle = ink; ctx.fill(); ctx.strokeStyle = glint; ctx.stroke();
+    cord(1.15);
+    for (const side of [-1,1]) cut(mid+side*(1-age)*mid,0,side>0?Math.PI:0,'filings',.88);
+    c.beginPath(); c.ellipse(mid,0,s*.52,s*(1.5-age*.8),0,0,Math.PI*2);
+    c.fillStyle=ink; c.fill(); c.strokeStyle=accent; c.lineWidth=1.3; c.stroke();
+    cut(mid,0,0,'sparks',.69);
     return;
   }
   if (form === 'splinter') {
-    // The ferric halo sheds a single pointed shard, with a tapered wake.
-    const tip = length * age, tail = Math.max(0, tip - span * 4.5);
-    const shoulder = Math.max(tail, tip - span);
-    ctx.beginPath(); ctx.moveTo(tail, 0); ctx.lineTo(shoulder, -span * .56);
-    ctx.lineTo(tip, 0); ctx.lineTo(shoulder, span * .56); ctx.closePath();
-    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = glint; ctx.lineWidth = 1.2; ctx.stroke();
+    const x=length*age, tail=Math.max(0,x-5*s);
+    c.beginPath(); c.moveTo(tail,0); c.lineTo(x,-s*.38); c.lineTo(x,s*.38);
+    c.fillStyle=withAlpha(color,.42); c.fill();
+    cut(x,0,0,'facets',1,color); return;
+  }
+  if (form === 'marionette' || form === 'reins') {
+    const tack=form==='reins', bow=s*(tack?1-age:1.65*beat);
+    for (let i=0;i<(tack?2:1);i++) {
+      c.beginPath(); c.moveTo(0,0);
+      c.quadraticCurveTo(mid,bow*(tack?(i?2.4:.48):1),length,0); cord(tack?1.8:1.25);
+    }
+    for (const u of [.23,.77]) {
+      const h=bow*(tack?1.44:1);
+      c.save(); c.translate(length*u,2*u*(1-u)*h); c.rotate(Math.atan2(2*h*(1-2*u),length));
+      if (tack) {
+        c.beginPath(); c.roundRect(-s*.58,-s*.76,s*1.16,s*1.52,s*.18);
+        c.fillStyle=ink; c.fill(); c.strokeStyle=color; c.lineWidth=1.7; c.stroke();
+        c.beginPath(); c.moveTo(-s*.58,0); c.lineTo(s*.24,0); c.strokeStyle=accent; c.stroke();
+      } else {
+        c.beginPath(); c.moveTo(0,0); c.lineTo(s*.5*beat,s*1.5); cord(.85);
+        cut(s*.5*beat,s*1.5,Math.PI/2,'facets',.52,color); rivet(0,0,s*.5);
+      }
+      c.restore();
+    }
     return;
   }
-  ctx.beginPath();
-  if (form === 'reins' || form === 'flux') {
-    for (const side of [-1, 1]) {
-      ctx.moveTo(0, 0);
-      const slack = form === 'reins' ? span * (1 + side * .52) * (1 - age) : side * span * 2;
-      ctx.bezierCurveTo(length * .24, slack, length * .76, slack, length, 0);
+  if (form === 'flux' || form === 'filings') {
+    const attract=form==='flux';
+    for (const side of [-1,1]) {
+      const bow=side*s*(attract?3.1:1.4+beat);
+      c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(mid,bow,length,0); cord(1.15);
+      for (let j=0;j<(attract?4:3);j++) {
+        const u=((j>>1)+age)*.25, reverse=attract && j%2===1;
+        const t=attract ? (reverse?1-u:u) : (j+age)/3;
+        const angle=Math.atan2(2*(1-2*t)*bow,length)+(reverse?Math.PI:0);
+        cut(t*length,2*t*(1-t)*bow,angle,attract?'teeth':'filings',.74,side<0?accent:color);
+      }
     }
-  } else if (form === 'marionette') {
-    // A snapped string pulls taut at the end of its brief recoil.
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(length * .48, span * Math.sin(Math.PI * age) * 1.6, length, 0);
-  } else {
-    ctx.moveTo(0, 0); ctx.lineTo(length, 0);
-  }
-  ctx.strokeStyle = ink; ctx.lineWidth = 3.6; ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.stroke();
-  ctx.fillStyle = color; ctx.strokeStyle = glint; ctx.lineWidth = 1.15;
-
-  if (form === 'script' || form === 'recallScript') {
-    // A sealed, folded leaf moves from the former bearer to the new one.
-    const u = form === 'recallScript' ? age * age : 1 - (1 - age) ** 2;
-    ctx.translate(length * u, -span * Math.sin(Math.PI * u) * .5);
-    ctx.rotate(Math.sin(Math.PI * u * 2) * .24);
-    ctx.beginPath(); ctx.moveTo(-span, -span * .69); ctx.lineTo(span * .52, -span * .75);
-    ctx.lineTo(span, -span * .24); ctx.lineTo(span * .8, span * .68);
-    ctx.lineTo(-span, span * .54); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(-span * .64, -span * .23);
-    ctx.lineTo(span * .3, -span * .23); ctx.moveTo(-span * .64, span * .15);
-    ctx.lineTo(span * .05, span * .15); ctx.stroke();
     return;
   }
   if (form === 'refraction') {
-    // A facet opens into two rays and returns to the optical axis.
-    const x = length * (.22 + .56 * age), aperture = span * Math.sin(Math.PI * age);
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, -aperture); ctx.lineTo(length, 0);
-    ctx.lineTo(x, aperture); ctx.closePath(); ctx.stroke();
-    return;
-  }
-  if (form === 'meridian') {
-    // A calibrated horological meridian line with opposing solar disc and lunar crescent meeting mid-span.
-    const uSolar = 0.16 + 0.68 * age, uLunar = 0.84 - 0.68 * age;
-    ctx.beginPath();
-    ctx.arc(length * uSolar, 0, span * 0.52, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(length * uLunar, 0, span * 0.56, -Math.PI * 0.65, Math.PI * 0.65);
-    ctx.arc(length * uLunar - span * 0.22, 0, span * 0.44, Math.PI * 0.55, -Math.PI * 0.55, true);
-    ctx.closePath();
-    ctx.fillStyle = glint; ctx.fill(); ctx.stroke();
-    return;
-  }
-  if (form === 'vine') {
-    // A braided alchemical stolon runner with paired serrated leaflets budding outward along the graft.
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(length * 0.3, -span * 1.3, length * 0.7, span * 1.3, length, 0);
-    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
-    for (const [u, dir] of [[0.28, -1], [0.52, 1], [0.76, -1]] as const) {
-      if (age + 0.25 < u) continue;
-      const lx = length * u, ly = dir * span * 0.45;
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(dir * 0.55);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(span * 0.65, -span * 0.55, span * 1.2, 0);
-      ctx.quadraticCurveTo(span * 0.65, span * 0.55, 0, 0);
-      ctx.fillStyle = color; ctx.fill();
-      ctx.strokeStyle = glint; ctx.lineWidth = 1.0; ctx.stroke();
-      ctx.restore();
+    const x=length*(.22+.56*age), spread=s*beat*1.65;
+    for (const side of [-1,0,1]) {
+      c.beginPath(); c.moveTo(0,0); c.lineTo(x,side*spread); c.lineTo(length,0);
+      c.strokeStyle=side<0?accent:side?color:glint; c.lineWidth=side?1.6:1; c.stroke();
     }
-    return;
+    c.translate(x,0); drawRelief(c,'prism',s*1.51,color,age,accent); return;
   }
   if (form === 'capacitor') {
-    // Twin insulated Leyden busbars funneling a captured dielectric spark-bead into the vessel.
-    const rail = span * 0.42;
-    ctx.beginPath();
-    ctx.moveTo(0, -rail); ctx.lineTo(length, -rail);
-    ctx.moveTo(0, rail); ctx.lineTo(length, rail);
-    ctx.strokeStyle = color; ctx.lineWidth = 1.25; ctx.stroke();
-    const beadX = length * (1 - (1 - age) ** 2);
-    ctx.beginPath();
-    ctx.arc(beadX, 0, span * 0.62, 0, Math.PI * 2);
-    ctx.fillStyle = glint; ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.stroke();
-    return;
-  }
-  if (form === 'marionette' || form === 'reins') {
-    for (const u of [.24, .76]) {
-      const y = form === 'reins' ? 3 * u * (1 - u) * span * (1 - age)
-        : 2 * u * (1 - u) * span * Math.sin(Math.PI * age) * 1.6;
-      ctx.beginPath();
-      if (form === 'reins') ctx.roundRect(length * u - span * .45, y - span * .42, span * .9, span * .84, span * .16);
-      else ctx.arc(length * u, y, span * .4, 0, Math.PI * 2);
-      ctx.fillStyle = ink; ctx.fill(); ctx.stroke();
+    for (const side of [-1,1]) {
+      c.beginPath(); c.moveTo(0,0); c.lineTo(s,side*s*.67); c.lineTo(length-s,side*s*.67);
+      c.lineTo(length,0); cord(1.15);
     }
-    return;
+    const x=length*(1-(1-age)**2);
+    c.beginPath(); c.moveTo(0,0);
+    for (let i=1;i<8;i++) c.lineTo(x*i/8,Math.sin(i*11+age*18)*s*.45);
+    c.lineTo(x,0); c.lineWidth=1.1; c.strokeStyle=glint; c.stroke();
+    rivet(x,0,s*.74); cut(x,0,-.5,'sparks',1.24); return;
   }
-  for (let i = 0; i < 4; i++) {
-    const u = (age + i / 4) % 1;
-    const along = form === 'flux' ? (i % 2 ? 1 - u * .5 : u * .5) : u;
-    ctx.save(); ctx.translate(length * along, 0);
-    if (form === 'flux') {
-      ctx.rotate(i % 2 ? Math.PI : 0);
-      ctx.beginPath(); ctx.moveTo(-span * .5, -span * .45); ctx.lineTo(span * .2, 0);
-      ctx.lineTo(-span * .5, span * .45); ctx.stroke();
-    } else drawSkillMark(ctx, 'teeth', span * .65, age);
-    ctx.restore();
+  if (form === 'meridian') {
+    c.beginPath(); c.moveTo(0,0); c.lineTo(length,0);
+    for (let i=1;i<12;i++) {
+      const h=(i%3?.26:.61)*s; c.moveTo(length*i/12,-h); c.lineTo(length*i/12,h);
+    }
+    cord(.85);
+    const sun=length*(.16+.68*age), moon=length-sun;
+    cut(sun,0,age,'rays',1.48,color);
+    c.beginPath(); c.arc(sun,0,s*.7,0,Math.PI*2); c.fillStyle=color; c.fill();
+    c.beginPath(); c.arc(moon,0,s*.79,0,Math.PI*2); c.fillStyle=ink; c.fill();
+    cut(moon,0,.25,'crescent',1.05); return;
   }
+  const recall=form==='recallScript', u=recall?age*age:1-(1-age)**2;
+  const lift=(recall?1:-1)*s*1.9;
+  c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(mid,lift,length,0);
+  c.setLineDash([s*1.2,s*.8]); c.lineDashOffset=-age*s*4; cord(1); c.setLineDash([]);
+  c.translate(length*u,2*u*(1-u)*lift); c.rotate(.28*Math.sin(u*Math.PI*2));
+  drawRelief(c,'scroll',s*1.52,color,age,recall?accent:'#ea734c');
 }

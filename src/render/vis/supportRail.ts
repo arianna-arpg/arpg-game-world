@@ -1,3 +1,4 @@
+import { activeCombatCue, drawInscriptionMotion, drawInscriptionGlint } from './inscriptionMotion';
 import type { SupportMark } from '../../engine/supportPresentation';
 import type { CosmeticHotbarStyle } from '../../data/cosmeticStyles';
 import type { BuffIconRect } from './buffIcons';
@@ -13,7 +14,7 @@ export function supportRailLayout(count:number,width:number) {
   const pitch=Math.min(15,width/Math.max(1,cells));
   return {visible,hidden:count-visible,pitch,left:(width-cells*pitch)/2};
 }
-export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly SupportMark[],x:number,y:number,w:number,skin:CosmeticHotbarStyle,art?:CosmeticLoadout['hotbarSocketArt'],pixelScale?:number) {
+export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly SupportMark[],x:number,y:number,w:number,skin:CosmeticHotbarStyle,art?:CosmeticLoadout['hotbarSocketArt'],pixelScale?:number,now?:number) {
   if (!marks.length || w<6) return;
   const {visible,hidden,pitch,left}=supportRailLayout(marks.length,w);
   const size=Math.min(13,pitch-1), top=y-size+2;
@@ -30,14 +31,35 @@ export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly Supp
       ctx.fillStyle=skin.trim;ctx.beginPath();ctx.moveTo(px,top);
       ctx.lineTo(px+3,top);ctx.lineTo(px,top+3);ctx.fill();
     }
-    if (m.lit || m.fired) {
-      ctx.strokeStyle=m.fired?'#fff6dc':skin.trim;ctx.lineWidth=m.fired?1.7:1;
+    if (now!==undefined) drawInscriptionGlint(ctx,m,now,px,top,size);
+    const accent=now!==undefined && activeCombatCue(m,now);
+    if (m.lit || accent) {
+      ctx.strokeStyle=accent?'#fff6dc':skin.trim;ctx.lineWidth=accent?1.7:1;
       ctx.strokeRect(px+.5,top+.5,size-1,size-1);
     }
   }
   if(hidden) {
     ctx.font='bold 8px Verdana';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f6ecdb';
     ctx.fillText('+'+hidden,x+left+(visible+.5)*pitch,top+size*.5,pitch);
+  }
+  if (now!==undefined) {
+    // A hidden socket borrows the overflow cell. Long rails keep their order.
+    let overflow:SupportMark|undefined;
+    for (let i=0;i<marks.length;i++) {
+      const m=marks[i];
+      const pulse=activeCombatCue(m,now);
+      if (!pulse) continue;
+      if (i>=visible) {
+        if ((overflow?.pulse?.at??-Infinity)<pulse.at) overflow=m;
+        continue;
+      }
+      ctx.save(); ctx.translate(x+left+(i+.5)*pitch,top-pitch*.63);
+      drawInscriptionMotion(ctx,m,now,pitch*.56); ctx.restore();
+    }
+    if (overflow) {
+      ctx.save(); ctx.translate(x+left+(visible+.5)*pitch,top-pitch*.63);
+      drawInscriptionMotion(ctx,overflow,now,pitch*.56); ctx.restore();
+    }
   }
   ctx.restore();
 }

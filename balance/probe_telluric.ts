@@ -616,7 +616,7 @@ for (const [sigil, shape] of [['',0],['square_sigil',1],['triangle_sigil',2]] as
     const peels = order.includes(ribbon);
     assert.equal(m.shape,shape); assert.equal(m.along,2.1); assert.equal(m.across,.24);
     assert.equal(m.turns,peels ? 3 : 0);
-    assert.deepEqual(Object.keys(quake.state?.supportFiredAt ?? {}).sort(),order.filter(id=>id===wide || id===ribbon).sort());
+    assert.deepEqual(Object.keys(quake.state?.supportFiredAt ?? {}).sort(),[...order].sort(), 'each shape contributor fires regardless of socket order');
     const halfway = JSON.stringify(fieldFootprint(m,m.start+m.span/2));
     if (references.has(peels)) assert.equal(halfway,references.get(peels));
     references.set(peels,halfway);

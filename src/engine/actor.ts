@@ -3456,7 +3456,7 @@ export class Actor {
 
   /** Tick charge personalities: drains burn the bank (and release when it
    *  empties), unattended decay bleeds it, per-second taps feed it. */
-  private updateCharges(dt: number): void {
+  private updateCharges(dt: number, onFlow?: SupportTransfer): void {
     // Registry decay clocks (also covers charges with no live state yet).
     if (this.charges.size > 0) {
       for (const [id, count] of this.charges) {
@@ -3570,7 +3570,12 @@ export class Actor {
           : (spec.everySeconds ?? 1);
         while (st.tick >= unit) {
           st.tick -= unit;
+          const count=this.charges.get(spec.charge)??0;
           this.gainCharge(spec.charge, spec.amount, spec.max, inst);
+          if (onFlow && (this.charges.get(spec.charge)??0)>count) {
+            const grant=hostSockets(inst).find(g=>g.forwardScale!==0 && g.def.chargeGain?.includes(spec));
+            if (grant) onFlow(inst,grant.def.id,'chargeGain');
+          }
         }
       }
     }
@@ -3596,7 +3601,7 @@ export class Actor {
    *  draws only what the destination has room for. Stats are read per host
    *  (tags + instance mods), so investment reaches every seat — and a gem's
    *  own perLevel mods scale the very pump it grafts. */
-  private updateConduits(dt: number): void {
+  private updateConduits(dt: number, onFlow?: SupportTransfer): void {
     if (this.casting?.mode !== 'guard') this.conduitHoldSec = 0;
     for (const inst of this.skills) {
       if (!inst) continue;
@@ -3613,7 +3618,14 @@ export class Actor {
       const rate = this.sheet.get('conduitRate', tags, extra);
       const eff = this.sheet.get('conduitEfficiency', tags, extra);
       if (rate <= 0 || eff <= 0) continue;
-      for (const spec of specs) this.tickConduit(spec, dt, rate, eff);
+      for (const spec of specs) {
+        const dst = CONDUIT_POOLS[spec.to], before = dst.cur(this);
+        this.tickConduit(spec, dt, rate, eff);
+        if (onFlow && dst.cur(this)>before) {
+          const grant=hostSockets(inst).find(g=>g.forwardScale!==0 && g.def.conduit===spec);
+          if (grant) onFlow(inst,grant.def.id,'conduit_'+spec.to);
+        }
+      }
     }
     // WORN pumps (allocation-granted, no socket): stats read UNTAGGED —
     // they belong to no skill, so skill-tag-filtered investment stays with
@@ -3749,6 +3761,7 @@ export class Actor {
       /** Transferred wounds carry their already-resolved clocks and magnitude. */
       transfer?: { donor?: Actor; remaining?: number; peak?: number; accepted: (recipient: Actor) => void };
       ruptureFuse?: true;
+      propagationArt?: string;
       propagates?: boolean; rupture?: number; ruptureType?: ActiveStatus['ruptureType']; ruptureRadius?: number;
       /** A relayed application cannot bounce between reflectors. */
       relayed?: boolean;
@@ -3912,6 +3925,7 @@ export class Actor {
       else if (dps > existing.dps) existing.crit = undefined;
       if (opts?.fromCurse) existing.fromCurse = true;
       if (opts?.propagates) existing.propagates = true;
+      if (opts?.propagates || opts?.finalBloomChance) existing.propagationArt = opts.propagationArt ?? existing.propagationArt;
       if (opts?.brood) existing.brood = opts.brood;
       if (opts?.leech) existing.leech = Math.max(existing.leech ?? 0, opts.leech);
       if (opts?.finalBloomChance) existing.finalBloomChance = Math.max(existing.finalBloomChance ?? 0, opts.finalBloomChance);
@@ -3926,6 +3940,7 @@ export class Actor {
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,
         power: power !== 1 ? power : undefined,
+        propagationArt: (opts?.propagates || opts?.finalBloomChance) ? opts.propagationArt : undefined,
         propagates: opts?.propagates || def.propagateOnDeath,
         rupture: opts?.rupture, ruptureFuse: opts?.ruptureFuse,
         ruptureType: opts?.ruptureType,
@@ -3964,6 +3979,7 @@ export class Actor {
       && (existing.dps !== previousDps || existing.stacks !== previousStacks || existing.remaining !== previousRemaining))
       existing.visualBasis = { life: this.life, duration: existing.remaining };
     if (existing && opts) {
+      if (opts.propagates || opts.finalBloomChance) existing.propagationArt = opts.propagationArt ?? existing.propagationArt;
       existing.propagates = existing.propagates || opts.propagates || def.propagateOnDeath;
       // Rupture payloads ADD (pumping the keg on its fixed fuse) rather than
       // max — hitting harder and hitting often both matter.
@@ -4348,6 +4364,7 @@ export class Actor {
   updateTimers(dt: number, chronoDt = dt,
     onDotTick?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => void,
     shareDot?: (status: ActiveStatus, amount: number, type: DamageType | 'untyped') => number,
+    onSupportTransfer?: SupportTransfer,
   ): Partial<Record<DamageType | 'untyped', number>> | null {
     tickProcCues(this, chronoDt);
     tickRestoreGains(this, chronoDt);
@@ -4603,10 +4620,10 @@ export class Actor {
     if (this.evadeWindow > 0) this.evadeWindow -= dt;
 
     // Charge personalities: decay clocks, drains, per-second taps.
-    this.updateCharges(dt);
+    this.updateCharges(dt,onSupportTransfer);
 
     // Resource pumps: every engaged skill's conduits, innate + grafted.
-    this.updateConduits(dt);
+    this.updateConduits(dt,onSupportTransfer);
 
     // Buffs
     for (const [id, buff] of this.buffs) {
@@ -5942,3 +5959,6 @@ const CONDUIT_POOLS: Record<ConduitPool, {
     },
   },
 };
+
+/** The world owns the simulation clock used by presentation and co-op. */
+type SupportTransfer = (inst: SkillInstance, id: string, stat: string) => void;
