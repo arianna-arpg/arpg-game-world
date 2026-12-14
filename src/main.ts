@@ -141,6 +141,7 @@ import {
   loadAccount, loadAccountAsync, loadSettings, loadSettingsAsync,
   saveAccount, saveAccountDurable, saveSettings, resetAccount,
   saveSuppressed, suppressSaves, flushPendingDiskSaves,
+  flushBrowserStorageSync, resetDiskEndpointProbe,
 } from './meta/persistence';
 import {
   applySavedCharacter, clearCharacter, loadCharacter, loadCharacterAsync,
@@ -185,6 +186,7 @@ let followingErrors = 0;
 const currentReport = () => window.__hwCrash.format(crashFatal!, crashRing, frozenScene, frozenDevice);
 function reportFatal(err: unknown, kind: string, source?: string): void {
   const recorder = window.__hwCrash;
+  if (kind === 'uncaught error' && recorder.ignore(err)) return;
   const entry = recorder.entry(kind, err, source);
   if (crashFatal) {
     // Bound archive writes during an error storm and keep the original scene.
@@ -216,7 +218,7 @@ function reportFatal(err: unknown, kind: string, source?: string): void {
 window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
 window.onerror = (msg, src, line, col, err): void => {
-  if (!err && typeof msg === 'string' && /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/i.test(msg)) return;
+  if (window.__hwCrash.ignore(msg, err)) return;
   reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`);
 };
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };
@@ -505,6 +507,11 @@ const ui = new UI(
   () => leaveCoop(),        // tear down a co-op session → back to the menu
 );
 const hudHoverHit: { world: World; target: HotbarHoverTarget } = { world, target: null! };
+let lastElemTestX = NaN;
+let lastElemTestY = NaN;
+let lastElemTestAt = -Infinity;
+let lastElemTestUiMask = -1;
+let lastElemIsCanvas = false;
 const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   // The title has a world and a live canvas before a hero owns any HUD.
   if (!running || !world.localSeat || loadingScreen.active) return null;
@@ -515,8 +522,28 @@ const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   if (!target || document.body.classList.contains('dnd-active')) return null;
   // A direct pointer event on #game already hit-tested the canvas; re-check DOM
   // occlusion only while a stationary cursor sits under open UI surfaces.
-  if (!trustedCanvasHit && (ui.uiBlocking() || dialogue.open) && document.elementFromPoint(x, y) !== canvas) {
-    return null;
+  const uiMask = (ui.uiBlocking() ? 1 : 0) | (dialogue.open ? 2 : 0);
+  if (!trustedCanvasHit && uiMask !== 0) {
+    const nowMs = performance.now();
+    if (
+      x !== lastElemTestX
+      || y !== lastElemTestY
+      || uiMask !== lastElemTestUiMask
+      || nowMs - lastElemTestAt >= 100
+    ) {
+      lastElemTestX = x;
+      lastElemTestY = y;
+      lastElemTestAt = nowMs;
+      lastElemTestUiMask = uiMask;
+      lastElemIsCanvas = document.elementFromPoint(x, y) === canvas;
+    }
+    if (!lastElemIsCanvas) return null;
+  } else if (trustedCanvasHit) {
+    lastElemTestX = x;
+    lastElemTestY = y;
+    lastElemTestAt = performance.now();
+    lastElemTestUiMask = uiMask;
+    lastElemIsCanvas = true;
   }
   hudHoverHit.world = world;
   hudHoverHit.target = target;
@@ -783,6 +810,11 @@ ui.onSaveExit = async destination => {
   // Capture before teardown: a co-op shell, scene, or dead run owns no live
   // character save. Keep the same host/scene guards as the unload writer.
   if (saveSuppressed()) throw new Error('Saving is unavailable after a game error. Restart to resume your last good save.');
+  resetDiskEndpointProbe();
+  idleSavePending = false;
+  idleAccountSavePending = false;
+  world.accountDirty = false;
+  world.accountTelemetryDirty = false;
   if (running && net.isHost && !world.gameOver && !world.scene) {
     world.invalidateZonesSaveMemo();
     persistRun(account, world);
@@ -790,6 +822,7 @@ ui.onSaveExit = async destination => {
   } else {
     saveAccount(account);
   }
+  flushBrowserStorageSync();
   running = false; // no later simulation/autosave can race this chosen exit
   await flushPendingDiskSaves(); // roster Continue reads disk first, even without closing the app
   toStartMenu();
@@ -973,8 +1006,9 @@ document.title = GAME_TITLE; // the one constant names every surface
 
 window.__game = {
   world: () => world, ui, ai: updateAI, renderer,
-  account: () => account, saveAccount: () => saveAccount(account),
-  save: () => persistRun(account, world),
+  account: () => account,
+  saveAccount: () => { resetDiskEndpointProbe(); saveAccount(account); flushBrowserStorageSync(); },
+  save: () => { resetDiskEndpointProbe(); persistRun(account, world); flushBrowserStorageSync(); },
   settings: () => settings, saveSettings: () => saveSettings(settings),
   addAlly: () => spawnCoopAlly(),
   net: () => net,
@@ -1093,10 +1127,10 @@ window.__game = {
 // THE WORKSHOP (meta/workshop.ts): graft dev-authored entities from the
 // localStorage mirror into the live registries BEFORE the content sweep, so
 // a custom def answers to the exact same boot lint as shipped content.
-loadWorkshopSync();
+const hasLocalWorkshop = loadWorkshopSync();
 // THE ATLAS (meta/atlas.ts): the Map Forge's authored maps, grafted the same
 // way — before the sweep, so a custom map answers to the same boot lint.
-loadAtlasSync();
+const hasLocalAtlas = loadAtlasSync();
 
 // DEV: the tabbed dev panel (config.ts DEV.panel). Off (0) = no-op. Runtime
 // opt-ins beside the source flag — `?dev` on the URL or localStorage
@@ -1122,9 +1156,17 @@ const runBootValidateNow = (): void => {
   }
   validateContent();
 };
+const shouldValidateAtBoot = import.meta.env.DEV
+  || !!DEV.panel
+  || devPanelOptIn
+  || !!DEV.passiveTreeEditor
+  || !!DEV.entityForge
+  || !!DEV.mapForge
+  || hasLocalWorkshop
+  || hasLocalAtlas;
 if (DEV.panel || urlHasDev) {
   validateContent();
-} else {
+} else if (shouldValidateAtBoot) {
   const win = window as Window & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
     cancelIdleCallback?: (id: number) => void;
@@ -2286,12 +2328,6 @@ function tick(now: number): void {
           world.boroughArmRequested = false;
           if (!ui.boroughOpen) ui.showBorough(world.boroughArmFolkId);
         }
-        // The run wrote an ACCOUNT-scoped unlock (a vocation grant) — persist it
-        // now, so closing the game without dying can't lose it.
-        if (world.accountDirty) {
-          world.accountDirty = false;
-          saveAccount(account);
-        }
         // THE STORY CARD (engine/scenes.ts): the DOM shows whatever card the
         // scene director holds pending, and the continue ACKS back into the
         // engine — the DOM is a window on engine state, never the state.
@@ -2320,7 +2356,9 @@ function tick(now: number): void {
         frameDialogueAvail = computeDialogueAvailable();
         const perfRenT0 = performance.now();
         trail.phase = 'render';
-        renderer.render(world);
+        if (directorHold || director || !ui.isWorldCanvasOccluded() || !renderer.hasRenderedWorld(world)) {
+          renderer.render(world);
+        }
         trail.phase = 'network broadcast';
         const perfRenderMs = performance.now() - perfRenT0;
         perfPush(frameGapMs, perfRenT0 - perfSimT0, perfRenderMs);
@@ -2400,8 +2438,13 @@ function tick(now: number): void {
  *  Runtimes without rIC keep the synchronous beat byte-for-byte; probes and
  *  the sim harness drive persistRun directly and never see this seam. */
 let idleSavePending = false;
+let idleAccountSavePending = false;
+let accountTelemetryTimer = 15;
 function idleAutosave(): void {
   if (typeof window.requestIdleCallback !== 'function') {
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    accountTelemetryTimer = 15;
     persistRun(account, world);
     persistCouchGuests();
     return;
@@ -2412,9 +2455,25 @@ function idleAutosave(): void {
   window.requestIdleCallback(() => {
     idleSavePending = false;
     if (!running || world !== w || world.gameOver || world.scene) return;
-    persistRun(account, world);
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    accountTelemetryTimer = 15;
+    persistRun(account, world, { deferLocalStorage: true });
     persistCouchGuests();
   }, { timeout: 500 });
+}
+
+function idleAccountSave(): void {
+  if (typeof window.requestIdleCallback !== 'function') {
+    saveAccount(account, { skipIfUnchanged: true });
+    return;
+  }
+  if (idleAccountSavePending || idleSavePending) return;
+  idleAccountSavePending = true;
+  window.requestIdleCallback(() => {
+    idleAccountSavePending = false;
+    saveAccount(account, { skipIfUnchanged: true, deferLocalStorage: true });
+  }, { timeout: 400 });
 }
 
 /** Host-only end-of-frame work: live panels, autosave, and the permadeath/death
@@ -2450,6 +2509,20 @@ function hostTail(dt: number): void {
     liveRefreshGuard.refreshLivePanels(ui, world);
   }
 
+  if (world.accountDirty) {
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    accountTelemetryTimer = 15;
+    idleAccountSave();
+  } else if (!world.gameOver && world.accountTelemetryDirty) {
+    accountTelemetryTimer -= dt;
+    if (accountTelemetryTimer <= 0) {
+      world.accountTelemetryDirty = false;
+      accountTelemetryTimer = 15;
+      idleAccountSave();
+    }
+  }
+
   // Autosave the in-progress character periodically (cheap; survives a crash
   // or an abrupt close). Skipped once dead (the run save is wiped on death).
   // persistRun routes the write to the character's slot (run vs roster vessel)
@@ -2462,12 +2535,23 @@ function hostTail(dt: number): void {
     if (autosaveTimer <= 0) { autosaveTimer = 20; idleAutosave(); }
   }
 
-  // The sim mutated character save-state OUTSIDE the autosave cadence — a mode
-  // respawn banked a death (corpse/stage/strip), an own-ring corpse was
-  // reclaimed. Persist immediately: the same promptness accountDirty gets.
+  // The sim mutated character save-state OUTSIDE the autosave cadence. Urgent
+  // lifecycle turns (mode respawn/fall, own-ring corpse, tutorial wake) persist
+  // synchronously; mid-combat/UI dirty flags coalesce through idleAutosave so
+  // bounty kills or harvest nodes never freeze a combat frame.
   if (world.charDirty) {
+    const urgent = world.charSaveUrgent;
     world.charDirty = false;
-    persistRun(account, world);
+    world.charSaveUrgent = false;
+    if (urgent) {
+      world.accountDirty = false;
+      world.accountTelemetryDirty = false;
+      accountTelemetryTimer = 15;
+      persistRun(account, world);
+    } else if (!world.gameOver && !world.scene) {
+      autosaveTimer = 20;
+      idleAutosave();
+    }
   }
   // A couch guest's vessel banked something (the guest covenant on a wipe,
   // a meta mutation) — persist it with charDirty's promptness.
@@ -2480,9 +2564,13 @@ function hostTail(dt: number): void {
   // vessel persists; only a deliberate roster deletion ever discards it).
   if (world.menuExitRequested) {
     world.menuExitRequested = false;
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
     // A mid-scene exit is an ABANDON, not a save-and-quit: nothing persists,
     // and the next New Game re-launches the scene from its first card.
     if (!world.scene) { persistRun(account, world); persistCouchGuests(); }
+    else saveAccount(account, { skipIfUnchanged: true });
+    flushBrowserStorageSync();
     toStartMenu();
   }
 
@@ -2650,7 +2738,9 @@ function clientApplyAndRender(dt: number): void {
   pollCaravanReturn();
   feedRendererAim();
   trail.phase = 'client render';
-  renderer.render(world);
+  if (directorHold || director || !ui.isWorldCanvasOccluded() || !renderer.hasRenderedWorld(world)) {
+    renderer.render(world);
+  }
 }
 
 /** CLIENT: position the OWN hero by PREDICTION instead of snapshot interpolation —
@@ -2951,6 +3041,13 @@ function resetToLocal(): void {
  *  under the player must say so — an unexplained menu reads as a crash). */
 function toStartMenu(notice?: string): void {
   loadingScreen.close();
+  if (world.accountDirty || world.accountTelemetryDirty || idleAccountSavePending) {
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    idleAccountSavePending = false;
+    saveAccount(account, { skipIfUnchanged: true });
+  }
+  flushBrowserStorageSync();
   // A HOST SAYS GOODBYE FIRST — and says it HERE rather than in leaveCoop, so
   // that every road to the menu carries it (the Leave button, "Save & Main
   // Menu", any future exit), never just the one that remembered. The ordering is
@@ -2996,15 +3093,49 @@ function onHostGone(reason: string): void {
 // so a short debounce keeps it to one beacon.
 let lastQuitFlush = -Infinity;
 function quitFlush(): void {
+  flushBrowserStorageSync();
   // A quit mid-SCENE writes nothing: the tutorial is not a run (the account's
   // begun-key already re-arms it; a stale pre-scene save must not be minted).
-  if (!running || world.gameOver || !net.isHost || world.scene) return;
+  if (!running || world.gameOver || !net.isHost || world.scene) {
+    if (idleAccountSavePending || world.accountDirty || world.accountTelemetryDirty) {
+      idleAccountSavePending = false;
+      world.accountDirty = false;
+      world.accountTelemetryDirty = false;
+      saveAccountDurable(account);
+      flushBrowserStorageSync();
+    }
+    return;
+  }
   const now = performance.now();
   if (now - lastQuitFlush < 1000) return;
   lastQuitFlush = now;
+  idleSavePending = false;
+  idleAccountSavePending = false;
+  world.accountDirty = false;
+  world.accountTelemetryDirty = false;
   persistRunDurable(account, world);
   persistCouchGuests(true); // guest vessels ride the same closing beacon
+  flushBrowserStorageSync();
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  if (running && net.isHost && !world.gameOver && !world.scene && (idleSavePending || world.charDirty)) {
+    idleSavePending = false;
+    idleAccountSavePending = false;
+    world.charDirty = false;
+    world.charSaveUrgent = false;
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    persistRun(account, world);
+    persistCouchGuests();
+  } else if (idleAccountSavePending || world.accountDirty || world.accountTelemetryDirty) {
+    idleAccountSavePending = false;
+    world.accountDirty = false;
+    world.accountTelemetryDirty = false;
+    saveAccount(account, { skipIfUnchanged: true });
+  }
+  flushBrowserStorageSync();
+});
 window.addEventListener('pagehide', quitFlush);
 window.addEventListener('beforeunload', quitFlush);
 requestAnimationFrame(frame);

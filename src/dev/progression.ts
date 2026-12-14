@@ -2,6 +2,7 @@ import type { World } from '../engine/world';
 import type { Account } from '../meta/account';
 import { CONTAINER_DEFS, RELIQUARY_ID } from '../data/containers';
 import { FOUNDATIONAL_ART_GOALS } from '../data/foundationalArts';
+import { STAR_ASTROLABE_CFG } from '../data/passiveRingRotation';
 import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { RELIQUARY_CFG } from '../data/reliquary';
 import { memoryCatalog, memoryKey, type MemoryCandidate } from '../meta/memoryUnlocks';
@@ -46,6 +47,25 @@ export function devProgressionCatalog(): DevProgressionDef[] {
       group: 'Account milestones', core: true, description: `${r.message} Return to town to refresh its residents. Quest rewards remain unclaimed.`,
       ledger: { [r.ledger]: 1 }, features: r.features });
   }
+  if (STAR_ASTROLABE_CFG.enabled) {
+    const unlock = UNLOCK_CATALOG.find(u => u.kind === 'feature' && u.payload.flag === STAR_ASTROLABE_CFG.feature);
+    if (unlock) rows.push({
+      id: `feature:${STAR_ASTROLABE_CFG.feature}`,
+      label: unlock.label,
+      group: 'Account milestones',
+      core: true,
+      description: unlock.description,
+      features: [STAR_ASTROLABE_CFG.feature],
+    });
+  }
+  rows.push({
+    id: 'foundational:repertoire',
+    label: "Wayfarer's Repertoire (all 24 Foundational Arts)",
+    group: 'Account milestones',
+    core: true,
+    description: 'Unlock all 24 early-journey Foundational Arts permanently without fabricating combat or quest ledger counters.',
+    foundationalSkills: FOUNDATIONAL_ART_GOALS.map(g => g.skillId),
+  });
   for (const feature of [TRAINING_YARD.feature]) {
     const unlock = UNLOCK_CATALOG.find(u => u.kind === 'feature' && u.payload.flag === feature);
     if (unlock) rows.push({ id: `feature:${feature}`, label: unlock.label, group: 'Town services',
@@ -64,14 +84,6 @@ export function devProgressionCatalog(): DevProgressionDef[] {
   rows.push({ id: 'reliquary:attunement', label: 'Reliquary Empowerment lesson', group: 'Containers',
     description: 'Expose the ordinary empowerment investments in the Vault; no ranks or currency are granted.',
     requires: [containerId(RELIQUARY_ID, 0)], ledger: { [RELIQUARY_CFG.attunement]: 1 } });
-  rows.push({
-    id: 'foundational:repertoire',
-    label: "Wayfarer's Repertoire (all 24 Foundational Arts)",
-    group: 'Account milestones',
-    core: true,
-    description: 'Unlock all 24 early-journey Foundational Arts permanently without fabricating combat or quest ledger counters.',
-    foundationalSkills: FOUNDATIONAL_ART_GOALS.map(g => g.skillId),
-  });
   for (const memory of memoryCatalog()) rows.push({
     id: `memory:${memoryKey(memory.kind, memory.id)}`, label: memory.name, group: 'Memory awakenings',
     description: `Discover and awaken this ${memory.kind} for the account, including its configured secondary mechanics. Does not create an item or grant levels.`,

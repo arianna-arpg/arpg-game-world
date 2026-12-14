@@ -155,7 +155,7 @@ import { erraticTurn, spinOffset, weaveOffset, weaveVel } from './flight';
 import { FOURTH_WALL_CFG, type ViewRect, type FrameEdge, caromMagnetDir, fallbackRect, frameReflect, rectCenter } from './fourthwall';
 import { supportFamily } from './supportCensus';
 import { triggerBankThreshold, overchargeStageCap, channelSpoolBank, gatheredCast, canPlantSkillTotem, echoableSkill, echoCapacity, strikeEchoFlights, constructCapacity, graftConstructBaseCap } from './supportBanks';
-import { mod, type AttributeId, type Attributes, type ConditionId, type DamageType, type Modifier, type SkillTag } from './stats';
+import { markImmutableTagSet, mod, withExtraSkillTag, withExtraSkillTags, type AttributeId, type Attributes, type ConditionId, type DamageType, type Modifier, type SkillTag } from './stats';
 import { baselineStatusDps, bankFracOf, STATUS_DEFS, tuneAilmentChance, statusRuptureRadius, releasesOnEnd, isLodgedBank, activeAffliction, transferableStatus, type ActiveStatus } from './status';
 import { statusReleaseFlash, type StatusRelease } from './statusRelease';
 import { REACTIVE_CUE_CFG } from '../data/combatReadability';
@@ -168,7 +168,7 @@ import { TOWN_PORTAL_CFG } from '../data/townportals';
 import { readTownPortals, type TownPortal, type TownPortalView } from './townportal';
 import { ProjectileArts, type ProjectileOrbit } from './projectileArts';
 import { satelliteItemCount } from './satelliteSpec';
-import { applyConversion, applyDot, applyHit, landLifeDamage, landTypedDamage, mitigateTyped, resistValue, rollSkillDamage, skillCostFlatBonus, skillDamageBands, type DamagePacket } from './damage';
+import { applyConversion, applyDot, applyHit, landLifeDamage, landTypedDamage, mitigateTyped, resistValue, rollSkillDamage, skillCostFlatBonus, skillDamageBands, TAG_SET_BY_DAMAGE_TYPE, type DamagePacket } from './damage';
 import { ParryDamageWindow, parryCounter, type ParryDamage } from './parry';
 import { HIVECALL, hivecallNode, hivecallState, hivecallRescueFactor, hivecallFormDamage } from './hivecall';
 import { SEG_CFG, bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, tickSegFlash, woundCount, type SegBody } from './segments';
@@ -275,7 +275,7 @@ import { openRealms, realmOf, realmOpen, type PassiveRealmDef } from '../data/pa
 import { VOCATIONS, VOCATION_CFG, vocationDiscoveryKey, vocationLedgerKey, vocationRootId, vocationStepKey, type VocationSiteFilter } from '../data/vocations';
 import { ATTUNEMENT_LIST, TERRAFORM_LIST, attuneStat, terraformFxStat, terraformStat } from '../data/attunements';
 import { PROC_LIST, PROCS, procStat, procPowerStat, scaleProcEffect, PROC_RIDER_LIST, procRiderStat, type ProcCastSpec, type ProcDef } from '../data/procs';
-import { isEliteTarget, VICTIM_CONDITIONS, VICTIM_HOOKS, victimScopeArmed, victimTags } from './victim'; // THE VICTIM SCOPE
+import { isEliteTarget, VICTIM_CONDITIONS, VICTIM_HOOKS, victimScopeArmed, victimTagsFor } from './victim'; // THE VICTIM SCOPE
 import { DERIVED_GAUGES, GAUGE_CFG } from './gauges'; // DERIVED GAUGES
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
 import { instanceInvocation, runeForCast, makeInvocationPayload } from './invocation';
@@ -533,7 +533,7 @@ import { buildZoneSpans, type SpanField } from './spans';
 import { buildZoneFlux, CONJURE_CFG, ConjuredGround, FLUX_CFG, type ConjureGrant, type FluxField } from './flux';
 import { CONJURE_RIDERS } from '../data/conjury';
 import { traversalDef, type TraversalCapture, type TraversalState } from './traversal';
-import { affordTravel, castGridRay, castRay, LOS_CFG, type RayElev } from './los';
+import { affordTravel, castGridRay, castRay, castRayBlocked, LOS_CFG, type RayElev } from './los';
 import { coordDist, type MapCoord } from '../world/coords';
 import { FORECHART_CFG, forechartSource, zonesWithin } from '../world/forechart';
 import { OMEN_CFG, collectOmens, omenLine, omenReach, type Omen } from '../world/omens';
@@ -956,13 +956,15 @@ const PROJ_CHILD_DEPTH_MAX = 2;
  *  keeps the RNG stream it always had. */
 const STATUS_IDS = Object.keys(STATUS_DEFS);
 
-const PYRE_TETHER_TAGS = new Set<SkillTag>(['minion', 'fire']);
-const COLD_AOE_TAGS = new Set<SkillTag>(['cold', 'aoe']);
-const WINDBURN_TAGS = new Set<SkillTag>(['fire', 'cold', 'projectile']);
-const LIGHTNING_SINGLE_TAGS = new Set<SkillTag>(['lightning']);
-const MINION_CHAOS_AOE_TAGS = new Set<SkillTag>(['minion', 'chaos', 'aoe']);
-const PHYSICAL_MELEE_TAGS = new Set<SkillTag>(['physical', 'melee']);
-const FIRE_AOE_TAGS = new Set<SkillTag>(['fire', 'aoe']);
+const PYRE_TETHER_TAGS = markImmutableTagSet(new Set<SkillTag>(['minion', 'fire']));
+const COLD_AOE_TAGS = markImmutableTagSet(new Set<SkillTag>(['cold', 'aoe']));
+const WINDBURN_TAGS = markImmutableTagSet(new Set<SkillTag>(['fire', 'cold', 'projectile']));
+const LIGHTNING_SINGLE_TAGS = markImmutableTagSet(new Set<SkillTag>(['lightning']));
+const MINION_CHAOS_AOE_TAGS = markImmutableTagSet(new Set<SkillTag>(['minion', 'chaos', 'aoe']));
+const PHYSICAL_MELEE_TAGS = markImmutableTagSet(new Set<SkillTag>(['physical', 'melee']));
+const FIRE_AOE_TAGS = markImmutableTagSet(new Set<SkillTag>(['fire', 'aoe']));
+const TELLURIC_ONLY_TAGS = markImmutableTagSet(new Set<SkillTag>(['telluric']));
+const TELLURIC_LIGHTNING_PHYS_AOE_TAGS = markImmutableTagSet(new Set<SkillTag>(['telluric', 'lightning', 'physical', 'aoe']));
 
 /** Normalize a TargetingSpec.requiresStatus (string | string[]) to a list. */
 function statusReqs(req: string | string[] | undefined): string[] | null {
@@ -4224,6 +4226,9 @@ export class World {
    *  this, so quitting without dying can't lose the unlock. World stays
    *  persistence-free (it can't import the save layer); main.ts owns disk. */
   accountDirty = false;
+  /** Throttled telemetry-only dirty flag (combat deed accumulators): flushed on
+   *  idle cadence / character saves / tab hide / exit rather than every hit. */
+  accountTelemetryDirty = false;
   /** The player closed the vocation menu without choosing — stop re-offering
    *  until they step away from the giver (cleared when the dwell breaks). */
   private vocationOfferDeclined = false;
@@ -4322,6 +4327,7 @@ export class World {
   private occDoodadIdx = new DiscIndex<Doodad>();
   private solidDoodadBuildScratch: Doodad[] = [];
   private occDoodadBuildScratch: Doodad[] = [];
+  private doorDoodads: Doodad[] = [];
   private doodadIdxArr: Doodad[] | null = null;
   private doodadIdxLen = -1;
   private doodadIdxRev = -1;
@@ -4630,6 +4636,9 @@ export class World {
    *  respawn, an own-ring corpse reclaim) — main.ts persists promptly, the same
    *  contract accountDirty keeps for account writes. */
   charDirty = false;
+  /** True only for lifecycle transitions (mode respawn/fall, own-ring corpse,
+   *  prologue home arrival) that must persist synchronously on this frame. */
+  charSaveUrgent = false;
   /** A roster-saved character asked to leave for the main menu (the pause
    *  menu's Save & Main Menu — their "End Run"). main.ts saves + exits. */
   menuExitRequested = false;
@@ -6160,7 +6169,9 @@ export class World {
     };
   }
   private recordDeed(event: DeedEvent): void {
-    if (this.metaProgressionActive() && this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountDirty = true;
+    if (this.metaProgressionActive() && this.combatDeeds.record(this.account.ledger, event, this.time)) {
+      this.accountTelemetryDirty = true;
+    }
   }
   private deedEnemy(a: Actor): boolean {
     return a.team === 'enemy' && !a.passive && !a.noBounty && !a.invulnerable
@@ -6394,6 +6405,7 @@ export class World {
       this.meta.modeStage = Math.min(this.meta.modeStage + 1, this.modeDef().stages.length - 1);
     }
     this.charDirty = true;
+    this.charSaveUrgent = true;
     // 6.5. THE GUEST COVENANT: every couch vessel at the wipe pays its own
     //      way (corpse + strip + stage) — the account-level writes above are
     //      never repeated (one account, one payment).
@@ -6459,6 +6471,7 @@ export class World {
       s.actor.fillResources();
     }
     this.charDirty = true;
+    this.charSaveUrgent = true;
     this.events.emit('player/modeDeath', { stage: stage.id, earned: 0 });
     // 7. The run is over — 'fall', so main.ts's epilogue keeps the vessel.
     this.onRunEnded('fall');
@@ -6607,7 +6620,7 @@ export class World {
     const ring = own ? this.charDeaths : this.account.deaths;
     ring.push(rec);
     while (ring.length > MAX_DEATH_RECORDS) ring.shift();
-    if (own) this.charDirty = true; // rides the character save, not the account
+    if (own) { this.charDirty = true; this.charSaveUrgent = true; } // rides the character save, not the account
   }
 
   /** A couch GUEST's corpse — same capture as recordDeath, routed by the
@@ -18885,7 +18898,7 @@ export class World {
       enemies.push({
         defId: a.defId, level: a.level, x: a.pos.x, y: a.pos.y,
         life: a.life, faction: a.faction, rarity: a.rarity, tag: a.tag,
-        ...(a.magicPack ? { magicPack: JSON.parse(JSON.stringify(a.magicPack)) as MagicPackState } : {}),
+        ...(a.magicPack ? { magicPack: structuredClone(a.magicPack) } : {}),
         ...(a.eliteAffixes !== undefined
           ? { eliteAffixes: [...a.eliteAffixes] }
           : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
@@ -19091,9 +19104,8 @@ export class World {
   /** Invoked by the utility skill's effect, after its ordinary cast completes. */
   private openTownPortal(seat: Seat, aim: Vec2): void {
     if (this.townPortalRefusal(seat)) return;
-    const origin = this.serializeWorldState().player;
+    const origin = this.serializePlayerSpot(false);
     if (!origin) return;
-    delete origin.vitals; // travelling never rolls back healing, costs or damage
     const at = seat.actor.pos;
     if (origin.cave) { origin.cave.x = at.x; origin.cave.y = at.y; }
     else { origin.x = at.x; origin.y = at.y; }
@@ -19358,6 +19370,53 @@ export class World {
     };
   }
 
+  /** Extract the hero's surface/cave anchor + optional vitals without
+   *  serializing the zone graph or zone memory (used by both openTownPortal
+   *  and serializeWorldState, keeping key order 100% identical). */
+  private serializePlayerSpot(includeVitals = true): WorldStateSave['player'] {
+    // The player's SPOT: the on-graph zone underfoot, or — underground — the
+    // ladder's surface anchor at the mouth we'd climb out to. Off-graph
+    // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
+    // the resume degrades to the town wake, never a dangling id.
+    const outermost = this.caveStack[0] ?? this.caveReturn;
+    const spotZone = this.zoneMap[this.zone.id] ? this.zone.id
+      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
+    const spotPos = this.zoneMap[this.zone.id] ? this.player.pos
+      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
+    if (!spotZone || !spotPos) return undefined;
+    const spotEntryFrom = this.zoneMap[this.zone.id] ? this.entryFrom : outermost?.entryFrom;
+    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
+    const laddered = !!this.caveMap[this.zone.id]
+      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
+      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
+        && typeof r.seed === 'number' && Number.isFinite(r.seed));
+    const p = this.player;
+    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    return {
+      zoneId: spotZone, x: spotPos.x, y: spotPos.y,
+      ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
+      ...(includeVitals ? {
+        vitals: {
+          life: vfrac(p.life, p.maxLife()),
+          mana: vfrac(p.mana, p.maxMana()),
+          es: vfrac(p.es, p.maxEs()),
+        },
+      } : {}),
+      ...(laddered ? {
+        cave: {
+          zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
+          rungs: ladderRungs.map(r => ({
+            zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
+            ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
+            kind: r.kind!, seed: r.seed!,
+            ...(r.underSpan ? { underSpan: r.underSpan } : {}),
+            ...(r.tier ? { tier: r.tier } : {}),
+          })),
+        },
+      } : {}),
+    };
+  }
+
   serializeWorldState(): WorldStateSave {
     // Snapshot the overlays FIRST: their bags carry the ownedZones claims
     // (world/overlay.ts convention) that decide which event ground rides.
@@ -19386,7 +19445,7 @@ export class World {
           // THE ONE TRUE ROW SERIALIZER — the memo layers cache only this
           // lane's output; no second derivation of the same bytes exists.
           this.zonesSaveRowDerives++;
-          const clone = JSON.parse(JSON.stringify(z)) as ZoneDef;
+          const clone = structuredClone(z);
           delete clone.exitBoundaries; // transient — re-derived every zone load
           delete clone.exitRoads;      // transient — the road annotation rides the same seam
           delete clone.exitMelds;      // transient — the meld annotation rides the same seam
@@ -19419,10 +19478,10 @@ export class World {
     // (puzzlesDone joined 2026-08-02: the capture took it, the schema and
     // the adopt read it, but this writer dropped it — solved riddles died
     // with the session. The writer audit's one finding, folded.)
-    const memoRowOf = (zoneId: string, m: ZoneMemory): SavedZoneMemory => ({
+    const memoRowOf = (zoneId: string, m: ZoneMemory, cloneContents = true): SavedZoneMemory => ({
       zoneId, seed: m.seed, savedAt: m.savedAt,
-      ...(m.contents ? { contents: structuredClone(m.contents) } : {}),
-      enemies: m.enemies.map(e => ({ ...e })),
+      ...(m.contents ? { contents: cloneContents ? structuredClone(m.contents) : m.contents } : {}),
+      enemies: cloneContents ? m.enemies.map(e => ({ ...e })) : m.enemies,
       ...(m.doorState ? { doorState: { ...m.doorState } } : {}),
       ...(m.hollows ? { hollows: [...m.hollows] } : {}),
       ...(m.annexOpen ? { annexOpen: [...m.annexOpen] } : {}),
@@ -19470,7 +19529,7 @@ export class World {
     }
     const live = this.zoneMemorySnapshot();
     if (live) {
-      const saved = memoRowOf(this.zone.id, live);
+      const saved = memoRowOf(this.zone.id, live, false);
       memory.push(saved);
       memParts.push(JSON.stringify(saved));
     }
@@ -19479,32 +19538,7 @@ export class World {
     // for plain JSON data — the zones lane's proven law; RIG H pins the
     // spliced bytes against a memo-less stringify through every event class.
     this.memorySaveMemo = { arr: memory, json: '[' + memParts.join(',') + ']' };
-    // The player's SPOT: the on-graph zone underfoot, or — underground — the
-    // ladder's surface anchor at the mouth we'd climb out to. Off-graph
-    // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
-    // the resume degrades to the town wake, never a dangling id.
-    const outermost = this.caveStack[0] ?? this.caveReturn;
-    const spotZone = this.zoneMap[this.zone.id] ? this.zone.id
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
-    const spotPos = this.zoneMap[this.zone.id] ? this.player.pos
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
-    const spotEntryFrom = this.zoneMap[this.zone.id] ? this.entryFrom : outermost?.entryFrom;
-    // THE UNDERGROUND LADDER (resume policy 'exact'): when the save catches
-    // us inside a caveMap pocket whose WHOLE descent is re-mintable — every
-    // rung a registered sidezone mouth carrying its mint seed (pitfalls, the
-    // Descent, realm arenas and the Wraithsail's decks are not, and never
-    // persist) — the ladder rides beside the surface anchor. The anchor
-    // STAYS the written zoneId/x/y, so an old reader, the 'town' policy, or
-    // any wake that can't stand the ladder up degrades to today's mouth
-    // wake; with the ladder absent the player block is byte-identical to
-    // what it always was.
-    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
-    const laddered = spotZone !== null && !!this.caveMap[this.zone.id]
-      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
-      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
-        && typeof r.seed === 'number' && Number.isFinite(r.seed));
-    const p = this.player;
-    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    const playerSpot = this.serializePlayerSpot(true);
     return {
       schemaVersion: WORLD_SCHEMA_VERSION,
       odyssey: this.odyssey.snapshot(),
@@ -19522,30 +19556,7 @@ export class World {
         completed: [...this.completedQuests],
       },
       questImbues: structuredClone(this.questImbues),
-      ...(spotZone && spotPos ? {
-        player: {
-          zoneId: spotZone, x: spotPos.x, y: spotPos.y,
-          ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
-          vitals: {
-            life: vfrac(p.life, p.maxLife()),
-            mana: vfrac(p.mana, p.maxMana()),
-            es: vfrac(p.es, p.maxEs()),
-          },
-          ...(laddered ? {
-            cave: {
-              zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
-              rungs: ladderRungs.map(r => ({
-                zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
-                ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
-                kind: r.kind!, seed: r.seed!,
-                ...(r.underSpan ? { underSpan: r.underSpan } : {}),
-                // + the mouth's story (the arrivalStory law — absent = ground)
-                ...(r.tier ? { tier: r.tier } : {}),
-              })),
-            },
-          } : {}),
-        },
-      } : {}),
+      ...(playerSpot ? { player: playerSpot } : {}),
       overlays,
       // THE MUSTER-ROLL LAW: locked officer sheets ride the save verbatim —
       // EMPTY sheets included (sold out must stay sold out). A sheet whose
@@ -19569,7 +19580,7 @@ export class World {
           ...(this.bountyRewards.length ? {
             rewards: this.bountyRewards.map(r => ({
               id: r.id, boardId: r.boardId, sourceTitle: r.sourceTitle, kind: r.kind,
-              item: JSON.parse(JSON.stringify(r.item)) as ItemInstance,
+              item: structuredClone(r.item),
               ...(r.group ? { group: { ...r.group } } : {}),
             })),
           } : {}),
@@ -31519,7 +31530,7 @@ export class World {
       pos: vec(c.pos.x, c.pos.y), radius: 64,
       color: '#d8b048', life: 0.5, maxLife: 0.5,
     });
-    if (own) this.charDirty = true; // the ring rides the character save
+    if (own) { this.charDirty = true; this.charSaveUrgent = true; } // the ring rides the character save
     else saveAccount(this.account); // fire-and-forget OK: a lost reclaim self-heals (corpse re-spawns)
   }
 
@@ -50264,7 +50275,7 @@ export class World {
     // rides the roll's context as 'vs:' tags — folded only when something
     // the striker brings names one (null-cost for every uninvested body).
     const vs = victimScopeArmed(caster.sheet, extra)
-      ? victimTags(target, caster, { time: this.time }) : undefined;
+      ? victimTagsFor(target, caster, { time: this.time }, extra) : undefined;
     dmgMult *= this.cohortArts.power(caster, inst, target);
     const packet: DamagePacket = rollSkillDamage(caster, inst, flatBonus, vs, damageElement);
     // Matching typed hits benefit before ordinary hit effects add new stacks.
@@ -52641,7 +52652,7 @@ export class World {
     // a support, a passive, or an affix alike.
     const potencyFor = (sid: string): number => {
       const dt = STATUS_DEFS[sid]?.dotType;
-      return caster.sheet.get('statusMagnitude', dt && !tags.has(dt) ? new Set(tags).add(dt) : tags, extra);
+      return caster.sheet.get('statusMagnitude', dt ? withExtraSkillTag(tags, dt) : tags, extra);
     };
     // Investable STACK CAP: the applier's ailmentStacks (same dotType-tagged
     // query as potency, so "+2 chaos ailment stacks" is one tag filter away).
@@ -52649,7 +52660,7 @@ export class World {
       const sdef = STATUS_DEFS[sid];
       if (!sdef?.stacking) return 0;
       const dt = sdef.dotType;
-      return Math.round(caster.sheet.get('ailmentStacks', dt && !tags.has(dt) ? new Set(tags).add(dt) : tags, extra))
+      return Math.round(caster.sheet.get('ailmentStacks', dt ? withExtraSkillTag(tags, dt) : tags, extra))
         + (caster.sheet.get('dualAilmentApply', tags, extra) >= 0.5 ? 2 : 0);
     };
     // NEXT-HIT RIDERS (BuffEffect.nextHit): the bearer's loaded blows spend
@@ -52734,7 +52745,7 @@ export class World {
         // shrugs ignites; Purity of Elements shrugs the lot.
         const el = STATUS_DEFS[fx.status]?.element;
         const shrug = target.sheet.get('ailmentResist',
-          el ? new Set<SkillTag>([el]) : undefined);
+          el ? TAG_SET_BY_DAMAGE_TYPE[el] : undefined);
         if (shrug > 0 && chance(shrug)) {
           this.flashes.push(combatCueFlash(target.pos, 'resist', target.radius + 8, angleTo(target.pos, caster.pos), STATUS_DEFS[fx.status]?.color));
           continue;
@@ -61599,10 +61610,12 @@ export class World {
         // ANY party seat can push (a co-op remote hero opens a gate the host
         // never walked to). Per-door data may override the dwell time.
         let onDoor: Doodad | null = null; let onDoorHero: Actor | null = null; let doorD = Infinity;
+        const doorList = this.getDoorDoodads();
         for (const seat of this.seats) {
           const hero = seat.actor;
           if (hero.dead || hero.downed || hero.push || !this.seatIdle(seat)) continue;
-          for (const d of this.doodads) {
+          for (let di = 0; di < doorList.length; di++) {
+            const d = doorList[di];
             const dr = d.door;
             if (!dr || dr.open || dr.broken) continue;
             if (dr.mode !== 'dwell' && dr.mode !== 'both') continue;
@@ -61654,7 +61667,7 @@ export class World {
         for (const tw of this.trapworks) {
           const lt = tw.spec.trigger;
           if (lt.kind !== 'lever' || tw.state !== 'armed' || !lt.door) continue;
-          const ld = this.doodads.find(x => x.door?.id === lt.door);
+          const ld = doorList.find(x => x.door?.id === lt.door);
           const rec = ld?.door;
           if (!ld || !rec || rec.mode !== 'pull' || rec.open || rec.broken) { tw.pullStart = undefined; continue; }
           let puller: Actor | null = null; let pullD = Infinity;
@@ -61679,11 +61692,12 @@ export class World {
             this.springTrapwork(tw, puller);
           }
         }
-        if (this.time - this.doorRefusalAt > 2.5) {
+        if (this.time - this.doorRefusalAt > 2.5 && doorList.length > 0) {
           refuse: for (const seat of this.seats) {
             const hero = seat.actor;
             if (hero.dead || hero.downed) continue;
-            for (const d of this.doodads) {
+            for (let di = 0; di < doorList.length; di++) {
+              const d = doorList[di];
               const dr = d.door;
               if (!dr || dr.open || dr.broken || dr.mode !== 'switched') continue;
               if (dist(hero.pos, d.pos) > d.radius + hero.radius + DOOR_REACH) continue;
@@ -64739,7 +64753,7 @@ export class World {
    * the floor under each point.
    */
   lineOfSight(from: Vec2, to: Vec2, fromTier?: number, toTier?: number): boolean {
-    return castRay(this, from, to, 'sight', this.rayElev(from, to, fromTier, toTier)) === null;
+    return !castRayBlocked(this, from, to, 'sight', this.rayElev(from, to, fromTier, toTier));
   }
 
   /** THE WATCH FABRIC's drawn-read ray (render/vis/watchLayer.ts + the
@@ -64765,7 +64779,7 @@ export class World {
    * exemption, so the decision to fire and the flight itself always agree.
    */
   lineOfFire(from: Vec2, to: Vec2, story?: number): boolean {
-    return castRay(this, from, to, 'shot', this.shotElev(from, story)) === null;
+    return !castRayBlocked(this, from, to, 'shot', this.shotElev(from, story));
   }
 
   /** Clip a cast line at the first shot-blocker: the point just SHORT of the
@@ -74524,9 +74538,9 @@ export class World {
     for (let i = 0; i < alive.length; i++) {
       const a = alive[i];
       if (a.sheet.get('phasing') > 0) continue;
-      this.actorsNear(a.pos.x, a.pos.y, a.radius, cand);
-      for (const b of cand) {
-        if (b.gridSeq <= a.gridSeq) continue; // each pair once, sweep order
+      this.actorsNear(a.pos.x, a.pos.y, a.radius, cand, a.gridSeq);
+      for (let ci = 0; ci < cand.length; ci++) {
+        const b = cand[ci];
         if (b.dead || b.downed || World.isFlatBody(b) || b.leap) continue;
         // THE SOVEREIGNTY GATE (engine/tiers.ts sameStory): bodies on
         // different stories share a screen, never a shoulder — the lodger
@@ -74535,8 +74549,12 @@ export class World {
         // deck walker. (The reported "invisible wall": a culled other-story
         // body shouldering the hero.) Flat zones compare 0 with 0.
         if (!sameStory(a, b)) continue;
-        const d = dist(a.pos, b.pos);
         const minD = a.radius + b.radius;
+        const dx = b.pos.x - a.pos.x;
+        if (dx >= minD || dx <= -minD) continue;
+        const dy = b.pos.y - a.pos.y;
+        if (dy >= minD || dy <= -minD) continue;
+        const d = dist(a.pos, b.pos);
         if (d < minD && d > 0.01) {
           // A GRAB PAIR is one body for the shoulder pass (the grab
           // fabric): the seat deliberately overlaps its holder — parting
@@ -75917,7 +75935,7 @@ export class World {
    *  a slop-padded SUPERSET in build-order (see ActorGrid's determinism
    *  contract) — the caller applies its exact predicate, exactly as the
    *  full `this.actors` sweeps it replaces did. `out` is caller scratch. */
-  actorsNear(x: number, y: number, r: number, out: Actor[]): Actor[] {
+  private ensureActorGrid(): void {
     if (this.actorGridBuiltRev !== this.actorGridRev || this.actorGridBuiltFor !== this.actors || this.actorGridBuiltLen !== this.actors.length) {
       this.actorGrid.build(this.actors);
       const segs = this.gridSegmentedActors;
@@ -75930,7 +75948,13 @@ export class World {
       this.actorGridBuiltFor = this.actors;
       this.actorGridBuiltLen = this.actors.length;
     }
-    return this.actorGrid.near(x, y, r, out);
+  }
+
+  actorsNear(x: number, y: number, r: number, out: Actor[], minSeq?: number): Actor[] {
+    this.ensureActorGrid();
+    return minSeq !== undefined
+      ? this.actorGrid.nearAfter(x, y, r, minSeq, out)
+      : this.actorGrid.near(x, y, r, out);
   }
 
   /** Spatial candidates near (x, y, r) merged with any live hittable-segment
@@ -76006,6 +76030,11 @@ export class World {
     return this.occDoodadIdx.at(x, y);
   }
 
+  private getDoorDoodads(): readonly Doodad[] {
+    this.ensureDoodadIdx();
+    return this.doorDoodads;
+  }
+
   /** Rebuild the doodad index lazily when the list changed — the shared
    *  gate behind doodadsAt/doodadsNear (see the field doc). */
   private ensureDoodadIdx(): void {
@@ -76018,11 +76047,14 @@ export class World {
       // package, terraform, and snapshot-applied doodads all self-heal.
       const solids = this.solidDoodadBuildScratch;
       const occs = this.occDoodadBuildScratch;
+      const doors = this.doorDoodads;
       solids.length = 0;
       occs.length = 0;
+      doors.length = 0;
       for (let i = 0; i < this.doodads.length; i++) {
         const d = this.doodads[i];
         normalizeDoodadBound(d);
+        if (d.door !== undefined) doors.push(d);
         const r = doodadRuleOf(d.kind);
         if (!pitRegionOf(d) && (r.blocksMove || d.door !== undefined || d.kind === 'chasm')) {
           solids.push(d);
@@ -81545,15 +81577,14 @@ export class World {
 
       let vs: readonly SkillTag[] | undefined;
       if (vsArmed) {
-        const rawVs = victimTags(foe, caster, { time: this.time }) ?? [];
+        const rawVs = victimTagsFor(foe, caster, { time: this.time }, extraArr, 'poleStamped') ?? [];
         vs = foe === target && !rawVs.includes('vs:poleStamped') ? [...rawVs, 'vs:poleStamped'] : rawVs;
       }
       const pkt = rollSkillDamage(caster, inst, fbFlat, vs);
       for (const dt of Object.keys(pkt.amounts) as DamageType[]) {
         pkt.amounts[dt]! *= mult;
       }
-      pkt.tags.add('telluric');
-      if (burst) pkt.tags.add('aoe');
+      pkt.tags = burst ? withExtraSkillTags(pkt.tags, ['telluric', 'aoe']) : withExtraSkillTag(pkt.tags, 'telluric');
       pkt.sourceName = name;
       pkt.redirected = true;
       pkt.assaultGuaranteed = true;
@@ -81746,7 +81777,7 @@ export class World {
         const authEntry = A.actor.construct ? A : (B.actor.construct ? B : A);
         const owner = authEntry.applier;
         const inst = authEntry.inst;
-        const tags = inst ? skillContextTags(inst.def, grantedTags(inst)) : new Set<SkillTag>(['telluric']);
+        const tags = inst ? skillContextTags(inst.def, grantedTags(inst)) : TELLURIC_ONLY_TAGS;
         const extra = inst ? instanceMods(inst) : undefined;
         const rangeStat = Math.max(0.25, owner.sheet.get('telluricRange', tags, extra));
         if (rangeStat > 1 && inst) noteSupportStat(owner, inst, 'telluricRange', this.time, tags);
@@ -81832,24 +81863,25 @@ export class World {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
       if (dist(mid, foe.pos) - foe.radius > clashR || !this.lineOfFire(mid,foe.pos,tier)) continue;
 
-      const vs = vsArmed ? victimTags(foe, owner, { time: this.time }) : undefined;
+      const vs = vsArmed ? victimTagsFor(foe, owner, { time: this.time }, extraArr) : undefined;
       let pkt: DamagePacket;
       if (inst) {
         pkt = rollSkillDamage(owner, inst, fbFlat, vs);
         for (const dt of Object.keys(pkt.amounts) as DamageType[]) {
           pkt.amounts[dt]! *= mult;
         }
-        pkt.tags.add('telluric');
-        pkt.tags.add('aoe');
+        pkt.tags = withExtraSkillTags(pkt.tags, ['telluric', 'aoe']);
         pkt.sourceName = 'Flux Collapse';
         pkt.redirected = true;
         pkt.assaultGuaranteed = true;
       } else {
-        const fbTags = new Set<SkillTag>(['telluric', 'lightning', 'physical', 'aoe', ...(vs ?? [])]);
+        const fbTags = vs && vs.length > 0
+          ? withExtraSkillTags(TELLURIC_LIGHTNING_PHYS_AOE_TAGS, vs)
+          : TELLURIC_LIGHTNING_PHYS_AOE_TAGS;
         const half = (11 + owner.level * 1.9) * mult;
         const amounts: Partial<Record<DamageType, number>> = {
-          physical: half * owner.sheet.get('damage', new Set([...fbTags, 'physical']), extraArr),
-          lightning: half * owner.sheet.get('damage', new Set([...fbTags, 'lightning']), extraArr),
+          physical: half * owner.sheet.get('damage', fbTags, extraArr),
+          lightning: half * owner.sheet.get('damage', fbTags, extraArr),
         };
         applyConversion(owner, amounts, fbTags, extraArr);
         pkt = {
@@ -83127,7 +83159,7 @@ export class World {
         continue;
       }
       // Keep syzygyTotalityUntil synchronized with the live `syzygy_totality` buff (Astral Canticle extensions / cleanses):
-      const totBuff = a.buffs.get('syzygy_totality');
+      const totBuff = a.buffs.size > 0 ? a.buffs.get('syzygy_totality') : undefined;
       if (totBuff && totBuff.remaining > 0) {
         a.syzygyTotalityUntil = this.time + totBuff.remaining;
       } else if (a.syzygyTotalityUntil > 0 && !totBuff) {

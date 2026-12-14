@@ -1,5 +1,5 @@
 import { shade } from './color';
-import { ICON_GESTURES, ICON_SUBJECTS, type IconLayer, type IconSubject } from '../skillIconArt';
+import { DEFAULT_ABILITY_DRAWING, ICON_GESTURES, ICON_SUBJECTS, type IconLayer, type IconSubject } from '../skillIconArt';
 import { drawRelief } from './skillRelief';
 import type { SkillRelief } from '../../data/skillReliefs';
 import { GLYPH_ONLY_SUPPORTS, SUPPORT_ICON_CATALOG } from '../supportIconCatalog';
@@ -90,7 +90,10 @@ function emblemTile(face:Face,px:number) {
     ink.strokeStyle=layer.stroke==='tint'?enamel:gold; ink.stroke(path);
     ink.restore();
   }
-  if (object) {
+  if (!Object.hasOwn(ICON_SUBJECTS,subject) || !Object.hasOwn(ICON_GESTURES,action)
+      || (payload && !Object.hasOwn(ICON_SUBJECTS,payload))) {
+    for (const layer of DEFAULT_ABILITY_DRAWING.layers) paintLayer(ink,layer);
+  } else if (object) {
     for (const layer of ICON_SUBJECTS[subject]) paintLayer(ink,layer);
   } else {
     const {path,stamps}=ICON_GESTURES[action];

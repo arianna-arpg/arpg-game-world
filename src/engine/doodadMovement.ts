@@ -49,10 +49,19 @@ export function sweepDoodadMove(host: DoodadMovementHost, bridges: readonly { po
       && shapeDistance(hitSurfaceOf(o, 'move'), o.pos.x, o.pos.y, from.x, from.y) < radius - 1e-4) return false;
   }
   let x = from.x, y = from.y, dx = to.x - x, dy = to.y - y;
-  for (let pass = 0; pass < 4 && Math.hypot(dx, dy) > 1e-7; pass++) {
-    const reach = Math.hypot(dx, dy);
+  const initReach = Math.hypot(dx, dy);
+  if (originCands.length === 0 && originPad === 0 && radius + initReach <= SPATIAL_CFG.queryPad) {
+    if (initReach > 1e-7) { x += dx; y += dy; }
+    to.x = x; to.y = y;
+    return true;
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    const reach = pass === 0 ? initReach : Math.hypot(dx, dy);
+    if (reach <= 1e-7) break;
     const candidates = radius + reach <= SPATIAL_CFG.queryPad
-      ? (host.solidDoodadsAt ? host.solidDoodadsAt(x, y) : host.doodadsAt(x, y))
+      ? (pass === 0 && originPad === 0
+        ? originCands
+        : (host.solidDoodadsAt ? host.solidDoodadsAt(x, y) : host.doodadsAt(x, y)))
       : (host.solidDoodadsNear
         ? host.solidDoodadsNear(x + dx / 2, y + dy / 2, reach / 2 + radius)
         : host.doodadsNear(x + dx / 2, y + dy / 2, reach / 2 + radius));

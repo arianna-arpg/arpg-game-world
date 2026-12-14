@@ -72,6 +72,137 @@ function needsProjectedFlags(t: DamageTextPopup, viewer?: DamageTextViewer): boo
   return d.cadence === 'dot' || !!d.crit || !!d.shielded || isIncomingToViewer(d, viewer);
 }
 
+const latestScratch = new Map<number, DamageTextPopup>();
+
+/** Zero-allocation pooled variant of `damageTextRows` for the live render loop. */
+export function damageTextRowsInto(
+  texts: readonly DamageTextPopup[],
+  summed: boolean,
+  labels: boolean,
+  scale: number,
+  viewer: DamageTextViewer | undefined,
+  out: DamageTextPopup[],
+  pool: DamageTextPopup[],
+): readonly DamageTextPopup[] {
+  const scope = viewer?.scope ?? 'all';
+  if (!summed && !labels && scale === 1 && scope === 'all') {
+    let anyProj = false;
+    for (let i = 0; i < texts.length; i++) {
+      if (needsProjectedFlags(texts[i], viewer)) { anyProj = true; break; }
+    }
+    if (!anyProj) return texts;
+  }
+  const latest = latestScratch;
+  latest.clear();
+  if (summed) {
+    for (let i = 0; i < texts.length; i++) {
+      const text = texts[i];
+      const d = text.damage;
+      if (!d || text.life <= 0) continue;
+      if (!passesScope(d, viewer, true, labels)) continue;
+      const id = labels ? d.sourceBurst ?? d.burst : d.burst;
+      if (d.count >= (latest.get(id)?.damage?.count ?? 0)) latest.set(id, text);
+    }
+  }
+  out.length = 0;
+  let poolIdx = 0;
+  const allocSlot = (src: DamageTextPopup): DamageTextPopup => {
+    let slot = pool[poolIdx];
+    if (!slot) {
+      slot = {
+        pos: { x: src.pos.x, y: src.pos.y },
+        text: src.text,
+        color: src.color,
+        size: src.size,
+        life: src.life,
+        maxLife: src.maxLife,
+      };
+      pool[poolIdx] = slot;
+    } else {
+      slot.pos.x = src.pos.x;
+      slot.pos.y = src.pos.y;
+      slot.text = src.text;
+      slot.color = src.color;
+      slot.size = src.size;
+      slot.life = src.life;
+      slot.maxLife = src.maxLife;
+    }
+    poolIdx++;
+    slot.kind = src.kind;
+    slot.damage = src.damage;
+    slot.italic = src.italic;
+    slot.crit = src.crit;
+    slot.incoming = src.incoming;
+    slot.shielded = src.shielded;
+    slot.popScale = src.popScale;
+    return slot;
+  };
+
+  for (let i = 0; i < texts.length; i++) {
+    const t = texts[i];
+    const d = t.damage;
+    if (!d) {
+      if (t.kind === 'dmg' && scale !== 1) {
+        const slot = allocSlot(t);
+        slot.size = t.size * scale;
+        out.push(slot);
+      } else {
+        out.push(t);
+      }
+      continue;
+    }
+    if (!passesScope(d, viewer, summed, labels)) continue;
+    const label = labels && d.source ? ' · ' + d.source : '';
+    const incoming = isIncomingToViewer(d, viewer);
+    if (!summed) {
+      const italic = d.cadence === 'dot';
+      const crit = !!d.crit;
+      const shielded = !!d.shielded;
+      const popScale = critPopScale(t, crit);
+      const slot = allocSlot(t);
+      slot.text = label ? t.text + label : t.text;
+      slot.size = t.size * scale;
+      slot.italic = italic ? true : undefined;
+      slot.crit = crit ? true : undefined;
+      slot.incoming = incoming ? true : undefined;
+      slot.shielded = shielded ? true : undefined;
+      slot.popScale = popScale;
+      out.push(slot);
+      continue;
+    }
+    if (latest.get(labels ? d.sourceBurst ?? d.burst : d.burst) !== t) continue;
+    const total = labels ? d.sourceTotal ?? d.total : d.total;
+    const count = labels ? d.sourceCount ?? d.count : d.count;
+    const effCadence: DamageCadence = (labels ? d.sourceCadence : d.burstCadence) ?? (count === 1 && d.cadence === 'dot' ? 'dot' : 'hit');
+    const effCrit = !!(labels ? d.sourceCrit : d.burstCrit) || (count === 1 && !!d.crit);
+    const effShielded = !!(labels ? d.sourceShielded : d.burstShielded) || (count === 1 && !!d.shielded);
+    const effType = (labels ? d.sourceType : d.burstType) ?? d.type;
+    const italic = effCadence === 'dot';
+    const baseSize = effCrit ? (italic ? cfg.sizes.dotCrit : cfg.sizes.crit) : cfg.totalSize;
+    const size = baseSize * scale;
+    const lane = labels ? d.sourceLane ?? 0 : 0;
+    const color = effType
+      ? damageTypeColor(effType)
+      : (count > 1 ? cfg.totalColor : t.color);
+    const popScale = critPopScale(t, !!d.crit);
+    const slot = allocSlot(t);
+    slot.text = formatDamageNumber(total, effCadence, effCrit) + label;
+    slot.kind = 'dmg';
+    slot.size = size;
+    slot.color = color;
+    slot.pos.x = d.at.x;
+    slot.pos.y = d.at.y - cfg.lift - lane * (size + 3) - fadeProgress(t) * cfg.releaseRise;
+    slot.italic = italic ? true : undefined;
+    slot.crit = effCrit ? true : undefined;
+    slot.incoming = incoming ? true : undefined;
+    slot.shielded = effShielded ? true : undefined;
+    slot.popScale = popScale;
+    out.push(slot);
+  }
+  latest.clear();
+  return out;
+}
+
 /** No renderer-side accumulation. The newest receipt owns each visible total. */
 export function damageTextRows(
   texts: readonly DamageTextPopup[],

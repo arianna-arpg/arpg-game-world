@@ -33,6 +33,8 @@ export interface VisCacheReg {
   count: () => number;
   /** Approximate live bytes, when the cache can say (census). */
   bytes?: () => number;
+  /** A seamless region mounted or unmounted — drop unmounted/stale entries. */
+  onRegionSwap?: () => void;
   /** A zone swap happened — drop zone-local entries / shrink to floor. */
   onZoneSwap?: () => void;
   /** A new run/World — release everything rebuildable. */
@@ -51,11 +53,12 @@ export function registerVisCache(reg: VisCacheReg): void {
 }
 
 /** Fan a boundary out to every registered cache. */
-export function trimVisCaches(moment: 'zone' | 'run'): void {
+export function trimVisCaches(moment: 'region' | 'zone' | 'run'): void {
   for (const r of registry) {
     try {
-      if (moment === 'zone') r.onZoneSwap?.();
-      else { r.onZoneSwap?.(); r.onRunSwap?.(); }
+      if (moment === 'region') r.onRegionSwap?.();
+      else if (moment === 'zone') { r.onRegionSwap?.(); r.onZoneSwap?.(); }
+      else { r.onRegionSwap?.(); r.onZoneSwap?.(); r.onRunSwap?.(); }
     } catch {
       // A cache that throws mid-trim must never break the frame; it will
       // simply trim again at the next boundary.

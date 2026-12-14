@@ -443,11 +443,11 @@ export const STAT_DEFS: Record<string, StatDef> = {
   life:           { label: 'Maximum Life', base: 20, min: 1 },
   lifeRegen:      { label: 'Life Regeneration /s', base: 0.6 },
   /** Fraction of MAXIMUM life regenerated per second (adds to flat lifeRegen). */
-  lifeRegenPct:   { label: 'Life Regeneration %', base: 0, min: 0, percent: true },
+  lifeRegenPct:   { label: 'Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   mana:           { label: 'Maximum Mana', base: 30, min: 0 },
   manaRegen:      { label: 'Mana Regeneration /s', base: 2 },
   /** Fraction of MAXIMUM mana regenerated per second (adds to flat manaRegen). */
-  manaRegenPct:   { label: 'Mana Regeneration %', base: 0, min: 0, percent: true },
+  manaRegenPct:   { label: 'Maximum Mana Regeneration /s', base: 0, min: 0, percent: true },
   /** THE ACTOR'S OWN 'lowLife' line as a stat (base LOW_LIFE_FRAC): where
    *  "on low life" begins for THIS body. Flat mods shift the wearer's line
    *  (a pact belt that counts you low at half); minion-lane mods shift a
@@ -550,7 +550,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   poise:          { label: 'Maximum Poise', base: 0, min: 0 },
   /** Fraction of max poise recovered per second — the rate of both the
    *  broken-bar recovery climb and the out-of-combat calm refill. */
-  poiseRegenPct:  { label: 'Poise Recovery %', base: 0.25, min: 0, percent: true },
+  poiseRegenPct:  { label: 'Poise Recovery Rate', base: 0.25, min: 0, percent: true },
   /** Seconds after the BREAK before the recovery climb begins (stamped
    *  once, at the break — never reset by further hits). 0 is legal:
    *  "recovery begins the instant your poise breaks" is an investment. */
@@ -673,7 +673,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
    *  lean at base: an uninvested pool runs dry in the first exchange and
    *  stays functionally dry — investment in the pool raises the ABSOLUTE
    *  refill with it, which is what buys sustained weaving. */
-  insightRegenPct:{ label: 'Insight Recovery %', base: 0.12, min: 0, percent: true },
+  insightRegenPct:{ label: 'Insight Recovery Rate', base: 0.12, min: 0, percent: true },
   /** Seconds the reduction takes to taper to zero after stopping. */
   insightTaper:   { label: 'Insight Taper Time', base: 2.5, min: 0.1 },
   /** Damage avoided per point of insight spent. */
@@ -700,7 +700,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   enduranceDR:    { label: 'Endurance Damage Reduction', base: 0.2, min: 0, max: 0.6, percent: true },
   /** Fraction of max endurance recovered per second (after the delay) —
    *  deliberately lean: fortify effects are the real refill. */
-  enduranceRegenPct: { label: 'Endurance Recovery %', base: 0.08, min: 0, percent: true },
+  enduranceRegenPct: { label: 'Endurance Recovery Rate', base: 0.08, min: 0, percent: true },
   /** Seconds after spending endurance before recovery begins. */
   enduranceRegenDelay: { label: 'Endurance Recovery Delay', base: 2.5, min: 0.2 },
 
@@ -815,6 +815,10 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** > 0: no body collision at all — walks THROUGH actors (and they through
    *  it). Hits and targeting are unaffected; this is substance, not stealth. */
   phasing:        { label: 'Phasing', base: 0, min: 0 },
+  /** > 0: body floats clear of chasms and ground hazards while walls still hold. */
+  levitation:     { label: 'Levitation', base: 0, min: 0 },
+  /** > 0: carried warmth that wards off mountain windchill as if beside a fire. */
+  windchillWard:  { label: 'Windchill Shelter', base: 0, min: 0 },
 
   /** While holding energy shield (es > 0), damage over time is reduced by
    *  this fraction — the INVESTABLE lever toward "ES shrugs DoT" at 100%. */
@@ -1482,7 +1486,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // minionDamage pattern, so gems/passives split by skill or tag freely:
   // "skeletons heal, Revive minions don't" is a tag filter, not code).
   minionRegen:    { label: 'Minion Life Regeneration', base: 0 },
-  minionRegenPct: { label: 'Minion Life Regeneration %', base: 0, min: 0, percent: true },
+  minionRegenPct: { label: 'Minion Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   /** THE REGEN RATE (the third minion-regen lane): a multiplier on the crew's
    *  WHOLE regeneration — the bake forwards (value − 1) as an 'increased'
    *  modifier on BOTH minion lanes (flat lifeRegen and lifeRegenPct), so base
@@ -1496,7 +1500,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // so a support socketed into ONE summon blesses only its own).
   /** On a minion's DEATH: your other minions heal this fraction of the
    *  deceased's maximum life (the flock closes over the wound). */
-  minionDeathHeal: { label: 'Minion Death Heal %', base: 0, min: 0, percent: true },
+  minionDeathHeal: { label: 'Minion Death Heal Share', base: 0, min: 0, percent: true },
   /** Flat companion to minionDeathHeal. */
   minionDeathHealFlat: { label: 'Minion Death Heal', base: 0, min: 0 },
   /** > 0: a minion's DURATION LAPSE counts as a DEATH — expiry fires every
@@ -2553,6 +2557,95 @@ function getTradeIndex(): TradeIndex {
   return tradeIdx;
 }
 
+interface TaggedSetCache {
+  m1: Map<number, Set<SkillTag>>;
+  m2?: Map<number, Map<number, Set<SkillTag>>>;
+  big?: Map<bigint, Set<SkillTag>>;
+}
+
+export function encodeTagArrayMask(tags: readonly SkillTag[]): { m1: number; m2: number; big: bigint | undefined } {
+  let lo1 = 0, hi1 = 0, lo2 = 0, hi2 = 0;
+  let big: bigint | undefined;
+  for (let i = 0; i < tags.length; i++) {
+    const t = tags[i];
+    let slot = TAG_SLOTS[t];
+    if (slot === undefined) {
+      slot = nextTagSlot++;
+      TAG_SLOTS[t] = slot;
+    }
+    if (slot < 31) lo1 |= 1 << slot;
+    else if (slot < 53) hi1 |= 1 << (slot - 31);
+    else if (slot < 84) lo2 |= 1 << (slot - 53);
+    else if (slot < 106) hi2 |= 1 << (slot - 84);
+    else big = (big ?? 0n) | (1n << BigInt(slot - 106));
+  }
+  const m1 = hi1 * 0x80000000 + lo1;
+  const m2 = hi2 * 0x80000000 + lo2;
+  if (big !== undefined) {
+    big = (big << 106n) | (BigInt(m2) << 53n) | BigInt(m1);
+  }
+  return { m1, m2, big };
+}
+
+export function lookupTaggedSetCache(
+  cache: TaggedSetCache | undefined, m1: number, m2: number, big: bigint | undefined,
+): Set<SkillTag> | undefined {
+  if (cache === undefined) return undefined;
+  if (big !== undefined) return cache.big?.get(big);
+  if (m2 !== 0) return cache.m2?.get(m2)?.get(m1);
+  return cache.m1.get(m1);
+}
+
+export function storeTaggedSetCache(
+  cache: TaggedSetCache | undefined, m1: number, m2: number, big: bigint | undefined, set: Set<SkillTag>,
+): TaggedSetCache {
+  const bucket: TaggedSetCache = cache ?? { m1: new Map() };
+  if (big !== undefined) {
+    let bigMap = bucket.big;
+    if (bigMap === undefined) bucket.big = bigMap = new Map();
+    bigMap.set(big, set);
+  } else if (m2 !== 0) {
+    let m2Map = bucket.m2;
+    if (m2Map === undefined) bucket.m2 = m2Map = new Map();
+    let inner = m2Map.get(m2);
+    if (inner === undefined) m2Map.set(m2, inner = new Map());
+    inner.set(m1, set);
+  } else {
+    bucket.m1.set(m1, set);
+  }
+  return bucket;
+}
+
+export type { TaggedSetCache };
+
+const WITH_TAG_CACHE = new WeakMap<ReadonlySet<SkillTag>, Map<SkillTag, Set<SkillTag>>>();
+
+/** Return an immutable stamped Set<SkillTag> containing `base` union `tag`
+ *  (returning `base` unchanged when `base.has(tag)`), memoized per (base, tag)
+ *  so per-hit element/telluric extensions allocate zero Sets. */
+export function withExtraSkillTag(base: ReadonlySet<SkillTag>, tag: SkillTag): Set<SkillTag> {
+  if (base.has(tag)) return base as Set<SkillTag>;
+  let byTag = WITH_TAG_CACHE.get(base);
+  if (byTag === undefined) {
+    byTag = new Map();
+    WITH_TAG_CACHE.set(base, byTag);
+  }
+  let s = byTag.get(tag);
+  if (s === undefined) {
+    s = new Set<SkillTag>(base);
+    s.add(tag);
+    byTag.set(tag, markImmutableTagSet(s));
+  }
+  return s;
+}
+
+/** Multi-tag twin of `withExtraSkillTag` — chains single-tag memo hops. */
+export function withExtraSkillTags(base: ReadonlySet<SkillTag>, tags: readonly SkillTag[]): Set<SkillTag> {
+  let cur = base as Set<SkillTag>;
+  for (let i = 0; i < tags.length; i++) cur = withExtraSkillTag(cur, tags[i]);
+  return cur;
+}
+
 /** Optional per-stat index attached ONLY to immutable memoized `instanceMods`
  *  arrays so StatSheet.compute and armedFamily skip linear scans over 15-30
  *  skill-local modifiers on every uncached stat query. Ad-hoc caller arrays
@@ -2561,28 +2654,85 @@ interface ExtraModIndex {
   len: number;
   byStat: Map<string, Modifier[]>;
   byPrefix: Map<string, readonly string[]>;
+  tagSensitiveStats: ReadonlySet<string>;
+  vsRefs: ReadonlySet<string>;
+  addedDmgMask: number;
   hasWhen: boolean;
   hasGauge: boolean;
+  hasLink: boolean;
 }
 const EXTRA_MOD_INDEX = new WeakMap<readonly Modifier[], ExtraModIndex>();
 const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
+
+function addedDamageBitForStat(stat: string): number {
+  switch (stat) {
+    case 'addedPhysical': case 'addedMin_physical': case 'addedMax_physical': return 1 << 0;
+    case 'addedFire': case 'addedMin_fire': case 'addedMax_fire': return 1 << 1;
+    case 'addedCold': case 'addedMin_cold': case 'addedMax_cold': return 1 << 2;
+    case 'addedLightning': case 'addedMin_lightning': case 'addedMax_lightning': return 1 << 3;
+    case 'addedChaos': case 'addedMin_chaos': case 'addedMax_chaos': return 1 << 4;
+    default: return 0;
+  }
+}
 
 export function indexExtraMods(mods: Modifier[]): Modifier[] {
   if (mods.length > 0 && !EXTRA_MOD_INDEX.has(mods)) {
     const byStat = new Map<string, Modifier[]>();
+    let tagSens: Set<string> | undefined;
+    let vsRefs: Set<string> | undefined;
+    let addedDmgMask = 0;
     let hasWhen = false;
     let hasGauge = false;
+    let hasLink = false;
     for (let i = 0; i < mods.length; i++) {
       const m = mods[i];
       if (m.when !== undefined || m.unless !== undefined) hasWhen = true;
       if (m.gauge !== undefined) hasGauge = true;
+      if (m.kind === 'link') hasLink = true;
+      const mTags = m.tags;
+      if ((mTags !== undefined && mTags.length > 0) || m.kind === 'link') {
+        (tagSens ??= new Set()).add(m.stat);
+        if (mTags !== undefined) {
+          for (let ti = 0; ti < mTags.length; ti++) {
+            const t = mTags[ti];
+            if (t.startsWith('vs:')) (vsRefs ??= new Set()).add(t.slice(3));
+          }
+        }
+      }
+      addedDmgMask |= addedDamageBitForStat(m.stat);
       let bucket = byStat.get(m.stat);
       if (!bucket) byStat.set(m.stat, bucket = []);
       bucket.push(m);
     }
-    EXTRA_MOD_INDEX.set(mods, { len: mods.length, byStat, byPrefix: new Map(), hasWhen, hasGauge });
+    EXTRA_MOD_INDEX.set(mods, {
+      len: mods.length,
+      byStat,
+      byPrefix: new Map(),
+      tagSensitiveStats: tagSens ?? EMPTY_STRING_SET,
+      vsRefs: vsRefs ?? EMPTY_STRING_SET,
+      addedDmgMask,
+      hasWhen,
+      hasGauge,
+      hasLink,
+    });
   }
   return mods;
+}
+
+/** O(1) victim-scope arming check for an `extra` array when registered in EXTRA_MOD_INDEX.
+ *  Returns `undefined` when `extra` is an ad-hoc unindexed array so callers fall back safely. */
+export function extraModVsRefs(extra?: readonly Modifier[]): ReadonlySet<string> | undefined {
+  if (!extra || extra.length === 0) return EMPTY_STRING_SET;
+  const idx = EXTRA_MOD_INDEX.get(extra);
+  return idx !== undefined && idx.len === extra.length ? idx.vsRefs : undefined;
+}
+
+/** 5-bit mask of damage types with added flat/min/max mods in `extra` (-1 if ad-hoc unindexed). */
+export function extraAddedDmgTypeMask(extra?: readonly Modifier[]): number {
+  if (!extra || extra.length === 0) return 0;
+  const idx = EXTRA_MOD_INDEX.get(extra);
+  return idx !== undefined && idx.len === extra.length ? idx.addedDmgMask : 0x1f;
 }
 
 /** Can this stat stand non-zero with no modifier naming it? A registered
@@ -2620,10 +2770,12 @@ interface ArmedPrefixCache {
  *  (identified via `EXTRA_MOD_INDEX`). Dropped alongside the sheet-level value
  *  caches whenever `invalidate()` runs. */
 interface ExtraStatCacheSet {
+  exIdx: ExtraModIndex;
   untagged: Map<string, number>;
   untaggedNoLinks: Map<string, number>;
   tagged: Map<string, TaggedStatCache>;
   taggedNoLinks: Map<string, TaggedStatCache>;
+  armedFams?: Map<string, Map<readonly string[], { regLen: number; out: readonly string[] }>>;
 }
 
 function tagsArrayEqual(a: readonly SkillTag[] | undefined, b: readonly SkillTag[] | undefined): boolean {
@@ -2679,12 +2831,20 @@ export class StatSheet {
   /** Source-order buckets. State changes alter eligibility, not membership;
    *  only source replacement/removal rebuilds this index. */
   private modsByStat: Map<string, Modifier[]> | null = null;
+  private touchedStats: Set<string> | null = null;
+  private tagSensitiveStats: Set<string> | null = null;
+  private condSensitiveStats: Set<string> | null = null;
+  private gaugeSensitiveStats: Set<string> | null = null;
+  private vsRefSet: Set<string> | null = null;
+  private addedDmgMask = 0;
+  private indexedTradeEpoch = -1;
   private baseOverrides = new Map<string, number>();
   private untaggedCache = new Map<string, number>();
   private untaggedNoLinksCache = new Map<string, number>();
   private taggedCache = new Map<string, TaggedStatCache>();
   private taggedNoLinksCache = new Map<string, TaggedStatCache>();
   private extraCaches: WeakMap<readonly Modifier[], ExtraStatCacheSet> | null = null;
+  private extraCacheList: ExtraStatCacheSet[] = [];
   private extraHasWhen = false;
   private extraHasGauge = false;
   private cacheTradeEpoch = -1;
@@ -2742,9 +2902,60 @@ export class StatSheet {
     if (this.taggedCache.size > 0) this.taggedCache.clear();
     if (this.taggedNoLinksCache.size > 0) this.taggedNoLinksCache.clear();
     this.extraCaches = null;
+    this.extraCacheList.length = 0;
     this.extraHasWhen = false;
     this.extraHasGauge = false;
     this.armedFams = null;
+  }
+
+  private evictSensitiveCaches(
+    sensitive: ReadonlySet<string>,
+    evictExtraPred: (ex: ExtraModIndex) => boolean,
+    sheetChanged: boolean,
+  ): void {
+    if (sheetChanged && sensitive.size > 0) {
+      if (this.untaggedCache.size > 0) {
+        for (const s of sensitive) this.untaggedCache.delete(s);
+      }
+      if (this.untaggedNoLinksCache.size > 0) {
+        for (const s of sensitive) this.untaggedNoLinksCache.delete(s);
+      }
+      if (this.taggedCache.size > 0) {
+        for (const s of sensitive) this.taggedCache.delete(s);
+      }
+      if (this.taggedNoLinksCache.size > 0) {
+        for (const s of sensitive) this.taggedNoLinksCache.delete(s);
+      }
+    }
+    for (let i = 0; i < this.extraCacheList.length; i++) {
+      const ecs = this.extraCacheList[i];
+      if (evictExtraPred(ecs.exIdx)) {
+        if (ecs.untagged.size > 0) ecs.untagged.clear();
+        if (ecs.untaggedNoLinks.size > 0) ecs.untaggedNoLinks.clear();
+        if (ecs.tagged.size > 0) ecs.tagged.clear();
+        if (ecs.taggedNoLinks.size > 0) ecs.taggedNoLinks.clear();
+      } else if (sheetChanged && sensitive.size > 0) {
+        if (ecs.untagged.size > 0) {
+          for (const s of sensitive) ecs.untagged.delete(s);
+        }
+        if (ecs.untaggedNoLinks.size > 0) {
+          for (const s of sensitive) ecs.untaggedNoLinks.delete(s);
+        }
+        if (ecs.tagged.size > 0) {
+          for (const s of sensitive) ecs.tagged.delete(s);
+        }
+        if (ecs.taggedNoLinks.size > 0) {
+          for (const s of sensitive) ecs.taggedNoLinks.delete(s);
+        }
+      }
+    }
+  }
+
+  private dropArmedLists(): void {
+    this.armedFams = null;
+    for (let i = 0; i < this.extraCacheList.length; i++) {
+      this.extraCacheList[i].armedFams = undefined;
+    }
   }
 
   /** Replace the active condition bitmask (invalidates only caches that read a changed condition). */
@@ -2758,16 +2969,12 @@ export class StatSheet {
       }
     }
     this.conditionMask = mask;
-    if (sheetRel) {
-      this.invalidate();
-    } else {
-      this.revision++;
-      this.armedFams = null;
-      if (this.extraHasWhen) {
-        this.extraCaches = null;
-        this.extraHasWhen = false;
-        this.extraHasGauge = false;
-      }
+    this.revision++;
+    this.dropArmedLists();
+    if (sheetRel || this.extraHasWhen) {
+      if (sheetRel) this.ensureSheetIndex(getTradeIndex());
+      const sens = sheetRel ? this.condSensitiveStats! : EMPTY_STRING_SET;
+      this.evictSensitiveCaches(sens, ex => ex.hasWhen || (sheetRel && ex.hasLink), sheetRel);
     }
   }
 
@@ -2841,16 +3048,12 @@ export class StatSheet {
     for (let i = 0; i < entries.length; i++) {
       this.gauges.set(entries[i][0], entries[i][1]);
     }
-    if (sheetRel) {
-      this.invalidate();
-    } else {
-      this.revision++;
-      this.armedFams = null;
-      if (this.extraHasGauge) {
-        this.extraCaches = null;
-        this.extraHasWhen = false;
-        this.extraHasGauge = false;
-      }
+    this.revision++;
+    this.dropArmedLists();
+    if (sheetRel || this.extraHasGauge) {
+      if (sheetRel) this.ensureSheetIndex(getTradeIndex());
+      const sens = sheetRel ? this.gaugeSensitiveStats! : EMPTY_STRING_SET;
+      this.evictSensitiveCaches(sens, ex => ex.hasGauge || (sheetRel && ex.hasLink), sheetRel);
     }
   }
 
@@ -2870,6 +3073,12 @@ export class StatSheet {
     else this.sourceSnaps.delete(name);
     this.sources.set(name, mods);
     this.modsByStat = null;
+    this.touchedStats = null;
+    this.tagSensitiveStats = null;
+    this.condSensitiveStats = null;
+    this.gaugeSensitiveStats = null;
+    this.vsRefSet = null;
+    this.indexedTradeEpoch = -1;
     this.nonRestingCandidates = null;
     this.invalidate();
     this.whenRefs = null;
@@ -2885,6 +3094,10 @@ export class StatSheet {
       this.sourceSnaps.delete(name);
       if (prev.length === 0) return;
       this.modsByStat = null;
+      this.touchedStats = null;
+      this.tagSensitiveStats = null;
+      this.vsRefSet = null;
+      this.indexedTradeEpoch = -1;
       this.nonRestingCandidates = null;
       this.invalidate();
       this.whenRefs = null;
@@ -2903,14 +3116,21 @@ export class StatSheet {
    *  itself (victimScopeArmed in engine/victim.ts). */
   hasVsMods(): boolean {
     if (this.vsMods === null) {
-      let any = false;
-      for (const mods of this.sources.values()) {
-        for (const m of mods) if (modReadsVictim(m)) { any = true; break; }
-        if (any) break;
-      }
-      this.vsMods = any;
+      this.ensureSheetIndex(getTradeIndex());
     }
-    return this.vsMods;
+    return this.vsMods!;
+  }
+
+  /** Set of 'vs:' condition/status suffixes (after 'vs:') referenced anywhere on this sheet. */
+  vsTagIds(): ReadonlySet<string> {
+    this.ensureSheetIndex(getTradeIndex());
+    return this.vsRefSet!;
+  }
+
+  /** 5-bit mask of damage types that have added flat/min/max modifiers or baseOverrides on this sheet. */
+  addedDamageTypeMask(): number {
+    this.ensureSheetIndex(getTradeIndex());
+    return this.addedDmgMask;
   }
 
   /** Does any registered modifier read this GAUGE (Modifier.gauge)? The
@@ -2950,26 +3170,105 @@ export class StatSheet {
 
   getSourceMods(name: string): Modifier[] | undefined { return this.sources.get(name); }
 
+  /** Build per-source-generation structural indices (survives condition & gauge updates!). */
+  private ensureSheetIndex(trades: TradeIndex): void {
+    if (this.modsByStat !== null && this.indexedTradeEpoch === trades.epoch) return;
+    let index = this.modsByStat;
+    let rawTagSens = this.tagSensitiveStats;
+    let rawCondSens = this.condSensitiveStats;
+    let rawGaugeSens = this.gaugeSensitiveStats;
+    let vsSet = this.vsRefSet;
+    let dmgMask = this.addedDmgMask;
+    if (index === null) {
+      index = new Map<string, Modifier[]>();
+      rawTagSens = new Set<string>();
+      rawCondSens = new Set<string>();
+      rawGaugeSens = new Set<string>();
+      vsSet = new Set<string>();
+      dmgMask = 0;
+      for (const mods of this.sources.values()) {
+        for (let i = 0; i < mods.length; i++) {
+          const m = mods[i];
+          const id = m.stat;
+          let bucket = index.get(id);
+          if (!bucket) index.set(id, bucket = []);
+          bucket.push(m);
+          const isLink = m.kind === 'link';
+          if (m.when !== undefined || m.unless !== undefined || isLink) rawCondSens.add(id);
+          if (m.gauge !== undefined || isLink) rawGaugeSens.add(id);
+          const mTags = m.tags;
+          if ((mTags !== undefined && mTags.length > 0) || isLink) {
+            rawTagSens.add(id);
+            if (mTags !== undefined) {
+              for (let ti = 0; ti < mTags.length; ti++) {
+                const t = mTags[ti];
+                if (t.startsWith('vs:')) vsSet.add(t.slice(3));
+              }
+            }
+          }
+          dmgMask |= addedDamageBitForStat(id);
+        }
+      }
+      this.modsByStat = index;
+      this.vsRefSet = vsSet;
+      this.vsMods = vsSet.size > 0;
+    } else {
+      // Rebuild sensitive & touched sets cleanly on trade-epoch or baseOverride change.
+      rawTagSens = new Set<string>();
+      rawCondSens = new Set<string>();
+      rawGaugeSens = new Set<string>();
+      dmgMask = 0;
+      for (const [id, mods] of index) {
+        dmgMask |= addedDamageBitForStat(id);
+        for (let i = 0; i < mods.length; i++) {
+          const m = mods[i];
+          const isLink = m.kind === 'link';
+          if ((m.tags !== undefined && m.tags.length > 0) || isLink) rawTagSens.add(id);
+          if (m.when !== undefined || m.unless !== undefined || isLink) rawCondSens.add(id);
+          if (m.gauge !== undefined || isLink) rawGaugeSens.add(id);
+        }
+      }
+    }
+    const touched = new Set<string>(index.keys());
+    for (const k of this.baseOverrides.keys()) {
+      touched.add(k);
+      dmgMask |= addedDamageBitForStat(k);
+    }
+    for (let i = 0; i < STAT_TRADES.length; i++) {
+      const t = STAT_TRADES[i];
+      touched.add(t.to);
+      touched.add(t.from);
+      rawTagSens!.add(t.to);
+      rawTagSens!.add(t.from);
+      rawCondSens!.add(t.to);
+      rawCondSens!.add(t.from);
+      rawGaugeSens!.add(t.to);
+      rawGaugeSens!.add(t.from);
+    }
+    touched.add('minionDamage');
+    rawTagSens!.add('minionDamage');
+    rawCondSens!.add('minionDamage');
+    rawGaugeSens!.add('minionDamage');
+    this.touchedStats = touched;
+    this.tagSensitiveStats = rawTagSens;
+    this.condSensitiveStats = rawCondSens;
+    this.gaugeSensitiveStats = rawGaugeSens;
+    this.addedDmgMask = dmgMask;
+    this.indexedTradeEpoch = trades.epoch;
+  }
+
   /** Keep the exact Map/source-array order, including last-override wins.
    *  Call setSource after editing a source, as required by the value cache. */
   private sourceModsFor(stat: string): readonly Modifier[] | undefined {
-    if (!this.modsByStat) {
-      const index = new Map<string, Modifier[]>();
-      for (const mods of this.sources.values()) for (const m of mods) {
-        const id = m.stat;
-        let bucket = index.get(id);
-        if (!bucket) index.set(id, bucket = []);
-        bucket.push(m);
-      }
-      this.modsByStat = index;
-    }
-    return this.modsByStat.get(stat);
+    this.ensureSheetIndex(getTradeIndex());
+    return this.modsByStat!.get(stat);
   }
 
   /** Override a stat's base value (used by monster definitions). */
   setBase(stat: string, value: number): void {
     if (Object.is(this.baseOverrides.get(stat), value)) return;
     this.baseOverrides.set(stat, value);
+    this.indexedTradeEpoch = -1;
     this.nonRestingCandidates = null;
     this.invalidate();
   }
@@ -3088,7 +3387,27 @@ export class StatSheet {
     let added: Set<string> | undefined;
     const rawExIdx = EXTRA_MOD_INDEX.get(extra);
     const exIdx = rawExIdx !== undefined && rawExIdx.len === extra.length ? rawExIdx : undefined;
+    let extraCacheSet: ExtraStatCacheSet | undefined;
     if (exIdx !== undefined) {
+      let ec = this.extraCaches;
+      if (ec === null) this.extraCaches = ec = new WeakMap();
+      extraCacheSet = ec.get(extra);
+      if (extraCacheSet === undefined) {
+        extraCacheSet = {
+          exIdx,
+          untagged: new Map(),
+          untaggedNoLinks: new Map(),
+          tagged: new Map(),
+          taggedNoLinks: new Map(),
+        };
+        ec.set(extra, extraCacheSet);
+        this.extraCacheList.push(extraCacheSet);
+        if (exIdx.hasWhen) this.extraHasWhen = true;
+        if (exIdx.hasGauge) this.extraHasGauge = true;
+      }
+      const cachedByReg = extraCacheSet.armedFams?.get(prefix)?.get(ids);
+      if (cachedByReg !== undefined && cachedByReg.regLen === ids.length) return cachedByReg.out;
+
       let suffixes = exIdx.byPrefix.get(prefix);
       if (suffixes === undefined) {
         let found: string[] | undefined;
@@ -3111,11 +3430,28 @@ export class StatSheet {
         if (!sheetArmed.has(id) && regSet.has(id)) (added ??= new Set()).add(id);
       }
     }
-    if (!added) return fam.ids;
+    if (!added) {
+      if (extraCacheSet !== undefined) {
+        let byPref = extraCacheSet.armedFams;
+        if (byPref === undefined) extraCacheSet.armedFams = byPref = new Map();
+        let byReg = byPref.get(prefix);
+        if (byReg === undefined) byPref.set(prefix, byReg = new Map());
+        byReg.set(ids, { regLen: ids.length, out: fam.ids });
+      }
+      return fam.ids;
+    }
     const fresh = added;
     // Filtering `ids` (never concatenating) is what keeps THE ORDER LAW, and
     // it drops any prefixed stat that is not a member of this family.
-    return ids.filter(id => sheetArmed.has(id) || fresh.has(id));
+    const unionOut = ids.filter(id => sheetArmed.has(id) || fresh.has(id));
+    if (extraCacheSet !== undefined) {
+      let byPref = extraCacheSet.armedFams;
+      if (byPref === undefined) extraCacheSet.armedFams = byPref = new Map();
+      let byReg = byPref.get(prefix);
+      if (byReg === undefined) byPref.set(prefix, byReg = new Map());
+      byReg.set(ids, { regLen: ids.length, out: unionOut });
+    }
+    return unionOut;
   }
 
   /**
@@ -3165,6 +3501,16 @@ export class StatSheet {
     const rawExtraIdx = hasExtra ? EXTRA_MOD_INDEX.get(extra) : undefined;
     const extraIdx = hasExtra && rawExtraIdx !== undefined && rawExtraIdx.len === extra.length ? rawExtraIdx : undefined;
     const cacheable = (!hasExtra || extraIdx !== undefined) && baseValue === undefined && !reductionsOnly;
+    this.ensureSheetIndex(trades);
+    if (cacheable && !this.touchedStats!.has(stat) && (!hasExtra || !extraIdx!.byStat.has(stat))) {
+      if (PERF_SLABS.active) PERF_SLABS.statCacheHits++;
+      const def = STAT_DEFS[stat];
+      if (def === undefined) return 0;
+      let v = def.base;
+      if (def.min !== undefined) v = Math.max(def.min, v);
+      if (def.max !== undefined) v = Math.min(def.max, v);
+      return v;
+    }
     // Ad-hoc (unindexed) skill-local modifiers and base overrides bypass the value cache.
     // Do not enumerate/allocate their tag sets for a key that is never read.
     let uCache: Map<string, number> | undefined;
@@ -3181,17 +3527,21 @@ export class StatSheet {
         extraCacheSet = ec.get(extra);
         if (extraCacheSet === undefined) {
           extraCacheSet = {
+            exIdx: extraIdx!,
             untagged: new Map(),
             untaggedNoLinks: new Map(),
             tagged: new Map(),
             taggedNoLinks: new Map(),
           };
           ec.set(extra, extraCacheSet);
+          this.extraCacheList.push(extraCacheSet);
           if (extraIdx!.hasWhen) this.extraHasWhen = true;
           if (extraIdx!.hasGauge) this.extraHasGauge = true;
         }
       }
-      if (!contextTags || contextTags.size === 0) {
+      const tagInsensitive = !this.tagSensitiveStats!.has(stat)
+        && (!hasExtra || !extraIdx!.tagSensitiveStats.has(stat));
+      if (!contextTags || contextTags.size === 0 || tagInsensitive) {
         uCache = extraCacheSet !== undefined
           ? (noLinks ? extraCacheSet.untaggedNoLinks : extraCacheSet.untagged)
           : (noLinks ? this.untaggedNoLinksCache : this.untaggedCache);

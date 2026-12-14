@@ -17,7 +17,8 @@ function buildClient() {
     const imports = {
       'data/skills': ['SKILLS'], 'data/supports': ['SUPPORTS'], 'engine/skills': ['makeSkillGem'],
       'render/vis/supportEmblems': ['drawSupportEmblem'], 'render/vis/supportCounters':['drawSupportCounter'],
-      'render/skillIcons': ['drawSkillIcon', 'skillIconSvg', 'skillIconKey', 'supportIconFace', 'configureSkillArtwork'],
+      'render/skillIcons': ['drawSkillIcon', 'skillIconSvg', 'skillIconKey', 'supportIconFace', 'configureSkillArtwork', 'SKILL_ICONS'],
+      'render/skillIconArt': ['DEFAULT_ABILITY_DRAWING'],
       'render/abilityArtwork': ['abilityArtworkUrl', 'abilityArtworkImage'],
       'render/abilityArtworkCache': ['loadAbilityArtwork', 'peekAbilityArtwork', 'abilityArtworkCacheStats', 'ABILITY_ARTWORK_CACHE'],
       'ui/prepareAbilityArtwork': ['preparePlayerAbilityArtwork', 'playerAbilityArtworkUrls'],
@@ -222,6 +223,61 @@ app.whenReady().then(async () => {
     assert.ok(rendering.supportShoulder > 200, 'refined support opening retains shoulder artwork');
     assert.ok(rendering.grayTop > 3 && rendering.colorBottom > 3);
     report.checks.push('kind collision, crisp center/transparent edges, affordability alpha, recall, semantic/generic fallbacks, classic preference and full-color timed buff verified');
+
+    // Hold decoding itself, so fast disks and slow CI workers exercise the
+    // same pending frame. Test a new engraving and the last resort together.
+    const pending = await run(async () => {
+      const q = AbilityQA, node = document.createElement('div');
+      node.style.cssText = 'position:fixed;inset:0 auto auto 0';
+      const faces = [q.SKILLS.court_rally, q.supportIconFace(q.SUPPORTS.counterwound_ribbon),
+        { id:'qa_no_recipe', color:'#a4cfea' }];
+      const urls = faces.map((f, i) => q.abilityArtworkUrl(f.kind || 'skill', i === 2 ? 'firebolt' : f.id) + '?qa=hold' + i);
+      const keys = faces.map(f => (f.kind || 'skill') + ':' + f.id);
+      const originals = keys.map(key => q.ABILITY_ARTWORK_URLS[key]);
+      const decode = HTMLImageElement.prototype.decode;
+      let release;
+      const hold = new Promise(resolve => { release = resolve; });
+      HTMLImageElement.prototype.decode = async function() {
+        await decode.call(this);
+        if (this.src.includes('?qa=hold')) await hold;
+      };
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      const render = face => {
+        ctx.clearRect(0,0,32,32);
+        q.drawSkillIcon(ctx,face,0,0,32);
+        return canvas.toDataURL();
+      };
+      try {
+        keys.forEach((key,i) => { q.ABILITY_ARTWORK_URLS[key] = urls[i]; });
+        node.innerHTML = faces.map(f => q.skillIconSvg(f,32)).join('');
+        document.body.appendChild(node);
+        const tiles = [...node.children], before = faces.map(render);
+        const loads = urls.map(url => q.loadAbilityArtwork(url));
+        await new Promise(requestAnimationFrame);
+        const immediate = tiles.every((el,i) => {
+          const svg = el.querySelector('.ability-icon-face svg');
+          const expected = i === 2 ? q.DEFAULT_ABILITY_DRAWING : q.SKILL_ICONS[keys[i]];
+          return !el.hasAttribute('data-art-ready') && getComputedStyle(svg).visibility === 'visible'
+            && expected.layers.every(layer => [...svg.querySelectorAll('path')].some(p => p.getAttribute('d') === layer.path))
+            && before[i] === render(faces[i]);
+        });
+        release();
+        await Promise.all(loads);
+        await new Promise(requestAnimationFrame);
+        return { immediate, distinct: new Set(before).size, finished: tiles.every((el,i) =>
+          el.hasAttribute('data-art-ready') && getComputedStyle(el.querySelector('.ability-icon-face')).visibility === 'hidden'
+            && before[i] !== render(faces[i])) };
+      } finally {
+        release(); node.remove(); HTMLImageElement.prototype.decode = decode;
+        keys.forEach((key,i) => {
+          if (originals[i]) q.ABILITY_ARTWORK_URLS[key] = originals[i];
+          else delete q.ABILITY_ARTWORK_URLS[key];
+        });
+      }
+    });
+    assert.deepEqual(pending, { immediate:true, distinct:3, finished:true });
+    report.checks.push('delayed Art, Inscription and unregistered faces retain drawings in DOM and canvas until decode');
 
     const failed = await run(async () => {
       const q = AbilityQA, key = 'skill:qa_missing_art', url = new URL('missing-art.webp', location.href).href;

@@ -266,6 +266,7 @@ function fitKey(s: PortraitSubject, facing: number): string {
 }
 
 let probeCanvas: HTMLCanvasElement | null = null;
+let probeCtx: CanvasRenderingContext2D | null = null;
 
 /** Measure the composition's opaque bounding box once per geometry: compose
  *  at a probe radius, scan alpha, remember center + half-extent in UNITS OF
@@ -275,12 +276,20 @@ function measureFit(s: PortraitSubject, facing: number): Fit {
   const hit = fitCache.get(key);
   if (hit) return hit;
   const cfg = VIS_CFG.portrait;
-  let probeR = cfg.probeR;
+  const side = 128;
+  let probeR = cfg.probeR * (side / 512);
+  if (!probeCanvas) {
+    probeCanvas = document.createElement('canvas');
+    probeCanvas.width = side;
+    probeCanvas.height = side;
+    probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+  } else if (probeCanvas.width !== side || probeCanvas.height !== side) {
+    probeCanvas.width = side;
+    probeCanvas.height = side;
+    probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = probeCtx!;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const side = 512;
-    if (!probeCanvas) probeCanvas = document.createElement('canvas');
-    probeCanvas.width = side; probeCanvas.height = side;
-    const ctx = probeCanvas.getContext('2d', { willReadFrequently: true })!;
     ctx.clearRect(0, 0, side, side);
     ctx.save();
     ctx.translate(side / 2, side / 2);
@@ -289,8 +298,9 @@ function measureFit(s: PortraitSubject, facing: number): Fit {
     const img = ctx.getImageData(0, 0, side, side).data;
     let minX = side, minY = side, maxX = -1, maxY = -1;
     for (let y = 0; y < side; y++) {
+      const rowOff = y * side * 4 + 3;
       for (let x = 0; x < side; x++) {
-        if (img[(y * side + x) * 4 + 3] > 25) {
+        if (img[rowOff + x * 4] > 25) {
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
           if (y < minY) minY = y;

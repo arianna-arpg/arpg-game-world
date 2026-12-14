@@ -6,12 +6,14 @@ import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
 import { CastBarOverlay, prepareCastBar } from './vis/castBars';
 import { CastBarContrast } from './vis/castBarContrast';
+import { acquireTileCanvas, releaseTileCanvas } from './vis/tileCanvasPool';
+import { beginFrameBakeBudget, endFrameBakeBudget, frameBakeBudgetLeft, noteFrameBakeMs } from './vis/bakeGovernor';
 import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
 import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
-import { damageTextRows, damageTextAlpha } from './vis/damageText';
-import { DAMAGE_TEXT_CFG } from '../world/damageText';
+import { damageTextRowsInto, damageTextAlpha } from './vis/damageText';
+import { DAMAGE_TEXT_CFG, type DamageTextPopup } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
@@ -84,7 +86,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instHasCaroms, instanceChargeCost, instanceCultivar, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
@@ -212,7 +214,7 @@ import { drawEdgeOverlay, qFrac } from './vis/overlays';
 import { canvasCap, canvasCapsReport } from './vis/canvasCaps';
 import { GroundRenderer } from './vis/ground';
 import { CANOPY_PAINTERS, CANOPY_STATIC, PAINTERS, paintBakedWhole, paintBlendUnderlay, paintGroupShadows, type DoodadVisualDef, type PaintEnv } from './vis/painters';
-import { blitCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
+import { blitBudgetedCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
 import { CanopyEyes, type EyedGroup } from './vis/canopyEyes';
 import { WallEyes } from './vis/wallEyes';
 import { RoomVeil } from './vis/roomVeil';
@@ -593,13 +595,58 @@ export class Renderer {
     // mid-fight on the first pall.
     const idle: (f: () => void) => unknown =
       typeof requestIdleCallback !== 'undefined' ? requestIdleCallback : (f) => setTimeout(f, 400);
-    idle(() => { try { canvasCapsReport(); } catch { /* probe failure = default verdicts */ } });
+    idle(() => {
+      try { canvasCapsReport(); } catch { /* probe failure = default verdicts */ }
+      try { this.castBarContrast.prewarm(); } catch { /* ignore */ }
+    });
     // THE LITE TIER's per-kind composite bakes (drawLite) join the cache
     // steward: tiny (a handful of kinds), dropped at every zone boundary.
     registerVisCache({
       id: 'lite',
       count: () => this.liteSprites.size,
-      onZoneSwap: () => this.liteSprites.clear(),
+      bytes: () => {
+        let b = 0;
+        for (const s of this.liteSprites.values()) b += s.img.width * s.img.height * 4;
+        return b;
+      },
+      onZoneSwap: () => {
+        for (const s of this.liteSprites.values()) releaseCanvas(s.img);
+        this.liteSprites.clear();
+      },
+    });
+    registerVisCache({
+      id: 'groundChunks',
+      count: () => this.ground.count(),
+      bytes: () => this.ground.bytes(),
+      onRunSwap: () => this.ground.clearAll(true),
+    });
+    registerVisCache({
+      id: 'canopySlices',
+      count: () => this.canopySlices.count(),
+      bytes: () => this.canopySlices.bytes(),
+      onRegionSwap: () => this.canopySlices.pruneStale(),
+      onZoneSwap: () => this.canopySlices.clear(false),
+      onRunSwap: () => this.canopySlices.clear(true),
+    });
+    registerVisCache({
+      id: 'snowChunks',
+      count: () => this.snowChunks.size,
+      bytes: () => this.snowChunks.size * VIS_CFG.ground.chunk ** 2 * 4,
+      onZoneSwap: () => {
+        for (const e of this.snowChunks.values()) releaseTileCanvas(e.img);
+        this.snowChunks.clear();
+      },
+      onRunSwap: () => {
+        for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+        this.snowChunks.clear();
+      },
+    });
+    registerVisCache({
+      id: 'tierVeilChunks',
+      count: () => this.tierVeilChunks?.size ?? 0,
+      bytes: () => (this.tierVeilChunks?.size ?? 0) * 448 * 448 * 4 + (this.tierVeilLamp ? 460 * 460 * 4 : 0),
+      onZoneSwap: () => this.clearTierVeilChunks(false),
+      onRunSwap: () => this.clearTierVeilChunks(true),
     });
     // THE SPEECH FABRIC's utterance clocks: a handful of live talkers at
     // most; dropped whole at every zone boundary (speakers are zone-local).
@@ -914,8 +961,14 @@ export class Renderer {
     this.speechFocusLines.clear(); this.dialogueVisibleSpeaker = null;
   }
 
+  /** True once `world` has completed at least one render pass (guards occluded-panel render skipping). */
+  hasRenderedWorld(world: World): boolean {
+    return this.stewardWorld === world;
+  }
+
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
+    if (!cooperative) beginFrameBakeBudget();
     this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
@@ -1314,15 +1367,28 @@ export class Renderer {
     if (!VIS_ABLATE.has('actors')) {
       this.drawPackLinks(world);
       drawWardLinks(ctx, world.actors, world.player, world.time);
-      for (const a of world.actors) if (!a.dead) {
-        const hasPlacements = a.payloadCues !== undefined
-          ? a.payloadCues.some(r => r.kind === 'carom' && !!r.points?.length)
-          : ((world.pendingAmbushes.length > 0 && world.pendingAmbushes.some(am => am.caster === a))
-            || a.skills.some(inst => {
-              if (!inst) return false;
-              const d = instanceDelivery(inst);
-              return d.type === 'projectile' && !!d.caroms;
-            }));
+      for (let ai = 0; ai < world.actors.length; ai++) {
+        const a = world.actors[ai];
+        if (a.dead) continue;
+        let hasPlacements = false;
+        if (a.payloadCues !== undefined) {
+          for (let ci = 0; ci < a.payloadCues.length; ci++) {
+            const r = a.payloadCues[ci];
+            if (r.kind === 'carom' && !!r.points?.length) { hasPlacements = true; break; }
+          }
+        } else {
+          if (world.pendingAmbushes.length > 0) {
+            for (let pi = 0; pi < world.pendingAmbushes.length; pi++) {
+              if (world.pendingAmbushes[pi].caster === a) { hasPlacements = true; break; }
+            }
+          }
+          if (!hasPlacements) {
+            for (let si = 0; si < a.skills.length; si++) {
+              const inst = a.skills[si];
+              if (inst && instHasCaroms(inst)) { hasPlacements = true; break; }
+            }
+          }
+        }
         if (hasPlacements) {
           drawPayloadPlacements(ctx, payloadCueRows(a, world), p => this.companionCuePointVisible(p, p.tier, world));
         }
@@ -1388,7 +1454,10 @@ export class Renderer {
           }
         } else {
           ctx.moveTo(p.x,p.y);
-          for (const q of mark.points.slice(1)) ctx.lineTo(q.x,q.y);
+          for (let qi = 1; qi < mark.points.length; qi++) {
+            const q = mark.points[qi];
+            ctx.lineTo(q.x,q.y);
+          }
           if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
             ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
             ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
@@ -1512,7 +1581,10 @@ export class Renderer {
     // overlay (native pixels, the legibility contract) — the scaled mode's
     // stated trade is that text there rides above the washes.
     const crest = this.pixelScale < 1;
-    this.overlay.style.display = crest ? '' : 'none';
+    if (this.lastOverlayCrest !== crest) {
+      this.lastOverlayCrest = crest;
+      this.overlay.style.display = crest ? '' : 'none';
+    }
     if (crest) this.octx.clearRect(0, 0, this.overlay.width, this.overlay.height);
     const wordZ = crest ? z / this.pixelScale : z;
     // The word layer's css↔world mapping, stamped beside the transform it
@@ -1607,7 +1679,6 @@ export class Renderer {
     // before deliberate full-screen covers. Reduced render scale uses native
     // crest pixels and the same shaken camera as the world beneath it.
     if (!this.directorClean) this.onCrest(crest, () => {
-      if (this.castBars.active) this.castBarContrast.capture(ctx.canvas, crest ? this.overlay : undefined, performance.now());
       const cc = this.ctx;
       cc.save(); cc.scale(wordZ, wordZ);
       cc.translate(-this.cam.x + shx, -this.cam.y + shy);
@@ -1627,12 +1698,19 @@ export class Renderer {
       this.drawModeFade(world);     // a survived death's crossing — DEAD LAST (covers the HUD too)
       if (world.deathPresentation) drawPlayerDeathScreenFlash(this.ctx, this.canvas.width, this.canvas.height, world.deathPresentation);
     });
+    // Capture the tiny 192×height GPU downscale snapshot AFTER all drawing has
+    // queued for this frame (`outline()` reads the prior async worker reply),
+    // avoiding a mid-pass Skia flush/readback barrier.
+    if (!this.directorClean && this.castBars.active) {
+      this.castBarContrast.capture(ctx.canvas, crest ? this.overlay : undefined, performance.now());
+    }
     if (slabOn) {
       const now = performance.now();
       perfSlabsAddRen(REN_SLAB_IDX.wordsHud, now - slabT);
       perfSlabsCommitRen(now - renT0);
     }
     } finally {
+      if (!cooperative) endFrameBakeBudget();
       this.inRenderPass = false;
     }
   }
@@ -2394,10 +2472,13 @@ export class Renderer {
     const top = v.pts.reduce((m, p) => Math.min(m, p.y), Infinity) - 26;
     const cx = v.pts.reduce((m, p) => m + p.x, 0) / v.pts.length;
     ctx.globalAlpha = 0.9;
+    const w1 = Math.max(
+      this.measureHudText('bold 12px Verdana', line),
+      this.measureHudText('bold 12px Verdana', read),
+    ) + 16;
     ctx.font = 'bold 12px Verdana';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(12,10,8,0.8)';
-    const w1 = Math.max(ctx.measureText(line).width, ctx.measureText(read).width) + 16;
     ctx.fillRect(cx - w1 / 2, top - 30, w1, 34);
     ctx.fillStyle = amber;
     ctx.fillText(read, cx, top - 17);
@@ -2434,8 +2515,8 @@ export class Renderer {
         const label = s
           ? resolveBindTokens('{bind:pickup}', s, n.offeredPad || (this.getPadActive?.() ?? false))
           : 'F';
+        const cw = Math.max(16, this.measureHudText('bold 11px Verdana', label) + 10);
         ctx.font = 'bold 11px Verdana';
-        const cw = Math.max(16, ctx.measureText(label).width + 10);
         const cx = n.x, cy = n.y - n.r - 16;
         ctx.globalAlpha = 0.82 + 0.12 * Math.sin(t * 4);
         ctx.fillStyle = 'rgba(10,10,14,0.82)';
@@ -2453,13 +2534,13 @@ export class Renderer {
     }
     for (const r of v.rites) {
       const pad = r.pad || (this.getPadActive?.() ?? false);
-      ctx.font = 'bold 12px Verdana';
       const labels = r.steps.map(ix => {
         const act = HARVEST_SLOT_ACTIONS[ix] ?? 'skillSlot2';
         return s ? resolveBindTokens(`{bind:${act}}`, s, pad) : act;
       });
       const chipH = 18, gap = 4, padX = 6;
-      const chipWs = labels.map(l => Math.max(chipH, ctx.measureText(l).width + padX * 2));
+      const chipWs = labels.map(l => Math.max(chipH, this.measureHudText('bold 12px Verdana', l) + padX * 2));
+      ctx.font = 'bold 12px Verdana';
       let total = -gap;
       for (const cw of chipWs) total += cw + gap;
       // A miss SHAKES the whole prompt (visual, never text — the word).
@@ -3326,8 +3407,12 @@ export class Renderer {
    *  frozenBaseline pins cover on forever. Cover moves slowly, so a bucket
    *  flip re-bakes a visible tile every few seconds at worst; steady state
    *  is a handful of drawImages. */
-  private snowChunks = new Map<string, { img: HTMLCanvasElement; cover: number }>();
+  private snowChunks = new Map<number, { img: HTMLCanvasElement; cover: number }>();
   private snowZoneRef: unknown = null;
+  private lastOverlayCrest: boolean | undefined;
+  private crownBakeBudget = { coldLeft: 0, samplesMinted: 0 };
+  private damageRowsOut: DamageTextPopup[] = [];
+  private damageRowsPool: DamageTextPopup[] = [];
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
@@ -3335,42 +3420,53 @@ export class Renderer {
     if (cover <= 0.02) return;
     if (this.snowZoneRef !== world.zone) {
       this.snowZoneRef = world.zone;
-      for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+      for (const e of this.snowChunks.values()) releaseTileCanvas(e.img);
       this.snowChunks.clear();
     }
     const { ctx } = this;
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
     const x0 = Math.floor(this.cam.x / C), x1 = Math.floor((this.cam.x + vw) / C);
     const y0 = Math.floor(this.cam.y / C), y1 = Math.floor((this.cam.y + vh) / C);
-    // HYSTERESIS + BUDGET: a tile re-bakes only once the live cover has moved
-    // a real step past what it baked (0.06 — wider than any accumulate/melt
-    // equilibrium dither), and only a few tiles per frame; the rest keep
-    // drawing their slightly-stale snow. Without both, a snow front whose
-    // accumulation fights the melt at a threshold FLAPPED every visible tile
-    // every frame — a constant whole-viewport canvas-realloc storm the perf
-    // harness caught as tundra's 54ms floor (and the GPU error log).
+    const maxSnowChunks = Math.max(
+      VIS_CFG.ground.maxChunks,
+      Math.max(1, x1 - x0 + 3) * Math.max(1, y1 - y0 + 3),
+    );
+    const lruThreshold = Math.floor(maxSnowChunks * 0.75);
     let rebakes = 0;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        const key = `${cx},${cy}`;
-        let e = this.snowChunks.get(key);
-        if (!e || (Math.abs(e.cover - cover) > 0.06 && rebakes < 4)) {
-          if (e) { rebakes++; releaseCanvas(e.img); }
-          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover), cover };
-          this.snowChunks.set(key, e);
-          // Cap rides the floor-chunk cap: it must exceed the largest visible
-          // chunk count or walking evicts live tiles every frame — the
-          // realloc churn read as a hitch storm (and GPU pressure) at 1440p.
-          while (this.snowChunks.size > VIS_CFG.ground.maxChunks) {
+        const snowChunkKey = (cx + 16384) * 32768 + (cy + 16384);
+        let e = this.snowChunks.get(snowChunkKey);
+        const canBakeNow = rebakes < 4 && (rebakes === 0 || frameBakeBudgetLeft());
+        if (!e || (Math.abs(e.cover - cover) > 0.06 && canBakeNow)) {
+          if (!e && !canBakeNow) {
+            const prevA = ctx.globalAlpha;
+            ctx.globalAlpha = prevA * Math.min(1, cover * SNOW_CFG.washAlpha * 0.65);
+            ctx.fillStyle = '#eaf2f7';
+            ctx.fillRect(cx * C, cy * C, C, C);
+            ctx.globalAlpha = prevA;
+            continue;
+          }
+          rebakes++;
+          const bt0 = performance.now();
+          if (e) {
+            this.bakeSnowChunk(cx * C, cy * C, C, cover, e.img);
+            e.cover = cover;
+          } else {
+            e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover), cover };
+            this.snowChunks.set(snowChunkKey, e);
+          }
+          noteFrameBakeMs(performance.now() - bt0);
+          while (this.snowChunks.size > maxSnowChunks) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
             const old = this.snowChunks.get(oldest);
-            if (old) releaseCanvas(old.img);
+            if (old) releaseTileCanvas(old.img);
             this.snowChunks.delete(oldest);
           }
-        } else {
-          this.snowChunks.delete(key); // LRU touch
-          this.snowChunks.set(key, e);
+        } else if (this.snowChunks.size > lruThreshold) {
+          this.snowChunks.delete(snowChunkKey); // lazy LRU touch near cap
+          this.snowChunks.set(snowChunkKey, e);
         }
         ctx.drawImage(e.img, cx * C, cy * C);
       }
@@ -3380,12 +3476,17 @@ export class Renderer {
   /** One snow-wash tile: the per-cell noise loop the old per-frame path ran,
    *  run ONCE per (tile, cover bucket). Cells snap to the GLOBAL wash grid
    *  (not the tile origin) so a cell straddling a tile seam paints the same
-   *  noise on both sides — no seam lines. */
-  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number): HTMLCanvasElement {
+   *  noise on both sides — no seam lines. Reuses `reuse` canvas in place without
+   *  resetting `.width` so cover step transitions never reallocate VRAM! */
+  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, reuse?: HTMLCanvasElement): HTMLCanvasElement {
     VIS_TELEMETRY.snowBakes++;
-    const c = document.createElement('canvas');
-    c.width = C; c.height = C;
+    const c = reuse ?? acquireTileCanvas(C);
+    if (c.width !== C || c.height !== C) { c.width = C; c.height = C; }
     const g = c.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    if (reuse) g.clearRect(0, 0, C, C);
     const cell = SNOW_CFG.washCell;
     g.fillStyle = '#eaf2f7';
     const gx0 = Math.floor(ox / cell) * cell, gy0 = Math.floor(oy / cell) * cell;
@@ -3993,14 +4094,20 @@ export class Renderer {
     gate.minR = VIS_CFG.shadows.minRadiusPx / this.zoom;
     const labelSink = (this.doodadLabelSink ??= (key, probe, x, y, text, color, opts) =>
       this.queueLabelAt(key, probe, x, y, text, color, opts));
+    const viewRect = (this.doodadViewRect ??= { x: 0, y: 0, w: 0, h: 0 });
+    viewRect.x = this.cam.x;
+    viewRect.y = this.cam.y;
+    viewRect.w = this.canvas.width / Math.max(0.01, this.zoom);
+    viewRect.h = this.canvas.height / Math.max(0.01, this.zoom);
     const env = (this.doodadEnv ??= {
-      ctx, theme: world.zone.theme, time: world.time, world, shadowGate: gate, labelSink,
+      ctx, theme: world.zone.theme, time: world.time, world, shadowGate: gate, view: viewRect, labelSink,
     });
     env.ctx = ctx;
     env.theme = world.zone.theme;
     env.time = world.time;
     env.world = world;
     env.shadowGate = gate;
+    env.view = viewRect;
     env.labelSink = labelSink;
 
     const pool = (this.doodadGroupPool ??= []);
@@ -4258,30 +4365,33 @@ export class Renderer {
     }
   }
 
-  private drawTierVeil(world: World, vw: number, vh: number): void {
-    const tiers = world.zone.tiers;
-    if (!tiers || tiers.exposure !== 'covered') return;
-    if ((world.player?.tier ?? 0) !== 1) return;
-    const wf = world.walk;
-    if (!wf?.regionAt) return;
-    const ctx = this.ctx;
-    const cs = (wf as { cell?: number; cellSize?: number }).cell
-      ?? (wf as { cellSize?: number }).cellSize ?? 30;
-    const x0 = this.cam.x, y0 = this.cam.y;
+  private doodadViewRect?: { x: number; y: number; w: number; h: number };
+  private tierVeilZoneKey?: object;
+  private tierVeilChunks?: Map<string, { canvas: HTMLCanvasElement; v: number }>;
+  private tierVeilLamp?: HTMLCanvasElement;
+
+  private paintTierVeilRegion(
+    ctx: CanvasRenderingContext2D,
+    wf: NonNullable<World['walk']>,
+    cs: number,
+    x0: number,
+    y0: number,
+    rw: number,
+    rh: number,
+  ): void {
     ctx.fillStyle = 'rgba(6,8,6,0.82)';
-    ctx.fillRect(x0, y0, vw, vh);
-    const gx0 = Math.floor(x0 / cs), gy0 = Math.floor(y0 / cs);
-    const gx1 = Math.ceil((x0 + vw) / cs), gy1 = Math.ceil((y0 + vh) / cs);
-    // ONE COHERENT TUNNEL, not cell confetti (the sewerworks schema worn by
-    // the drains): duct floors lay flagstone-toned slabs (world-hashed jitter
-    // so the pattern is seam-stable), tunnel WALL FACES bake as coursed
-    // sewer-stone bands wherever the duct meets earth (drawn per boundary
-    // EDGE, so runs read as continuous masonry), crossings glow with the
-    // street-light falling down their stair.
+    ctx.fillRect(x0, y0, rw, rh);
+    const gx0 = Math.floor(x0 / cs) - 1, gy0 = Math.floor(y0 / cs) - 1;
+    const gx1 = Math.ceil((x0 + rw) / cs) + 1, gy1 = Math.ceil((y0 + rh) / cs) + 1;
+    const floorMemo = new Map<string, { rk: ReturnType<typeof regionKind>; link: boolean } | null>();
     const floorAt = (gx: number, gy: number): { rk: ReturnType<typeof regionKind>; link: boolean } | null => {
-      const rk = regionKind(wf.regionAt!(gx * cs + cs / 2, gy * cs + cs / 2));
-      if (!rk || (rk.tier !== 1 && !rk.tierLink)) return null;
-      return { rk, link: !!rk.tierLink };
+      const id = wf.regionAt!(gx * cs + cs / 2, gy * cs + cs / 2);
+      let hit = floorMemo.get(id);
+      if (hit !== undefined) return hit;
+      const rk = regionKind(id);
+      hit = (!rk || (rk.tier !== 1 && !rk.tierLink)) ? null : { rk, link: !!rk.tierLink };
+      floorMemo.set(id, hit);
+      return hit;
     };
     const jit = (gx: number, gy: number): number => {
       const n = Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453;
@@ -4292,19 +4402,16 @@ export class Renderer {
         const f = floorAt(gx, gy);
         if (!f) continue;
         const x = gx * cs, y = gy * cs;
-        // FLOOR: two flagstone tones off the world hash + a wet seam line.
         const h = jit(gx, gy);
         const base = f.rk!.tierVisual?.fill ?? '#1e2620';
         ctx.fillStyle = base;
         ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
         ctx.fillStyle = h > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.14)';
         ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2);
-        if (h > 0.82) { // the odd wet slick catching the dark
+        if (h > 0.82) {
           ctx.fillStyle = 'rgba(120,180,150,0.07)';
           ctx.fillRect(x + cs * 0.2, y + cs * 0.3, cs * 0.6, cs * 0.4);
         }
-        // WALL FACES: every edge against non-tunnel earth is coursed stone —
-        // a band + brick seams, drawn INTO the floor cell so runs join up.
         const wallBand = (dx: number, dy: number): void => {
           const t = Math.max(5, cs * 0.24);
           const wx = dx === 0 ? x : (dx > 0 ? x + cs - t : x);
@@ -4313,13 +4420,13 @@ export class Renderer {
           const wh = dy === 0 ? cs + 0.5 : t;
           ctx.fillStyle = '#26302a';
           ctx.fillRect(wx, wy, ww, wh);
-          ctx.fillStyle = 'rgba(0,0,0,0.4)'; // mortar seams — the coursed read
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
           if (dx === 0) {
-            for (let k = 0; k < 3; k++) ctx.fillRect(x + ((k + (gy % 2) * 0.5) / 3) * cs, wy, 1.4, wh);
+            for (let k = 0; k < 3; k++) ctx.fillRect(x + ((k + ((gy & 1) * 0.5)) / 3) * cs, wy, 1.4, wh);
           } else {
-            for (let k = 0; k < 3; k++) ctx.fillRect(wx, y + ((k + (gx % 2) * 0.5) / 3) * cs, ww, 1.4);
+            for (let k = 0; k < 3; k++) ctx.fillRect(wx, y + ((k + ((gx & 1) * 0.5)) / 3) * cs, ww, 1.4);
           }
-          ctx.fillStyle = '#54745c'; // the waterline highlight where wall meets floor
+          ctx.fillStyle = '#54745c';
           if (dy < 0) ctx.fillRect(x, wy + wh - 1.6, cs + 0.5, 1.6);
           else if (dy > 0) ctx.fillRect(x, wy, cs + 0.5, 1.6);
           else if (dx < 0) ctx.fillRect(wx + ww - 1.6, y, 1.6, cs + 0.5);
@@ -4330,7 +4437,6 @@ export class Renderer {
         if (!floorAt(gx - 1, gy)) wallBand(-1, 0);
         if (!floorAt(gx + 1, gy)) wallBand(1, 0);
         if (f.link) {
-          // The way out: street-light falls down the stair mouth.
           const g2 = ctx.createRadialGradient(x + cs / 2, y + cs / 2, 0, x + cs / 2, y + cs / 2, cs * 1.4);
           g2.addColorStop(0, 'rgba(210,228,238,0.22)');
           g2.addColorStop(1, 'rgba(210,228,238,0)');
@@ -4339,8 +4445,107 @@ export class Renderer {
         }
       }
     }
-    // The hero's own lamp: a soft pool so the near tunnel reads (the light
-    // layer sits under this veil — the pool is the veil's own mercy).
+  }
+
+  private clearTierVeilChunks(releaseLamp = false): void {
+    if (this.tierVeilChunks && this.tierVeilChunks.size > 0) {
+      for (const e of this.tierVeilChunks.values()) {
+        if (releaseLamp) releaseCanvas(e.canvas);
+        else releaseTileCanvas(e.canvas);
+      }
+      this.tierVeilChunks.clear();
+    }
+    if (releaseLamp && this.tierVeilLamp) {
+      releaseCanvas(this.tierVeilLamp);
+      this.tierVeilLamp = undefined;
+    }
+  }
+
+  private drawTierVeil(world: World, vw: number, vh: number): void {
+    const tiers = world.zone.tiers;
+    if (!tiers || tiers.exposure !== 'covered' || (world.player?.tier ?? 0) !== 1) {
+      this.clearTierVeilChunks(false);
+      return;
+    }
+    const wf = world.walk;
+    if (!wf?.regionAt) return;
+    const ctx = this.ctx;
+    const cs = (wf as { cell?: number; cellSize?: number }).cell
+      ?? (wf as { cellSize?: number }).cellSize ?? 30;
+    const x0 = this.cam.x, y0 = this.cam.y;
+    if (typeof document !== 'undefined') {
+      const zKey = world.zone as object;
+      const chunks = (this.tierVeilChunks ??= new Map());
+      if (this.tierVeilZoneKey !== zKey) {
+        this.tierVeilZoneKey = zKey;
+        this.clearTierVeilChunks(false);
+      }
+      const ver = (wf as { version?: number }).version ?? 0;
+      const C = 448;
+      const cx0 = Math.floor(x0 / C), cy0 = Math.floor(y0 / C);
+      const cx1 = Math.floor((x0 + vw) / C), cy1 = Math.floor((y0 + vh) / C);
+      const maxVeilChunks = Math.max(40, Math.max(1, cx1 - cx0 + 3) * Math.max(1, cy1 - cy0 + 3));
+      let bakes = 0;
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const key = `${cx},${cy}`;
+          let entry = chunks.get(key);
+          if (!entry || entry.v !== ver) {
+            if (bakes >= 3 && (!entry || !frameBakeBudgetLeft())) {
+              if (entry) {
+                ctx.drawImage(entry.canvas, cx * C, cy * C);
+              } else {
+                ctx.fillStyle = 'rgba(6,8,6,0.82)';
+                ctx.fillRect(cx * C, cy * C, C, C);
+              }
+              continue;
+            }
+            bakes++;
+            const bt0 = performance.now();
+            const cv = entry?.canvas ?? acquireTileCanvas(C);
+            if (cv.width !== C || cv.height !== C) { cv.width = C; cv.height = C; }
+            const cctx = cv.getContext('2d')!;
+            cctx.setTransform(1, 0, 0, 1, 0, 0);
+            cctx.clearRect(0, 0, C, C);
+            cctx.save();
+            cctx.translate(-cx * C, -cy * C);
+            this.paintTierVeilRegion(cctx, wf, cs, cx * C, cy * C, C, C);
+            cctx.restore();
+            noteFrameBakeMs(performance.now() - bt0);
+            entry = { canvas: cv, v: ver };
+            chunks.delete(key);
+            chunks.set(key, entry);
+            while (chunks.size > maxVeilChunks) {
+              const oldest = chunks.keys().next().value;
+              if (oldest === undefined) break;
+              const old = chunks.get(oldest);
+              if (old) releaseTileCanvas(old.canvas);
+              chunks.delete(oldest);
+            }
+          } else {
+            chunks.delete(key);
+            chunks.set(key, entry);
+          }
+          ctx.drawImage(entry.canvas, cx * C, cy * C);
+        }
+      }
+      if (!this.tierVeilLamp) {
+        const lc = document.createElement('canvas');
+        lc.width = 460;
+        lc.height = 460;
+        const lctx = lc.getContext('2d')!;
+        const lp = lctx.createRadialGradient(230, 230, 0, 230, 230, 220);
+        lp.addColorStop(0, 'rgba(232,220,180,0.14)');
+        lp.addColorStop(1, 'rgba(232,220,180,0)');
+        lctx.fillStyle = lp;
+        lctx.fillRect(0, 0, 460, 460);
+        this.tierVeilLamp = lc;
+      }
+      const pp = world.player!.pos;
+      ctx.drawImage(this.tierVeilLamp, pp.x - 230, pp.y - 230);
+      return;
+    }
+    this.paintTierVeilRegion(ctx, wf, cs, x0, y0, vw, vh);
     const pp = world.player!.pos;
     const lp = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, 220);
     lp.addColorStop(0, 'rgba(232,220,180,0.14)');
@@ -4378,17 +4583,19 @@ export class Renderer {
       }
     }
     const structs = world.structures;
-    for (let i = 0; i < structs.length; i++) {
-      const st = structs[i], roofs = st.roofs;
-      let under = false;
-      for (let j = 0; j < roofs.length; j++) {
-        const r = roofs[j];
-        if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+    if (structs.length > 0) {
+      for (let i = 0; i < structs.length; i++) {
+        const st = structs[i], roofs = st.roofs;
+        let under = false;
+        for (let j = 0; j < roofs.length; j++) {
+          const r = roofs[j];
+          if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+        }
+        if (!under) continue;
+        const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
+        reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
+        if (reveal <= 0) return 0;
       }
-      if (!under) continue;
-      const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
-      reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
-      if (reveal <= 0) return 0;
     }
     // THE POSITIONAL VEILS (room veil + sight veil) gate text through THE
     // LEGIBILITY KNEE (VIS_CFG.labels.veilLegible/veilConceal), not a linear
@@ -4774,6 +4981,8 @@ export class Renderer {
     const hero = world.player;
     const dt = this.frameDt;
     const env: PaintEnv = { ctx: this.ctx, theme: world.zone.theme, time: world.time, world };
+    this.crownBakeBudget.coldLeft = VIS_CFG.canopy.maxColdCrownsPerFrame;
+    this.crownBakeBudget.samplesMinted = 0;
     this.frameOccluders.length = 0;
     const veils = world.veilIndex();
     const composite = VIS_CFG.canopy.composite && VIS_CFG.canopy.bakeCrowns
@@ -4834,7 +5043,7 @@ export class Renderer {
         // params must be the REGISTRY object (or the shared empty) — a fresh
         // `{}` per frame would mint a fresh bake key per frame and re-bake
         // every crown every frame (it did: 250ms forests).
-        blitCrown(this.ctx, world.zone.theme, o, name, cdef?.params ?? EMPTY_PARAMS, fade);
+        blitBudgetedCrown(this.ctx, world.zone.theme, o, name, cdef?.params ?? EMPTY_PARAMS, fade, this.crownBakeBudget);
       } else {
         const painter = CANOPY_PAINTERS[name] ?? CANOPY_PAINTERS.discCrown;
         painter(env, o, fade, cdef?.params ?? {});
@@ -4939,11 +5148,21 @@ export class Renderer {
     }
   }
 
+  private inWorldView(x: number, y: number, pad: number): boolean {
+    const z = this.zoom;
+    if (!this.canvas || !this.cam || z <= 0 || this.canvas.width <= 0 || this.canvas.height <= 0) return true;
+    const vw = this.canvas.width / z, vh = this.canvas.height / z;
+    return x + pad >= this.cam.x && x - pad <= this.cam.x + vw
+      && y + pad >= this.cam.y && y - pad <= this.cam.y + vh;
+  }
+
   /** Chests use the material grammar; chains, seam light and lid motion carry state. */
   private drawChests(world: World): void {
+    if (!world.chests.length) return;
     const aim=this.padAim??(this.hudMouse.x>=0?this.toWorld(this.hudMouse):null);
     const cue=chestReadout(world,aim);
     for (const c of world.chests) {
+      if (!this.inWorldView(c.pos.x, c.pos.y, 80)) continue;
       if (!this.companionCuePointVisible(c.pos, c.tier ?? world.spoilStoryAt(c.pos), world)) continue;
       const age = c.openedAt === undefined ? Infinity : world.time - c.openedAt;
       const u = Math.max(0, Math.min(1, age / VIS_CFG.chestLid.seconds));
@@ -4964,6 +5183,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const s of world.shrines) {
+      if (!this.inWorldView(s.pos.x, s.pos.y, 96)) continue;
       if (!this.companionCuePointVisible(s.pos, s.tier ?? world.spoilStoryAt(s.pos), world)) continue;
       const seed = ((s.pos.x * 13 + s.pos.y * 7) | 0) >>> 0;
       const ramp = SHRINE_STONE_RAMP;
@@ -5043,24 +5263,54 @@ export class Renderer {
     }
   }
 
+  private altarFieldCache?: Map<string, HTMLCanvasElement>;
+
   /** Altars: a dressed stone slab under the god's cloth runner and a burning
    *  sigil, warden stones marking the quarters of the standing field everyone
    *  inside answers to. */
   private drawAltars(world: World): void {
+    if (!world.altars.length) return;
     const { ctx } = this;
     const t = world.time;
+    const ramp = ALTAR_STONE_RAMP;
+    const wardenFill = shade(ramp.base, -0.1);
+    const footFill = shade(ramp.base, -0.14);
+    const wardenStroke = withAlpha(ramp.outline, 0.8);
     for (const al of world.altars) {
       const { color, radius, name } = al.def;
+      if (!this.inWorldView(al.pos.x, al.pos.y, radius + 64)) continue;
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
-      const ramp = ALTAR_STONE_RAMP;
       const x = al.pos.x, y = al.pos.y;
-      // The field: a soft-edged wash, brightest at its rim.
-      const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
-      fg.addColorStop(0, withAlpha(color, 0.02));
-      fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
-      fg.addColorStop(1, withAlpha(color, 0));
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+      // The field: a soft-edged wash, brightest at its rim (cached per color).
+      if (typeof document !== 'undefined') {
+        const cache = (this.altarFieldCache ??= new Map());
+        let spr = cache.get(color);
+        if (!spr) {
+          spr = document.createElement('canvas');
+          spr.width = 128;
+          spr.height = 128;
+          const sctx = spr.getContext('2d')!;
+          const fg = sctx.createRadialGradient(64, 64, 64 * 0.4, 64, 64, 64);
+          fg.addColorStop(0, withAlpha(color, 0.025));
+          fg.addColorStop(0.85, withAlpha(color, 0.08));
+          fg.addColorStop(1, withAlpha(color, 0));
+          sctx.fillStyle = fg;
+          sctx.beginPath();
+          sctx.arc(64, 64, 64, 0, Math.PI * 2);
+          sctx.fill();
+          cache.set(color, spr);
+        }
+        ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2);
+        ctx.drawImage(spr, x - radius, y - radius, radius * 2, radius * 2);
+        ctx.globalAlpha = 1;
+      } else {
+        const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
+        fg.addColorStop(0, withAlpha(color, 0.02));
+        fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
+        fg.addColorStop(1, withAlpha(color, 0));
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.globalAlpha = 0.4;
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
@@ -5074,11 +5324,11 @@ export class Renderer {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.6 + (hash01(i, seed) - 0.5) * 0.3;
         const sx = x + Math.cos(a) * radius * 0.94, sy = y + Math.sin(a) * radius * 0.94;
-        ctx.fillStyle = shade(ramp.base, -0.1);
+        ctx.fillStyle = wardenFill;
         ctx.beginPath();
         ctx.ellipse(sx, sy, 4.5, 5.5, a, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = withAlpha(ramp.outline, 0.8);
+        ctx.strokeStyle = wardenStroke;
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = withAlpha(color, 0.5 + 0.3 * Math.sin(t * 2.4 + i));
@@ -5087,7 +5337,7 @@ export class Renderer {
       // The altar itself: foot course, slab, chisel light.
       drawShadow(ctx, x, y + 3, 15, 0.5);
       drawSlabCourse(ctx, x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
-        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, shade(ramp.base, -0.14));
+        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, footFill);
       drawSlabCourse(ctx, x - 12, y - 11, 24, 14, 2.6, ramp.base);
       // The runner: the god's color laid across the stone.
       ctx.fillStyle = withAlpha(shade(color, -0.25), 0.9);
@@ -5228,6 +5478,7 @@ export class Renderer {
     // read); no pointer, no pointer half.
     const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
     for (const e of world.exits) {
+      if (!this.inWorldView(e.pos.x, e.pos.y, e.radius * 2 + 260)) continue;
       const locked = world.isExitLocked(e);
       // A BOUNDARY-GATE exit answers in its enclave's color (the gate row's
       // accent), not the zone's — the crossing reads as somewhere ELSE from
@@ -5845,13 +6096,14 @@ export class Renderer {
     const heroes = world.couchHeroes();
     const bc = VIS_CFG.deathBurst;
     for (const b of world.deathBurstsView()) {
-      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // Refuse non-finite work (same contract as drawFlash): the gradient
       // calls below are the ONE canvas surface that THROWS on a bad number
       // (arcs merely no-op), and a single poisoned burst — baked from a dying
       // actor, or snapshot-fed on a co-op client — must skip, not take the
       // whole frame loop down with it.
       if (!Number.isFinite(b.pos.x + b.pos.y + b.radius + b.t + b.coalesce)) continue;
+      if (!this.inWorldView(b.pos.x, b.pos.y, b.radius + 64)) continue;
+      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // The whole burst is drawn in ONE element colour (b.color = DAMAGE_COLOR[type]) so the
       // hue alone tells the player the damage type — and what resistance/armour to dress.
       // Kept deliberately sparse: a danger ring + a core, not a particle storm, so the read
@@ -7237,9 +7489,12 @@ export class Renderer {
       }
     }
     if (!hudBuffBearer && !a.dead && !a.downed && (a.buffPresentation?.length || a.buffs.size || a.charges.size || a.statuses.length || a.passiveBuffGrants?.gates.length)) {
-      ctx.save(); ctx.globalAlpha = baseAlpha;
-      drawBuffMantle(ctx, buffMantleRows(a), a.radius, a.facing, world.time + a.id * .731);
-      ctx.restore();
+      const mantleRows = buffMantleRows(a);
+      if (mantleRows.length > 0) {
+        ctx.save(); ctx.globalAlpha = baseAlpha;
+        drawBuffMantle(ctx, mantleRows, a.radius, a.facing, world.time + a.id * .731);
+        ctx.restore();
+      }
     }
     const hasAnatomy = a.anatomyCues !== undefined
       ? (a.anatomyCues.weakpoints.length > 0 || a.anatomyCues.parts.length > 0 || a.anatomyCues.segments.length > 0 || !!a.anatomyCues.part)
@@ -8330,7 +8585,7 @@ export class Renderer {
       let w = widths.get(row.label);
       if (w === undefined) {
         w = ctx.measureText(row.label).width;
-        if (widths.size >= 512) widths.clear();
+        if (widths.size >= 1024) widths.delete(widths.keys().next().value!);
         widths.set(row.label, w);
       }
       const anchor = { x: row.x, y: row.y - D.labelLift };
@@ -8378,6 +8633,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const f of world.fonts) {
+      if (!this.inWorldView(f.pos.x, f.pos.y, 80)) continue;
       const seed = ((f.pos.x * 13 + f.pos.y * 7) | 0) >>> 0;
       const ramp = FONT_STONE_RAMP;
       const x = f.pos.x, y = f.pos.y;
@@ -8470,6 +8726,7 @@ export class Renderer {
       ctx.setLineDash([]);
       ctx.restore();
     }
+    if (!this.inWorldView(wp.x, wp.y, 140)) return;
     const color = besieged ? '#8a5aa8' : attuned ? '#5ad8d8' : '#3a6a72';
     ctx.save(); ctx.translate(wp.x, wp.y);
     drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
@@ -8748,6 +9005,40 @@ export class Renderer {
     }
   }
 
+  private projStreakCache?: Map<string, HTMLCanvasElement>;
+
+  private getProjectileStreakSprite(color: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined' || typeof HTMLCanvasElement === 'undefined') return null;
+    const cache = (this.projStreakCache ??= new Map());
+    const key = `${color}|${VIS_CFG.fx.streakAlpha}`;
+    let c = cache.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    if (!(c instanceof HTMLCanvasElement)) return null;
+    if (cache.size >= 96) {
+      const oldest = cache.keys().next().value!;
+      const prev = cache.get(oldest);
+      if (prev) releaseCanvas(prev);
+      cache.delete(oldest);
+    }
+    c.width = 40;
+    c.height = 12;
+    const sctx = c.getContext('2d');
+    if (!sctx) return null;
+    const g = sctx.createLinearGradient(6, 6, 34, 6);
+    g.addColorStop(0, withAlpha(color, 0));
+    g.addColorStop(1, withAlpha(color, VIS_CFG.fx.streakAlpha));
+    sctx.strokeStyle = g;
+    sctx.lineWidth = 10;
+    sctx.lineCap = 'round';
+    sctx.beginPath();
+    sctx.moveTo(6, 6);
+    sctx.lineTo(34, 6);
+    sctx.stroke();
+    cache.set(key, c);
+    return c;
+  }
+
   private drawProjectiles(world: World): void {
     const { ctx } = this;
     this.drawTethers(world);
@@ -8777,23 +9068,33 @@ export class Renderer {
       const authoredWake = drawSkillFlightWake(ctx, p);
       if (!authoredWake) {
         drawGlow(ctx, p.pos.x, p.pos.y, p.radius * VIS_CFG.fx.glowScale, p.color, VIS_CFG.fx.glowAlpha);
-        const sx = p.pos.x - Math.cos(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const sy = p.pos.y - Math.sin(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const streak = ctx.createLinearGradient(sx, sy, p.pos.x, p.pos.y);
-        streak.addColorStop(0, withAlpha(p.color, 0));
-        streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
-        ctx.strokeStyle = streak;
-        ctx.lineWidth = Math.max(2, p.radius * 0.85);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(p.pos.x, p.pos.y);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
       }
       ctx.fillStyle = p.color;
       ctx.save();
       ctx.translate(p.pos.x, p.pos.y);
+      if (!authoredWake) {
+        const slen = p.radius * VIS_CFG.fx.streakLen;
+        const sw = Math.max(2, p.radius * 0.85);
+        const spr = this.getProjectileStreakSprite(p.color);
+        if (spr) {
+          ctx.rotate(p.dir);
+          ctx.drawImage(spr, -slen - sw * 0.5, -sw * 0.5, slen + sw, sw);
+          ctx.rotate(-p.dir);
+        } else {
+          const sx = -Math.cos(p.dir) * slen, sy = -Math.sin(p.dir) * slen;
+          const streak = ctx.createLinearGradient(sx, sy, 0, 0);
+          streak.addColorStop(0, withAlpha(p.color, 0));
+          streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
+          ctx.strokeStyle = streak;
+          ctx.lineWidth = sw;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(0, 0);
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+        }
+      }
       const r = p.radius;
       if (p.cosmeticMotif) drawCosmeticMotif(ctx, p.cosmeticMotif, p.color, 0, 0, r, p.age);
       // Native form geometry rides PROJ_FORM_GEO, the same factors as collision.
@@ -8987,7 +9288,10 @@ export class Renderer {
       ctx.miterLimit = 2;
       let lastFont = '';
       const summed = settings?.summedDamageText === true;
-      const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100, viewer);
+      const rows = damageTextRowsInto(
+        world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100,
+        viewer, this.damageRowsOut, this.damageRowsPool,
+      );
       for (let i = 0; i < rows.length; i++) {
         const t = rows[i];
         const kind = t.damage ? 'dmg' : t.kind;
@@ -9000,7 +9304,8 @@ export class Renderer {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
         const txt = this.resolveText(t.text);
-        const fontSize = t.size * (t.popScale ?? 1);
+        const rawFontSize = t.size * (t.popScale ?? 1);
+        const fontSize = t.popScale !== undefined ? Math.round(rawFontSize * 4) / 4 : rawFontSize;
         const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
         if (font !== lastFont) {
           ctx.font = font;

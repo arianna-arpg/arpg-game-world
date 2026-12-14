@@ -9,7 +9,21 @@ declare global {
 }
 const archiveKey = 'arpg_crash_reports_v1'; // Includes the original {t,summary,text} reports.
 const session = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+const benignResizeObserverRe = /^(?:Uncaught (?:Error|DOMException):\s*)?ResizeObserver loop (?:completed with undelivered notifications|limit exceeded)/i;
 const bounded = (s: string, limit: number): string => s.length <= limit ? s : s.slice(0, limit - 14) + ' …[truncated]';
+function messageOf(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && typeof (value as { message?: unknown }).message === 'string') {
+    return (value as { message: string }).message;
+  }
+  return '';
+}
+/** W3C ResizeObserver §4.3 loop notifications defer remaining observations to the next frame and are non-fatal. */
+function ignore(msg: unknown, err?: unknown): boolean {
+  const a = messageOf(msg).trim();
+  const b = messageOf(err).trim();
+  return (a.length > 0 && benignResizeObserverRe.test(a)) || (b.length > 0 && benignResizeObserverRe.test(b));
+}
 function clean(s: string): string {
   // Strip URL query/fragment credentials from stack frames and resource addresses, retaining line/column.
   return s.replace(/((?:https?|file):\/\/[^\s?#)]+)[?#][^\s)]*/gi, (_m, base: string) => base + (/(:\d+:\d+)$/.exec(_m)?.[1] ?? ''));
@@ -71,5 +85,5 @@ function format(fatal: CrashEntry, ring: readonly CrashEntry[], scene: string, d
     `FATAL ${fatal.kind}: ${fatal.msg}`, primary(fatal) || '(no stack or source available)',
     '', device, '', bounded(scene, 24000), '', 'Other captured errors (oldest first)', ...related].join('\n');
 }
-const capture = { entry, append, history, retain, format, environment };
+const capture = { entry, append, history, retain, format, environment, ignore };
 window.__hwCrash = capture;

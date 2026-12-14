@@ -1,5 +1,5 @@
 import type { Actor } from './actor';
-import type { SkillTag } from './stats';
+import { markImmutableTagSet, type SkillTag } from './stats';
 import type { SkillInstance } from './skills';
 import { pointSegDist, type Vec2 } from '../core/math';
 import { SATELLITES, SATELLITE_IDS, SATELLITE_CFG, satelliteCountStat, type SatelliteDef } from './satelliteSpec';
@@ -12,7 +12,7 @@ const SATELLITE_TAG_SETS = new Map<string, Set<SkillTag>>();
 function satelliteTags(id: string): Set<SkillTag> {
   let s = SATELLITE_TAG_SETS.get(id);
   if (!s) {
-    s = new Set<SkillTag>(SATELLITES[id]?.tags ?? []);
+    s = markImmutableTagSet(new Set<SkillTag>(SATELLITES[id]?.tags ?? []));
     SATELLITE_TAG_SETS.set(id, s);
   }
   return s;

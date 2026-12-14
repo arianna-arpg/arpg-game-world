@@ -3,6 +3,7 @@ import { makeSimWorld } from '../src/sim/arena';
 import { applyDevProgression, devProgressionCatalog, devProgressionOwned, devProgressionReceipt } from '../src/dev/progression';
 import { FEATURE, deserializeAccount, makeAccount, serializeAccount } from '../src/meta/account';
 import { POWER_PROGRESSION, odysseyMilestoneKey, powerProgressionOpen } from '../src/data/powerProgression';
+import { STAR_ASTROLABE_CFG } from '../src/data/passiveRingRotation';
 import { ORACLE_RESCUED, ORACLE_RESCUE } from '../src/data/oracle';
 import { RELIQUARY, CONTAINER_DEFS } from '../src/data/containers';
 import { RELIQUARY_CFG } from '../src/data/reliquary';
@@ -20,6 +21,8 @@ const catalog = devProgressionCatalog();
 assert.equal(new Set(catalog.map(r => r.id)).size, catalog.length);
 assert.equal(catalog.filter(r => r.memories).length, memoryCatalog().length);
 assert.equal(catalog.filter(r => r.group === 'Containers').length, CONTAINER_DEFS.reduce((n, c) => n + c.ladder.length, 0) + 1);
+const astrolabeId = `feature:${STAR_ASTROLABE_CFG.feature}`;
+assert(catalog.some(r => r.id === astrolabeId && r.core && r.group === 'Account milestones'));
 assert(catalog.every(r => (r.requires ?? []).every(id => catalog.some(p => p.id === id))));
 const skill = [...w.meta.knownSkills.values()].find(i => i.def.tree && memoryCatalog().some(m => m.kind === 'skill' && m.id === i.def.id))!.def.id;
 const skillId = `memory:skill:${skill}`;
@@ -89,11 +92,34 @@ const fake = 'dev_progression_probe_memory', oldStage = POWER_PROGRESSION.awaken
 try {
   SKILLS[fake] = { ...SKILLS[skill], id: fake, name: 'Test added Memory' };
   POWER_PROGRESSION.awakening.odysseyStage = oldStage + 1;
+  STAR_ASTROLABE_CFG.enabled = false;
   const dynamic = devProgressionCatalog();
   assert(dynamic.some(r => r.id === `memory:skill:${fake}`));
   assert.equal(dynamic.find(r => r.id === 'power:awakening')!.ledger![odysseyMilestoneKey(oldStage + 1)], 1);
-} finally { delete SKILLS[fake]; POWER_PROGRESSION.awakening.odysseyStage = oldStage; }
-console.log('PASS new Memory definitions and retuned progression stages derive automatically');
+  assert(!dynamic.some(r => r.id === astrolabeId));
+} finally {
+  delete SKILLS[fake];
+  POWER_PROGRESSION.awakening.odysseyStage = oldStage;
+  STAR_ASTROLABE_CFG.enabled = true;
+}
+console.log('PASS new Memory definitions, retuned progression stages and modular feature toggles derive automatically');
+
+// Star Astrolabe dev grant unlocks ring rotation at the Font without fabricating level milestones.
+const astro = makeSimWorld('warrior', 27813);
+Object.assign(astro.account, makeAccount());
+astro.loadZone('lastlight');
+Object.assign(astro.player.pos, astro.fonts[0]!.pos);
+astro.player.tier = astro.fonts[0]!.tier ?? 0;
+assert(!astro.starAstrolabeUnlocked() && !astro.rotateStarRing('middle', 1));
+assert(applyDevProgression(astro, [astrolabeId]).ok);
+assert(astro.starAstrolabeUnlocked());
+assert(astro.account.features.has(STAR_ASTROLABE_CFG.feature));
+assert.equal(astro.account.ledger.reached_level_20, undefined);
+assert.equal(astro.account.credits, 0);
+assert.equal(astro.account.ledger[devProgressionReceipt(astrolabeId)], 1);
+assert(astro.rotateStarRing('middle', 1) && astro.meta.ringRotations?.middle === 1);
+assert(deserializeAccount(serializeAccount(astro.account))!.features.has(STAR_ASTROLABE_CFG.feature));
+console.log('PASS Star Astrolabe account unlock opens Font ring rotation cleanly and persists without fabricated levels');
 
 // Live town grants must raise the native range without a zone reset or duplicate props.
 const yard = makeSimWorld('warrior', 27812);

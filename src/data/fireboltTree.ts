@@ -31,6 +31,6 @@ export const FIREBOLT_TREE = tree([
     { rupture: { status: 'burn', fraction: 0.25, radius: 42, fx: 'ember_nova' } }),
     art(n('lasting_cinders', 'Forking Cinders', 'On hit, splits into 2 Firebolts behind the target that deal 55% damage. Can split up to 3 times (up to 96 split bolts per cast).'),
       { cascade: { count: 2, spreadDeg: 32, power: 0.55, maxDepth: 3, budget: 96 } }),
-    art(n('far_flight', 'Unbound Comet', 'Firebolts start at 40% speed, accelerate by 45% per second, pierce all targets, and last 5 seconds. Rebounds off screen edges, gaining 8% more damage per rebound.', undefined, { tags: { add: ['duration'] } }),
+    art(n('far_flight', 'Unbound Comet', 'Firebolts start at 40% speed, accelerate by 45% per second, pierce all targets, and last 5 seconds. Rebounds off the edge of your vision, gaining 8% more damage per rebound.', undefined, { tags: { add: ['duration'] } }),
       { flight: { duration: 5, speed: 0.4, acceleration: 0.45, bounceMore: 0.08 } })],
 ], n('flame_studies', 'Flame Studies', '15% increased fire damage.', [mod('damage', 'increased', 0.15, ['fire'])]));

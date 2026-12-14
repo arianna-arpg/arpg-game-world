@@ -1315,6 +1315,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
   caroming_free: {
     label: 'Unbound Comet', color: '#ffae5a', duration: 3,
+    description: 'Propels you as an unanchored comet flight across your changing field of view, banking off stone walls and your moving vision boundary.',
     beneficial: true,
   },
   sealed_horizon: {

@@ -73,7 +73,11 @@ export function mountWindowedGrid<T extends { key: string }>(viewport: HTMLEleme
     }
     const wanted = new Set([...indices].map(i => items[i].key));
     const lostFocus = focusInsideContent && [...mounted].some(([key, node]) => !wanted.has(key) && node.root.contains(activeEl));
-    for (const [key, node] of mounted) if (!wanted.has(key)) { node.root.remove(); mounted.delete(key); }
+    for (const [key, node] of mounted) if (!wanted.has(key)) {
+      for (const c of node.root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
+      node.root.remove();
+      mounted.delete(key);
+    }
     const selectedIndex = selected ? positions.get(selected) : undefined;
     const tabIndex = selectedIndex !== undefined && indices.has(selectedIndex) ? selectedIndex : firstVisible();
     currentTabStopKey = items[tabIndex]?.key ?? null;
@@ -89,6 +93,7 @@ export function mountWindowedGrid<T extends { key: string }>(viewport: HTMLEleme
         const card = opts.render(item); root.append(card); node = { root, card, signature }; mounted.set(item.key, node); fresh = true;
       } else if (node.signature !== signature) {
         const focus = focusInsideContent && node.card.contains(activeEl);
+        for (const c of node.root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
         node.card = opts.render(item); node.root.replaceChildren(node.card); node.signature = signature; fresh = true;
         if (focus) node.card.focus({ preventScroll: true });
       }
@@ -119,7 +124,13 @@ export function mountWindowedGrid<T extends { key: string }>(viewport: HTMLEleme
     setItems(next, key, position) {
       const keep = position?.anchor ?? (position ? undefined : anchor());
       const top = position?.top ?? viewport.scrollTop;
-      if (!next.length || !viewport.getClientRects().length) { for (const node of mounted.values()) node.root.remove(); mounted.clear(); currentTabStopKey = null; }
+      if (!next.length || !viewport.getClientRects().length) {
+        for (const node of mounted.values()) {
+          for (const c of node.root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
+          node.root.remove();
+        }
+        mounted.clear(); currentTabStopKey = null;
+      }
       items = next; selected = key; signatures = new WeakMap(); viewport.dataset.total = String(items.length); positions = new Map(items.map((e, i) => [e.key, i]));
       lastAnchor = keep; layout(); height(); restore(keep, top); flush();
     },
@@ -163,7 +174,9 @@ export function mountWindowedGrid<T extends { key: string }>(viewport: HTMLEleme
     get firstVisible() { return firstVisible(); },
     dispose() {
       disposed = true; if (raf) cancelAnimationFrame(raf); resize.disconnect();
-      viewport.removeEventListener('scroll', schedule); viewport.removeEventListener('focusout', schedule); mounted.clear(); content.remove();
+      viewport.removeEventListener('scroll', schedule); viewport.removeEventListener('focusout', schedule);
+      for (const node of mounted.values()) for (const c of node.root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
+      mounted.clear(); content.remove();
     },
   };
   return api;

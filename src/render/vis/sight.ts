@@ -21,13 +21,22 @@ const BASE_COS = Float64Array.from(BASE_ANGLES, a => Math.cos(a));
 const BASE_SIN = Float64Array.from(BASE_ANGLES, a => Math.sin(a));
 const baseEnds = new Float64Array(RAYS);
 const targetScratch = { x: 0, y: 0 };
+let angleScratch = new Float64Array(256);
+
+export type LitPolygon = { x: number; y: number }[] & { minR?: number };
+
+/** Minimum distance from the light source to any vertex of `poly` (when `>= targetR`,
+ *  a concentric disc of radius `targetR` lies strictly inside `poly` and needs no clip). */
+export function polyMinEnd(poly: readonly { x: number; y: number }[]): number {
+  return (poly as LitPolygon).minR ?? 0;
+}
 
 /** Terrain lights share the exact cell crossings used by native sight. The
  * source's story determines which decks and hanging walls stop its light.
  * Exact cell crossings also avoid thin corner leaks from sampled marching.
  * The small near-face overlap is decorative, not a gameplay visibility grant. */
 export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: number, tier = 0):
-  { x: number; y: number }[] | null {
+  LitPolygon | null {
   const grid = (world.walk instanceof GridWalkField ? world.walk : null);
   if (!grid || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || !Number.isFinite(tier) || r <= 0) {
     return null;
@@ -40,45 +49,63 @@ export function litPolygon(world: Pick<World, 'walk'>, x: number, y: number, r: 
   const pad = grid.cellSize * 0.3;
   if (q.corners.length === 0) {
     let hitAny = false;
+    let minEnd = r;
     for (let i = 0; i < RAYS; i++) {
       const dx = BASE_COS[i], dy = BASE_SIN[i];
       targetScratch.x = x + dx * r;
       targetScratch.y = y + dy * r;
       const hit = castGridRay(grid, from, targetScratch, 'sight', elev);
-      baseEnds[i] = hit === null ? r : Math.min(r, hit * r + pad);
-      if (hit !== null) hitAny = true;
+      const end = hit === null ? r : Math.min(r, hit * r + pad);
+      baseEnds[i] = end;
+      if (hit !== null) {
+        hitAny = true;
+        if (end < minEnd) minEnd = end;
+      }
     }
-    if (!hitAny) return null;
-    const pts = new Array<{ x: number; y: number }>(RAYS);
+    if (!hitAny || minEnd >= r - 0.5) return null;
+    const pts = new Array<{ x: number; y: number }>(RAYS) as LitPolygon;
     for (let i = 0; i < RAYS; i++) {
       const end = baseEnds[i];
       pts[i] = { x: x + BASE_COS[i] * end, y: y + BASE_SIN[i] * end };
     }
+    pts.minR = minEnd;
     return pts;
   }
-  const angles = Array.from(BASE_ANGLES);
-  for (const corner of q.corners) {
-    const a = Math.atan2(corner.y - y, corner.x - x);
-    angles.push(
-      (a - 0.00001 + Math.PI * 2) % (Math.PI * 2),
-      (a + Math.PI * 2) % (Math.PI * 2),
-      (a + 0.00001 + Math.PI * 2) % (Math.PI * 2),
-    );
+  const totalAngles = RAYS + q.corners.length * 3;
+  if (totalAngles > angleScratch.length) {
+    angleScratch = new Float64Array(Math.max(totalAngles, angleScratch.length * 2));
   }
-  angles.sort((a, b) => a - b);
+  angleScratch.set(BASE_ANGLES, 0);
+  let aLen = RAYS;
+  const tau = Math.PI * 2;
+  for (let ci = 0; ci < q.corners.length; ci++) {
+    const corner = q.corners[ci];
+    const a = Math.atan2(corner.y - y, corner.x - x);
+    angleScratch[aLen++] = (a - 0.00001 + tau) % tau;
+    angleScratch[aLen++] = (a + tau) % tau;
+    angleScratch[aLen++] = (a + 0.00001 + tau) % tau;
+  }
+  const sub = angleScratch.subarray(0, aLen);
+  sub.sort();
   let hitAny = false;
-  const pts: { x: number; y: number }[] = [];
-  for (let i = 0; i < angles.length; i++) {
-    const a = angles[i];
+  let minEnd = r;
+  const pts = new Array<{ x: number; y: number }>(aLen) as LitPolygon;
+  for (let i = 0; i < aLen; i++) {
+    const a = sub[i];
     const dx = Math.cos(a), dy = Math.sin(a);
     targetScratch.x = x + dx * r;
     targetScratch.y = y + dy * r;
     const hit = castGridRay(grid, from, targetScratch, 'sight', elev);
     const end = hit === null ? r : Math.min(r, hit * r + pad);
-    hitAny ||= hit !== null;
-    pts.push({ x: x + dx * end, y: y + dy * end });
+    if (hit !== null) {
+      hitAny = true;
+      if (end < minEnd) minEnd = end;
+    }
+    pts[i] = { x: x + dx * end, y: y + dy * end };
   }
-  return hitAny ? pts : null;
+  if (!hitAny || minEnd >= r - 0.5) return null;
+  pts.minR = minEnd;
+  return pts;
 }
 
 /** Static lights keep their polygon until their terrain or geometry changes.

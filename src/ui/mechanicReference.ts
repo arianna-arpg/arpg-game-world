@@ -1,9 +1,11 @@
+import { CHARGE_DEFS, chargeSingularLabel } from '../engine/charges';
 import { formatModLine, type ModLineDef } from '../engine/items';
 import type { SkillDef, SupportDef } from '../engine/skills';
 import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
 import type { Modifier } from '../engine/stats';
+import { STATUS_DEFS } from '../engine/status';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
-import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth } from '../meta/mechanics';
+import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth, supportTopics } from '../meta/mechanics';
 import { esc } from './dom';
 import { inspectionLink } from './inspectableTooltips';
 import type { TooltipContent } from './tooltip';
@@ -22,34 +24,132 @@ function termPattern(names: readonly string[]): RegExp {
 }
 
 const HAS_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
+const UNICODE_WORD_RE = /[\p{L}\p{N}_]/u;
 const COMPILED_TERM_CAP = 2048;
 const PROSE_CACHE_CAP = 2048;
 const EMPTY_MATCHED: readonly string[] = [];
-const compiledTermsCache = new Map<string, { terms: Map<string, string>; matches: RegExp } | null>();
+
+interface CompiledTermMatcher {
+  readonly byFirstToken: Map<string, string[]>;
+  readonly allNames: readonly string[];
+  readonly hasNonWordLead: boolean;
+  lazyRegex?: RegExp;
+}
+
+const compiledTermsCache = new Map<string, { terms: Map<string, string>; matcher: CompiledTermMatcher } | null>();
 const lowerTitleCache = new Map<string, string>();
 const mechanicProseCache = new Map<string, { html: string; matchedKeys: readonly string[] }>();
 
+function isAsciiWordCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+}
+
 function isAsciiAlphaSpace(s: string): boolean {
-  if (!s.length) return false;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c !== 32 && !(c >= 65 && c <= 90) && !(c >= 97 && c <= 122)) return false;
+    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 32)) return false;
   }
-  return true;
+  return s.length > 0;
 }
 
 function isAsciiOrCommonPunct(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c >= 128 && c !== 0x2212 && c !== 0x00b7 && c !== 0x2013 && c !== 0x2014 && c !== 0x2019 && c !== 0x00d7) {
-      return false;
-    }
+    if (c >= 128 && c !== 0x2013 && c !== 0x2014 && c !== 0x00d7) return false;
   }
   return true;
 }
 
-function isAsciiWordCode(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+function isWordCodeAt(s: string, idx: number): boolean {
+  const c = s.charCodeAt(idx);
+  if (c < 128) return isAsciiWordCode(c);
+  return UNICODE_WORD_RE.test(String.fromCodePoint(s.codePointAt(idx)!));
+}
+
+function prevCharIsWord(s: string, idx: number): boolean {
+  if (idx <= 0) return false;
+  const c = s.charCodeAt(idx - 1);
+  if (c < 128) return isAsciiWordCode(c);
+  const start = c >= 0xdc00 && c <= 0xdfff && idx >= 2 ? idx - 2 : idx - 1;
+  return UNICODE_WORD_RE.test(String.fromCodePoint(s.codePointAt(start)!));
+}
+
+function compileTermMatcher(names: readonly string[]): CompiledTermMatcher {
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  const byFirstToken = new Map<string, string[]>();
+  let hasNonWordLead = false;
+  for (let i = 0; i < sorted.length; i++) {
+    const term = sorted[i];
+    if (!term.length) continue;
+    if (!isWordCodeAt(term, 0)) {
+      hasNonWordLead = true;
+      continue;
+    }
+    let wEnd = 0;
+    while (wEnd < term.length && isWordCodeAt(term, wEnd)) {
+      wEnd += term.codePointAt(wEnd)! > 0xffff ? 2 : 1;
+    }
+    const first = term.slice(0, wEnd);
+    let bucket = byFirstToken.get(first);
+    if (!bucket) byFirstToken.set(first, bucket = []);
+    bucket.push(term);
+  }
+  return { byFirstToken, allNames: sorted, hasNonWordLead };
+}
+
+function scanTermMatches(
+  value: string,
+  matcher: CompiledTermMatcher,
+  onMatch: (start: number, end: number, lowerTerm: string) => void,
+): void {
+  const low = value.toLowerCase();
+  if (matcher.hasNonWordLead || low.length !== value.length) {
+    const re = matcher.lazyRegex ??= termPattern(matcher.allNames);
+    for (const m of value.matchAll(re)) {
+      onMatch(m.index!, m.index! + m[0].length, m[0].toLowerCase());
+    }
+    return;
+  }
+  const len = low.length;
+  let i = 0;
+  while (i < len) {
+    if (!isWordCodeAt(low, i)) {
+      i += low.codePointAt(i)! > 0xffff ? 2 : 1;
+      continue;
+    }
+    if (prevCharIsWord(low, i)) {
+      while (i < len && isWordCodeAt(low, i)) i += low.codePointAt(i)! > 0xffff ? 2 : 1;
+      continue;
+    }
+    let wEnd = i;
+    while (wEnd < len && isWordCodeAt(low, wEnd)) {
+      wEnd += low.codePointAt(wEnd)! > 0xffff ? 2 : 1;
+    }
+    const tokLen = wEnd - i;
+    const bucket = matcher.byFirstToken.get(low.slice(i, wEnd));
+    let matchedTerm: string | undefined;
+    if (bucket) {
+      for (let b = 0; b < bucket.length; b++) {
+        const cand = bucket[b];
+        const cLen = cand.length;
+        if (cLen === tokLen) {
+          matchedTerm = cand;
+          break;
+        }
+        if (cLen > tokLen && i + cLen <= len && low.startsWith(cand, i) && (i + cLen === len || !isWordCodeAt(low, i + cLen))) {
+          matchedTerm = cand;
+          break;
+        }
+      }
+    }
+    if (matchedTerm !== undefined) {
+      const end = i + matchedTerm.length;
+      onMatch(i, end, matchedTerm);
+      i = end;
+    } else {
+      i = wEnd;
+    }
+  }
 }
 
 function getLowerTitle(title: string): string {
@@ -71,9 +171,14 @@ function wrapPlainSegmentWithTopic(raw: string, topicKey: string): string {
   return esc(raw.slice(0, lead)) + inspectionLink(topicKey, raw.slice(lead, end)) + esc(raw.slice(end));
 }
 
-function getCompiledTerms(keys: readonly string[], primary?: { key: string; alias?: string }): { terms: Map<string, string>; matches: RegExp } | null {
+function getCompiledTerms(
+  keys: readonly string[],
+  primary?: { key: string; alias?: string },
+  auxPhrases?: readonly (readonly [string, string])[],
+): { terms: Map<string, string>; matcher: CompiledTermMatcher } | null {
   const keysPart = keys.length === 0 ? '' : keys.length === 1 ? keys[0] : keys.join('\x01');
-  const cacheKey = `${primary?.key ?? ''}\0${primary?.alias ?? ''}\0${keysPart}`;
+  const auxPart = auxPhrases?.length ? auxPhrases.map(([p, k]) => `${p}=${k}`).join('\x02') : '';
+  const cacheKey = `${primary?.key ?? ''}\0${primary?.alias ?? ''}\0${keysPart}\0${auxPart}`;
   if (compiledTermsCache.has(cacheKey)) {
     const hit = compiledTermsCache.get(cacheKey)!;
     if (compiledTermsCache.size >= (COMPILED_TERM_CAP * 7) >> 3) {
@@ -84,6 +189,14 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
   }
   const terms = new Map<string,string>();
   if (primary?.alias) terms.set(primary.alias.toLowerCase(),primary.key);
+  if (auxPhrases) {
+    for (let i = 0; i < auxPhrases.length; i++) {
+      const [phrase, targetKey] = auxPhrases[i];
+      if (phrase && targetKey && mechanicTitle(targetKey)) {
+        terms.set(phrase.toLowerCase(), targetKey);
+      }
+    }
+  }
   for (const key of keys) {
     const title = mechanicTitle(key);
     const low = title ? getLowerTitle(title) : undefined;
@@ -96,7 +209,7 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
       }
     }
   }
-  const compiled = terms.size ? { terms, matches: termPattern([...terms.keys()]) } : null;
+  const compiled = terms.size ? { terms, matcher: compileTermMatcher([...terms.keys()]) } : null;
   if (compiledTermsCache.size >= COMPILED_TERM_CAP) {
     compiledTermsCache.delete(compiledTermsCache.keys().next().value!);
   }
@@ -105,26 +218,31 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
 }
 
 /** Match only named, structured relationships in plain authored text, before escaping it. */
-export function mechanicTextRenderer(keys: readonly string[], primary?: { key: string; alias?: string }, matched?: Set<string>): (value: string) => string {
-  const compiled = getCompiledTerms(keys, primary);
+export function mechanicTextRenderer(
+  keys: readonly string[],
+  primary?: { key: string; alias?: string },
+  matched?: Set<string>,
+  auxPhrases?: readonly (readonly [string, string])[],
+): (value: string) => string {
+  const compiled = getCompiledTerms(keys, primary, auxPhrases);
   if (!compiled) return esc;
-  const { terms, matches } = compiled;
+  const { terms, matcher } = compiled;
   return value => {
     if (!primary && !HAS_LATIN_LETTER.test(value)) return esc(value);
     const parts: string[] = [];
     let firstRawSeg = '';
     let start = 0;
     let linkedPrimary = false;
-    for (const match of value.matchAll(matches)) {
-      const key = terms.get(match[0].toLowerCase());
-      if (!key) continue;
+    scanTermMatches(value, matcher, (mStart, mEnd, lowTerm) => {
+      const key = terms.get(lowTerm);
+      if (!key) return;
       matched?.add(key);
       if (key === primary?.key) linkedPrimary = true;
-      const rawSeg = value.slice(start, match.index);
+      const rawSeg = value.slice(start, mStart);
       if (parts.length === 0) firstRawSeg = rawSeg;
-      parts.push(esc(rawSeg), inspectionLink(key, match[0]));
-      start = match.index! + match[0].length;
-    }
+      parts.push(esc(rawSeg), inspectionLink(key, value.slice(mStart, mEnd)));
+      start = mEnd;
+    });
     if (primary && !linkedPrimary) {
       matched?.add(primary.key);
       if (parts.length === 0) return inspectionLink(primary.key, value);
@@ -144,32 +262,104 @@ export function mechanicText(value: string, keys: readonly string[]): string {
   return mechanicTextRenderer(keys)(value);
 }
 
-/** Descriptions can mention a stat without granting it (e.g. a shell that scales with Guard Strength).
- * Index unambiguous multi-word names once. Explicit payloads take precedence over incidental mentions. */
-let sheetNames: { pattern: RegExp; keys: Map<string, string>; byFirstWord: Map<string, string[]>; minLen: number } | undefined;
+const CURATED_PROSE_TERMS: readonly (readonly [string, string])[] = [
+  // Core combat ailments & statuses (with natural grammatical inflections)
+  ['burn', 'status/burn'], ['burns', 'status/burn'], ['burning', 'status/burn'],
+  ['ignite', 'status/burn'], ['ignites', 'status/burn'], ['ignited', 'status/burn'],
+  ['chill', 'status/chill'], ['chills', 'status/chill'], ['chilled', 'status/chill'], ['chilling', 'status/chill'],
+  ['freeze', 'status/frozen'], ['freezes', 'status/frozen'], ['freezing', 'status/frozen'], ['frozen', 'status/frozen'],
+  ['shock', 'status/shock'], ['shocks', 'status/shock'], ['shocked', 'status/shock'], ['shocking', 'status/shock'],
+  ['bleed', 'status/bleed'], ['bleeds', 'status/bleed'], ['bleeding', 'status/bleed'],
+  ['poison', 'status/poison'], ['poisons', 'status/poison'], ['poisoned', 'status/poison'], ['poisoning', 'status/poison'],
+  ['stun', 'status/stun'], ['stuns', 'status/stun'], ['stunned', 'status/stun'], ['stunning', 'status/stun'],
+  ['rooted', 'status/rooted'],
+  ['blind', 'status/blind'], ['blinds', 'status/blind'], ['blinded', 'status/blind'], ['blinding', 'status/blind'],
+  ['silence', 'status/silence'], ['silences', 'status/silence'], ['silenced', 'status/silence'],
+  ['disarm', 'status/disarm'], ['disarms', 'status/disarm'], ['disarmed', 'status/disarm'],
+  ['taunt', 'status/taunted'], ['taunts', 'status/taunted'], ['taunted', 'status/taunted'],
+  ['vulnerable', 'status/vulnerable'],
+  ['weaken', 'status/weaken'], ['weakens', 'status/weaken'], ['weakened', 'status/weaken'],
+  ['brittle', 'status/brittle'],
+  ['scorch', 'status/scorch'], ['scorches', 'status/scorch'], ['scorched', 'status/scorch'],
+  ['exposed', 'status/exposed'],
+  ['sundered', 'status/sundered'],
+  ['frailty', 'status/frailty'],
+  ['desolation', 'status/despair'],
+  ['disoriented', 'status/disoriented'],
+  ['maddened', 'status/maddened'],
+  ['petrify', 'status/petrified'], ['petrifies', 'status/petrified'], ['petrified', 'status/petrified'],
+  ['horrified', 'status/horrified'],
+  ['stasis', 'status/stasis'],
+  ['phasing', 'status/phasing'],
+  ['consecrated', 'status/consecrated'], ['consecrated ground', 'status/consecrated'],
+  ['sunscorched', 'status/sunscorched'],
+  ['glassbound', 'status/glassbound'],
+  ['hemorrhage', 'status/hemorrhage'],
+  ['impaled', 'status/impaled'],
+  ['hearthglow', 'status/hearthglow'],
+  ['cloudform', 'status/cloudform'],
+  ['windlane', 'status/windlane'], ['stormlaced', 'status/stormlaced'], ['silverlined', 'status/silverlined'], ['fogveiled', 'status/fogveiled'],
+  // Core pools, defenses & combat mechanics
+  ['energy shield', 'stat/energyShield'],
+  ['ward', 'rule/equilibriumWard'],
+  ['poise', 'stat/poise'],
+  ['armor', 'stat/armor'],
+  ['evasion', 'stat/evasion'],
+  ['insight', 'stat/insight'],
+  ['endurance', 'stat/endurance'],
+  ['accuracy', 'stat/accuracy'],
+  ['thorns', 'stat/thorns'],
+  ['life leech', 'stat/lifeLeech'], ['leech', 'stat/lifeLeech'], ['leeching', 'stat/lifeLeech'],
+  ['overheal', 'stat/overheal'], ['overhealing', 'stat/overheal'],
+  ['pierce', 'stat/pierceCount'], ['pierces', 'stat/pierceCount'], ['piercing', 'stat/pierceCount'],
+  ['critical strike', 'stat/critChance'], ['critical strikes', 'stat/critChance'],
+  ['critical strike multiplier', 'stat/critMulti'], ['critical multiplier', 'stat/critMulti'],
+  ['cooldown recovery', 'stat/cooldownRecovery'],
+  ['area of effect', 'stat/aoeRadius'],
+  ['effect duration', 'stat/effectDuration'],
+  ['life regeneration', 'stat/lifeRegen'],
+  ['mana regeneration', 'stat/manaRegen'],
+  ['minion damage', 'stat/minionDamage'],
+  ['minion life', 'stat/minionLife'],
+  ['impale', 'rule/impale'], ['impales', 'rule/impale'],
+  ['stagger', 'rule/stagger'], ['staggering', 'rule/stagger'],
+  ['savage blow', 'rule/savageBlow'], ['savage blows', 'rule/savageBlow'],
+  ['low life', 'rule/bastionThreshold'], ['low health', 'rule/bastionThreshold'],
+  ['shield bash', 'rule/guardStance'], ['parry', 'rule/guardStance'], ['parries', 'rule/guardStance'],
+  ['tether', 'rule/tetherLine'], ['tethers', 'rule/tetherLine'], ['razor wire', 'rule/tetherLine'], ['razor wires', 'rule/tetherLine'],
+  ['mana reservation', 'rule/manaReservation'], ['reserve life', 'rule/manaReservation'], ['reserves life', 'rule/manaReservation'], ['reserve mana', 'rule/manaReservation'], ['reserves mana', 'rule/manaReservation'],
+  ['corpse', 'rule/corpseRites'], ['corpses', 'rule/corpseRites'],
+  ['mirage', 'rule/echoRiders'], ['mirages', 'rule/echoRiders'],
+  ['tamed beast', 'rule/companionTaming'], ['tamed beasts', 'rule/companionTaming'], ['bonded companion', 'rule/companionTaming'],
+  ['brewed readiness', 'rule/brewedReadiness'],
+  ['resonance chord', 'rule/triadicChord'], ['resonance note', 'rule/triadicChord'],
+  ['tidal mana', 'rule/tidalPendulum'],
+  ['unstoppable momentum', 'rule/juggernautMomentum'],
+  ['sonic boom', 'rule/machSlipstream'],
+  ['pack conduct', 'rule/packConduct'],
+  ['primordial invocation', 'rule/primordialInvocation'],
+  ['wakeflame', 'charge/wakeflame'], ['wakeflames', 'charge/wakeflame'], ['wakeflame orb', 'charge/wakeflame'], ['wakeflame orbs', 'charge/wakeflame'],
+  ['bloodlust', 'charge/bloodlust'],
+  ['construct', 'stat/constructMaxCount'], ['constructs', 'stat/constructMaxCount'],
+  ['grapple', 'rule/grappleThrow'], ['grapples', 'rule/grappleThrow'],
+  ['fury-charged', 'charge/fury'],
+  ['departing souls', 'charge/soul'],
+  ['broodlings', 'rule/liteSwarm'],
+  ['recently', 'rule/recencyWindow'],
+  ['overdrive', 'rule/overdriveDebt'],
+  ['lucky', 'rule/luckyAndDice'], ['unlucky', 'rule/luckyAndDice'],
+  ['reliquary', 'rule/reliquaryAdjacency'],
+  ['minion ply', 'rule/plies'], ['minion plies', 'rule/plies'], ['plies', 'rule/plies'],
+  ['verdant communion', 'rule/terrainCommunion'], ['stone communion', 'rule/terrainCommunion'],
+];
+
+/** Descriptions can mention a stat, status, charge, or rule without directly granting its stat.
+ * Index unambiguous multi-word names and curated combat terms once. Explicit payloads take precedence. */
+let sheetNames: { matcher: CompiledTermMatcher; keys: Map<string, string>; minLen: number } | undefined;
 const proseSheetMatches = new Map<string, readonly string[]>();
 
-function hasCandidateSheetTerm(value: string, index: NonNullable<typeof sheetNames>): boolean {
-  const low = value.toLowerCase();
-  const len = low.length;
-  let i = 0;
-  while (i < len) {
-    while (i < len && !isAsciiWordCode(low.charCodeAt(i))) i++;
-    if (i >= len) break;
-    const start = i;
-    while (i < len && isAsciiWordCode(low.charCodeAt(i))) i++;
-    const candidates = index.byFirstWord.get(low.slice(start, i));
-    if (candidates) {
-      for (let j = 0; j < candidates.length; j++) {
-        if (low.includes(candidates[j], start)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>): string {
-  const proseKey = `${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
+export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>, excludeKey?: string): string {
+  const proseKey = `${excludeKey ?? ''}\0${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
   const cached = mechanicProseCache.get(proseKey);
   if (cached !== undefined) {
     if (mechanicProseCache.size >= (PROSE_CACHE_CAP * 7) >> 3) {
@@ -187,44 +377,46 @@ export function mechanicProse(value: string, related: readonly string[], matched
       const key = 'stat/'+id, name = mechanicTitle(key)?.toLowerCase();
       if (name?.includes(' ')) keys.set(name,keys.has(name) ? '' : key);
     }
-    const names = [...keys].filter(([,key]) => key).map(([name]) => name);
-    const byFirstWord = new Map<string, string[]>();
-    let minLen = Infinity;
-    for (let i = 0; i < names.length; i++) {
-      const n = names[i];
-      if (n.length < minLen) minLen = n.length;
-      let wEnd = 0;
-      while (wEnd < n.length && isAsciiWordCode(n.charCodeAt(wEnd))) wEnd++;
-      const first = n.slice(0, wEnd);
-      if (first) {
-        let bucket = byFirstWord.get(first);
-        if (!bucket) byFirstWord.set(first, bucket = []);
-        bucket.push(n);
+    for (const [id, st] of Object.entries(STATUS_DEFS)) {
+      if (id.startsWith('mu_')) continue;
+      const name = st.label.toLowerCase();
+      if (name.includes(' ') || name.includes('-')) {
+        keys.set(name, keys.has(name) ? '' : 'status/' + id);
       }
     }
-    sheetNames = { keys, pattern: termPattern(names), byFirstWord, minLen: Number.isFinite(minLen) ? minLen : 0 };
+    for (const [id, cdef] of Object.entries(CHARGE_DEFS)) {
+      const sing = chargeSingularLabel(id).toLowerCase();
+      const cKey = 'charge/' + id;
+      for (const phrase of [`${sing} charge`, `${sing} charges`, ...(cdef.label.includes(' ') ? [cdef.label.toLowerCase()] : [])]) {
+        if (!keys.has(phrase)) keys.set(phrase, cKey);
+      }
+    }
+    for (const [term, key] of CURATED_PROSE_TERMS) {
+      if (mechanicTitle(key) && !keys.has(term)) keys.set(term, key);
+    }
+    const names = [...keys].filter(([,key]) => key).map(([name]) => name);
+    let minLen = Infinity;
+    for (let i = 0; i < names.length; i++) {
+      if (names[i].length < minLen) minLen = names[i].length;
+    }
+    sheetNames = { keys, matcher: compileTermMatcher(names), minLen: Number.isFinite(minLen) ? minLen : 0 };
   }
   const keys = new Set(related);
-  if (value.length >= sheetNames.minLen && value.includes(' ')) {
+  if (value.length >= sheetNames.minLen) {
     let extra = proseSheetMatches.get(value);
     if (extra !== undefined) {
       if (proseSheetMatches.size >= (PROSE_CACHE_CAP * 7) >> 3) {
         proseSheetMatches.delete(value);
         proseSheetMatches.set(value, extra);
       }
-    } else if (!isAsciiOrCommonPunct(value) || hasCandidateSheetTerm(value, sheetNames)) {
-      const found: string[] = [];
-      for (const word of value.matchAll(sheetNames.pattern)) {
-        const k = sheetNames.keys.get(word[0].toLowerCase());
-        if (k && !found.includes(k)) found.push(k);
-      }
-      extra = found.length ? found : EMPTY_MATCHED;
-      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
-        proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
-      }
-      proseSheetMatches.set(value, extra);
     } else {
-      extra = EMPTY_MATCHED;
+      const found: string[] = [];
+      const sn = sheetNames;
+      scanTermMatches(value, sn.matcher, (_s, _e, lowTerm) => {
+        const k = sn.keys.get(lowTerm);
+        if (k && !found.includes(k)) found.push(k);
+      });
+      extra = found.length ? found : EMPTY_MATCHED;
       if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
         proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
       }
@@ -233,7 +425,11 @@ export function mechanicProse(value: string, related: readonly string[], matched
     for (let i = 0; i < extra.length; i++) keys.add(extra[i]);
   }
   const localMatched = new Set<string>();
-  const html = mechanicTextRenderer([...keys], undefined, localMatched)(value);
+  // Also compile matched extra terms directly by their exact phrase so inflections
+  // like "Frozen" -> status/frozen or "Frenzy charge" -> charge/frenzy link inline!
+  if (excludeKey) keys.delete(excludeKey);
+  const keyList = [...keys];
+  const html = renderProseWithLexicon(value, keyList, localMatched);
   const matchedKeys = localMatched.size ? [...localMatched] : EMPTY_MATCHED;
   if (mechanicProseCache.size >= PROSE_CACHE_CAP) {
     mechanicProseCache.delete(mechanicProseCache.keys().next().value!);
@@ -245,40 +441,175 @@ export function mechanicProse(value: string, related: readonly string[], matched
   return html;
 }
 
-const GAUGE_TOPICS: Record<string, string> = {
-  chord: 'rule/triadicChord',
-  tidalSwings: 'rule/tidalPendulum',
-  ferment: 'rule/brewedReadiness',
-  ward100: 'rule/equilibriumWard',
-  skyfall: 'rule/skyfallVolley',
-  'overcap5:fire': 'stat/fireRes',
-  'overcap5:cold': 'stat/coldRes',
-  'overcap5:lightning': 'stat/lightningRes',
-  'overcap5:chaos': 'stat/chaosRes',
+const lexiconTermsCache = new Map<string, { terms: Map<string, string>; matcher: CompiledTermMatcher } | null>();
+
+function getCompiledLexiconTerms(keys: readonly string[]): { terms: Map<string, string>; matcher: CompiledTermMatcher } | null {
+  const cacheKey = keys.length === 0 ? '' : keys.length === 1 ? keys[0] : keys.join('\x01');
+  if (lexiconTermsCache.has(cacheKey)) {
+    return lexiconTermsCache.get(cacheKey)!;
+  }
+  const terms = new Map<string, string>();
+  for (const key of keys) {
+    const title = mechanicTitle(key);
+    const low = title ? getLowerTitle(title) : undefined;
+    if (low && !terms.has(low)) terms.set(low, key);
+    const aliases = mechanicAliases(key);
+    if (aliases) {
+      for (let i = 0; i < aliases.length; i++) {
+        const aLow = getLowerTitle(aliases[i]);
+        if (aLow && !terms.has(aLow)) terms.set(aLow, key);
+      }
+    }
+  }
+  if (sheetNames) {
+    const keySet = new Set(keys);
+    for (const [phrase, targetKey] of sheetNames.keys) {
+      if (targetKey && keySet.has(targetKey) && !terms.has(phrase)) {
+        terms.set(phrase, targetKey);
+      }
+    }
+  }
+  const compiled = terms.size ? { terms, matcher: compileTermMatcher([...terms.keys()]) } : null;
+  if (lexiconTermsCache.size >= COMPILED_TERM_CAP) {
+    lexiconTermsCache.delete(lexiconTermsCache.keys().next().value!);
+  }
+  lexiconTermsCache.set(cacheKey, compiled);
+  return compiled;
+}
+
+function renderProseWithLexicon(value: string, keys: readonly string[], matched: Set<string>): string {
+  if (!HAS_LATIN_LETTER.test(value)) return esc(value);
+  const compiled = getCompiledLexiconTerms(keys);
+  if (!compiled) return esc(value);
+  const { terms, matcher } = compiled;
+  const parts: string[] = [];
+  let start = 0;
+  scanTermMatches(value, matcher, (mStart, mEnd, lowTerm) => {
+    const key = terms.get(lowTerm);
+    if (!key) return;
+    matched.add(key);
+    parts.push(esc(value.slice(start, mStart)), inspectionLink(key, value.slice(mStart, mEnd)));
+    start = mEnd;
+  });
+  return parts.join('') + esc(value.slice(start));
+}
+
+const GAUGE_LINK_SPECS: Readonly<Record<string, { key: string; phrases: readonly string[] }>> = {
+  chord: { key: 'rule/triadicChord', phrases: ['Resonance Note', 'Resonance Notes'] },
+  tidalSwings: { key: 'rule/tidalPendulum', phrases: ['Tidal Mana Swing', 'Tidal Mana Swings'] },
+  ferment: { key: 'rule/brewedReadiness', phrases: ['Brewed Readiness stack', 'Brewed Readiness stacks', 'Brewed Readiness'] },
+  ward100: { key: 'rule/equilibriumWard', phrases: ['current Ward', 'Ward'] },
+  skyfall: { key: 'rule/skyfallVolley', phrases: ['Skyfall volley', 'Skyfall'] },
+  'charge:wakeflame': { key: 'rule/wakeflame', phrases: ['Wakeflame charge', 'Wakeflame charges', 'Wakeflame'] },
+  'overcap5:fire': { key: 'stat/fireRes', phrases: ['overcapped Fire Resistance', 'Fire Resistance'] },
+  'overcap5:cold': { key: 'stat/coldRes', phrases: ['overcapped Cold Resistance', 'Cold Resistance'] },
+  'overcap5:lightning': { key: 'stat/lightningRes', phrases: ['overcapped Lightning Resistance', 'Lightning Resistance'] },
+  'overcap5:chaos': { key: 'stat/chaosRes', phrases: ['overcapped Chaos Resistance', 'Chaos Resistance'] },
+  wounds: { key: 'rule/recencyWindow', phrases: ['recent wound stack', 'recent wound stacks'] },
+  recentMinionDeaths: { key: 'rule/recencyWindow', phrases: ['recent minion death', 'recent minion deaths'] },
+  prism: { key: 'rule/recencyWindow', phrases: ['distinct damage type dealt recently', 'distinct damage types dealt recently', 'recently'] },
+  harmony: { key: 'stat/harmonyPower', phrases: ['Harmonic Pitch stack', 'Harmonic Pitch stacks', 'Harmonic Pitch'] },
+  inertia: { key: 'stat/inertiaGain', phrases: ['Kinetic Inertia stack', 'Kinetic Inertia stacks', 'Kinetic Inertia'] },
+  molt: { key: 'stat/carapaceHitGain', phrases: ['Chitin stack', 'Chitin stacks'] },
+  aegisCharges: { key: 'stat/blockBladeSlash', phrases: ['Bone-Shield Charge', 'Bone-Shield Charges'] },
+  overload: { key: 'stat/overloadPower', phrases: ['Overload Rune', 'Overload Runes'] },
+  trance: { key: 'stat/tranceRamp', phrases: ['Abyssal Trance stack', 'Abyssal Trance stacks', 'Abyssal Trance'] },
+  offering: { key: 'stat/offeringPower', phrases: ['Undying Offering stack', 'Undying Offering stacks', 'Undying Offering'] },
+  staticCharge: { key: 'stat/staticDischargeMore', phrases: ['Static Charge', 'Static Charges'] },
+  cadence: { key: 'stat/cadenceFinisher', phrases: ['Pugilist Cadence count', 'Pugilist Cadence counts', 'Pugilist Cadence'] },
+  silverAmmo: { key: 'stat/silverQuiverPower', phrases: ['Anointed Silver round', 'Anointed Silver rounds', 'Anointed Silver'] },
+  harvest: { key: 'stat/undertakerPower', phrases: ['Undertaker Harvest stack', 'Undertaker Harvest stacks', 'Undertaker Harvest'] },
+  trophy: { key: 'stat/trophyPower', phrases: ['Academic Trophy stack', 'Academic Trophy stacks', 'Academic Trophy'] },
+  neuralSurge: { key: 'stat/neuralSparkPower', phrases: ['Neural Surge stack', 'Neural Surge stacks', 'Neural Surge'] },
+  fueled: { key: 'stat/fueledRatePower', phrases: ['Fueled Momentum stack', 'Fueled Momentum stacks', 'Fueled Momentum'] },
+  blockCharges: { key: 'stat/blockIntegratePower', phrases: ['Integrated Block Charge', 'Integrated Block Charges'] },
+  critCharge: { key: 'stat/critBlastPower', phrases: ['Critical Blast charge', 'Critical Blast charges', 'Critical Blast'] },
+  accOver: { key: 'stat/accuracy', phrases: ['excess accuracy'] },
+  'foes:near': { key: 'rule/proximityRange', phrases: ['nearby enemy', 'nearby enemies'] },
+  'allies:near': { key: 'rule/proximityRange', phrases: ['nearby ally', 'nearby allies'] },
+  still: { key: 'rule/stationaryAndMoving', phrases: ['second standing still', 'seconds standing still', 'spent stationary', 'standing still'] },
+  minions: { key: 'stat/minionMaxCount', phrases: ['living minion', 'living minions'] },
+  solitary: { key: 'stat/minionMaxCount', phrases: ['no living minions'] },
+  afflictions: { key: 'stat/statusChance', phrases: ['damaging ailment on you', 'damaging ailments on you'] },
+  buffs: { key: 'stat/effectDuration', phrases: ['buff on you', 'buffs on you'] },
+  'life:missing': { key: 'stat/life', phrases: ['missing life'] },
+  'mana:missing': { key: 'stat/mana', phrases: ['missing mana'] },
+  'mana:full': { key: 'stat/mana', phrases: ['remaining mana'] },
+  'es:missing': { key: 'stat/energyShield', phrases: ['missing energy shield'] },
+  'es:full': { key: 'stat/energyShield', phrases: ['remaining energy shield'] },
+  'seated:reliquary': { key: 'rule/reliquaryAdjacency', phrases: ['Relic placed in your Reliquary', 'placed in your Reliquary', 'Reliquary'] },
 };
-const CONDITION_TOPICS: Record<string, string> = {
-  hasWard: 'rule/equilibriumWard',
-  lowLife: 'rule/bastionThreshold',
-  hasEs: 'stat/energyShield',
-  fullEs: 'stat/energyShield',
-  lowEs: 'stat/energyShield',
-  esRecharging: 'stat/esRecharge',
-  poised: 'stat/poise',
-  poiseBroken: 'stat/poise',
-  hasEndurance: 'stat/endurance',
-  guarding: 'stat/guardStrength',
+
+const CONDITION_LINK_SPECS: Readonly<Record<string, { key: string; phrases: readonly string[] }>> = {
+  hasWard: { key: 'rule/equilibriumWard', phrases: ['ward holds', 'ward'] },
+  lowLife: { key: 'rule/bastionThreshold', phrases: ['on low life', 'low life'] },
+  highLife: { key: 'rule/poolThresholds', phrases: ['above 75% life'] },
+  fullLife: { key: 'rule/poolThresholds', phrases: ['on full life', 'full life'] },
+  lowMana: { key: 'rule/poolThresholds', phrases: ['on low mana', 'low mana'] },
+  fullMana: { key: 'rule/poolThresholds', phrases: ['on full mana', 'full mana'] },
+  hasEs: { key: 'stat/energyShield', phrases: ['energy shield holds', 'energy shield'] },
+  fullEs: { key: 'rule/poolThresholds', phrases: ['on full energy shield', 'full energy shield'] },
+  lowEs: { key: 'rule/poolThresholds', phrases: ['on low energy shield', 'low energy shield'] },
+  esRecharging: { key: 'stat/esRechargeRate', phrases: ['energy shield is recharging'] },
+  poised: { key: 'stat/poise', phrases: ['while poised', 'poised'] },
+  poiseBroken: { key: 'stat/poise', phrases: ['your poise is broken', 'poise is broken'] },
+  lowPoise: { key: 'stat/poise', phrases: ['below 35% poise'] },
+  lowInsight: { key: 'stat/insight', phrases: ['below 35% insight'] },
+  hasEndurance: { key: 'stat/endurance', phrases: ['endurance holds'] },
+  guarding: { key: 'rule/guardStance', phrases: ['while guarding'] },
+  channeling: { key: 'rule/channelingAndTiming', phrases: ['while channeling'] },
+  stationary: { key: 'rule/stationaryAndMoving', phrases: ['while stationary'] },
+  moving: { key: 'rule/stationaryAndMoving', phrases: ['while moving'] },
+  comboVaried: { key: 'rule/castSequence', phrases: ['last three casts were all different arts'] },
+  comboRepeated: { key: 'rule/castSequence', phrases: ['last three casts repeated one art'] },
+  strided: { key: 'rule/stride', phrases: ['on your next blow after striding', 'after striding'] },
+  mounted: { key: 'rule/caparisonMounts', phrases: ['while in the saddle', 'in the saddle'] },
+  recentlyHit: { key: 'rule/recencyWindow', phrases: ['hit recently', 'recently'] },
+  recentlyCrit: { key: 'rule/recencyWindow', phrases: ['critical strike recently', 'recently'] },
+  recentlyKilled: { key: 'rule/recencyWindow', phrases: ['killed recently', 'recently'] },
+  recentlyHurt: { key: 'rule/recencyWindow', phrases: ['been hit recently', 'recently'] },
+  notHurtRecently: { key: 'rule/recencyWindow', phrases: ['not been hit recently', 'recently'] },
+  recentlyBlocked: { key: 'rule/recencyWindow', phrases: ['blocked recently', 'recently'] },
+  recentlyEvaded: { key: 'rule/recencyWindow', phrases: ['evaded recently', 'recently'] },
+  recentlyMoved: { key: 'rule/recencyWindow', phrases: ['used a movement art recently', 'recently'] },
+  recentlyHealed: { key: 'rule/recencyWindow', phrases: ['been healed recently', 'recently'] },
 };
-function lineAuxTopics(line: Pick<ModLineDef, 'gauge' | 'when' | 'unless'>): string[] {
-  const out: string[] = [];
+
+function lineAuxSpecs(line: Pick<ModLineDef, 'gauge' | 'when' | 'unless'>): { keys: string[]; phrases: [string, string][] } {
+  const keys: string[] = [];
+  const phrases: [string, string][] = [];
+  const addSpec = (key: string, specPhrases?: readonly string[]) => {
+    if (!keys.includes(key)) keys.push(key);
+    if (specPhrases) {
+      for (let i = 0; i < specPhrases.length; i++) phrases.push([specPhrases[i], key]);
+    }
+  };
   const g = line.gauge;
   if (g) {
-    if (GAUGE_TOPICS[g]) out.push(GAUGE_TOPICS[g]);
-    else if (g.startsWith('status:')) out.push('status/' + g.slice(7));
-    else if (g.startsWith('attr10:')) out.push('attr/' + g.slice(7));
+    const spec = GAUGE_LINK_SPECS[g];
+    if (spec) addSpec(spec.key, spec.phrases);
+    else if (g.startsWith('charge:')) {
+      const cid = g.slice(7);
+      if (CHARGE_DEFS[cid]) {
+        const sing = chargeSingularLabel(cid);
+        addSpec('charge/' + cid, [`${sing} charge`, `${sing} charges`, CHARGE_DEFS[cid].label]);
+      }
+    } else if (g.startsWith('status:')) {
+      const sid = g.slice(7);
+      const st = STATUS_DEFS[sid];
+      addSpec('status/' + sid, st ? [`stack of ${st.label}`, `stacks of ${st.label}`, st.label] : undefined);
+    } else if (g.startsWith('attr10:')) {
+      const aid = g.slice(7);
+      addSpec('attr/' + aid);
+    }
   }
-  const cond = line.when ?? line.unless;
-  if (cond && CONDITION_TOPICS[cond]) out.push(CONDITION_TOPICS[cond]);
-  return out;
+  for (const cond of [line.when, line.unless]) {
+    if (cond && CONDITION_LINK_SPECS[cond]) {
+      const spec = CONDITION_LINK_SPECS[cond];
+      addSpec(spec.key, spec.phrases);
+    }
+  }
+  return { keys, phrases };
 }
 
 export function inspectedItemModifier(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat'>, range?: string): string {
@@ -320,8 +651,9 @@ export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 
     if (!matchedAny) return inspectionLink(key, value);
     return out + esc(value.slice(start));
   }
-  const keys = [key, ...(line.fromStat ? [modifierLineTopic(line.fromStat)] : []), ...lineAuxTopics(line)];
-  return mechanicTextRenderer(keys,{key,alias})(value);
+  const aux = lineAuxSpecs(line);
+  const keys = [key, ...(line.fromStat ? [modifierLineTopic(line.fromStat)] : []), ...aux.keys];
+  return mechanicTextRenderer(keys, { key, alias }, undefined, aux.phrases)(value);
 }
 
 export function mechanicTooltip(key: string): TooltipContent | undefined {
@@ -351,7 +683,7 @@ export function linkedDescription(prose: string, keys: readonly string[]): strin
 }
 
 export function supportDescription(def: SupportDef): string {
-  return linkedDescription(def.description,modifierTopics([...def.mods,...(def.perLevel ?? [])]));
+  return linkedDescription(def.description, supportTopics(def));
 }
 
 export function supportRollHtml(def: SupportDef, rolled?: SupportRolled): string {

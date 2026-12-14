@@ -202,12 +202,19 @@ export function rayShapeT(s: HitShape, ax: number, ay: number, fx: number, fy: n
   const lfx = ox * cos + oy * sin, lfy = -ox * sin + oy * cos;
   const ldx = dx * cos + dy * sin, ldy = -dx * sin + dy * cos;
   let tMin = 0, tMax = 1;
-  for (const [f, d, h] of [[lfx, ldx, s.hw], [lfy, ldy, s.hh]] as const) {
-    if (Math.abs(d) < 1e-9) {
-      if (Math.abs(f) > h) return null;    // parallel outside the slab
-      continue;
-    }
-    let t0 = (-h - f) / d, t1 = (h - f) / d;
+  if (Math.abs(ldx) < 1e-9) {
+    if (Math.abs(lfx) > s.hw) return null; // parallel outside X slab
+  } else {
+    let t0 = (-s.hw - lfx) / ldx, t1 = (s.hw - lfx) / ldx;
+    if (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }
+    if (t0 > tMin) tMin = t0;
+    if (t1 < tMax) tMax = t1;
+    if (tMin > tMax) return null;
+  }
+  if (Math.abs(ldy) < 1e-9) {
+    if (Math.abs(lfy) > s.hh) return null; // parallel outside Y slab
+  } else {
+    let t0 = (-s.hh - lfy) / ldy, t1 = (s.hh - lfy) / ldy;
     if (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }
     if (t0 > tMin) tMin = t0;
     if (t1 < tMax) tMax = t1;

@@ -115,7 +115,7 @@ export const ELITE_AFFIXES: Record<string, EliteAffixDef> = {
   ricochet_crown: {
     id: 'ricochet_crown', name: 'Mirror-Shot', slot: 'signature', paradigm: 'LoS',
     minLevel: 66, weight: 9, color: '#b4e8ff', bossSafe: true,
-    hint: 'Looses diamond fans that bank once off stone walls and the edge of the screen.',
+    hint: 'Looses diamond fans that bank once off stone walls and the edge of vision.',
     cycle: { kind: 'ricochet', cooldown: 5.8, initialDelay: 2.2, warning: 0.3, range: 440, count: 3, skill: 'elite_mirror_shard' },
   },
   chrono_wake: {

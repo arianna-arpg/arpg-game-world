@@ -24,7 +24,8 @@ import { dominantTypeOf } from './bodyVoices'; // THE HIT TINT — the landing s
 import { boneInvocationValues } from './passiveBoonSpec';
 import { resolveDominantLeydenElement } from './leyden';
 import {
-  DAMAGE_TYPES, addedDamageStat, conversionStat, extraAsStat, gainAsStat, markImmutableTagSet,
+  DAMAGE_TYPES, addedDamageStat, conversionStat, extraAddedDmgTypeMask, extraAsStat, gainAsStat,
+  indexExtraMods, markImmutableTagSet, withExtraSkillTag,
   type DamageType, type Modifier, type SkillTag,
 } from './stats';
 import { receiveDamageAs } from './reception';
@@ -252,6 +253,8 @@ interface DamageContext {
   effectiveness: number;
 }
 
+const GUARD_EXTRA_CACHE = new WeakMap<readonly Modifier[], WeakMap<readonly Modifier[], Modifier[]>>();
+
 function damageContext(caster: Actor, inst: SkillInstance, vsTags?: readonly SkillTag[]): DamageContext {
   let extra = instanceMods(inst);
   // THE STANCE BROADCAST (the Guarded Casting lane): a cast fired through a
@@ -263,12 +266,28 @@ function damageContext(caster: Actor, inst: SkillInstance, vsTags?: readonly Ski
   // its mods once.
   const cs = caster.casting;
   if (cs?.mode === 'guard' && cs.inst !== inst) {
-    let copied = false;
-    for (const m of instanceInnateMods(cs.inst)) {
-      if (m.when === 'guarding') {
-        if (!copied) { extra = extra.slice(); copied = true; }
-        extra.push(m);
+    const guardInnate = instanceInnateMods(cs.inst);
+    let hasGuarding = false;
+    for (let i = 0; i < guardInnate.length; i++) {
+      if (guardInnate[i].when === 'guarding') { hasGuarding = true; break; }
+    }
+    if (hasGuarding) {
+      let byInnate = GUARD_EXTRA_CACHE.get(extra);
+      if (byInnate === undefined) {
+        byInnate = new WeakMap();
+        GUARD_EXTRA_CACHE.set(extra, byInnate);
       }
+      let merged = byInnate.get(guardInnate);
+      if (merged === undefined) {
+        merged = extra.slice();
+        for (let i = 0; i < guardInnate.length; i++) {
+          const m = guardInnate[i];
+          if (m.when === 'guarding') merged.push(m);
+        }
+        indexExtraMods(merged);
+        byInnate.set(guardInnate, merged);
+      }
+      extra = merged;
     }
   }
   return {
@@ -298,19 +317,22 @@ function foldSkillDamage(
   const { extra, baseTags, effectiveness, vsTags } = ctx;
   const amounts: Partial<Record<DamageType, number>> = {};
   const hasVs = vsTags !== undefined && vsTags.length > 0;
+  const addedTypeMask = caster.sheet.addedDamageTypeMask() | extraAddedDmgTypeMask(extra);
   for (let i = 0; i < DAMAGE_TYPES.length; i++) {
     const type = DAMAGE_TYPES[i];
+    const range = def.baseDamage?.[type];
+    let base = flatBonus?.[type] ?? 0;
+    if (!range && base === 0 && (addedTypeMask & (1 << i)) === 0) continue;
     // Context for this damage type = skill tags + the type itself (+ the
     // victim scope when the hit site supplied it), so "increased fire
     // damage" applies to the fire portion only.
     const tags = skillContextTags(inst, hasVs ? [type, ...vsTags!] : SINGLE_DAMAGE_TAG[type]);
-    let base = flatBonus?.[type] ?? 0;
     // MIN/MAX added (the D2 lane) stretches the roll's ends independently
     // — max-only investment is the wide-variance thunder, min-only the
     // steady floor. A skill with no base range grows one from them.
-    const range = def.baseDamage?.[type];
-    const minAdd = caster.sheet.get(ADDED_MIN_STAT[type], tags, extra) * effectiveness;
-    const maxAdd = caster.sheet.get(ADDED_MAX_STAT[type], tags, extra) * effectiveness;
+    const hasAddedBit = (addedTypeMask & (1 << i)) !== 0;
+    const minAdd = hasAddedBit ? caster.sheet.get(ADDED_MIN_STAT[type], tags, extra) * effectiveness : 0;
+    const maxAdd = hasAddedBit ? caster.sheet.get(ADDED_MAX_STAT[type], tags, extra) * effectiveness : 0;
     if (range || minAdd > 0 || maxAdd > 0) {
       let lo = (range?.[0] ?? 0) + minAdd;
       let hi = Math.max(lo, (range?.[1] ?? 0) + maxAdd);
@@ -326,7 +348,7 @@ function foldSkillDamage(
       }
       base += pick(lo, hi);
     }
-    const added = caster.sheet.get(addedDamageStat(type), tags, extra) * effectiveness;
+    const added = hasAddedBit ? caster.sheet.get(addedDamageStat(type), tags, extra) * effectiveness : 0;
     const total = (base + added) * caster.sheet.get('damage', tags, extra);
     if (total > 0) amounts[type] = total;
   }
@@ -710,7 +732,7 @@ export function rollSkillDamage(
   }
   finalizeHitElements(inst, amounts, damageElement);
   return {
-    amounts, crit, tags: damageElement ? new Set([...baseTags, damageElement]) : baseTags, sourceName: def.name, skillId: def.id, extra,
+    amounts, crit, tags: damageElement ? withExtraSkillTag(baseTags, damageElement) : baseTags, sourceName: def.name, skillId: def.id, extra,
     rollT: rollWeight > 0 ? rollAcc / rollWeight : undefined,
   };
 }
@@ -1024,12 +1046,8 @@ function mitigateWound(
       let takenTags: ReadonlySet<SkillTag>;
       if (!opts?.tags) {
         takenTags = SINGLE_DAMAGE_TAG_SET[type];
-      } else if (opts.tags.has(type)) {
-        takenTags = opts.tags;
       } else {
-        const s = new Set<SkillTag>(opts.tags);
-        s.add(type);
-        takenTags = s;
+        takenTags = withExtraSkillTag(opts.tags, type);
       }
       dmg *= target.sheet.get('damageTaken', takenTags);
     }

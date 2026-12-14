@@ -1173,3 +1173,9 @@ export function procRiderStat(id: string): string {
 // (procPower_<id>, base 1). New procs join automatically; procs
 // registered from outside (registerProc) mint theirs at registration.
 for (const def of PROC_LIST) registerProcStats(def);
+for (const rider of PROC_RIDER_LIST) {
+  STAT_DEFS[procRiderStat(rider.id)] = {
+    label: `Chance to trigger ${rider.name}`, base: 0, min: 0, percent: true,
+    grant: { kind: 'proc', name: rider.name },
+  };
+}

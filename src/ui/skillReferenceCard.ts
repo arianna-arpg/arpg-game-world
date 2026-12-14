@@ -11,6 +11,17 @@ import { esc } from './dom';
 import { artName, inspectionLink } from './inspectableTooltips';
 import { mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, skillGrowthHtml } from './mechanicReference';
 import type { TooltipContent } from './tooltip';
+import type { SkillDef, SkillInstance } from '../engine/skills';
+
+const canonicalSkillInstMemo = new Map<string, SkillInstance>();
+function getCanonicalSkillInstance(def: SkillDef): SkillInstance {
+  let inst = canonicalSkillInstMemo.get(def.id);
+  if (!inst) {
+    inst = makeSkillInstance(def);
+    canonicalSkillInstMemo.set(def.id, inst);
+  }
+  return inst;
+}
 
 /** A proc's own-copy flag determines whether its payload can use a learned or granted instance. */
 export function skillReferenceCard(id: string, parent: string | undefined, world?: World, seat?: Seat): TooltipContent | undefined {
@@ -28,7 +39,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const actor = world.seatHero(seat);
   const held = cast?.own ? world.heldSkillInst(actor,id)
     : !payload ? seat.meta.knownSkills.get(id) ?? world.heldSkillInst(actor,id) : undefined;
-  const inst = held ?? makeSkillInstance(def);
+  const inst = held ?? getCanonicalSkillInstance(def);
   const preview = previewSkill(actor,inst);
   const related = skillMechanics(def,inst);
   const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned art') : 'Art reference';

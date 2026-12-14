@@ -249,6 +249,7 @@ for (const fam of ALL_REGISTERED_WELLS) {
     order: 54,
     shadow: 0.48,
     longShadow: 0.75,
+    bakeWhole: 'static',
     params: { ...baseParams, fillState: 'dry' },
   };
 

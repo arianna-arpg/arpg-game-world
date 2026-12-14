@@ -43,7 +43,7 @@
   height: 52px;
   box-sizing: border-box;
   border-radius: 5px;
-  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.16s ease;
 }
 
 #skills-panel .arts-rack-empty {
@@ -130,7 +130,7 @@
   padding: 8px 9px 8px 13px;
   margin-bottom: 6px;
   overflow: hidden;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: border-color 0.14s ease, opacity 0.16s ease;
 }
 
 #skills-panel .skill-entry.arts-card:hover,
@@ -307,16 +307,20 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
 }
 
 #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
   opacity: 0;
 }
 
-#skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
+#skills-panel:not(.hidden):not(.folio-shelved) .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
   opacity: 1;
+  will-change: transform;
   animation: arts-name-glide var(--marquee-dur, 7s) ease-in-out infinite;
+}
+
+#skills-panel:is(.hidden, .folio-shelved) .arts-name-glider {
+  animation-play-state: paused;
 }
 
 @keyframes arts-name-glide {

@@ -3,6 +3,8 @@ import { materialOf, rampOf } from './materials';
 import { baked } from './sprites';
 import { VIS_CFG } from './visConfig';
 
+const tilePatternCache = new WeakMap<HTMLCanvasElement, Map<number, CanvasPattern>>();
+
 /** A material swatch in the prop's local coordinates. The outline, cavities
  * and working parts belong to its painter. Only the surface is shared. */
 export function propSurface(ctx: CanvasRenderingContext2D, color: string,
@@ -36,12 +38,26 @@ export function propSurface(ctx: CanvasRenderingContext2D, color: string,
       for (let x = -half; x < half; x += 4) c.fillRect(x, -half, 1, size);
     }
   });
+  if (tile.width === 0 || tile.height === 0) return color;
+  const qExtent = Math.max(4, Math.round(Math.max(radius, 1) * 4));
+  let byExtent = tilePatternCache.get(tile);
+  if (byExtent) {
+    const hit = byExtent.get(qExtent);
+    if (hit) return hit;
+  }
   const pattern = ctx.createPattern(tile, 'repeat');
   if (!pattern) return color;
   // Capture bakes can have a higher device resolution than their logical size.
   const resolution = (tile as HTMLCanvasElement & { __bake?: number }).__bake ?? 1;
-  const extent = Math.max(radius, 1), scale = extent * 2 / (size * resolution);
+  const extent = qExtent * 0.25, scale = extent * 2 / (size * resolution);
   pattern.setTransform(new DOMMatrix([scale, 0, 0, scale, -extent, -extent]));
+  if (!byExtent) {
+    byExtent = new Map();
+    tilePatternCache.set(tile, byExtent);
+  } else if (byExtent.size >= 64) {
+    byExtent.delete(byExtent.keys().next().value!);
+  }
+  byExtent.set(qExtent, pattern);
   return pattern;
 }
 

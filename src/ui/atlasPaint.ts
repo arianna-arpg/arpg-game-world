@@ -178,8 +178,9 @@ function ensureWorker(): Worker | null {
         return;
       }
       if (active.generation === workerGeneration) {
+        const gen = active.generation;
         const href = URL.createObjectURL(reply.blob);
-        remember({
+        const raster: AtlasRaster = {
           key: reply.key,
           href,
           x: reply.x!,
@@ -189,7 +190,23 @@ function ensureWorker(): Worker | null {
           labels: reply.labels ?? [],
           ms: reply.ms ?? 0,
           px: reply.px ?? 0,
-        });
+        };
+        const commit = (): void => {
+          if (gen !== workerGeneration) { URL.revokeObjectURL(href); return; }
+          remember(raster);
+          onReadyListener?.();
+        };
+        if (typeof Image === 'function') {
+          const pre = new Image();
+          pre.decoding = 'async';
+          pre.src = href;
+          if (typeof pre.decode === 'function') {
+            pre.decode().then(commit, commit);
+            pumpWorker();
+            return;
+          }
+        }
+        remember(raster);
       }
       pumpWorker();
       if (active.generation === workerGeneration) onReadyListener?.();
@@ -299,6 +316,7 @@ export function atlasChart(inp: AtlasChartInput, budgetMs: number = ATLAS_CFG.ra
         j.spentMs += performance.now() - t0;
         j.phase = 'encoding';
         encodeCanvasBlob(j.canvas, (href) => {
+          j.canvas.width = 0; j.canvas.height = 0;
           if (current !== j) {
             if (href.startsWith('blob:')) URL.revokeObjectURL(href);
             return;
@@ -330,7 +348,10 @@ export function atlasRaster(key: string): AtlasRaster | null { return cache.get(
 
 /** Drop queued or in-flight jobs nobody asks for any more. */
 export function atlasKeep(keys: readonly string[]): void {
-  if (current && !keys.includes(current.key)) current = null;
+  if (current && !keys.includes(current.key)) {
+    current.canvas.width = 0; current.canvas.height = 0;
+    current = null;
+  }
   for (let i = workerQueue.length - 1; i >= 0; i--) {
     if (!keys.includes(workerQueue[i].key)) workerQueue.splice(i, 1);
   }
@@ -345,7 +366,7 @@ export function atlasChartBusy(): boolean {
 export function atlasChartReset(): void {
   revision++;
   workerGeneration++;
-  current = null;
+  if (current) { current.canvas.width = 0; current.canvas.height = 0; current = null; }
   workerQueue.length = 0;
   for (const r of cache.values()) URL.revokeObjectURL(r.href);
   cache.clear();

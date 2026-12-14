@@ -26,11 +26,23 @@ function roundedDistance(x: number, y: number, radius: number): number {
 function squareCanvas(pixels: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = pixels; return canvas;
 }
-type FaceMasks = { face: HTMLCanvasElement; bloom: HTMLCanvasElement };
+type FaceMasks = { face: HTMLCanvasElement; bloom: HTMLCanvasElement; faceDataUrl?: string; bloomDataUrl?: string };
 const masks = new Map<string, FaceMasks>();
+let cpuUrlCanvas: HTMLCanvasElement | null = null;
+function imageDataToCpuDataUrl(img: ImageData): string {
+  if (!cpuUrlCanvas || cpuUrlCanvas.width !== img.width || cpuUrlCanvas.height !== img.height) {
+    cpuUrlCanvas = document.createElement('canvas');
+    cpuUrlCanvas.width = img.width;
+    cpuUrlCanvas.height = img.height;
+  }
+  if (typeof cpuUrlCanvas.toDataURL !== 'function') return '';
+  const cctx = cpuUrlCanvas.getContext('2d', { willReadFrequently: true })!;
+  cctx.putImageData(img, 0, 0);
+  return cpuUrlCanvas.toDataURL();
+}
 /** Shared alpha fields keep CSS and cached canvas faces at the same proportions.
- * No image readback, per-frame filtering, or animation is needed. */
-function faceMasks(kind: AbilityIconKind, pixels: number): FaceMasks {
+ * No GPU readback, per-frame filtering, or animation is needed. */
+function faceMasks(kind: AbilityIconKind, pixels: number, needDataUrls = false): FaceMasks {
   const c = ABILITY_ICON_VIEW;
   const isSkill = kind === 'skill';
   const radius = isSkill ? c.skillRadius : c.supportRadius;
@@ -38,8 +50,12 @@ function faceMasks(kind: AbilityIconKind, pixels: number): FaceMasks {
   const bloomScale = isSkill ? c.bloomStrength * .8 : 0;
   const key = `${kind}:${pixels}:${radius}:${feather}:${bloomScale}`;
   const cached = masks.get(key);
-  if (cached) { masks.delete(key); masks.set(key, cached); return cached; }
-  const face = squareCanvas(pixels), bloom = squareCanvas(pixels);
+  if (cached && (!needDataUrls || cached.faceDataUrl)) {
+    masks.delete(key);
+    masks.set(key, cached);
+    return cached;
+  }
+  const face = cached?.face ?? squareCanvas(pixels), bloom = cached?.bloom ?? squareCanvas(pixels);
   const fc = face.getContext('2d')!, bc = bloom.getContext('2d')!;
   const crisp = fc.createImageData(pixels, pixels), glow = bc.createImageData(pixels, pixels);
   const crispData = crisp.data, glowData = glow.data;
@@ -62,9 +78,21 @@ function faceMasks(kind: AbilityIconKind, pixels: number): FaceMasks {
       if (ga) glowData[i0] = glowData[i1] = glowData[i2] = glowData[i3] = glowData[i4] = glowData[i5] = glowData[i6] = glowData[i7] = ga;
     }
   }
-  fc.putImageData(crisp, 0, 0); bc.putImageData(glow, 0, 0);
-  const result = { face, bloom }; masks.set(key, result);
-  while (masks.size > 32) masks.delete(masks.keys().next().value!);
+  if (!cached) {
+    fc.putImageData(crisp, 0, 0);
+    bc.putImageData(glow, 0, 0);
+  }
+  const faceDataUrl = needDataUrls ? imageDataToCpuDataUrl(crisp) : cached?.faceDataUrl;
+  const bloomDataUrl = needDataUrls && isSkill ? imageDataToCpuDataUrl(glow) : cached?.bloomDataUrl;
+  const result: FaceMasks = { face, bloom, faceDataUrl, bloomDataUrl };
+  masks.delete(key);
+  masks.set(key, result);
+  while (masks.size > 32) {
+    const oldestKey = masks.keys().next().value!;
+    const old = masks.get(oldestKey);
+    if (old) { old.face.width = old.face.height = 0; old.bloom.width = old.bloom.height = 0; }
+    masks.delete(oldestKey);
+  }
   return result;
 }
 
@@ -83,6 +111,7 @@ export function finishAbilityIcon(ctx: CanvasRenderingContext2D, kind: AbilityIc
     ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask.bloom, 0, 0);
     raw.globalCompositeOperation = 'destination-in'; raw.drawImage(mask.face, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(source, 0, 0);
+    source.width = source.height = 0;
   } else {
     ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask.face, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.scale(pixels / 24, pixels / 24);
@@ -96,16 +125,31 @@ export function finishAbilityIcon(ctx: CanvasRenderingContext2D, kind: AbilityIc
   ctx.restore();
 }
 
+const hasRealDom = (): boolean =>
+  typeof window !== 'undefined' && typeof document !== 'undefined' && typeof HTMLStyleElement !== 'undefined';
+
 let installed = false;
+let prewarmQueued = false;
+export function prewarmAbilityIconStyle(): void {
+  if (installed || prewarmQueued || !hasRealDom()) return;
+  prewarmQueued = true;
+  const run = (): void => { prewarmQueued = false; if (!installed) installAbilityIconStyle(); };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 150 });
+  else window.setTimeout(run, 16);
+}
+if (hasRealDom()) {
+  prewarmAbilityIconStyle();
+}
 function installAbilityIconStyle(): void {
-  if (installed || typeof document === 'undefined') return;
+  if (installed || !hasRealDom()) return;
   installed = true;
   const style = document.createElement('style');
-  const skill = faceMasks('skill', 192), support = faceMasks('support', 192);
+  const skill = faceMasks('skill', 192, true), support = faceMasks('support', 192, true);
+  if (cpuUrlCanvas) { cpuUrlCanvas.width = cpuUrlCanvas.height = 0; cpuUrlCanvas = null; }
   style.textContent = `
     .ability-icon{display:inline-block;position:relative;flex:none;vertical-align:middle;pointer-events:none;isolation:isolate}
-    .ability-icon[data-ability-kind="skill"]{--ability-mask:url("${skill.face.toDataURL()}");--ability-bloom-mask:url("${skill.bloom.toDataURL()}")}
-    .ability-icon[data-ability-kind="support"]{--ability-mask:url("${support.face.toDataURL()}")}
+    .ability-icon[data-ability-kind="skill"]{--ability-mask:url("${skill.faceDataUrl!}");--ability-bloom-mask:url("${skill.bloomDataUrl!}")}
+    .ability-icon[data-ability-kind="support"]{--ability-mask:url("${support.faceDataUrl!}")}
     .ability-icon-face,.ability-icon>canvas,.ability-icon-glow{position:absolute;inset:0;width:100%;height:100%;mask-image:var(--ability-mask);-webkit-mask-image:var(--ability-mask);mask-size:100% 100%;-webkit-mask-size:100% 100%}
     .ability-icon-face>svg,.ability-icon-glow>svg,.ability-icon-glow>canvas{position:absolute;inset:0;width:100%;height:100%}
     .ability-icon-glow{filter:blur(var(--ability-blur));mask-image:var(--ability-bloom-mask);-webkit-mask-image:var(--ability-bloom-mask)}
@@ -140,6 +184,7 @@ function installAbilityIconStyle(): void {
     !n.classList.contains('inv-ribbon-inset');
   new MutationObserver(records => {
     for (const record of records) {
+      if (record.target instanceof SVGElement) continue;
       if (observedCount > 0) {
         for (const node of record.removedNodes) if (relevantTree(node) && !node.isConnected)
           for (const icon of iconNodes(node)) unobserveIcon(icon);
@@ -186,6 +231,43 @@ function paintIcon(icon: HTMLElement, image: HTMLCanvasElement): void {
     canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
   icon.setAttribute('data-art-ready', '');
 }
+const MAX_COLD_ICON_PAINTS_PER_FRAME = 8;
+let coldPaintsInFrame = 0;
+let coldPaintResetRaf = 0;
+let coldPaintDrainRaf = 0;
+const pendingColdPaints: { ref: WeakRef<HTMLElement>; image: HTMLCanvasElement }[] = [];
+
+function drainColdIconPaints(): void {
+  coldPaintDrainRaf = 0;
+  coldPaintsInFrame = 0;
+  while (pendingColdPaints.length > 0 && coldPaintsInFrame < MAX_COLD_ICON_PAINTS_PER_FRAME) {
+    const next = pendingColdPaints.shift()!;
+    const target = next.ref.deref();
+    if (!target || !target.isConnected || target.hasAttribute('data-art-ready')) continue;
+    paintIcon(target, next.image);
+    coldPaintsInFrame++;
+  }
+  if (pendingColdPaints.length > 0 && typeof requestAnimationFrame === 'function') {
+    coldPaintDrainRaf = requestAnimationFrame(drainColdIconPaints);
+  }
+}
+
+function paintColdIconBudgeted(target: HTMLElement, image: HTMLCanvasElement): void {
+  if (typeof requestAnimationFrame !== 'function' || coldPaintsInFrame < MAX_COLD_ICON_PAINTS_PER_FRAME) {
+    paintIcon(target, image);
+    coldPaintsInFrame++;
+    if (!coldPaintResetRaf && typeof requestAnimationFrame === 'function') {
+      coldPaintResetRaf = requestAnimationFrame(() => {
+        coldPaintResetRaf = 0;
+        coldPaintsInFrame = 0;
+      });
+    }
+    return;
+  }
+  pendingColdPaints.push({ ref: new WeakRef(target), image });
+  if (!coldPaintDrainRaf) coldPaintDrainRaf = requestAnimationFrame(drainColdIconPaints);
+}
+
 function prepareIcon(icon: HTMLElement): void {
   const url = icon.dataset.artUrl!;
   if (icon.hasAttribute('data-art-ready') || preparing.has(icon) || abilityArtworkFailed(url)) return;
@@ -198,7 +280,7 @@ function prepareIcon(icon: HTMLElement): void {
     const target = ref.deref();
     if (!target) return;
     preparing.delete(target);
-    if (image && target.isConnected) paintIcon(target, image);
+    if (image && target.isConnected) paintColdIconBudgeted(target, image);
   });
 }
 const MAX_EAGER_COLD_ICONS = 32;
@@ -232,6 +314,12 @@ export function replaceAbilityPanelHtml(root: Element, html: string): void {
   for (const icon of template.content.querySelectorAll<HTMLElement>('.ability-icon[data-ability-key]')) {
     const existing = retained.get(icon.dataset.abilityKey!)?.pop();
     if (existing) icon.replaceWith(existing);
+  }
+  for (const bucket of retained.values()) {
+    for (const unused of bucket) {
+      unobserveIcon(unused);
+      for (const c of unused.querySelectorAll('canvas')) { c.width = c.height = 0; }
+    }
   }
   for (const child of template.content.children) hydratedRoots.add(child);
   root.replaceChildren(template.content);

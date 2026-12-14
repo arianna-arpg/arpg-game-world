@@ -36,6 +36,7 @@ app.whenReady().then(async () => {
       window.progressionQA={button,skill};
       if(!w.memorySecondaryRefusal(skill))throw Error('Fresh skill tree already open');
       if(w.account.features.has('reliquary'))throw Error('Fresh Reliquary already open');
+      if(w.starAstrolabeUnlocked())throw Error('Fresh Star Astrolabe already open');
       __game.ui.showEscapeMenu();
       w.loadZone('lastlight');const oldActors=[...w.actors],oldDoodads=[...w.doodads];
       const yard=()=>w.actors.filter(a=>a.tag?.startsWith('training_yard:'));
@@ -45,6 +46,9 @@ app.whenReady().then(async () => {
       if(!oldActors.every(a=>w.actors.includes(a))||!oldDoodads.every(d=>w.doodads.includes(d)))throw Error('Range grant reset town');
       button('Refresh').click();
       if(!document.querySelector('[data-progression-grant="feature:target_dummy"]').disabled)throw Error('Owned range still grantable');
+      document.querySelector('[data-progression-grant="feature:star_astrolabe"]').click();
+      if(!w.starAstrolabeUnlocked()||!w.account.features.has('star_astrolabe')||w.account.ledger.reached_level_20)throw Error('Star Astrolabe grant failed or fabricated level milestone');
+      if(!document.querySelector('[data-progression-grant="feature:star_astrolabe"]').disabled)throw Error('Owned Star Astrolabe still grantable');
       button('Core access + learned trees').click();
       if(w.memorySecondaryRefusal(skill))throw Error('Core action did not open the skill tree');
       if(!w.account.features.has('reliquary')||!w.account.ledger.oracle_rescued)throw Error('Rescue access missing');
@@ -90,6 +94,13 @@ app.whenReady().then(async () => {
     await js(`(() => {
       const {button,skill}=progressionQA;button('🔧 Dev').click();__game.ui.hideEscapeMenu();const w=__game.world();w.loadZone('lastlight');
       if(!w.actors.some(a=>a.defId==='townsfolk_oracle'))throw Error('Oracle did not settle on return');
+      Object.assign(w.player.pos,w.fonts[0].pos);w.player.tier=w.fonts[0].tier??0;
+      __game.ui.toggleTree();
+      const ringBtn=document.querySelector('#passive-tree [data-astrolabe] [data-ring-band="middle"][data-ring-delta="1"]');
+      if(!ringBtn||ringBtn.disabled)throw Error('Star Astrolabe controls missing or disabled at Font');
+      ringBtn.click();
+      if(w.meta.ringRotations?.middle!==1)throw Error('Star Astrolabe button did not rotate Middle Ring');
+      __game.ui.closeTree();
       __game.ui.toggleInventory();
       if(!document.querySelector('[data-containerflap="reliquary"]'))throw Error('Reliquary drawer missing');
       __game.ui.openSkillTree(skill);
@@ -105,11 +116,14 @@ app.whenReady().then(async () => {
       const skill=[...w.meta.knownSkills.values()].find(i=>i.def.tree).def.id;
       return {rescue:a.ledger.oracle_rescued,fullCase:a.features.has('reliquary_case'),tree:w.memorySecondaryRefusal(skill),
         receipt:a.ledger['dev_progression:power:awakening'],yard:a.features.has('target_dummy'),
-        yardReceipt:a.ledger['dev_progression:feature:target_dummy'],fatal:__game.crash().fatal};
+        yardReceipt:a.ledger['dev_progression:feature:target_dummy'],astrolabe:a.features.has('star_astrolabe'),
+        astrolabeOpen:w.starAstrolabeUnlocked(),astrolabeReceipt:a.ledger['dev_progression:feature:star_astrolabe'],
+        fatal:__game.crash().fatal};
     })()`);
     assert.equal(reload.rescue,1); assert.equal(reload.fullCase,true); assert.equal(reload.tree,null);
     assert.equal(reload.receipt,1); assert.equal(reload.fatal,null); log(reload);
     assert.equal(reload.yard,true); assert.equal(reload.yardReceipt,1);
+    assert.equal(reload.astrolabe,true); assert.equal(reload.astrolabeOpen,true); assert.equal(reload.astrolabeReceipt,1);
     log('PASS: combined Account tab, lazy Memory disclosure, immediate range unlock, native monster controls, real skill tree/Relic UI and paused-action disk persistence');
   } catch(error) { await capture('failure'); throw error; }
   finally { clearTimeout(timeout);win.destroy();server.server.close();app.quit(); }
