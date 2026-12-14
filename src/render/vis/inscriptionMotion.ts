@@ -1,5 +1,5 @@
 import type { SupportMark } from '../../engine/supportPresentation';
-import { SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
+import { SUPPORT_LINK_SECONDS, SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
 import { SUPPORTS } from '../../data/supports';
 import { INSCRIPTION_MOTION, eventAccent, BROOD_MARKS, INSCRIPTION_MOTION_STYLE as STYLE } from '../../data/inscriptionMotion';
 import { ICON_GESTURES, ICON_SUBJECTS, type IconSubject } from '../skillIconArt';
@@ -98,4 +98,26 @@ export function drawInscriptionMotion(c:Brush,m:SupportMark,now:number,size:numb
     }
   }
   c.restore(); return true;
+}
+
+/** A completed link travels along the lower bevel, entirely within the
+ * socket. Keep the upper engraving and world silhouette for resolved events. */
+export function drawInscriptionLink(c:Brush,m:SupportMark,now:number,x:number,y:number,size:number) {
+  if (!m.serving || m.lit===false || m.useAt===undefined || m.fired || size<3) return;
+  const u=(now-m.useAt)/SUPPORT_LINK_SECONDS;
+  if (!(u>=0 && u<1)) return;
+  const light=shade(m.color,.76), mid=x+1+(size-2)*u, glow=Math.sin(Math.PI*u);
+  const def=SUPPORTS[m.id];
+  const [,material]=(def && eventAccent(def)) ?? INSCRIPTION_MOTION[m.role] ?? INSCRIPTION_MOTION.mod;
+  c.save();
+  c.beginPath(); c.rect(x,y,size,size+1); c.clip();
+  c.translate(mid,y+size-1.6);
+  c.globalAlpha*=.68+.32*glow;
+  c.lineCap='round';
+  c.beginPath(); c.moveTo(-size*.48,0); c.lineTo(-1,0); c.lineTo(1,-2); c.lineTo(3,-2);
+  c.strokeStyle=STYLE.rim; c.lineWidth=2.6; c.stroke();
+  c.strokeStyle=light; c.lineWidth=1.1; c.stroke();
+  c.fillStyle=light; c.strokeStyle=m.color; c.lineWidth=.9;
+  drawSkillMark(c,material,Math.min(size*.3,1.75+1.45*glow),u);
+  c.restore();
 }

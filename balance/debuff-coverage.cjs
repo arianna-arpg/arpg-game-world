@@ -2,6 +2,7 @@
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const reports = path.join(__dirname, 'reports');
 const inspections = {
+  '--inscription-trials': {module:'inscription-inspection'},
   '--refraction': {module:'refraction-inspection'},
   '--arts-before': {module:'art-motion-inspection'},
   '--arts-after': {module:'art-motion-inspection'},

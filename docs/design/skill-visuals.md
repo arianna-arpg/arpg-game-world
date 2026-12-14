@@ -303,6 +303,24 @@ mechanic with more than one visible state.
   handler. Guard controls compare a frontal strike with and without the socket,
   including a parry, unrelated actor effects and a second hit during cooldown.
   The optional `--report` writes `balance/reports/census-fits.json`.
+- `node --import tsx balance/probe_inscriptiontrials.mjs` replays the 432
+  configurations that originally had only an Art-use signal. The fixed
+  list in `balance/inscriptionReview.mjs` distinguishes 265 independent
+  events, 114 Art modifiers and 53 context-dependent links. These are
+  expectations for the selected encounters. Runtime presentation reads the
+  actual socket and its effects. The probe also checks an appended pulse
+  against its native predecessor, full and depleted guard, full and
+  injured allies in consecrated ground, and a fuse whose target dies early.
+- `node balance/debuff-coverage.cjs --inscription-trials` runs the same
+  encounters with native drawing. It isolates one socket in paired world
+  and hotbar crops, checks movement and expiry, and rejects unexpected
+  changes between independent events and linked uses. Set
+  `HW_INSCRIPTION_IDS` to a JSON array file for a subset. Set
+  `HW_INSCRIPTION_REPORT` to a local JSON output path for per-row evidence
+  and 12-frame WebP strips. The strips advance the effect clock on a
+  frozen scene. Keep generated reports out of source control.
+  A direct release bypasses input validation. A linked use or a matching
+  stat read alone cannot certify a numerical bonus or secondary trigger.
 - `node balance/debuff-coverage.cjs --refraction` fits and paints every level
   of every configuration, checks inactive and expired states, compares the
   rolled designs and stages mirror contacts, held bodies and fixtures. Both

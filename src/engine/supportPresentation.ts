@@ -567,6 +567,21 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
   }
   return out;
 }
+/** A contributed property can change the silhouette at birth. Hit, chance
+ * and expiry effects belong at their own later resolution sites. */
+export function noteSupportShape(actor:Actor, inst:SkillInstance, now:number, site:SupportSite,
+    tags:ReadonlySet<SkillTag>, applied:(stat:string)=>boolean):void {
+  if (!inst.grafts?.length && !inst.sockets.some(Boolean)) return;
+  for (const gem of hostSockets(inst)) {
+    if (gem.forwardScale===0) continue;
+    for (const m of viewOf(gem).mods) {
+      if (!m.value || !applied(m.stat) || (m.tags && !m.tags.every(t=>tags.has(t))) || !gateOpen(actor.sheet,m)) continue;
+      noteSupportFired(inst,[gem.def.id],now,site,m.stat);
+      break;
+    }
+  }
+}
+
 /** Attribute a resolved stat-driven effect to its contributing skill-local modifiers. */
 export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, now:number, tags:ReadonlySet<SkillTag>=skillContextTags(inst),site?:SupportSite):string[]|undefined {
   const ids:string[]=[];

@@ -1,3 +1,4 @@
+import { noteSupportMechanic } from './supportPresentation';
 import { mechanicBurst, mechanicLink } from '../data/mechanicVisuals';
 import type { Actor } from './actor';
 import { buffWithSource } from './buffSource';
@@ -205,6 +206,7 @@ export class CompanionBonds {
       }, { effect: 'Shared wound', source: owner.name });
       if (beast.life <= 0) this.w.kill(beast);
     }
+    if (share > 0) noteSupportMechanic(this.host(beast) ?? undefined, 'peytral', this.w.time, beast);
     beast.hitFlash = .12;
     if (this.w.time - beast.caparisonLinkAt >= .2) {
       beast.caparisonLinkAt = this.w.time;

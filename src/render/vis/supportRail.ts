@@ -1,5 +1,5 @@
-import { SUPPORT_LINK_SECONDS, SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
-import { drawInscriptionMotion } from './inscriptionMotion';
+import { SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
+import { drawInscriptionMotion, drawInscriptionLink } from './inscriptionMotion';
 import type { SupportMark } from '../../engine/supportPresentation';
 import type { CosmeticHotbarStyle } from '../../data/cosmeticStyles';
 import type { BuffIconRect } from './buffIcons';
@@ -34,12 +34,7 @@ export function drawSupportRail(ctx:CanvasRenderingContext2D,marks:readonly Supp
     }
     // A quiet sweep along the rail indicates a completed use of the host.
     // Only a confirmed mechanic gets the animated engraving above it.
-    if (now!==undefined && m.serving && m.lit!==false && m.useAt!==undefined) {
-      const u=(now-m.useAt)/SUPPORT_LINK_SECONDS;
-      if (u>=0 && u<1) {
-        ctx.fillStyle='#fff2cf'; ctx.fillRect(px+u*(size-3),top+size-1,3,2);
-      }
-    }
+    if (now!==undefined) drawInscriptionLink(ctx,m,now,px,top,size);
     if (m.lit || m.fired) {
       ctx.strokeStyle=m.fired?'#fff6dc':skin.trim;ctx.lineWidth=m.fired?1.7:1;
       ctx.strokeRect(px+.5,top+.5,size-1,size-1);

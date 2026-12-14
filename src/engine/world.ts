@@ -1,6 +1,6 @@
 import { MartialInscriptions } from './martialInscriptions';
 import { projectileBurstVoice } from "../data/projectileBursts";
-import { noteSupportFired, noteSupportStat, noteSupportMechanic } from './supportPresentation';
+import { noteSupportShape, noteSupportFired, noteSupportStat, noteSupportMechanic } from './supportPresentation';
 import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, worldMoment } from '../data/worldMoments';
 import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
 import { FrameArts, frameOf } from './frameArts';
@@ -1555,6 +1555,8 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  /** First segment of a closing pass added by the Inscription. */
+  inscribedClose?: boolean;
   duskBody?: Projectile;
   meridian?: Meridian;
   foliarElement?: DamageType;
@@ -1725,11 +1727,12 @@ interface Zone {
     delay: number; interval: number; intervalStep: number;
     dmgMult: number; dmgStep: number; radiusMult: number; radiusStep: number;
     left: number; next: number;
+    appendedBeat?: GroundPulseSpec;
     /** APPENDED BEATS (the kindred rule): further pulse gems' beats in
      *  their own authored character, fed to the live fields as the
      *  native rhythm exhausts — the quake tolls, then the buried charge
      *  answers. Delays are gap-from-previous-beat, cadence-bent at mint. */
-    queue?: { delay: number; dmgMult: number; radiusMult: number }[];
+    queue?: { beat: GroundPulseSpec; delay: number; dmgMult: number; radiusMult: number }[];
   };
   /** EDGE BAND (NovaDelivery/ConeDelivery.edgeOnly, inherited by the
    *  strike's SEQUELS — the inheritance law): victims fully inside
@@ -1904,15 +1907,15 @@ interface Flash {
  *  standing native rhythm: the first pulse source always seats native. */
 function flattenPulseQueue(
   appended: GroundPulseSpec[], cadence: number | undefined,
-): { delay: number; dmgMult: number; radiusMult: number }[] {
-  const queue: { delay: number; dmgMult: number; radiusMult: number }[] = [];
+): { beat: GroundPulseSpec; delay: number; dmgMult: number; radiusMult: number }[] {
+  const queue: { beat: GroundPulseSpec; delay: number; dmgMult: number; radiusMult: number }[] = [];
   for (const g of appended) {
     const gStep = cadence ?? g.intervalStep ?? 1;
     let gDelay = g.delay;
     let gDmg = g.dmgMult ?? 1;
     let gRad = g.radiusMult ?? 1;
     for (let k = 0; k < Math.max(1, g.count ?? 1); k++) {
-      queue.push({ delay: Math.max(0.05, gDelay), dmgMult: gDmg, radiusMult: gRad });
+      queue.push({ beat: g, delay: Math.max(0.05, gDelay), dmgMult: gDmg, radiusMult: gRad });
       gDelay = Math.max(0.05, (g.interval ?? g.delay) * Math.pow(gStep, k));
       gDmg *= g.dmgStep ?? 1;
       gRad *= g.radiusStep ?? 1;
@@ -6211,6 +6214,17 @@ export class World {
   private trackRecapDot = false;
   private summonDotShares: { source: Actor; amount: number; type: DamageType | 'untyped' }[] = [];
   private deedDotAmounts: Partial<Record<DamageType | 'untyped', number>> | undefined;
+  /** Keep the brood's socket identity through spreading and delayed hatches.
+   * The separate skillId on a status is also used for damage sharing. */
+  private statusBrood(inst: SkillInstance) {
+    const brood = instanceBrood(inst);
+    return brood && { ...brood, sourceArt: inst.def.id };
+  }
+
+  private readonly onSupportTransfer = (inst: SkillInstance, id: string, stat: string): void => {
+    noteSupportFired(inst,[id],this.time,undefined,stat);
+  };
+
   private collectDeedDot = (status: ActiveStatus, amount: number, type: DamageType | 'untyped'): void => {
     const source = status.casterId === undefined ? undefined : this.actorById(status.casterId);
     if (amount > 0) {
@@ -33070,6 +33084,7 @@ export class World {
             tier: victim.tier,
           };
           this.kill(victim); // a real death — Martyrdom and friends apply
+          if (victim.dead) noteSupportStat(caster, inst, 'sacrificeMinions', this.time, tags, victim);
           this.corpses.push(corpse);
           haul.push(corpse);
         }
@@ -37396,6 +37411,12 @@ export class World {
     return best;
   }
 
+  private noteMetaOrder(host: SkillInstance, skillId: string): void {
+    if (host.def.meta?.skillId === skillId) return;
+    const grant = hostSockets(host).find(s => s.def.meta?.skillId === skillId);
+    if (grant && grant.forwardScale !== 0) noteSupportFired(host, [grant.def.id], this.time);
+  }
+
   useMetaSkill(caster: Actor, host: SkillInstance, aim: Vec2): boolean {
     // THE META CHAIN: one shift-press fires EVERY meta riding the slot —
     // the innate order first, then each socketed grant in SLOT ORDER, one
@@ -37408,13 +37429,16 @@ export class World {
       if (body) {
         // Holding the lead takes possession of this press, including on a host with Cut the Strings.
         const lead = this.mintMetaInstance(caster, host, 'silver_leading');
-        return this.useSkill(caster, lead, aim);
+        const ok = this.useSkill(caster, lead, aim);
+        if (ok) this.noteMetaOrder(host, 'silver_leading');
+        return ok;
       }
       metas = metas.filter(m => m.skillId !== 'silver_leading');
     }
     if (!metas.length) return false;
     const native = metas[0].skillId === 'enrage_swarm' ? this.hivecallMeta(caster, host) : undefined;
     const ok = native ?? this.useSkill(caster, this.mintMetaInstance(caster, host, metas[0].skillId), aim);
+    if (ok) this.noteMetaOrder(host, metas[0].skillId);
     for (let i = 1; i < metas.length; i++) {
       this.pendingMetas.push({
         caster, host, skillId: metas[i].skillId,
@@ -38008,6 +38032,7 @@ export class World {
     // shots, or extra resolutions); a dry press casts plain (canUse never
     // refused it, the convert face never presented — the empower law).
     let ventRounds: number | undefined;
+    const roundsBefore = useCharges ? caster.skillChargeBank(inst).count : 0;
     if (useCharges?.ventAll) {
       const bank = caster.skillChargeBank(inst);
       ventRounds = bank.count;
@@ -38041,6 +38066,13 @@ export class World {
     // covenant, applied to the whole use-charge axis). Re-fires (echoes,
     // salvos) never pass through this press site, so one press resets once.
     if (useCharges) caster.skillChargeBank(inst).timer = 0;
+    if (useCharges && caster.skillChargeBank(inst).count < roundsBefore) {
+      if (!def.useCharges && !socketSpec(inst,'munition')) noteSupportMechanic(inst,'useChargeGraft',this.time,caster);
+      if (!def.useCharges) noteSupportMechanic(inst, 'munition', this.time, caster);
+      const last = caster.skillChargeBank(inst).count === 0;
+      noteSupportShape(caster,inst,this.time,caster,skillContextTags(inst),stat=>
+        stat==='skillCharges' || (last && stat==='finalRoundDamage' && roundMult!==1));
+    }
 
     // A committed BASE press arms the combo chain's first step — and a
     // committed REPEATED STEP (comboSelf, the redirect's hand-off) walks
@@ -38146,6 +38178,7 @@ export class World {
         strikeTimings: gTimings?.length ? gTimings : undefined,
         indicatorAt: gIndicator,
       };
+      if (inst.grafts?.length || inst.sockets.some(Boolean)) (inst.state??={}).supportUseAt=this.time;
       if (socketSpec(inst, 'chosenProxy')) this.channelRigTargets.set(caster.casting, this.aimedRigBody(caster, aim) ?? null);
       return true;
     }
@@ -38235,6 +38268,8 @@ export class World {
       // The bash tic is live from the first frame the wall is up.
       this.refreshGuardBash(caster, caster.casting);
       this.guardArts.raised(caster, inst);
+      if (inst.grafts?.length || inst.sockets.some(Boolean)) (inst.state??={}).supportUseAt=this.time;
+      noteSupportShape(caster,inst,this.time,caster,skillContextTags(inst),stat=>stat==='guardStrength');
       // GRAFTED CARAPACE (SupportDef.shellGraft): the raised stance ALSO
       // wears a directional shell — the shield's blind side, armored.
       // Priced by guardStrength like the shield itself; stripped when the
@@ -38243,6 +38278,7 @@ export class World {
       if (graft) {
         const gs = caster.sheet.get('guardStrength', skillContextTags(def), instanceMods(inst));
         const gmax = graft.max * gs;
+        noteSupportMechanic(inst,'shellGraft',this.time,caster);
         caster.shellGuard = {
           side: graft.side ?? 'rear', arcDeg: graft.arcDeg ?? 200,
           max: gmax, pool: gmax,
@@ -38368,12 +38404,16 @@ export class World {
    *  stead (the placement bar and cost already ran — useSkill intercept). */
   private plantSpiritTotem(caster: Actor, inst: SkillInstance, aim: Vec2): void {
     const def = inst.def;
-    this.spawnConstruct(caster, inst, {
+    const totem = this.spawnConstruct(caster, inst, {
       type: 'construct', kind: 'totem',
       look: instanceConstructLook(inst, 'spiritTotem', SECONDARY_LOOKS.spiritTotem),
       range: def.ai?.range ?? 420,
       duration: 8, maxActive: graftConstructBaseCap, life: 45, placeRange: 90,
     }, aim, inst);
+    if (totem) {
+      (inst.state ??= {}).supportUseAt = this.time;
+      noteSupportStat(caster, inst, 'castAsTotem', this.time, skillContextTags(def), totem);
+    }
   }
 
   /** Press the skill's button again mid-cast (perfect / timed / multitude).
@@ -38389,6 +38429,8 @@ export class World {
       const result = resolveStrikeTiming(strikeTimingsOf(cs), frac, cs.indicatorAt);
       if (result.successes.length) {
         cs.empowered = result.multiplier;
+        for (const {source} of result.successes) if (source.kind==='support')
+          noteSupportFired(cs.inst,[source.id],this.time,caster);
         for (const timing of result.successes) this.flashes.push(
           timingCueFlash(caster, timing.kind === 'timed' ? 'flawless' : 'perfect', cs.aim));
         // One successful input remains one flawless event, even at an overlap.
@@ -38552,6 +38594,7 @@ export class World {
       const extraBeats = Math.max(0, seq.matched - seq.nativeLength);
       if (leydenSpender(seq.kind)) {
         const paidCharges = Math.max(complete ? seq.opening : 0, socketSpec(inst, 'chargeFloor') ? 1 : 0);
+        if (paidCharges > (complete ? seq.opening : 0)) noteSupportMechanic(inst, 'chargeFloor', this.time, caster);
         if (seq.opening > 0 && caster.kind === 'player') {
           this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 20), complete ? 'Charged' : paidCharges ? 'Reserve charge' : 'Base strike',
             complete ? leydenElementColor(seq.element) : '#dfb7a0', 13);
@@ -38569,6 +38612,7 @@ export class World {
         }
       }
       if (seq.kata && (extraBeats || seq.kind === 'kata')) {
+        if (extraBeats) noteSupportMechanic(inst, 'martialChain', this.time, caster);
         const host = inst;
         const bare = (kick: boolean): SkillInstance => makeSkillInstance({
           id: kick ? 'kata_sweep' : 'kata_jab', name: kick ? 'Kata sweep' : 'Kata jab', description: 'Galvanic Kata follow-through.',
@@ -38785,6 +38829,7 @@ export class World {
           const feedingCue = pick2.dead ? feedingCueFlash(pick2.pos, caster, def.feedingCue, 'ritual', pick2.tier, pick2.radius) : undefined;
           if (feedingCue) this.flashes.push(feedingCue);
           if (pick2.dead) this.showSkillArrival(caster, inst, pick2.pos, pick2.radius + 12, pick2.tier, 'sacrifice');
+          if (pick2.dead) noteSupportMechanic(inst, 'sacrifice', this.time, pick2);
         }
       }
     }
@@ -39009,6 +39054,7 @@ export class World {
         const a0 = baseAng + seq.steps[0] * Math.PI / 180;
         aim = vec(caster.pos.x + Math.cos(a0) * reach, caster.pos.y + Math.sin(a0) * reach);
         caster.facing = a0;
+        noteSupportMechanic(inst, 'aim', this.time, caster);
       } else if (aimSpec?.random) {
         const baseAng = opts.keepFacing ? savedFacing : angleTo(caster.pos, aim);
         const reach = Math.max(48, dist(caster.pos, aim));
@@ -39019,6 +39065,7 @@ export class World {
           + rand(-spread / 2, spread / 2);
         aim = vec(caster.pos.x + Math.cos(ang) * reach, caster.pos.y + Math.sin(ang) * reach);
         caster.facing = ang;
+        noteSupportMechanic(inst, 'aim', this.time, caster);
       }
     }
 
@@ -39031,6 +39078,8 @@ export class World {
     const targetSpec = instanceTargeting(inst);
     if (targetInfo && targetSpec) {
       const t = targetSpec;
+      if (t.target === 'corpse' && targetInfo.actor?.owner === caster && !targetInfo.corpse)
+        noteSupportStat(caster, inst, 'targetMinionFallback', this.time, skillContextTags(inst), targetInfo.actor);
       if (targetInfo.corpse) {
         // The whole gathered haul — survivors only (a body can rot, or be
         // eaten by an earlier echo beat, between the press and the landing).
@@ -40188,6 +40237,7 @@ export class World {
           lingerDuration: lash.linger, tickInterval: lash.tickInterval ?? 0.5,
           fissure: { length: lash.length, speed: lash.speed, close: lash.close },
         };
+        noteSupportMechanic(inst,'meleeFissure',this.time,{pos:castPos,tier:effectTier});
         this.layFissure(caster, inst, vec(castPos.x, castPos.y), castFacing,
           lashD, useMult * lash.damageScale, flatBonus,
           Math.round(caster.sheet.get('fissureBranches', tags, extra)), 0, effectTier);
@@ -40328,6 +40378,7 @@ export class World {
         const cfTick = cf.tickInterval ?? 0.7;
         const cfMult = (cf.damageScale ?? 0.5) * useMult;
         const cfShape = Math.round(caster.sheet.get('aoeShape', tags, extra));
+        const cfSite = {pos:cf.mode === 'follow' ? caster.pos : aim, tier:effectTier};
         const cfHex = caster.sheet.get('hexBlast', tags, extra);
         if (cf.mode === 'follow') {
           const reserve = (cf.reservePct ?? 0.25) * caster.maxMana()
@@ -40338,6 +40389,7 @@ export class World {
           }
           caster.reservedMana += reserve;
           caster.mana = Math.min(caster.mana, caster.availableMaxMana());
+          if (cfHex > 0) noteSupportStat(caster, inst, 'hexBlast', this.time, tags, cfSite);
           this.zones.push({ tier: effectTier,
             pos: vec(caster.pos.x, caster.pos.y), radius: cfRadius,
             caster, inst, color: cosmeticColor,
@@ -40351,6 +40403,7 @@ export class World {
             madden: this.maddenBankOf(inst),
             flatBonus,
           });
+          noteSupportMechanic(inst, 'curseField', this.time, caster);
           if (cfHex > 0) {
             this.zones.push({ tier: effectTier,
               pos: vec(caster.pos.x, caster.pos.y), radius: cfRadius,
@@ -40406,7 +40459,9 @@ export class World {
             pendulum: cfPend ? { arc: cfPend.arcDeg * Math.PI / 180, period: cfPend.period, base: caster.facing } : undefined,
             flatBonus,
           });
+          noteSupportMechanic(inst, 'curseField', this.time, {pos:at, tier:effectTier});
           if (cfHex > 0) {
+            noteSupportStat(caster, inst, 'hexBlast', this.time, tags, cfSite);
             this.zones.push({ tier: effectTier,
               pos: vec(at.x, at.y), radius: cfRadius,
               caster, inst, color: '#b06bd4',
@@ -40672,6 +40727,7 @@ export class World {
           // The wave's launch point is the sweep's area anchor.
           fieldAt = vec(castPos.x + Math.cos(castFacing) * sweepR * 0.5,
                         castPos.y + Math.sin(castFacing) * sweepR * 0.5);
+                        noteSupportStat(caster, inst, 'meleeSweep', this.time, tags, {pos:fieldAt, tier:effectTier});
         } else {
           this.releaseStruckSummons(caster, inst, body => {
             if (banded) return inAoe(bandC, bandGeo!.halfWidth, AOE_SHAPE.band, castFacing, body.pos, body.radius);
@@ -40721,6 +40777,7 @@ export class World {
           }
           if (!next) break;
           struck.add(next.id);
+          noteSupportStat(caster,inst,'meleeReverb',this.time,tags,next);
           this.resolveHit(caster, inst, next, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
           this.flashes.push({
             fx: worldMoment('reverbStrike'), recoveryCueTier: effectTier,
@@ -40974,6 +41031,7 @@ export class World {
               .slice(0, extraTargets);
             for (const e of more) {
               this.resolveHit(caster, inst, e, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
+              if (e === more[0]) noteSupportStat(caster, inst, 'multiTarget', this.time, tags, e);
               this.showSkillArrival(caster, inst, e.pos, e.radius + 14, e.tier);
               const hexExtra = tags.has('curse') ? caster.sheet.get('hexBlast', tags, extra) : 0;
               if (hexExtra > 0) {
@@ -40992,6 +41050,7 @@ export class World {
           }
           const hex = tags.has('curse') ? caster.sheet.get('hexBlast', tags, extra) : 0;
           if (hex > 0) {
+            noteSupportStat(caster, inst, 'hexBlast', this.time, tags, targetInfo.actor);
             this.zones.push({ tier: effectTier,
               pos: vec(targetInfo.actor.pos.x, targetInfo.actor.pos.y), radius: 90 * aoeScale,
               caster, inst, color: '#b06bd4',
@@ -41251,7 +41310,7 @@ export class World {
             const cd = fx.duration * caster.sheet.get('effectDuration', tags, extra);
             const conjOpts = {
               caster,
-              grants: this.conjureGrantsFor(caster, tags, extra, fx.grants),
+              grants: this.conjureGrantsFor(caster, inst, tags, extra, fx.grants),
               ...(fx.look !== undefined ? { look: fx.look } : {}),
               ...(fx.follow ? { follow: true } : {}),
             };
@@ -41342,6 +41401,7 @@ export class World {
             look: turret.look, // the support's own effigy body
           }, caster.pos, turretCast, vec(caster.pos.x, caster.pos.y), 1, effectTier);
           if (built) { zoneAnchor = built; at.x = built.pos.x; at.y = built.pos.y; }
+          if (built) noteSupportMechanic(inst, 'turret', this.time, built);
         }
         // FISSURE: the placement is a traveling CRACK — chains of zones
         // tearing open along the facing, forking branches, snapping shut.
@@ -41614,6 +41674,12 @@ export class World {
         // re-cast lane's clones alike (the inheritance law: a re-cast
         // point plays THIS cast, displaced).
         const prime = this.zones[this.zones.length - 1];
+        if (prime.grow) noteSupportMechanic(inst,'zoneGrow',this.time,{pos:at,tier:effectTier});
+        if (prime.sizeOver) noteSupportMechanic(inst,'zoneSizeOver',this.time,{pos:at,tier:effectTier});
+        if (prime.follow && !d.follow) noteSupportMechanic(inst,'zoneFollow',this.time,caster);
+        if (prime.pendulum) noteSupportMechanic(inst,'pendulum',this.time,{pos:at,tier:effectTier});
+        noteSupportShape(caster,inst,this.time,{pos:at,tier:effectTier},tags,stat=>
+          stat==='aoeShape' && !!prime.shape || stat==='aoeSpin' && !!prime.rotate);
         if (socketSpec(inst,'fieldSustain') && isTickingGround(inst) && !prime.emit) {
           prime.sustain = { base: Math.min(prime.linger,(d.lingerDuration ?? 0)*caster.sheet.get('effectDuration',tags,extra)) };
         }
@@ -41704,6 +41770,7 @@ export class World {
             const scaleStep = spec?.scaleStep ?? 1;
             const dmgStep = spec?.dmgStep ?? 0.75;
             for (const p of walkPoints(spec, nativeCount, from)) {
+              if (p.k===1 && !d.cascade) noteSupportMechanic(inst,'cascade',this.time,{pos:p,tier:effectTier});
               this.zones.push({ tier: effectTier,
                 pos: vec(p.x, p.y),
                 radius: d.radius * aoeScale * Math.pow(scaleStep, p.k) * (sizeOver?.from ?? 1),
@@ -41751,6 +41818,7 @@ export class World {
             const rDmgStep = r.dmgStep ?? 0.75;
             const rScaleStep = r.scaleStep ?? 1;
             for (const p of walkPoints(r, r.count, at)) {
+              if (p.k===1) noteSupportMechanic(inst,'cascade',this.time,{pos:p,tier:effectTier});
               const mult = useMult * Math.pow(rDmgStep, p.k);
               const delayBase = (d.delay ?? 0) + p.beatAt;
               const scale = Math.pow(rScaleStep, p.k);
@@ -41781,6 +41849,7 @@ export class World {
         // Hex Blast: the cursed ground detonates shortly after the cast.
         const hex = caster.sheet.get('hexBlast', tags, extra);
         if (isCurse && hex > 0) {
+          noteSupportStat(caster, inst, 'hexBlast', this.time, tags, {pos:at,tier:effectTier});
           this.zones.push({ tier: effectTier,
             pos: vec(at.x, at.y), radius: d.radius * aoeScale,
             caster, inst, color: '#b06bd4',
@@ -41798,6 +41867,8 @@ export class World {
       }
 
       case 'self':
+        // A self-delivered warcry has no impact point. Plant its healing field at release.
+        if (socketSpec(inst, 'healField')) fieldAt = castPos;
         if (def.id === 'excite_lodestar') this.magnetism.excite(caster, aim);
         if (def.id === 'ferrofluid_meniscus') this.magnetism.ring(caster, aoeScale, 4 * caster.sheet.get('effectDuration', tags, extra),inst);
         this.showSkillArrival(caster, inst, castPos, caster.radius + 18, effectTier, true);
@@ -42039,6 +42110,8 @@ export class World {
         // the rest keep the cadence. 1 = the old all-at-once flag.
         const immFrac = d.interval <= 0 ? 1 : caster.sheet.get('stormImmediate', tags, extra);
         const immCount = Math.round(strikes * immFrac);
+        noteSupportShape(caster,inst,this.time,{pos:aim,tier:effectTier},tags,stat=>
+          stat==='stormCount' || (stat==='stormImmediate' && immCount>0 && d.interval>0));
         const shape = caster.sheet.get('aoeShape', tags, extra);
         // TELEGRAPHED AREA (Levinfall): the whole scatter disc is SHOWN
         // first — an honest circle every strike then lands inside.
@@ -42249,7 +42322,7 @@ export class World {
         (carrier as Actor & { dashConjureSpec?: DashConjureStash }).dashConjureSpec = baseCT
           ? {
             radius: baseCT.radius, duration: baseCT.duration,
-            grants: this.conjureGrantsFor(caster, tags, extra,
+            grants: this.conjureGrantsFor(caster, inst, tags, extra,
               (baseCT as { grants?: readonly ConjureGrant[] }).grants),
             ...((baseCT as { look?: string }).look !== undefined
               ? { look: (baseCT as { look?: string }).look } : {}),
@@ -42335,7 +42408,7 @@ export class World {
           const st = CONJURE_CFG.statTrail;
           this.conjureCloud(mover.pos.x, mover.pos.y,
             st.radius + ctB * st.radiusPer, st.hold + ctB * st.holdPer,
-            { caster, grants: this.conjureGrantsFor(caster, tags, extra) });
+            { caster, grants: this.conjureGrantsFor(caster, inst, tags, extra) });
         }
         // Fire Walker on a BLINK (the moveTrail fabric beyond dashes): the
         // travel is instantaneous, so the trail is its two truths — a
@@ -42458,7 +42531,7 @@ export class World {
           const st = CONJURE_CFG.statTrail;
           this.conjureCloud(mover.pos.x, mover.pos.y,
             st.radius + ctL * st.radiusPer, st.hold + ctL * st.holdPer,
-            { caster, grants: this.conjureGrantsFor(caster, tags, extra) });
+            { caster, grants: this.conjureGrantsFor(caster, inst, tags, extra) });
         }
         // Fire Walker on a LEAP: the launch point scorches now, the
         // landing scorches on arrival (updateLeaps) — the two footprints
@@ -43128,7 +43201,7 @@ export class World {
         const embodied = liveCaster();
         this.conjureCloud(origin.x, origin.y, fx.radius * aoeScale, fx.duration * durScale, {
           caster: embodied,
-          grants: this.conjureGrantsFor(caster, tags, extra, fx.grants),
+          grants: this.conjureGrantsFor(caster, inst, tags, extra, fx.grants),
           ...(fx.look !== undefined ? { look: fx.look } : {}),
           ...(fx.follow ? { follow: true } : {}),
         });
@@ -43712,6 +43785,7 @@ export class World {
         const st = (inst.state ??= {});
         st.stackN = Math.min(ss.maxStacks, (st.stackN ?? 0) + 1);
         st.stackT = ss.duration;
+        noteSupportMechanic(inst,'selfStack',this.time,caster);
       }
     }
     // CAST CYCLE (SkillDef.castCycle): every Nth completed REAL use grants
@@ -43761,6 +43835,7 @@ export class World {
             element: pick(els), tier: effectTier,
             bob: rand(0, Math.PI * 2), life: 14,
           });
+          noteSupportStat(caster, inst, 'remnantOnCast', this.time, tags, caster);
         }
       }
     }
@@ -44237,6 +44312,23 @@ export class World {
     } else this.celestial.launch(projectile);
     this.projectiles.push(projectile);
     this.projectileArts.configure(projectile);
+    // The projectile is live. Bank, chain, shatter and return are later events.
+    if (!depth && !projectile.celestialTrap) noteSupportShape(caster,inst,this.time,
+      {pos:projectile.pos,tier:projectile.tier??caster.tier},tags,stat=>{
+        switch (stat) {
+          case 'projPulse': return !!projectile.pulse;
+          case 'projAccel': return !!projectile.accel;
+          case 'guidePower': return projectile.guide>0;
+          case 'homingPower': return projectile.homing>0;
+          case 'orbitPower': return projectile.orbit>0;
+          case 'spiralPower': return projectile.spiral>0;
+          case 'spinPower': return projectile.spin>0;
+          case 'weavePower': return projectile.weave>0;
+          case 'erraticPower': return projectile.erratic>0;
+          case 'projectileSize': return projectile.radius>0;
+          default: return false;
+        }
+      });
     if (!depth && !projectile.celestialTrap) this.skyInk.pair(projectile);
   }
 
@@ -44335,6 +44427,7 @@ export class World {
       this.tethers.push(band);
       const thread = hostSockets(inst).find(s=>s.forwardScale!==0 && s.def.tether===spec);
       if (thread) noteSupportFired(inst,[thread.def.id],this.time,b);
+      noteSupportShape(owner,inst,this.time,b,tags,stat=>stat==='tetherWidth' || stat==='tetherDamage' && !!domType);
     }
   }
 
@@ -44650,9 +44743,10 @@ export class World {
     // THE MADNESS BANK: the crack is one ground — every lingering segment
     // (spine, branches, the meleeFissure lash) wears the skill's one bank.
     const maddenBank = this.maddenBankOf(inst);
-    const lay = (px: number, py: number, segAng: number, delay: number, mult: number, linger: number): void => {
+    const lay = (px: number, py: number, segAng: number, delay: number, mult: number, linger: number, inscribedClose?: boolean): void => {
       const half = step / 2;
       this.zones.push({ tier,
+        inscribedClose,
         pos: this.clampPos(vec(px, py), 10, undefined, { tier }),
         radius: d.radius * aoeScale * (fizSizeOver?.from ?? 1),
         seg: {
@@ -44701,10 +44795,16 @@ export class World {
       const pt = pts[i];
       const delay = (d.delay ?? 0.1) + (step * i) / fz.speed;
       lay(pt.x, pt.y, pt.ang, delay, useMult, segLinger(d.lingerDuration ?? 0) * durScale);
+      if (i===0) {
+        const site={pos:pt,tier};
+        if (warp) noteSupportMechanic(inst,'fissurePath',this.time,site);
+        if (fan>0) noteSupportStat(caster,inst,'fissureCount',this.time,tags,site);
+      }
       // BRANCHES fork off evenly spaced segments, alternating sides —
       // half-length STRAIGHT child cracks (contrast against a warped
       // spine reads as real forks), barren of further forks.
       if (branches > 0 && i > 0 && i % Math.max(1, Math.floor(n / (branches + 1))) === 0) {
+        noteSupportStat(caster,inst,'fissureBranches',this.time,tags,{pos:pt,tier});
         const side = (Math.floor(i / Math.max(1, Math.floor(n / (branches + 1)))) % 2 === 0) ? 1 : -1;
         const bAng = pt.ang + side * (fz.branchDeg ?? 42) * Math.PI / 180;
         const bn = Math.max(2, Math.floor(n / 2));
@@ -44739,7 +44839,7 @@ export class World {
           const pt = pts[i];
           lay(pt.x, pt.y, pt.ang,
             start + (step * (n - 1 - i)) / (fz.speed * 1.4),
-            useMult * scale, 0);
+            useMult * scale, 0, !!reclose && i === n - 1 && (!fz.close || pass > 0));
         }
       }
     }
@@ -44877,6 +44977,7 @@ export class World {
       });
     }
     if (born.length) {
+      if (inst && socketSpec(inst, 'birth') === fx) noteSupportMechanic(inst, 'birth', this.time, born[0]);
       this.flashes.push({
         fx: worldMoment('clutchHatch'),
         pos: vec(at.x, at.y), radius: CLUTCH_CFG.flash.radius,
@@ -44971,6 +45072,7 @@ export class World {
           vec(at.x + rand(-22, 22), at.y + rand(-22, 22)), crawler.radius);
         this.actors.push(crawler);
         this.emergeBody(crawler, { host: true }); // THE EMERGENCE GRAMMAR: the crawler bursts out of the eaten body
+        if (i === 0 && s.forwardScale !== 0) noteSupportFired(inst, [s.def.id], this.time, crawler);
       }
     }
   }
@@ -45262,6 +45364,7 @@ export class World {
     minion.guardMode = inherited.guard;
     minion.squadMode = inherited.squad;
     applyMinionPlyBonus(minion, inherited.plyBonus);
+    if (inherited.plyBonus > 0) noteSupportStat(caster, inst, 'minionPlies', this.time, skillContextTags(inst), minion);
     if (!inst.def.throng) return;
     minion.summonInst = inst;
     const evo = throngEvolution(inst), units = minion.throngUnits ?? 1;
@@ -45489,6 +45592,13 @@ export class World {
         caster.pos.x + Math.cos(ang) * 50, caster.pos.y + Math.sin(ang) * 50), minion.radius, undefined, { mover: minion });
     if (minion.summonShell) { minion.pos = { ...caster.pos }; minion.facing = caster.facing; }
     this.actors.push(minion);
+    if (instanceSummon(inst) === d) noteSupportMechanic(inst, 'summon', this.time, minion);
+    // The creature has actually joined the world. Death, impact and aura
+    // triggers are distinct from the creature's intrinsic summon traits.
+    noteSupportShape(caster,inst,this.time,minion,tags,stat=>
+      stat==='minionLife' || stat==='minionDamage' || stat==='minionHaste' ||
+      stat==='minionRegen' || stat==='minionRegenPct' || stat==='minionDetectionRange' ||
+      stat==='minionMaxCount' || stat==='summonCount' || stat==='summonAtCursor');
     if (d.strikeRelease) {
       let bodies = this.strikeReleaseBodies.get(caster);
       if (!bodies) this.strikeReleaseBodies.set(caster, bodies = new Set());
@@ -45509,6 +45619,7 @@ export class World {
       const impact = caster.sheet.get('summonImpact',
         skillContextTags(inst), instanceMods(inst));
       if (impact > 0) {
+        noteSupportStat(caster,inst,'summonImpact',this.time,tags,minion);
         this.burstDamage(vec(minion.pos.x, minion.pos.y), 70,
           minion.maxLife() * impact, 'physical', inst.def.color, caster.team, caster.tier, undefined, undefined, mechanicBurst('summonImpact'));
       }
@@ -45593,6 +45704,7 @@ export class World {
           affected: new Set(),
           since: this.time,
         });
+        noteSupportMechanic(inst, 'minionAuraPool', this.time, minion);
       }
     }
     // PYRE LEGION (SupportDef.minionAura): the ranks wear a baked aura —
@@ -45607,6 +45719,7 @@ export class World {
         remaining: Infinity, reserved: 0, pulseTimer: 0,
         affected: new Set(),
       });
+      noteSupportMechanic(inst, 'minionAura', this.time, minion);
       break;
     }
     // THE DEADWAKE: raising a minion stirs the corpse tide (a heavier tick when the
@@ -46104,6 +46217,8 @@ export class World {
     }
 
     this.actors.push(c);
+    if (c.taunt && !d.taunt) noteSupportStat(caster, sourceInst, 'constructTaunt', this.time, tags, c);
+    if (c.construct.massed) noteSupportMechanic(sourceInst, 'massGraft', this.time, c);
     // Tethers: the deployed object may trail a band back to its caster, or
     // web itself into its siblings (Tripwire, Transient Inferno).
     this.attachObjectTethers(c, sourceInst, caster);
@@ -46152,6 +46267,8 @@ export class World {
   private constructArrivalBurst(c: Actor, caster: Actor, sourceInst: SkillInstance): void {
     const burst = c.construct?.fx?.burst;
     if (burst) {
+      const author = hostSockets(sourceInst).find(s => s.def.constructFx?.burst === burst);
+      if (author && author.forwardScale !== 0) noteSupportFired(sourceInst, [author.def.id], this.time, c);
       const tags = skillContextTags(sourceInst, grantedTags(sourceInst)), extra = instanceMods(sourceInst);
       const radius = burst.radius * caster.sheet.get('aoeRadius', tags, extra);
       for (const e of this.enemiesOf(c, c.tier)) {
@@ -46261,6 +46378,8 @@ export class World {
       // THE LEDGER opens at zero — the account accrues from here.
       ledger: d.ledger ? { balance: 0 } : undefined,
     });
+    if (bloodPact && reserved > 0) noteSupportMechanic(inst, 'reserveLife', this.time, caster);
+    if (asDuration) noteSupportMechanic(inst, 'auraDuration', this.time, caster);
     // LIFE SEAL (Mortis Seal): the pool's top locks where it stands —
     // heals pour against the seal until the toggle releases. A SECOND seal
     // can only lock LOWER: stacked seals never raise a standing lock (the
@@ -47689,6 +47808,7 @@ export class World {
         shape, facing: ang,
         dmgMult: 0.5, depth: 1,
       });
+      if (!i) noteSupportStat(caster,inst,'aoeScatter',this.time,tags,{pos:this.zones[this.zones.length-1].pos,tier:tier??caster.tier});
     }
   }
 
@@ -48053,6 +48173,8 @@ export class World {
     // Rampart cranks it in trade against the guard itself.
     const bashTags = skillContextTags(inst, grantedTags(inst));
     const bashExtra = instanceMods(inst);
+    if (socketSpec(inst,'guardBash')===bash) noteSupportMechanic(inst,'guardBash',this.time,a);
+    noteSupportShape(a,inst,this.time,a,bashTags,stat=>stat==='bashInvert'||stat==='bashPower');
     const power = a.sheet.get('bashPower', bashTags, bashExtra);
     let bashMult = 1;
     if (bashTags.has('syzygy')) {
@@ -48745,6 +48867,7 @@ export class World {
     const fieldSecs = caster.sheet.get('lingerField', tags, extra);
     const healField = socketSpec(inst, 'healField');
     if (fieldSecs <= 0 && !healField) return;
+    if (fieldSecs>0) noteSupportStat(caster,inst,'lingerField',this.time,tags,{pos:at,tier:caster.tier});
     const zoneEmit = socketSpec(inst, 'zoneEmit');
     // THE HONEST LIFT (2026-07-22, the standing-surface law): the granted
     // field carries the time-evolution payloads exactly like a native
@@ -49250,6 +49373,8 @@ export class World {
     const depSplash = phase === 'depart' ? caster.sheet.get('departSplash', tags, extra) : 0;
     const scale = moveExp + depSplash;
     if (scale <= 0) return;
+    if (moveExp>0) noteSupportStat(caster,inst,'moveExplode',this.time,tags,{pos:at,tier:caster.tier});
+    if (depSplash>0) noteSupportStat(caster,inst,'departSplash',this.time,tags,{pos:at,tier:caster.tier});
     const vAoe = instanceVariance(inst)?.aoe;
     const radius = 85 * caster.sheet.get('aoeRadius', tags, extra) * (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
     const shape = caster.sheet.get('aoeShape', tags, extra);
@@ -49278,6 +49403,7 @@ export class World {
       life: caster.overdrive.life && caster.life <= cost.life ? 0 : Math.max(0, cost.life),
     };
     caster.payCost(cost);
+    if (paid.life>0) noteSupportStat(caster,inst,'costToLife',this.time,undefined,caster);
     if (paid.mana && !caster.construct) this.celestial.bank(caster,paid.mana);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
     if (paid.mana > 0) {
@@ -49534,6 +49660,7 @@ export class World {
     if (spill > 0.5) {
       const oh = caster.sheet.get('overheal', tags, extra);
       if (oh > 0) this.grantAbsorb(target, Math.min(target.maxLife() * 0.5, spill * oh), 6);
+      if (oh > 0) noteSupportStat(caster, inst, 'overheal', this.time, tags, target);
     }
     if (!quiet && landed >= 1) {
       this.text(target.pos, '+' + Math.round(landed), '#6fc06f', 12);
@@ -49566,6 +49693,7 @@ export class World {
     const visited = new Set<Actor>([target]);
     let from = target;
     let scale = mult;
+    let nativeHops = fx.chain ?? 0;
     while (hops-- > 0) {
       let next: Actor | null = null; let worst = 0.999;
       for (const a of this.actors) {
@@ -49579,6 +49707,7 @@ export class World {
       }
       if (!next) break;
       scale *= 0.75;
+      if (nativeHops-- <= 0) noteSupportStat(caster, inst, 'chainCount', this.time, tags, next);
       this.writInk.hazard(caster,inst,target,from.tier,from.pos,next.pos);
       // A momentary mending arc (the discharge-zap visual pattern).
       this.tethers.push({
@@ -49697,11 +49826,14 @@ export class World {
     const sc = victim.stanceRead();
     let total = victim.sheet.get('thorns', sc?.tags, sc?.extra)
       + landed * victim.sheet.get('thornsReflect', sc?.tags, sc?.extra);
-    if (sc) total += victim.sheet.get('channelThorns', sc.tags, sc.extra);
+    const prick=sc ? victim.sheet.get('channelThorns',sc.tags,sc.extra) : 0;
+    total+=prick;
     if (total <= 0) return;
     const dealt = total * attacker.sheet.get('damageTaken');
     const deedLifeBefore = attacker.life;
     debitLife(attacker, dealt, 'Thorns', undefined, victim.name);
+    if (prick>0 && sc && victim.casting && attacker.life<deedLifeBefore)
+      noteSupportStat(victim,victim.casting.inst,'channelThorns',this.time,sc.tags,attacker);
     this.recordIndirectDamage(attacker, victim, deedLifeBefore);
     attacker.hitFlash = 0.1;
     attacker.hitFlashType = undefined; // raw thorns — the flash reads white
@@ -50087,6 +50219,7 @@ export class World {
           ...scaled, id: scaled.id + '_shared', affects: 'caster',
           mods: scaled.mods.map(m => ({ ...m, value: m.value * share })),
         }, durScale);
+        if (caster.buffs.has(scaled.id + '_shared')) noteSupportStat(caster, inst, 'offeringShare', this.time, tags, caster);
       }
     } else {
       this.grantTreeBuff(caster, caster, inst, scaled, durScale);
@@ -50211,6 +50344,7 @@ export class World {
     {
       const din = caster.sheet.get('noiseOnHit', skillContextTags(def), extra);
       if (din > 0) this.noiseAt(target.pos, din, caster);
+      if (din > 0) noteSupportStat(caster, inst, 'noiseOnHit', this.time, undefined, target);
     }
     const hitPoiseReap = instancePoiseReap(inst);
     if (hitPoiseReap && !def.targeting && target.poiseBroken) {
@@ -52526,6 +52660,7 @@ export class World {
             thrall.lifespan = dom.duration;
             thrall.pos = this.clampPos(vec(target.pos.x, target.pos.y), thrall.radius);
             this.actors.push(thrall);
+            noteSupportMechanic(inst, 'dominate', this.time, thrall);
             this.showCompanionCue(thrall, 'bind', caster, def.companionCue);
             this.showRecoveryCue(thrall, 'arrive', inst);
           }
@@ -52610,6 +52745,7 @@ export class World {
             const kbForce = Math.max(0.2, caster.sheet.get('telluricForce', packet.tags, extra));
             if (kbForce !== 1) noteSupportStat(caster, inst, 'telluricForce', this.time, packet.tags);
             this.pushActor(target, ang, kb * auth * kbForce, caster, inst);
+            noteSupportShape(caster, inst, this.time, target, packet.tags, stat => stat === 'knockback' || stat === 'knockBuffet');
           }
         }
       }
@@ -52888,7 +53024,7 @@ export class World {
           const acceptedStatus = target.applyStatus(effStatus, dpsOut, fxScale, caster.name, {
             // Propagation is a CHANCE rolled once at application (1 = the
             // old always-spreads flag).
-            propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
+            propagationArt: inst.def.id, propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
             crit: dotCritLanded || undefined,
             rupture, ruptureType, ruptureFuse: rupture && sdef?.dischargeOnHit ? true : undefined,
             ruptureRadius: rupture !== undefined ? 90 * caster.sheet.get('aoeRadius', tags, extra) : undefined,
@@ -52897,7 +53033,7 @@ export class World {
             ...this.summonArts.statusSource(caster, inst),
             ...(inst.cohortCast?.statusKey ? { sourceKey: inst.cohortCast.statusKey } : {}),
             casterId: fx.status === 'taunted' && caster.summonShell && caster.owner ? caster.owner.id : caster.id,
-            brood: instanceBrood(inst),
+            brood: this.statusBrood(inst),
             leech: caster.sheet.get('dotLeech_' + fx.status, tags, extra) || undefined,
             popBonus: caster.sheet.get('popPower_' + fx.status, tags, extra) || undefined,
             // NON-damaging ailments carry the potency crank as POWER (the
@@ -52906,6 +53042,8 @@ export class World {
             power: STATUS_DEFS[fx.status]?.dotType ? undefined : potencyFor(fx.status),
           });
           if (!acceptedStatus) continue;
+          if (rupture && tags.has('curse')) noteSupportStat(caster, inst, 'curseRupture', this.time, tags, target);
+          if (fx.status === 'burn' && rupture) noteSupportStat(caster,inst,'igniteToBomb',this.time,tags,target);
           if (bonusChance>0) noteSupportStat(caster,inst,'statusChance',this.time,tags,target);
           this.bindInscribedStatus(caster,inst,target,effStatus);
           this.projectileArts.applied(inst, target, fx.status, priorArt);
@@ -53158,19 +53296,23 @@ export class World {
         const priorArtStatus = target.statuses.find(s => s.id === sid && !s.sourceKey && !s.challengeField);
         const priorArt = { status: priorArtStatus, dps: priorArtStatus?.dps, remaining: priorArtStatus?.remaining };
         const acceptedStatus = target.applyStatus(sid, dpsOut2, durScale, caster.name, {
-          propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
+          propagationArt: inst.def.id, propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
           stacksBonus: stacksBonusFor(sid),
           casterId: caster.id,
           skillId: this.writStatusArtId(inst),
           ...this.summonArts.statusSource(caster, inst),
             ...(inst.cohortCast?.statusKey ? { sourceKey: inst.cohortCast.statusKey } : {}),
-          brood: instanceBrood(inst),
+          brood: this.statusBrood(inst),
           leech: caster.sheet.get('dotLeech_' + sid, tags, extra) || undefined,
           rupture: armed, ruptureType: armedType, ruptureFuse: armed && sdef.dischargeOnHit ? true : undefined,
           ruptureRadius: armed !== undefined ? 90 * caster.sheet.get('aoeRadius', tags, extra) : undefined,
           popBonus: caster.sheet.get('popPower_' + sid, tags, extra) || undefined,
         });
         if (!acceptedStatus) continue;
+        if (caster.owner && caster.summonInst)
+          noteSupportStat(caster.owner, caster.summonInst, 'minionApply_' + sid, this.time, undefined, target);
+        if (armed && tags.has('curse')) noteSupportStat(caster, inst, 'curseRupture', this.time, tags, target);
+        if (sid === 'burn' && armed) noteSupportStat(caster,inst,'igniteToBomb',this.time,tags,target);
         // A rolled effect rejected by immunity must leave both displays quiet.
         if (extra?.length) {
           noteSupportStat(caster,inst,'apply_'+sid,this.time,tags,target);
@@ -53319,6 +53461,7 @@ export class World {
           if (e === target || dist(target.pos, e.pos) - e.radius > splash) continue;
           this.resolveHit(caster, inst, e, dmgMult * 0.5, depth + 1);
         }
+        noteSupportStat(caster,inst,'splashRadius',this.time,tags,target);
         this.flashes.push({ fx: mechanicBurst('splash'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: splash, color: def.color, life: 0.15, maxLife: 0.15 });
         // THE MALLET: the splash detonation strikes the surfaces around
         // the struck body too — on the STRUCK body's story (a rim-duel hit
@@ -53361,6 +53504,7 @@ export class World {
             element: pick(elements), tier: target.tier,
             bob: rand(0, Math.PI * 2), life: 14,
           });
+          noteSupportStat(caster,inst,'remnantChance',this.time,tags,target);
         }
       }
     }
@@ -53685,6 +53829,7 @@ export class World {
         : grafted * globalRate;
       if (c > 0 && chance(Math.min(0.75, c))) {
         this.shedOrb(id, victim.pos, { scatter: 26, tier: victim.tier });
+        if (grafted > 0) noteSupportMechanic(inst, 'orbShedGraft', this.time, victim);
       }
     }
   }
@@ -53704,6 +53849,7 @@ export class World {
         pos: this.clampPos(vec(victim.pos.x + Math.cos(ang) * r, victim.pos.y + Math.sin(ang) * r), 8, undefined, { tier: victim.tier }),
         kind: kind.id, tier: victim.tier, bob: rand(0, Math.PI * 2), life: 12,
       });
+      noteSupportStat(caster,inst,remnantDropStat(kind.id),this.time,tags,victim);
       if (this.remnants.length >= 14) break;
     }
   }
@@ -55737,6 +55883,7 @@ export class World {
         actor.construct!.burstFired = true;
         const owner = actor.owner ?? actor;
         const src = actor.summonInst;
+        if (src && socketSpec(src, 'breakableGraft')?.deathBurst === cb) noteSupportMechanic(src, 'breakableGraft', this.time, actor);
         const radius = cb.radius * (src && !owner.dead
           ? owner.sheet.get('aoeRadius',
             skillContextTags(src.def, grantedTags(src)), instanceMods(src))
@@ -55840,6 +55987,7 @@ export class World {
         if (m.dead || m === actor || m.owner !== actor.owner || m.construct) continue;
         const got = m.healBy(amount);
         if (got > 0.5) this.text(m.pos, '+' + Math.round(got), '#8ae0a8', 10);
+        if (got > 0 && actor.summonInst) noteSupportStat(actor.owner, actor.summonInst, 'minionDeathHeal', this.time, undefined, m);
       }
       this.flashes.push({
         fx: mechanicBurst('kinMend'),
@@ -55859,6 +56007,7 @@ export class World {
       }
       actor.life = Math.max(1, actor.maxLife() * 0.25);
       actor.lifespan = actor.undyingTime;
+      if (actor.owner && actor.summonInst) noteSupportStat(actor.owner, actor.summonInst, 'minionUndying', this.time, undefined, actor);
       this.showRecoveryCue(actor, 'undying');
       return;
     }
@@ -56052,13 +56201,17 @@ export class World {
           // the new carrier must not steal kill credit, healing or brood ownership.
           const span = s.total ?? STATUS_DEFS[s.id]?.duration ?? 1;
           e.applyStatus(s.id, s.dps, span / (STATUS_DEFS[s.id]?.duration || 1), s.sourceName,
-            { propagates: true, rupture: s.rupture, ruptureType: s.ruptureType, ruptureRadius: s.ruptureRadius, ruptureFuse: s.ruptureFuse,
+            { propagates: true, propagationArt: s.propagationArt, rupture: s.rupture, ruptureType: s.ruptureType, ruptureRadius: s.ruptureRadius, ruptureFuse: s.ruptureFuse,
               casterId: s.casterId, skillId:s.skillId, leech: s.leech, brood: s.brood, power: s.power,
               transfer: { donor: actor, remaining: span, peak: s.bankPeak, accepted: recipient => {
                 spread++;
                 const owner=s.casterId!==undefined?this.actorById(s.casterId):undefined;
                 const art=owner?.skills.find(i=>i && i.def.id===s.skillId);
                 if (owner && art) this.writInk.hazard(owner,art,s,actor.tier,actor.pos,recipient.pos);
+                if (owner && s.propagationArt) {
+                  const origin = owner.skills.find(i => i?.def.id === s.propagationArt);
+                  if (origin) noteSupportStat(owner, origin, 'dotPropagates', this.time, undefined, recipient);
+                }
               } } });
         }
         if (spread > 0) {
@@ -59347,7 +59500,7 @@ export class World {
         applyDot(peer,amount*.25,type==='untyped'?undefined:type,undefined,{effect:'Double Indictment',source:owner.name,periodic:true});
         if (peer.life<=0 && !peer.dead) this.kill(peer,false,owner);
         return amount*.75;
-      }:undefined);
+      }:undefined,this.onSupportTransfer);
       // World-space procPopEvents survive a lethal payout and replicate as flashes.
       for (const procCue of a.procPopEvents) {
         const style = procCueStyle(procCue.profile ?? 'blood');
@@ -59507,6 +59660,8 @@ export class World {
         hatch.pos = this.clampPos(
           vec(a.pos.x + rand(-24, 24), a.pos.y + rand(-24, 24)), hatch.radius);
         this.actors.push(hatch);
+        const source = owner.skills.find(inst => inst?.def.id === s.brood?.sourceArt);
+        if (source) noteSupportMechanic(source, 'brood', this.time, hatch);
         this.emergeBody(hatch, { host: true }); // THE EMERGENCE GRAMMAR: the broodling bursts out of its parent
       }
       // DOT LEECH: banked ticks flow home to the APPLIER as healing —
@@ -60913,6 +61068,7 @@ export class World {
               caster: dashRider, grants: conjSpec.grants,
               ...(conjSpec.look !== undefined ? { look: conjSpec.look } : {}),
             });
+            if (inst) noteSupportStat(dashRider,inst,'cloudTrail',this.time,undefined,a);
           }
         }
         // THE STEAM TRAIL (DashDelivery.trailVent — Vent Hop): a fog bank
@@ -60934,6 +61090,7 @@ export class World {
           carrier.trailDist = (carrier.trailDist ?? 99) + step;
           if (carrier.trailDist >= 42) {
             carrier.trailDist = 0;
+            noteSupportStat(dashRider,inst,'moveTrail',this.time,undefined,a);
             this.mintTrailPatch(dashRider, inst, trail, a.pos, a.dash.dir,
               trail.duration * speedLingerMul(trail.durationBySpeed, a.dash.speed));
           }
@@ -63252,12 +63409,13 @@ export class World {
    *  row whose stat rides this cast (data/conjury.ts — how supports teach
    *  every cloud a new gift). Read with the cast's own tag/extra context so
    *  socketed supports actually reach the stat. */
-  private conjureGrantsFor(caster: Actor, tags: ReadonlySet<SkillTag>, extra: Modifier[],
+  private conjureGrantsFor(caster: Actor, inst: SkillInstance, tags: ReadonlySet<SkillTag>, extra: Modifier[],
     base?: readonly ConjureGrant[]): readonly ConjureGrant[] {
     let out: ConjureGrant[] | null = base ? [...base] : null;
     for (const rider of CONJURE_RIDERS) {
       if (caster.sheet.get(rider.stat, tags, extra) > 0) {
         (out ??= []).push(rider.grant);
+        noteSupportStat(caster, inst, rider.stat, this.time, tags, caster);
       }
     }
     return out ?? [];
@@ -63749,6 +63907,9 @@ export class World {
             struck = true;
           }
           if (struck) {
+            const source = c.summonInst;
+            const author = hostSockets(source).find(s => s.def.constructFx?.pulse === pulse);
+            if (author && author.forwardScale !== 0) noteSupportFired(source, [author.def.id], this.time, c);
             this.flashes.push({ fx: mechanicBurst('constructPulse'), recoveryCueTier: c.tier, pos: vec(c.pos.x, c.pos.y), radius, color: c.color, life: 0.18, maxLife: 0.18 });
             this.presenceMoment(c, 'pulse');
           }
@@ -63900,6 +64061,7 @@ export class World {
             }
             if (spec.icd && spec.icd > 0) {
               st.embedReadyAt = this.time + spec.icd;
+              if (c.summonInst) noteSupportStat(owner, c.summonInst, 'embedIcd', this.time, undefined, c);
             } else {
               this.kill(c, true, undefined, c.garden?.growth ? 'expire' : undefined);
               break;
@@ -68378,7 +68540,7 @@ export class World {
                 && (def.cooldown > 0 || a.sheet.get('addedCooldown', chTags, chExtra) > 0)) {
                 this.stampSkillCooldown(a, cs.inst, def.cooldown);
               }
-              this.executeSkill(a, cs.inst, effectiveAim, {
+              const released=this.executeSkill(a, cs.inst, effectiveAim, {
                 dmgMult: power * strike.multiplier * cs.baseMult,
                 aoeMult: Math.max(0.15,
                   1 + (rel.aoeRamp ? rampValue(rel.aoeRamp, heldT) : 0)),
@@ -68390,8 +68552,10 @@ export class World {
                 repeat: cs.bankSteps,
                 cooldownStamped: !!ch.cooldownOnEnd,
               });
+              if (released && cs.gather) noteSupportMechanic(cs.inst,'gather',this.time,a);
               if (strike.successes.length) {
                 for (const timing of strike.successes) {
+                  if (timing.source.kind==='support') noteSupportFired(cs.inst,[timing.source.id],this.time,a);
                   this.flashes.push(timingCueFlash(a, timing.kind === 'timed' ? 'flawless' : 'perfect', effectiveAim));
                 }
                 this.rollTriggers(a, 'flawless',
@@ -68497,6 +68661,10 @@ export class World {
           // time-fed (channelSpool) and hit-fed (channelHitSpool ×
           // landed hits this channel) alike, under ONE investable cap.
           const spooled = channelSpoolBank(a,t,cs.hitSpool ?? 0,tags,extra).total;
+          if (spooled>0 || rampStat*t>0) noteSupportShape(a,cs.inst,this.time,a,tags,stat=>
+            (stat==='channelRamp' && rampStat*t>0) ||
+            (stat==='channelSpool' && t>0 && spooled>0) ||
+            (stat==='channelHitSpool' && !!cs.hitSpool && spooled>0));
           // Pure GATHERS (release.pulses === false) pay the beat but fire
           // nothing — the release delivers everything banked.
           if (ch.release?.pulses === false) {
@@ -68592,6 +68760,7 @@ export class World {
                   }
                 }
                 cs.stage = (cs.stage ?? 0) + 1;
+                noteSupportMechanic(cs.inst,'overcharge',this.time,a);
                 cs.sinceStage = 0;
                 cs.elapsed = 0;
                 // A timed discipline re-rolls its marker for the new bar.
@@ -68642,10 +68811,12 @@ export class World {
           });
           if (strike.successes.length) {
             for (const timing of strike.successes) {
+              if (timing.source.kind==='support') noteSupportFired(cs.inst,[timing.source.id],this.time,a);
               this.flashes.push(timingCueFlash(a, timing.kind === 'timed' ? 'flawless' : 'perfect', cs.aim));
             }
           }
           if (spark) this.flashes.push(timingCueFlash(a, 'spark', cs.aim));
+          if (spark) noteSupportStat(a,cs.inst,'sparkWindow',this.time,undefined,a);
         }
         break;
       }
@@ -68679,6 +68850,10 @@ export class World {
             // ONE channel per vessel: it holds the working for the persist
             // window and releases as it crumbles — never a re-cast loop.
             if (vessel?.construct) vessel.construct.holdOnce = true;
+            if (vessel) {
+              (cs.inst.state ??= {}).supportUseAt = this.time;
+              noteSupportStat(a, cs.inst, 'channelPersist', this.time, skillContextTags(def), vessel);
+            }
             if (def.cooldown > 0 || a.sheet.get('addedCooldown', skillContextTags(def), instanceMods(cs.inst)) > 0) {
               this.stampSkillCooldown(a, cs.inst, def.cooldown);
             }
@@ -68730,6 +68905,7 @@ export class World {
       cs.burstTimer = (cs.burstTimer ?? 2 / speed) - dt;
       if (cs.burstTimer <= 0) {
         cs.burstTimer = 2 / speed;
+        noteSupportStat(a,cs.inst,'channelBurst',this.time,tags,a);
         const radius = 95 * a.sheet.get('aoeRadius', tags, extra) * (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
         for (const e of this.enemiesOf(a)) {
           if (!sameStory(a, e)) continue; // the channel's pulse touches its own story (the sovereignty gate)
@@ -68763,6 +68939,7 @@ export class World {
           dmgMult: storm, depth: 1,
           forceDamage: true,
         });
+        noteSupportStat(a,cs.inst,'channelStorm',this.time,tags,{pos:this.zones[this.zones.length-1].pos,tier:a.tier});
       }
     }
   }
@@ -68922,7 +69099,9 @@ export class World {
       if (m.timer > 0) continue;
       this.pendingMetas.splice(i, 1);
       m.caster.useLock = 0; // the chain is one committed order, not N presses
-      this.useSkill(m.caster, this.mintMetaInstance(m.caster, m.host, m.skillId), m.aim);
+      if (this.useSkill(m.caster, this.mintMetaInstance(m.caster, m.host, m.skillId), m.aim)) {
+        this.noteMetaOrder(m.host, m.skillId);
+      }
     }
   }
 
@@ -68943,6 +69122,7 @@ export class World {
       if (pf.kind === 'hit') {
         const target = this.actorById(pf.targetId);
         if (!target || target.dead) continue;
+        noteSupportMechanic(pf.inst, 'fuse', this.time, target);
         this.flashes.push({
           fx: mechanicBurst('fuseHit'),
           pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
@@ -68951,6 +69131,7 @@ export class World {
         this.resolveHit(pf.caster, pf.inst, target,
           pf.mult * fPow, pf.depth, pf.flat, pf.force, true, pf.hitEffects, pf.hitOrigin, pf.hitTier, pf.wasStealthed, pf.damageElement);
       } else {
+        noteSupportMechanic(pf.inst, 'fuse', this.time, pf.caster);
         this.flashes.push({
           fx: worldMoment('delayedCast'), recoveryCueTier: pf.caster.tier,
           pos: vec(pf.caster.pos.x, pf.caster.pos.y), radius: pf.caster.radius + 12,
@@ -69075,6 +69256,7 @@ export class World {
         });
       }
       this.kill(meal, false, eater); // devour is an attributed REAL death — Martyrdom, contracts, Deadwake apply
+      if (meal.dead && eater.summonInst && socketSpec(eater.summonInst, 'devour') === spec) noteSupportMechanic(eater.summonInst, 'devour', this.time, meal);
       const feedingCue = meal.dead ? feedingCueFlash(meal.pos, eater, spec.feedingCue, 'flesh', meal.tier, meal.radius) : undefined;
       if (feedingCue) this.flashes.push(feedingCue);
     }
@@ -69551,6 +69733,7 @@ export class World {
     for (const a of this.actors) {
       if (a.dead || !a.isMinion() || a.explodeOnLowLife <= 0) continue;
       if (a.life < a.maxLife() * a.lowLifeLine()) {
+        if (a.owner && a.summonInst) noteSupportStat(a.owner, a.summonInst, 'minionExplodeLowLife', this.time, undefined, a);
         this.explodeActor(a, a.explodeOnLowLife);
         this.kill(a, true, a.owner ?? undefined, 'sacrifice'); // summonPact receipt; explosion already paid
       }
@@ -70075,7 +70258,7 @@ export class World {
 
   /** A socket that changes a flight lights when the motion actually changes.
    * No cue for an unused pierce, a missing chain target or a blocked return. */
-  private noteFlightChange(p: Projectile, stat: 'projReturn'|'pierceCount'|'chainCount'|'forkCount'|'projBounce'): void {
+  private noteFlightChange(p: Projectile, stat: 'projReturn'|'pierceCount'|'chainCount'|'forkCount'|'projBounce'|'projRecurve'|'projShrapnel'|'returnShrapnel'|'suffusion'): void {
     if (!p.inst.grafts?.length && !p.inst.sockets.some(Boolean)) return;
     noteSupportStat(p.caster,p.inst,stat,this.time,skillContextTags(p.inst,grantedTags(p.inst)),
       {pos:p.pos,tier:p.tier??p.caster.tier});
@@ -70892,6 +71075,7 @@ export class World {
     const shed = Math.round(p.caster.sheet.get('returnShrapnel',
       skillContextTags(p.inst.def), instanceMods(p.inst)));
     if (shed <= 0) return false;
+    this.noteFlightChange(p,'returnShrapnel');
     for (let s = 0; s < shed; s++) {
       this.spawnProjectile(p.caster,
         makeSkillInstance(SKILLS[SHRAPNEL_SKILL], effectiveSkillLevel(p.inst)),
@@ -71005,6 +71189,7 @@ export class World {
       this.presenceMoment(d, 'pulse');
       this.flashes.push({ fx: mechanicBurst(c.domeMode === 'deflect' ? 'flightReflect' : 'flightAbsorb'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: 14, color: d.color, life: 0.2, maxLife: 0.2 });
       if (c.domeMode === 'deflect') {
+        if (d.owner && d.summonInst) noteSupportStat(d.owner, d.summonInst, 'domeDeflects', this.time, undefined, d);
         p.dir += Math.PI;
         p.guideDir = p.dir;
         // Polar flights keep their angle (position stays continuous) —
@@ -71123,6 +71308,7 @@ export class World {
           this.viewRectFor(p.caster), FOURTH_WALL_CFG.proj.edgePad);
         if (fw) {
           p.frameBounces--;
+          noteSupportStat(p.caster, p.inst, 'projFrameBounce', this.time, undefined, {pos:p.pos,tier:p.tier ?? p.caster.tier});
           this.projectileArts.bounce(p);
           p.pos.x = fw.x;
           p.pos.y = fw.y;
@@ -71497,6 +71683,7 @@ export class World {
       if (!dead && p.trailSpec && p.traveled >= p.trailNext && !p.returnPhase) {
         p.trailNext += p.trailSpec.every;
         const ts = p.trailSpec;
+        noteSupportMechanic(p.inst,'trail',this.time,{pos:p.pos,tier:p.tier??p.caster.tier});
         const tTags = skillContextTags(p.inst.def);
         const tExtra = instanceMods(p.inst);
         const aoeMul = p.caster.sheet.get('aoeRadius', tTags, tExtra);
@@ -71549,6 +71736,7 @@ export class World {
       // the closing pass.
       if (!dead && p.fisSpec && p.traveled >= (p.fisNext ?? 0) && !p.returnPhase) {
         const fs = p.fisSpec;
+        noteSupportMechanic(p.inst,'fissureTrail',this.time,{pos:p.pos,tier:p.tier??p.caster.tier});
         p.fisNext = (p.fisNext ?? 0) + fs.radius * 1.1;
         (p.fisChain ??= []).push(vec(p.pos.x, p.pos.y));
         const fTags = skillContextTags(p.inst.def, grantedTags(p.inst));
@@ -71802,6 +71990,7 @@ export class World {
             const shardSkill = SKILLS[innate?.skillId ?? SHRAPNEL_SKILL];
             if (shardCount > 0 && !p.shattered && shardSkill && p.depth < PROJ_CHILD_DEPTH_MAX) {
               p.shattered = true;
+              if (p.shrapnel>0) this.noteFlightChange(p,'projShrapnel');
               const spread = (innate?.spreadDeg ?? 70) * Math.PI / 180;
               const inherit = this.inheritedFlight(p, innate?.inherit);
               for (let s = 0; s < shardCount; s++) {
@@ -71824,6 +72013,7 @@ export class World {
               const rcDeliv = instanceDelivery(p.inst);
               const rc = rcDeliv.type === 'projectile' ? rcDeliv.trajectory?.recurve : undefined;
               p.recurveChance *= rc?.decay ?? 0.8;
+              this.noteFlightChange(p,'projRecurve');
               p.hits.set(enemy.id, p.age + 0.3);
               p.dir = p.guideDir = p.dir + Math.PI + rand(-0.5, 0.5);
               p.traveled = 0;
@@ -72049,6 +72239,7 @@ export class World {
             if (z.inst.def.id === p.inst.def.id) continue; // no self-loops
             if (dist(p.pos, z.pos) > z.radius + p.radius) continue;
             const projDurScale = p.caster.sheet.get('effectDuration', sufTags, sufExtra);
+            this.noteFlightChange(p,'suffusion');
             p.suffuse = {
               color: z.color, nativeElement: z.nativeElement, foliarElement: z.foliarElement, foliarBaseColor: z.foliarBaseColor,
               inst: z.inst, radius: Math.max(30, z.radius * 0.75),
@@ -72212,12 +72403,16 @@ export class World {
           const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
           (minted.state ??= {}).seqDepth = seqDepth + 1;
           // procCue: the terminal payload appears at its real landing site.
-          this.executeSkill(p.caster, minted, vec(
+          const released=this.executeSkill(p.caster, minted, vec(
             p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
             targetInfo: { pos: vec(p.pos.x, p.pos.y) },
             dmgMult: (sq.damageScale ?? 1) * p.mult,
             noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
           });
+          if (released) {
+            const grant=hostSockets(p.inst).find(g=>g.forwardScale!==0 && g.def.sequel===sq);
+            if (grant) noteSupportFired(p.inst,[grant.def.id],this.time,{pos:p.pos,tier:p.tier??p.caster.tier});
+          }
         }
       }
     }
@@ -72308,6 +72503,7 @@ export class World {
       const din = p.caster.sheet.get('noiseOnHit',
         skillContextTags(p.inst.def), instanceMods(p.inst));
       if (din > 0) this.noiseAt(vec(p.pos.x, p.pos.y), din, p.caster);
+      if (din > 0) noteSupportStat(p.caster, p.inst, 'noiseOnHit', this.time, undefined, {pos:p.pos,tier:p.tier ?? p.caster.tier});
     }
     // PLANT ON LAND (#17): the spent projectile stands where it fell —
     // a small anchor object the rest of the kit interacts with
@@ -72359,6 +72555,7 @@ export class World {
           const interval = spec?.interval ?? 0.08;
           zs.sort((a2, b2) => (a2.armSeq ?? 0) - (b2.armSeq ?? 0));
           if (order === 'random') {
+            if (zs.length > 1) noteSupportMechanic(zs[0].inst, 'releaseOrder', this.time, {pos:zs[0].pos, tier:zs[0].tier ?? zs[0].caster.tier});
             for (let k = zs.length - 1; k > 0; k--) {
               const j = Math.floor(Math.random() * (k + 1));
               [zs[k], zs[j]] = [zs[j], zs[k]];
@@ -72401,6 +72598,7 @@ export class World {
         z.delay -= dt;
         if (z.delay <= 0) {
           z.exploded = true;
+          if (z.inscribedClose) noteSupportMechanic(z.inst, 'fissureReclose', this.time, {pos:z.pos, tier:z.tier ?? z.caster.tier});
           // The pulse clock starts at the ACTUAL impact — placements whose
           // telegraph was collapsed (Thundermark's ripple) stay honest.
           if (z.pulse) z.pulse.next = this.time + z.pulse.delay;
@@ -72617,6 +72815,18 @@ export class World {
         // mid-pulse exactly as at impact.
         if (z.pulse && z.pulse.left > 0 && z.linger > 0 && this.time >= z.pulse.next) {
           z.pulse.left--;
+          const site={pos:z.pos,tier:z.tier??z.caster.tier};
+          // Innate beats precede any appended Inscription. Only the source
+          // of the resolving beat can claim it, including on a stacked cast.
+          if (z.pulse.appendedBeat) {
+            const source = hostSockets(z.inst).find(s => s.def.pulse === z.pulse!.appendedBeat);
+            if (source && source.forwardScale !== 0) noteSupportFired(z.inst, [source.def.id], this.time, site);
+          } else {
+            const delivery = instanceDelivery(z.inst);
+            if (delivery.type !== 'ground' || !delivery.pulse) noteSupportMechanic(z.inst, 'pulse', this.time, site);
+          }
+          noteSupportStat(z.caster,z.inst,'pulseCount',this.time,undefined,site);
+          if (z.pulse.intervalStep!==1) noteSupportMechanic(z.inst,'cadence',this.time,site);
           z.pulse.next = this.time + z.pulse.interval;
           // The bouncing ball walks: this beat fires at the LIVE values,
           // then interval/damage/reach step for the next (quickening and
@@ -72665,6 +72875,7 @@ export class World {
           // absolute payloads, gap-from-this-beat clocks.
           if (z.pulse.left === 0 && z.pulse.queue?.length) {
             const q = z.pulse.queue.shift()!;
+            z.pulse.appendedBeat = q.beat;
             z.pulse.left = 1;
             z.pulse.next = this.time + q.delay;
             z.pulse.dmgMult = q.dmgMult;
@@ -72842,6 +73053,7 @@ export class World {
             if (dwelt + MADDEN_CFG.epsilon >= bank.after && !v.statuses.some(s => s.id === 'maddened')) {
               v.applyStatus('maddened', baselineStatusDps('maddened', this.zone.level),
                 1, z.inst.def.name, { casterId: z.caster.id });
+                if (v.statuses.some(s=>s.id==='maddened')) noteSupportMechanic(z.inst,'madden',this.time,v);
               bank.dwell.set(v.id, 0);
             } else {
               bank.dwell.set(v.id, dwelt);
@@ -72926,6 +73138,7 @@ export class World {
             }
             noteBodyHit(victim, nb.seg);
             this.resolveHit(z.caster, z.inst, victim, z.dmgMult, z.depth, z.flatBonus, z.forceDamage, !z.struck, undefined, z.pos, z.tier, false, z.foliarElement);
+            if (z.exposure) noteSupportMechanic(z.inst, 'exposure', this.time, victim);
           }
           // THE MALLET: the tick strikes the surfaces with its victims'
           // own gates — a drifting crescent rings the bell once per
@@ -81512,7 +81725,7 @@ export class World {
         const st = CONJURE_CFG.statTrail;
         this.conjureCloud(oldCasterPos.x, oldCasterPos.y,
           st.radius + ctB * st.radiusPer, st.hold + ctB * st.holdPer,
-          { caster, grants: this.conjureGrantsFor(caster, tags, extra) });
+          { caster, grants: this.conjureGrantsFor(caster, inst, tags, extra) });
       }
       this.moveBlast(caster, inst, oldCasterPos, 'depart');
 
@@ -82231,9 +82444,14 @@ export class World {
     if (nova > 0) {
       const total = count + nova;
       for (let i = 0; i < total; i++) this.spawnProjectile(caster, inst, origin, facing + i / total * Math.PI * 2, launch);
+      noteSupportStat(caster,inst,'projNova',this.time,tags,{pos:origin,tier:launch.tier});
       return;
     }
     const style = get('fireSalvo') > 0 ? 'salvo' : get('fireVolley') > 0 ? 'volley' : (d.fire ?? 'fan');
+    if (count>1) noteSupportShape(caster,inst,this.time,{pos:origin,tier:launch.tier},tags,stat=>
+      stat==='projectileCount' || (style==='salvo' && stat==='fireSalvo') ||
+      (style==='volley' && (stat==='fireVolley'||stat==='volleySpacing')) ||
+      (style==='fan' && stat==='spreadAngle'));
     if (style === 'salvo') {
       this.spawnProjectile(caster, inst, origin, facing, launch);
       if (count > 1) {
@@ -83107,7 +83325,7 @@ export class World {
         const ctStampede = caster.sheet.get('cloudTrail', tags, extra);
         const stCTS = CONJURE_CFG.statTrail;
         (mountedSteed as Actor & { dashConjureSpec?: DashConjureStash }).dashConjureSpec = ctStampede > 0
-          ? { radius: stCTS.radius + ctStampede * stCTS.radiusPer, duration: stCTS.hold + ctStampede * stCTS.holdPer, grants: this.conjureGrantsFor(caster, tags, extra) }
+          ? { radius: stCTS.radius + ctStampede * stCTS.radiusPer, duration: stCTS.hold + ctStampede * stCTS.holdPer, grants: this.conjureGrantsFor(caster, inst, tags, extra) }
           : undefined;
         focalPt = launchOrigin;
         this.flashes.push({
@@ -83136,7 +83354,7 @@ export class World {
       const st = CONJURE_CFG.statTrail;
       const cRad = st.radius + ctVault * st.radiusPer;
       const cHold = st.hold + ctVault * st.holdPer;
-      const cGrants = this.conjureGrantsFor(caster, tags, extra);
+      const cGrants = this.conjureGrantsFor(caster, inst, tags, extra);
       this.conjureCloud(departOrigin.x, departOrigin.y, cRad, cHold, { caster, grants: cGrants });
       if (dist(departOrigin, focalPt) > 12) {
         this.conjureCloud(focalPt.x, focalPt.y, cRad, cHold, { caster, grants: cGrants });
@@ -84227,6 +84445,7 @@ export class World {
       }
       if (p.conductive && !p.conductElem && old !== 'physical') {
         p.conductElem = old;
+        noteSupportStat(owner, p.inst, 'conduction', this.time, undefined, {pos:p.pos,tier});
         this.flashes.push({ fx: mechanicBurst('terrainConduction'), recoveryCueTier: tier, pos: { ...object.pos },
           radius: p.radius + 6, color: DAMAGE_COLOR[old], life: .2, maxLife: .2 });
       }

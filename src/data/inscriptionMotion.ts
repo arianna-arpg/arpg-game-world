@@ -38,6 +38,13 @@ export const INSCRIPTION_ACCENTS: Readonly<Partial<Record<string,Cue>>> = {
   alchemical_mulch:['gather','spores'], dehiscent_husk:['bloom','spores'], taproot_prowler:['strike','cracks'],
   vacuum_aperture:['gather','arcs'], overcharged_filament:['return','sparks'], auxiliary_jar_rack:['rise','sparks'],
   dielectric_lining:['bind','sparks'], vortex_guard_rim:['orbit','shields'], galvanic_refirer:['strike','blades'],
+  orbital_fault:['orbit','cracks'], widening_fault:['bloom','cracks'], serpentine_fault:['return','cracks'],
+  overgrowth:['rise','petals'], ebbing_ground:['gather','arcs'], blooming_ground:['bloom','arcs'],
+  tidal_ground:['orbit','arcs'], carried_edge:['orbit','teeth'], buried_charge:['bloom','stoneChips'],
+  parting_gift:['bloom','flame'], parting_judgement:['strike','runes'], answering_wall:['strike','shields'],
+  detonating_passage:['bloom','flame'], scorched_wake:['return','flame'], sloughing_wake:['return','spores'],
+  slipstream:['rise','tracks'], building_rhythm:['rise','chimes'], gathered_casting:['gather','rays'],
+  perfect_draw:['bind','blades'], wandering_mark:['bind','rays'], overcharge:['rise','sparks'],
   meridian_sight:['bind','rays'],
   perfect_timing:['return','blades'], counterweight:['return','shields'], stalwart_rhythm:['orbit','chimes'],
   crushing_impact:['strike','cracks'], parasitic_pact:['gather','blood'], overload:['strike','arcs'],
@@ -62,7 +69,28 @@ const triggers:Record<import('../engine/skills').TriggerKind,Cue>={
   highRoll:['rise','facets'], guardBeat:['orbit','shields'], block:['return','shields'],
   kill:['rise','souls'], flawless:['split','blades'], statusApply:['bloom','runes'],
 };
-const flight:Readonly<Record<string,Cue>>={
+const byEffect:Readonly<Record<string,Cue>>={
+  projPulse:['bloom','facets'], projAccel:['strike','rays'], homingPower:['gather','teeth'],
+  erraticPower:['split','sparks'], guidePower:['bind','rigging'], spiralPower:['orbit','filings'],
+  orbitPower:['orbit','facets'], spinPower:['orbit','blades'], weavePower:['return','arcs'],
+  projectileCount:['split','teeth'], projectileSize:['rise','facets'], projNova:['bloom','rays'],
+  fireSalvo:['strike','filings'], fireVolley:['split','rays'], volleySpacing:['split','filings'],
+  spreadAngle:['bind','teeth'], projRecurve:['return','crescent'], projShrapnel:['bloom','teeth'],
+  returnShrapnel:['return','teeth'], suffusion:['gather','arcs'],
+  guardStrength:['bind','shields'], bashInvert:['return','shields'], bashPower:['strike','shields'],
+  skillCharges:['gather','filings'], finalRoundDamage:['strike','flame'], channelThorns:['strike','teeth'],
+  channelStorm:['strike','arcs'], channelBurst:['bloom','flame'], channelRamp:['rise','rays'],
+  channelSpool:['orbit','runes'], channelHitSpool:['orbit','teeth'], sparkWindow:['strike','sparks'],
+  splashRadius:['bloom','cracks'], meleeReverb:['return','blades'], moveExplode:['bloom','flame'],
+  cloudTrail:['rise','steam'], moveTrail:['return','flame'], departSplash:['split','arcs'],
+  remnantChance:['rise','facets'], costToLife:['gather','blood'], summonImpact:['bloom','stoneChips'],
+  summonCount:['split','souls'], minionLife:['rise','blood'], minionDamage:['rise','teeth'],
+  minionHaste:['strike','tracks'], minionRegen:['gather','petals'], minionRegenPct:['gather','petals'],
+  fissureCount:['split','cracks'], fissureBranches:['split','stoneChips'], aoeShape:['bind','facets'],
+  aoeSpin:['orbit','runes'], aoeScatter:['bloom','stoneChips'], pulseCount:['bloom','arcs'],
+  stormCount:['split','arcs'], stormImmediate:['strike','sparks'],
+  conduit_guard:['gather','shields'], conduit_es:['gather','facets'], conduit_mana:['gather','runes'],
+  conduit_poise:['gather','stoneChips'], conduit_ward:['gather','sparks'],
   projReturn:['return','blades'], projBounce:['return','filings'], pierceCount:['strike','teeth'],
   chainCount:['bind','arcs'], forkCount:['split','blades'], impalePower:['strike','filings'],
   unleashMax:['bloom','runes'], repeatCount:['return','blades'], chargeGain:['gather','facets'],
@@ -73,7 +101,7 @@ export const BROOD_MARKS:Readonly<Record<string,readonly [BurstMotif,string]>>={
 };
 export function eventAccent(d:import('../engine/skills').SupportDef,stat?:string):Cue|undefined {
   if (INSCRIPTION_ACCENTS[d.id]) return INSCRIPTION_ACCENTS[d.id];
-  if (stat && flight[stat]) return flight[stat];
+  if (stat && byEffect[stat]) return byEffect[stat];
   const spec=d.trigger;
   if (spec) {
     const id=typeof spec.status==='string'?spec.status:spec.status?.[0];
@@ -84,7 +112,7 @@ export function eventAccent(d:import('../engine/skills').SupportDef,stat?:string
     const material=statusMaterials[applied.replace(/^(apply|applyWet|minionApply)_/,'')];
     if(material) return ['strike',material];
   }
-  return flight[d.mods.find(m=>flight[m.stat])?.stat??''];
+  return byEffect[d.mods.find(m=>byEffect[m.stat])?.stat??''];
 }
 
 export const INSCRIPTION_MOTION_STYLE = {

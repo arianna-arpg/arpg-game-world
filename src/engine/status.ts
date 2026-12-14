@@ -2121,6 +2121,8 @@ export interface ActiveStatus {
   sourceName: string;
   /** Spreads to the victim's nearby allies if it dies while afflicted. */
   propagates?: boolean;
+  /** Art that supplied a successful propagation roll. Distinct from damage credit. */
+  propagationArt?: string;
   /** A separately granted terminal payload on a hit-discharge status. */
   ruptureFuse?: true;
   /** Unspent damage, released according to the status's trigger. */
@@ -2150,7 +2152,7 @@ export interface ActiveStatus {
   /** BROOD clause riding this affliction (BroodSpec, stamped from the
    *  applying skill's graft) + the tick-damage accumulated toward the
    *  next hatch roll (fed by Actor.updateTimers, spent by the world). */
-  brood?: { monsterId: string; perDamage: number; duration: number; max: number };
+  brood?: { sourceArt?: string; monsterId: string; perDamage: number; duration: number; max: number };
   broodAcc?: number;
   /** DOT LEECH fraction stamped at application (the applier's
    *  dotLeech_<id> stat) + ticks banked toward the applier's healing. */
