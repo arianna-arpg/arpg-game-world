@@ -1,0 +1,116 @@
+import { SUPPORTS } from '../src/data/supports';
+import { supportRoles } from '../src/engine/supportPresentation';
+import { drawInscriptionMotion } from '../src/render/vis/inscriptionMotion';
+import { reflectedBearing } from '../src/engine/optics';
+import { drawSupportRail } from '../src/render/vis/supportRail';
+
+export function inspect(){
+  window.requestAnimationFrame=()=>0;
+  __game.account().ledger.prologue_lived=1;
+  __game.devStartRun('warrior'); __game.ui.hideAll(); __game.step(180); __game.hold(true);
+  const world=__game.world(), r=__game.renderer, rows=[], failures=[];
+  const pos={...world.player.pos}, tier=world.player.tier;
+  const body=world.createMonster('zombie',1,'enemy');
+  body.pos={...pos}; body.facing=body.facingPrev=.25; body.brain=undefined; body.spawnedAt=-30;
+  body.mirrorHeldBy=998; body.skills=[]; world.actors.push(body);
+  const time=world.time, original=r.ctx;
+  const tile=document.createElement('canvas'), frames=16, width=252, height=166;
+  tile.width=frames*width; tile.height=height;
+  const ctx=tile.getContext('2d',{willReadFrequently:true});
+  function strip(id,label,description,paint){
+    ctx.clearRect(0,0,tile.width,height);
+    for(let frame=0;frame<frames;frame++){
+      const t=frame/frames;
+      world.time=time+t;
+      ctx.save(); ctx.beginPath(); ctx.rect(frame*width,0,width,height); ctx.clip();
+      ctx.translate(frame*width+width/2,height/2);
+      paint(t); ctx.restore();
+    }
+    const sample=ctx.getImageData(0,0,width*frames,height).data;
+    if(!sample.some((v,i)=>i%4===3&&v>16)) failures.push(id+' blank');
+    rows.push({id,label,description,image:tile.toDataURL('image/webp',.97)});
+  }
+  const pane={pos,tier,radius:16,facing:-.19,color:'#94deed',id:998,owner:world.player};
+  function scene(id,title,note,kind,color,extra={}){
+    strip(id,title,note,t=>{
+      const held=extra.held;
+      const m=pane.mirror={kind,depth:19,span:32,fireAt:time+.95,...(held?{prisoner:body.id,releaseAt:time+1.05}:{})};
+      if (!held && (kind==='speculum'||kind==='prism') && t>=.375) {
+        const incoming=.34, split=kind==='prism';
+        Object.assign(m,{contactAt:time+.375,contactX:pos.x,contactY:pos.y,incoming,
+          outgoing:reflectedBearing(incoming,pane.facing)-(split ? .19 : 0),outputStep:.19,outputCount:split?3:1});
+      }
+      pane.color=color;
+      body.mirrorDepth=Math.min(1,t*5);
+      ctx.scale(2,2); ctx.translate(-pos.x,-pos.y);
+      r.drawMirrorPane(pane,world);
+      if(held){
+        ctx.save(); ctx.translate(pos.x,pos.y);
+        ctx.scale(1-.21*body.mirrorDepth,1-.16*body.mirrorDepth);
+        ctx.translate(-pos.x,-pos.y); ctx.globalAlpha*=1-.22*body.mirrorDepth;
+        r.drawActor(body,world,true); ctx.restore();
+        r.drawPrisonGlass?.(pane,world,body.mirrorDepth);
+      }
+    });
+  }
+  let checks=0;
+  try {
+    r.ctx=ctx;
+    scene('speculum','Silvered Speculum','A glint turns at the silver seam. A hit traces the actual bounce.','speculum','#90e8ff');
+    scene('prism','Achromatic Prism','The fan of colors shows where a mixed shot can separate.','prism','#ddafff');
+    scene('lens','Passage Glass','The open throat sends a shot through another available pane.','lens','#8fede9');
+    scene('witness','Witness Glass','The pupil turns with the tracking pane.','witness','#e7c981');
+    scene('focus','Focal Convergence','The moving edges close in as the stored beam approaches release.','focus','#fedc84');
+    scene('held','Enemy in glass','Chains hold the enemy until the amber strips run out. A shot can break the glass.','speculum','#90e8ff',{held:true});
+    pane.mirror=undefined;
+    const fixture=(id,title,desc,glass)=>strip(id,title,desc,t=>{
+      pane.glass=glass;ctx.scale(2.25,2.25);ctx.translate(-pos.x,-pos.y);
+      r.drawGlassFixture(pane,world);
+    });
+    fixture('polish','Polished Quicksilver','The projection on the fixture catches an incoming projectile from one side.',{face:-.32});
+    fixture('spent','Spent silver','The face recharges before it can turn another projectile.',{face:-.32,dullUntil:time+.75});
+    fixture('ember','Solar Aperture','A second crossing can ignite the ember before it expires.',{ember:{pos,angle:-.2,until:time+1.1}});
+    const skin={rail:'#192529',trim:'#dfb974'};
+    function mark(id){
+      const d=SUPPORTS[id],roles=supportRoles(d);
+      return {id,name:d.name,color:d.color,serving:true,graft:false,role:roles[0],roles,fired:true,pulse:{at:time+.0625}};
+    }
+    for(const id of ['cast_on_crit','process_wire','birefringent_cut','polished_quicksilver','verge_escapement','overcharged_filament','runner_rhizome','double_indictment','observatory_array','solar_aperture','glint_transom','collimated_beam']){
+      const m=mark(id);
+      strip(id,m.name,SUPPORTS[id].description,t=>{
+        const linked=[mark('fevered_clause'),m,mark('twin_strings')];
+        linked[0].fired=linked[2].fired=false;
+        m.fired=t>=.0625&&t<.6125;
+        ctx.scale(2.35,2.35);
+        if (m.fired) {
+          ctx.save(); ctx.translate(0,-14);
+          drawInscriptionMotion(ctx,m,world.time,10,false); ctx.restore();
+        }
+        drawSupportRail(ctx,linked,-26,25,52,skin,'engraved',2.35,world.time);
+      });
+    }
+    // Exercise the actual canvas path for every registered socket, including
+    // passive designs. This audits the art independently of trigger eligibility.
+    const pad=document.createElement('canvas');
+    pad.width=pad.height=64;
+    const c=pad.getContext('2d',{willReadFrequently:true});
+    c.translate(32,32);
+    for(const id of Object.keys(SUPPORTS)){
+      const m=mark(id), at=m.pulse.at;
+      function paint(dt){
+        c.clearRect(-32,-32,64,64);
+        if (!drawInscriptionMotion(c,m,at+dt,15)) failures.push(id+' cue missing');
+        const data=c.getImageData(0,0,64,64).data;
+        if(!data.some((v,i)=>i%4===3&&v>32)) failures.push(id+' blank');
+        return data;
+      }
+      const a=paint(.12), b=paint(.36);
+      if(!a.some((v,i)=>v!==b[i])) failures.push(id+' static');
+      if(drawInscriptionMotion(c,m,at-1,15)||drawInscriptionMotion(c,m,at+.56,15)
+        ||drawInscriptionMotion(c,{...m,serving:false},at+.2,15)
+        ||drawInscriptionMotion(c,{...m,fired:false},at+.2,15)) failures.push(id+' false cue');
+      checks++;
+    }
+  } finally { r.ctx=original; world.time=time; }
+  return {rows,failures,checks};
+}

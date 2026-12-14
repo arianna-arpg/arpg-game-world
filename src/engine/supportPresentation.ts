@@ -21,7 +21,10 @@ import type { World } from './world';
 import { FIELD_ROLES, PROC_ROLES, SUPPORT_ROLES, visualRoleForStat, type SupportCounter, type SupportRole } from '../data/supportVisuals';
 export { SUPPORT_ROLES, type SupportRole } from '../data/supportVisuals';
 
-const SUPPORT_PULSE_SECONDS = 0.55;
+export const SUPPORT_PULSE_SECONDS = 0.55;
+export const SUPPORT_LINK_SECONDS = .26;
+export interface SupportPulse { at:number; x?:number; y?:number; tier?:number }
+type SupportSite = {pos:{x:number; y:number}; tier:number};
 const rolesByDef = new WeakMap<SupportDef,readonly SupportRole[]>();
 export function supportRoles(d:SupportDef):readonly SupportRole[] {
   const cached=rolesByDef.get(d);
@@ -103,6 +106,7 @@ function viewOf(gem:SupportInstance) {
 }
 export interface SupportMark {
   id:string; name:string; color:string; role:SupportRole; graft:boolean; serving:boolean;
+  pulse?:SupportPulse; useAt?:number;
   roles?:readonly SupportRole[]; fired?:boolean; routedTo?:'crew'|'component';
   counter?:SupportCounter; useBank?:true; fuelBank?:string;
   readout?:string; meter?:{count:number; cap:number}; lit?:boolean;
@@ -232,10 +236,11 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     const st = inst.state;
     if (st) {
       s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:${Math.floor(st.gauge ?? 0)}:${Math.ceil((st.gaugeLock ?? 0) * 10)}:`;
+      if (st.supportUseAt!==undefined && now>=st.supportUseAt && now-st.supportUseAt<SUPPORT_LINK_SECONDS) s += 'U'+st.supportUseAt;
       if (st.supportFiredAt) {
         for (const fid in st.supportFiredAt) {
           const last = st.supportFiredAt[fid];
-          if (last !== undefined && now >= last && now - last < SUPPORT_PULSE_SECONDS) s += `F${fid},`;
+          if (last !== undefined && now >= last && now - last < SUPPORT_PULSE_SECONDS) s += 'F'+fid+'@'+(st.supportPulses?.[fid]?.at??last)+',';
         }
       }
     }
@@ -421,7 +426,12 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     }
     if (gem===bankOwner) mark.useBank=true;
     const last=inst.state?.supportFiredAt?.[d.id];
-    if (last!==undefined && world.time>=last && world.time-last<SUPPORT_PULSE_SECONDS) mark.fired=true;
+    if (last!==undefined && world.time>=last && world.time-last<SUPPORT_PULSE_SECONDS) {
+      mark.fired=true;
+      mark.pulse=inst.state?.supportPulses?.[d.id]??{at:last};
+    }
+    const use=inst.state?.supportUseAt;
+    if (use!==undefined && world.time>=use && world.time-use<SUPPORT_LINK_SECONDS && gem.forwardScale!==0) mark.useAt=use;
     const facts = includeReadout ? [...view.lines] : null;
     if (facts) {
       for (const bank of view.banks) facts.push(chargeLabel(bank)+' held · '+(actor.charges.get(bank) ?? 0));
@@ -544,7 +554,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
   return out;
 }
 /** Attribute a resolved stat-driven effect to its contributing skill-local modifiers. */
-export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, now:number, tags:ReadonlySet<SkillTag>=skillContextTags(inst)):string[]|undefined {
+export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, now:number, tags:ReadonlySet<SkillTag>=skillContextTags(inst),site?:SupportSite):string[]|undefined {
   const ids:string[]=[];
   for (const gem of hostSockets(inst)) {
     if (gem.forwardScale===0) continue;
@@ -554,20 +564,39 @@ export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, no
     ids.push(gem.def.id);
   }
   if (!ids.length) return;
-  noteSupportFired(inst,ids,now);
+  noteSupportFired(inst,ids,now,site);
   return [...new Set(ids)];
 }
-export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number):void {
+export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number, site?:SupportSite):void {
+  if (!ids.length) return;
   const state=inst.state ??= {};
-  // Expire prior pulses so repeated socket swaps cannot grow the history.
   const recent=state.supportFiredAt ??= Object.create(null);
-  for (const id of Object.keys(recent)) if (now-recent[id]>=SUPPORT_PULSE_SECONDS) delete recent[id];
-  for (const id of ids) recent[id]=now;
+  const pulses=state.supportPulses ??= Object.create(null);
+  for (const id of Object.keys(recent)) if (now-recent[id]>=SUPPORT_PULSE_SECONDS) {
+    delete recent[id]; delete pulses[id];
+  }
+  for (const id of ids) {
+    recent[id]=now;
+    // Repeated ticks sustain the socket without constantly restarting its motion.
+    const prev=pulses[id];
+    if (!prev || now<prev.at || now-prev.at>=SUPPORT_PULSE_SECONDS*.65 || (site && prev.x===undefined))
+      pulses[id]=site ? {at:now,x:site.pos.x,y:site.pos.y,tier:site.tier} : {at:now};
+  }
+}
+
+/** At a successful resolution site use the same first-serving rule as socketSpec. */
+export function noteSupportMechanic(inst:SkillInstance|undefined, key:keyof SupportDef, now:number, site?:SupportSite):void {
+  if (!inst) return;
+  for (const socket of hostSockets(inst)) if (socket.def[key]!==undefined) {
+    if (socket.forwardScale!==0) noteSupportFired(inst,[socket.def.id],now,site);
+    return;
+  }
 }
 export type SupportPresentation = Record<string,SupportMark[]>;
 export function copySupportPresentation(rows:SupportPresentation):SupportPresentation {
   return Object.fromEntries(Object.entries(rows).map(([id,marks])=>[id,marks.map(m=>{
     const copy={...m};
+    if (m.pulse) copy.pulse={...m.pulse};
     if (m.meter) copy.meter={...m.meter};
     if (m.extraReadings) copy.extraReadings=m.extraReadings.map(r=>({...r,meter:{...r.meter}}));
     return copy;

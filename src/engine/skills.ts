@@ -6976,6 +6976,9 @@ export interface SkillInstance {
     markPos?: { x: number; y: number } | null;
     lastUseAt?: number;
     supportFiredAt?: Record<string,number>;
+    /** Presentation only. Neither combat nor saves consume these samples. */
+    supportPulses?: Record<string, import('./supportPresentation').SupportPulse>;
+    supportUseAt?: number;
     /** The PRESS moment of the current/last use (stamped in useSkill's
      *  main path) — the Unleash bank's rest window ENDS here, so a cast
      *  bar's own runtime never banks its own seals. */

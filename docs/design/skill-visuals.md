@@ -124,6 +124,35 @@ checks safe ground and Wardrobe recoloring, then captures three actual channel s
 Set `SKILL_IMPACT_PREVIEW` to a PNG file to keep the comparison. The test removes
 its temporary game, saves and profile after the window closes.
 
+### Inscription activations and mirrors
+
+A brief underline follows the completed use of an Art. The raised engraving
+and the world gesture require a confirmed event from the serving Inscription.
+Record it on the equipped instance after the roll and any acceptance check.
+Use `noteSupportStat` for contributions to a resolved stat and
+`noteSupportMechanic` for a first-serving socket rule. Where several links
+can supply distinct effects, pass only the successful IDs to
+`noteSupportFired`. Give the call an actor or a point and tier when the
+effect has a physical location. The snapshot keeps scalar coordinates and
+the simulation time. Repeated ticks share a short animation window.
+
+The motion defaults in `src/data/inscriptionMotion.ts` cover every support role.
+An individual accent can change the motion and material. Subject, gesture
+and payload come from the socket art catalog. Passive modifiers can use the
+quiet link cue without announcing a separate activation. The hotbar retains
+its order when the world display reaches its cue limit.
+
+Glass uses the collision plane and its normal. The inlay demonstrates
+reflection locally. On contact the resolved rays take precedence, with
+no connecting stroke between distinct portal mouths. The restraint layer
+is painted after the captive, and uses the simulation release time.
+
+Run `node balance/debuff-coverage.cjs --refraction` for staged animation,
+blank-frame and expiration checks. Use `--glassworks` for combat frames.
+The `supportpresentation`, `supportcoverage` and `optics` probes cover
+activation, placement, attribution and replication. A staged animation
+demonstrates the design independently of whether a given Art can fire it.
+
 ## Visual contract
 
 - Shared alpha, line-width and detail budgets normalize prominence. Radius and
