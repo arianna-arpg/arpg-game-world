@@ -37,6 +37,8 @@ import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { CANOPY_PAINTERS, CANOPY_STATIC, crownSprite, crownVariantOf } from './painters';
 import { registerVisCache } from './caches';
 import { releaseCanvas } from './sprites';
+import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
+import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
 import { VIS_CFG } from './visConfig';
 
 /** The zone/arena sliver of World the composite needs (structural — the vis
@@ -309,8 +311,7 @@ export class CanopySlices {
   }
 
   private recycle(c: HTMLCanvasElement): void {
-    if (this.pool.length < 12) this.pool.push(c);
-    else releaseCanvas(c);
+    releaseTileCanvas(c);
   }
 
   count(): number {
@@ -442,8 +443,11 @@ export class CanopySlices {
           let c = g.slices.get(ck);
           if (!c) {
             if (bakes < cfg.maxBakesPerFrame && performance.now() - t0 < cfg.bakeBudgetMs
+              && (!Number.isFinite(cfg.bakeBudgetMs) || frameBakeBudgetLeft())
               && ensureMembersWarm(theme, members, budgetState)) {
+              const bt0 = performance.now();
               c = this.bake(g, ck, cx, cy, theme, members);
+              noteFrameBakeMs(performance.now() - bt0);
               bakes++;
             } else {
               local.push({ cx, cy, members, pending: true });
@@ -520,10 +524,17 @@ export class CanopySlices {
   private bake(g: PatchGroup, ck: number, cx: number, cy: number,
     theme: ZoneTheme, members: readonly Doodad[]): HTMLCanvasElement {
     const chunk = VIS_CFG.canopy.compositeChunk;
-    const c = this.pool.pop() ?? document.createElement('canvas');
-    c.width = chunk; c.height = chunk; // width set resets the bitmap (recycled or fresh)
+    const c = this.pool.pop() ?? acquireTileCanvas(chunk);
+    if (c.width !== chunk || c.height !== chunk) {
+      c.width = chunk;
+      c.height = chunk;
+    }
     const bctx = c.getContext('2d');
     if (bctx) {
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
+      bctx.globalAlpha = 1;
+      bctx.globalCompositeOperation = 'source-over';
+      bctx.clearRect(0, 0, chunk, chunk);
       bctx.translate(-cx * chunk, -cy * chunk);
       for (const o of members) {
         // A crushed crown leaves the composite (the rampage fabric — the
@@ -532,6 +543,7 @@ export class CanopySlices {
         const meta = metaOf(o.kind);
         blitCrown(bctx, o.regionTheme ?? theme, o, meta.name, meta.params, 1);
       }
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     g.slices.set(ck, c);
     this.lru.set(`${g.id}|${ck}`, { g, ck });

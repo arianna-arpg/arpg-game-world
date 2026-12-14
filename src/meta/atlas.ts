@@ -121,14 +121,18 @@ export function saveAtlas(): void {
 
 /** Boot (sync): localStorage mirror → registry. Call BEFORE validateContent()
  *  so atlas maps ride the same one boot lint as shipped content. */
-export function loadAtlasSync(): void {
+export function loadAtlasSync(): boolean {
   let raw: string | null = null;
-  try { raw = window.localStorage.getItem(KEY); } catch { return; }
-  if (!raw) return;
+  try { raw = window.localStorage.getItem(KEY); } catch { return false; }
+  if (!raw) return false;
   try {
     const maps = parseAtlasSave(JSON.parse(raw));
-    if (maps) graftAll(maps);
+    if (maps) {
+      graftAll(maps);
+      return Object.keys(maps).length > 0;
+    }
   } catch { /* corrupt mirror — the disk reconcile may still restore */ }
+  return false;
 }
 
 /** Boot (async): the disk file is the cross-session authority — when it

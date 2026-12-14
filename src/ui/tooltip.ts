@@ -295,6 +295,7 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
   const observer = new MutationObserver(records => {
     converted = false;
     for (const r of records) {
+      if (r.target instanceof SVGElement) continue;
       if (r.type === 'attributes') {
         if (r.target instanceof HTMLElement && !(r.target instanceof SVGElement) && !shouldSkipHintScan(r.target)) convert(r.target);
       } else {

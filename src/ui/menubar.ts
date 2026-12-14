@@ -167,6 +167,7 @@ export class MenuBar {
   private lastMovable: boolean | null = null;
   private lastCouch: boolean | null = null;
   private lastDockShown: boolean | null = null;
+  private lastDockSig = '';
   private lastBarSeatKey = '';
   private lastAppliedLeft = '';
   private lastAppliedTop = '';
@@ -473,15 +474,21 @@ export class MenuBar {
     this.signature = sig;
     this.lastTraySeatKey = '';
     if (dock) {
-      this.dock.innerHTML = fold.entries.map(v => this.tileHtml(v)).join('');
-      this.ownSizeDirty = true;
-      this.btnRectDirty = true;
+      const dockSig = fold.entries.map(v => `${v.def.id}:${v.state}:${v.attention.pips}:${v.attention.lesson ? 1 : 0}:${this.bindLabel(v)}`).join('|');
+      if (dockSig !== this.lastDockSig) {
+        this.lastDockSig = dockSig;
+        this.dock.innerHTML = fold.entries.map(v => this.tileHtml(v)).join('');
+        this.ownSizeDirty = true;
+        this.btnRectDirty = true;
+      }
     }
-    this.tray.innerHTML = hollowWakeMenuHeader() + fold.groups.map(g => `
+    if (this.trayOpen || !this.tray.childElementCount) {
+      this.tray.innerHTML = hollowWakeMenuHeader() + fold.groups.map(g => `
       <div class="menu-group">
         <div class="menu-group-h">${escapeHtml(g.group.label)}</div>
         ${g.group.id === 'town' ? this.stationsHtml(g.entries) : g.entries.map(v => this.rowHtml(v)).join('')}
       </div>`).join('');
+    }
     // The opening/expansion is already visible; seat it before another game tick.
     if (seatNow) this.seatTray();
   }

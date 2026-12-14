@@ -2495,14 +2495,27 @@ export class SeamlessCoordinator {
     const safeMountCeil = SEAMLESS_CFG.ringOutPx - 350;
     const reach = Math.min(safeMountCeil, SEAMLESS_CFG.ringInPx + preStageBonus);
     const atCap = !bootNeighbors && (this.mounted.size + this.pendingMounts.size >= SEAMLESS_CFG.maxMountedRegions);
+    const occupiedDirectExits = new Set<string>();
+    for (const ex of this.world.zone.exits) {
+      if (!ex.crossDim && ex.to !== '?') occupiedDirectExits.add(ex.to);
+    }
+    for (const s of this.world.seats) {
+      if (s.merc || s.actor.dead) continue;
+      const rid = this.regionIdAt(s.actor.pos.x, s.actor.pos.y);
+      const rt = rid ? this.mounted.get(rid) : undefined;
+      if (!rt) continue;
+      for (const ex of rt.def.exits) {
+        if (!ex.crossDim && ex.to !== '?') occupiedDirectExits.add(ex.to);
+      }
+    }
     for (const id of frontier) {
       const def = this.world.zoneMap[id];
       if (!isSeamlessSurfaceZone(def)) continue;
       const seat = this.atlas.seats.get(id);
       if (!seat) continue;
-      const isDirectExit = this.world.zone.exits.some(e => e.to === id && !e.crossDim);
-      // When already at maxMountedRegions, only allow direct neighbors of the active
-      // region to mount (replacing a distant 2-hop region), preventing 2-hop sprawl & thrash.
+      const isDirectExit = occupiedDirectExits.has(id);
+      // When already at maxMountedRegions, only allow direct neighbors of regions
+      // occupied by active party seats to mount, preventing 2-hop sprawl & thrash.
       if (atCap && !isDirectExit) continue;
       const d = this.approachDistanceTo(id, seat);
       const isDirect = bootNeighbors && isDirectExit;
@@ -3194,8 +3207,13 @@ export class SeamlessCoordinator {
       if (a.team === 'enemy' && a.aggroed && !a.dead && a.elitePropOwnerId === undefined && a.magicPropPackId === undefined) {
         const curOwner = this.regionIdAt(a.pos.x, a.pos.y);
         if (curOwner && curOwner !== zoneId && this.mounted.has(curOwner)) {
-          const dx = a.pos.x - pPos.x, dy = a.pos.y - pPos.y;
-          if (dx * dx + dy * dy < 1600 * 1600) {
+          let nearAnyHero = false;
+          for (const s of this.world.seats) {
+            if (s.merc || s.actor.dead) continue;
+            const dx = a.pos.x - s.actor.pos.x, dy = a.pos.y - s.actor.pos.y;
+            if (dx * dx + dy * dy < 1600 * 1600) { nearAnyHero = true; break; }
+          }
+          if (nearAnyHero) {
             a.fromZoneGen = false;
             a.homeRegionId = curOwner;
             keptChasers.add(a);

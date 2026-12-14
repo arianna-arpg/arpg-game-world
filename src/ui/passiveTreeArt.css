@@ -108,7 +108,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  will-change: transform;
 }
 #passive-tree .tree-viewport > #tree-hover-svg {
   position: absolute;
@@ -118,14 +117,6 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  will-change: transform;
-}
-
-/* DisplayLock (#passive-tree closed or shelved once laid out): preserves LayoutSVG*
-   objects in memory (~13ms reopen) while completely shielding all 55,000+ SVG
-   elements from :root / body style recalcs, layout, paint, and layerization! */
-#passive-tree.tree-cv-lock:is(.hidden, .folio-shelved) > .tree-viewport {
-  content-visibility: hidden;
 }
 
 /* Keep a mounted passive SVG's LayoutSVG* tree and computed styles 100% live and

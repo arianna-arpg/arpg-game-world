@@ -46,6 +46,7 @@
   {"harness":"companion-cues-ui.cjs","status":"excluded","before":["probe_companioncues.ts"],"excuse":"red","why":"Fails on Windows and CI at 2026-10-31, first swept by the full gate: a claimed companion shows no owner link in cues.links, which probe_companioncues still passes. Harness fixture or client cue wiring, undecided."},
   {"harness":"companion-recovery-ui.cjs","status":"green"},
   {"harness":"construct-bodies-ui.cjs","status":"green","before":["probe_presencevisuals.ts","probe_skillvisuals.ts"],"dist":"balance/reports/construct-visuals/dist"},
+  {"harness":"coop-local-ui.cjs","status":"green"},
   {"harness":"cosmetics-ui.cjs","status":"green"},
   {"harness":"creepers-ui.cjs","status":"green"},
   {"harness":"damage-text-ui.cjs","status":"green","dist":"balance/reports/damage-text-dist"},

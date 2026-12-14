@@ -178,8 +178,9 @@ function ensureWorker(): Worker | null {
         return;
       }
       if (active.generation === workerGeneration) {
+        const gen = active.generation;
         const href = URL.createObjectURL(reply.blob);
-        remember({
+        const raster: AtlasRaster = {
           key: reply.key,
           href,
           x: reply.x!,
@@ -189,7 +190,23 @@ function ensureWorker(): Worker | null {
           labels: reply.labels ?? [],
           ms: reply.ms ?? 0,
           px: reply.px ?? 0,
-        });
+        };
+        const commit = (): void => {
+          if (gen !== workerGeneration) { URL.revokeObjectURL(href); return; }
+          remember(raster);
+          onReadyListener?.();
+        };
+        if (typeof Image === 'function') {
+          const pre = new Image();
+          pre.decoding = 'async';
+          pre.src = href;
+          if (typeof pre.decode === 'function') {
+            pre.decode().then(commit, commit);
+            pumpWorker();
+            return;
+          }
+        }
+        remember(raster);
       }
       pumpWorker();
       if (active.generation === workerGeneration) onReadyListener?.();

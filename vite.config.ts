@@ -90,6 +90,7 @@ function diskSavePlugin() {
     // guard (mirrored in launcher/server.cjs; keep in lockstep).
     const m = /^\/__save\/(\d+|[a-z][a-z0-9_-]{0,31})(?:\?.*)?$/.exec(url);
     if (!m) { next(); return; }
+    res.setHeader('x-hollow-save', '1');
     const file = slotPath(m[1]);
     if (req.method === 'GET') {
       if (!existsSync(file)) { res.statusCode = 404; res.end('{}'); return; }

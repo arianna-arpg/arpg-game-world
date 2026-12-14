@@ -153,7 +153,7 @@ import { DEFENSE_CFG } from '../engine/defense';
 const RENDER_CULL_PAD = 150;
 import { floorStyleOf, roofStyle } from '../data/structures';
 import { paintFloorRect } from './vis/floors';
-import { DEFAULT_KEYBINDS, keyDisplay, resolveBindTokens, type ActionId, type Settings } from '../meta/settings';
+import { DEFAULT_KEYBINDS, keyDisplay, resolveBindTokens, resolveSeatPadBinds, type ActionId, type Settings } from '../meta/settings';
 import { HARVEST_SLOT_ACTIONS } from '../engine/harvest';
 import { UI_SCALE_CFG } from '../ui/uiScale';
 import { Z_LADDER } from '../ui/zorder';
@@ -268,7 +268,7 @@ import { AOE_SHAPE } from '../engine/skills';
 import { riderSurface as trackRiderSurface, trackPose } from '../engine/tracks';
 import { UnderstoryLayer } from './vis/understory';
 import { CAMERA_CFG, cameraModeOf, couchConfineRect, couchFit, makeCameraLockRelease, placeCamera, resetCameraLockRelease, stepCameraLockRelease } from './camera';
-import { COUCH_CFG } from '../data/couch';
+import { COUCH_CFG, couchBerthFor, couchCameraSpec, couchPlayerInfo, type CouchBerth, type SeatProfileId } from '../data/couch';
 import { drawVoidFrame, voidBaseOf } from './vis/voidFrame';
 import { activePieces } from '../world/shape';
 import { traversalPose, traversalVeil } from '../engine/traversal';
@@ -502,9 +502,10 @@ export class Renderer {
    *  soft-lock, fed by main each frame in the guest's class tint — two
    *  cursors on one screen need two identities. Empty outside couch play. */
   couchAims: { x: number; y: number; lockId: number | null; color: string }[] = [];
-  /** Couch guest seats whose CONTROLLER is currently lost (main.ts identity
-   *  sweep publishes per frame) — their flank HUD says so. Empty solo. */
+  /** Local seats (including P1 when locked to a pad) whose controller is currently lost. */
   couchPadLost: string[] = [];
+  /** P1's active device mode ('auto' solo, 'kbm' or 'pad' in co-op) so P1's bar labels stay honest. */
+  p1DeviceMode: 'auto' | 'kbm' | 'pad' = 'auto';
   /** World→screen scale. >1 zooms in; the bigger zones keep it from cramping.
    *  BASE is the classic constant; the COUCH FRAME (data/couch.ts) widens the
    *  live value by couchStretch — smoothed toward couchFit each frame, hard-
@@ -709,14 +710,14 @@ export class Renderer {
 
   /** Bar-slot labels, derived from the live binds: the pad map (RT/LT/Ⓐ…)
    *  while the controller is active, else the keybinds (slots 0/1 fixed to
-   *  mouse). Falls back to the defaults if no settings are wired in.
-   *  `forcePad` — a couch guest IS a pad; its bar always reads pad glyphs. */
-  private slotKeys(forcePad = false): string[] {
+   *  mouse). Falls back to the defaults if no settings are wired in. */
+  private slotKeys(mode: 'auto' | 'kbm' | 'pad' = 'auto', profileKey?: SeatProfileId): string[] {
     const s = this.getSettings?.();
     if (!s) return SLOT_KEYS;
-    if (forcePad || this.getPadActive?.()) {
-      const pb = s.padBinds;
-      const stamp = `${pb.skillSlot0}|${pb.skillSlot1}|${pb.skillSlot2}|${pb.skillSlot3}|${pb.skillSlot4}|${pb.skillSlot5}|${pb.skillSlot6}|${pb.skillSlot7}`;
+    const usePad = mode === 'pad' || (mode === 'auto' && !!this.getPadActive?.());
+    if (usePad) {
+      const pb = resolveSeatPadBinds(s, profileKey);
+      const stamp = `${profileKey ?? ''}|${pb.skillSlot0}|${pb.skillSlot1}|${pb.skillSlot2}|${pb.skillSlot3}|${pb.skillSlot4}|${pb.skillSlot5}|${pb.skillSlot6}|${pb.skillSlot7}`;
       if (this.slotKeysMemoPad?.stamp === stamp) return this.slotKeysMemoPad.keys;
       const keys = [pb.skillSlot0, pb.skillSlot1, pb.skillSlot2, pb.skillSlot3,
         pb.skillSlot4, pb.skillSlot5, pb.skillSlot6, pb.skillSlot7].map(padDisplay);
@@ -1078,7 +1079,8 @@ export class Renderer {
     if (couchOn && viewOk) {
       // The fit sees the EFFECTIVE base zoom (× pixelScale): buffer dims and
       // zoom scale together, so the stretch math is scale-invariant.
-      const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, COUCH_CFG.camera);
+      const camSpec = couchCameraSpec(couchEyes.length);
+      const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, camSpec);
       this.couchStretch += (fit.stretch - this.couchStretch)
         * Math.min(1, this.frameDt * COUCH_CFG.camera.zoomLerp);
       followFocus = fit.focus;
@@ -1122,7 +1124,7 @@ export class Renderer {
     this.cam.x = camAt.x;
     this.cam.y = camAt.y;
     world.couchConfine = couchOn && viewOk
-      ? couchConfineRect(camAt, vw, vh, COUCH_CFG.camera) : null;
+      ? couchConfineRect(camAt, vw, vh, couchCameraSpec(couchEyes.length)) : null;
     // THE FOURTH WALL's publish (engine/fourthwall.ts): the frame actually
     // drawn, handed back every rendered frame — drawn == tested for every
     // consumer that banks off the edge of vision (the couchConfine idiom,
@@ -2059,6 +2061,8 @@ export class Renderer {
     if (strip.length <= 1) return;
     const { ctx } = this;
     const w = this.uiW; // virtual — this pass runs inside the UI-scale sub-pass
+    // Clear top-left / top-right HUD clusters when 3–4 local players are active on screen.
+    const topLocalClear = world.couchSeats().length >= 2 ? 108 : 0;
     const pillW = 150, gap = 10, barW = 140, barH = 7;
     const total = strip.length * pillW + (strip.length - 1) * gap;
     let x = (w - total) / 2;
@@ -2070,10 +2074,10 @@ export class Renderer {
       ctx.font = 'bold 12px Verdana';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.strokeText(a.name, cx, 16);
+      ctx.strokeText(a.name, cx, 16 + topLocalClear);
       ctx.fillStyle = down ? '#6a6a6a' : a.color;
-      ctx.fillText(a.name, cx, 16);
-      const bx = cx - barW / 2, by = 21;
+      ctx.fillText(a.name, cx, 16 + topLocalClear);
+      const bx = cx - barW / 2, by = 21 + topLocalClear;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(bx, by, barW, barH);
       const frac = clamp(a.life / Math.max(1, a.maxLife()), 0, 1);
@@ -2357,7 +2361,14 @@ export class Renderer {
   /** THE dwell progress ring — every linger-to-act draw goes through here. The
    *  style (radius/width/color/alpha) is the transit KIND's data row
    *  (data/transit.ts); a missing color tints with the zone `accent`. */
-  private drawProgressRing(x: number, y: number, frac: number, kind: string, accent = '#e8e8e8'): void {
+  private drawProgressRing(
+    x: number,
+    y: number,
+    frac: number,
+    kind: string,
+    accent = '#e8e8e8',
+    pips?: ReadonlyArray<{ color: string; near: boolean }>,
+  ): void {
     if (frac <= 0.02) return;
     const s = transitRing(kind);
     const { ctx } = this;
@@ -2367,6 +2378,26 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(x, y, s.radius, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
     ctx.stroke();
+    if (pips && pips.length >= 2) {
+      const py = y - s.radius - 10;
+      const step = 11;
+      for (let i = 0; i < pips.length; i++) {
+        const pip = pips[i];
+        const px = x + (i - (pips.length - 1) / 2) * step;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        if (pip.near) {
+          ctx.fillStyle = pip.color;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(8, 8, 14, 0.85)';
+          ctx.fill();
+          ctx.strokeStyle = pip.color;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -2378,8 +2409,8 @@ export class Renderer {
     if (!open) return;
     const { ctx } = this;
     const w = this.uiW; // virtual — this pass runs inside the UI-scale sub-pass
-    // Sits under the boss bar; both slide down when the co-op party strip shows.
-    const oy = world.party.strip.length > 1 ? 20 : 0;
+    // Sits under the boss bar; both slide down when the co-op party strip or 3–4P top clusters show.
+    const oy = world.couchSeats().length >= 2 ? 116 : (world.party.strip.length > 1 ? 20 : 0);
     const bw = 320, bh = 14, bx = w / 2 - bw / 2, by = 74 + oy;
     const collapsing = open.phase === 'collapsing';
     const from = open.veil?.collapseFrom ?? 0;
@@ -6157,7 +6188,7 @@ export class Renderer {
       const ringAccent = (world.seamlessSurfaceActive && world.seamless
         ? world.seamless.mounted.get(world.seamless.regionIdAt(ring.pos.x, ring.pos.y) ?? '')?.def.theme.accent
         : undefined) ?? world.zone.theme.accent;
-      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, ringAccent);
+      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, ringAccent, ring.pips);
     }
     // MAKE LANDFALL — the landing dwell at sea: the shared ring around the boat
     // plus a shore prompt (the Voyage's exit rule). A Voyage Island names itself.
@@ -8656,7 +8687,7 @@ export class Renderer {
       }
       const form = a.casting?.leydenSequence;
       if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
-        const keys = this.slotKeys(a !== world.player);
+        const keys = this.slotKeys(a !== world.player ? 'pad' : (this.p1DeviceMode === 'pad' ? 'pad' : this.p1DeviceMode === 'kbm' ? 'kbm' : 'auto'));
         const sequence = form.slots.map((slot, i) => i < form.matched ? '✓' : keys[slot] || '—').join('  ');
         ctx.save();
         ctx.textAlign = 'center';
@@ -10170,14 +10201,43 @@ export class Renderer {
     // docks to its side of the top edge); the world-level tail — wave banner,
     // boss bar — draws once either way.
     if (!world.couchActive()) {
-      this.drawHudCluster(world, world.localSeat, 'center', false);
+      this.drawHudCluster(world, world.localSeat, 'center', 'auto');
       this.drawHudStatus(world, world.localSeat, 16, 'left', true);
     } else {
-      this.drawHudCluster(world, world.localSeat, COUCH_CFG.join.sides[0], false);
-      this.drawHudStatus(world, world.localSeat, 16, 'left', true);
-      for (const s of world.couchSeats()) {
-        this.drawHudCluster(world, s, s.couch!.side, true);
-        this.drawHudStatus(world, s, this.uiW - 16, 'right', false);
+      const guests = world.couchSeats();
+      const total = 1 + guests.length;
+      const p1KeyMode: 'auto' | 'kbm' | 'pad' =
+        this.p1DeviceMode === 'pad' ? 'pad' : this.p1DeviceMode === 'kbm' ? 'kbm' : 'auto';
+      const p1Info = couchPlayerInfo(1);
+      if (total <= 2) {
+        this.drawHudCluster(world, world.localSeat, COUCH_CFG.join.sides[0], p1KeyMode, 'p1');
+        this.drawHudStatus(world, world.localSeat, 16, 'left', true, 26, p1Info, 'p1', p1KeyMode === 'kbm');
+        for (const s of guests) {
+          const num = s.couch?.playerNum ?? 2;
+          const info = couchPlayerInfo(num);
+          this.drawHudCluster(world, s, s.couch?.side ?? 'right', 'pad', info.profileKey);
+          this.drawHudStatus(world, s, this.uiW - 16, 'right', false, 26, info, info.profileKey);
+        }
+      } else {
+        // 3–4 local players: 4-corner berths (P1 Bottom-Left, P2 Bottom-Right, P3 Top-Left, P4 Top-Right).
+        const p1Berth = couchBerthFor(1, total);
+        this.drawHudCluster(world, world.localSeat, p1Berth, p1KeyMode, 'p1');
+        const p1Rect = this.hudClusterRects[this.hudClusterRects.length - 1];
+        const p1StatusY = p1Rect ? Math.max(170, p1Rect.y / this.uiToCss - 22) : this.uiH - 150;
+        this.drawHudStatus(world, world.localSeat, 16, 'left', false, p1StatusY, p1Info, 'p1', p1KeyMode === 'kbm');
+        for (const s of guests) {
+          const num = s.couch?.playerNum ?? 2;
+          const info = couchPlayerInfo(num);
+          const berth = s.couch?.berth ?? couchBerthFor(num, total);
+          const isRight = berth === 'right' || berth === 'bottom-right' || berth === 'top-right';
+          const isTop = berth === 'top-left' || berth === 'top-right';
+          this.drawHudCluster(world, s, berth, 'pad', info.profileKey);
+          const gRect = this.hudClusterRects[this.hudClusterRects.length - 1];
+          const statusY = isTop ? 22 : (gRect ? Math.max(170, gRect.y / this.uiToCss - 22) : this.uiH - 150);
+          this.drawHudStatus(world, s, isRight ? this.uiW - 16 : 16, isRight ? 'right' : 'left', false, statusY, info, info.profileKey);
+        }
+        // Draw shared world zone/objective banner once, just below Top-Left (P3).
+        this.drawHudWorldBanner(world, 16, 152, 'left');
       }
     }
     this.drawHudTail(world);
@@ -10186,9 +10246,14 @@ export class Renderer {
 
   /** ONE seat's HUD cluster — orbs, arcs, bar, pips, buffs, grammar rows,
    *  possession chip, XP — anchored center (the solo classic) or docked to a
-   *  couch flank. Every widget below derives from bx/by/p, so the anchor is
-   *  the whole difference. */
-  private drawHudCluster(world: World, seat: Seat, anchor: 'center' | 'left' | 'right', padLabels: boolean): void {
+   *  2P flank / 4P corner berth. Every widget below derives from bx/by/p. */
+  private drawHudCluster(
+    world: World,
+    seat: Seat,
+    anchor: 'center' | CouchBerth,
+    keyMode: 'auto' | 'kbm' | 'pad' = 'auto',
+    profileKey?: SeatProfileId,
+  ): void {
     const { ctx } = this;
     // Virtual dims — the whole method runs inside the UI-scale sub-pass, so
     // every widget below grows with the player's dial for free.
@@ -10198,12 +10263,12 @@ export class Renderer {
     const payloadCues = payloadCueRows(p, world);
 
     // Skill-bar geometry — computed FIRST so the resource orbs can flank it.
-    // The cluster sits high enough that its three text strips stay distinct:
-    // slot key labels (by+slot+12), the XP bar (by+slot+18) and the DOM hint
-    // bar hugging the bottom edge — at by = h-78 all three overlapped.
-    const seatWidth = anchor === 'center' ? w : w / 2;
-    const seatLeft = anchor === 'right' ? w / 2 : 0;
-    const inset = anchor === 'center' ? VITAL_DIAL.clearance : COUCH_CFG.hud.sideInset;
+    const isCenter = anchor === 'center';
+    const isRight = anchor === 'right' || anchor === 'bottom-right' || anchor === 'top-right';
+    const isTop = anchor === 'top-left' || anchor === 'top-right';
+    const seatWidth = isCenter ? w : w / 2;
+    const seatLeft = isRight ? w / 2 : 0;
+    const inset = isCenter ? VITAL_DIAL.clearance : COUCH_CFG.hud.sideInset;
     const gap = 6, orbGap = VITAL_DIAL.gap;
     const slots = p.skills.length;
     const slot = Math.min(54, Math.max(1, (seatWidth - 2 * inset - (slots - 1) * gap) / Math.max(1, slots)));
@@ -10211,9 +10276,9 @@ export class Renderer {
     const flankRadius = (seatWidth - totalW - 2 * (inset + orbGap)) / 4;
     const stacked = flankRadius < VITAL_DIAL.compactRadius;
     const orbR = clamp(flankRadius, VITAL_DIAL.compactRadius, VITAL_DIAL.radius);
-    const by = h - 92;
-    const bx = anchor === 'center' || stacked ? seatLeft + (seatWidth - totalW) / 2
-      : anchor === 'left' ? inset + orbR * 2 + orbGap
+    const by = isTop ? (stacked ? 114 : 60) : h - 92;
+    const bx = isCenter || stacked ? seatLeft + (seatWidth - totalW) / 2
+      : !isRight ? inset + orbR * 2 + orbGap
         : w - inset - totalW - orbGap - orbR * 2;
     const procCues = p.downed ? [] : procCueRows(p);
     const allBuffs = buffRows(p);
@@ -10292,7 +10357,7 @@ export class Renderer {
 
     // Skill bar
     ctx.textAlign = 'center';
-    const keyLabels = this.slotKeys(padLabels);
+    const keyLabels = this.slotKeys(keyMode, profileKey);
     const selfBanks = selfBankCuesOf(p, world.time);
     const us = this.uiScale;
     const hasZones = world.zones.length > 0;
@@ -11027,30 +11092,89 @@ export class Renderer {
     ctx.fillRect(bx, by + slot + 16, totalW * clamp(m.xp / m.xpNeeded, 0, 1), 5);
   }
 
-  /** ONE seat's top-edge status block: the identity line + mode badge +
-   *  unspent-point nudges, docked left (the solo classic, byte-identical) or
-   *  right (a couch guest, mirrored). `worldInfo` rides only the FIRST
-   *  block: zone banner, living-world line, objective, XP blessing,
-   *  reputation, the font hint — world-level facts drawn exactly once. */
-  private drawHudStatus(world: World, seat: Seat, x: number, align: 'left' | 'right', worldInfo: boolean): void {
+  /** Shared world-level banner (zone + monster lv + stratum, time/weather,
+   *  objective, XP blessing, reputation). Returns the next free Y baseline. */
+  private drawHudWorldBanner(world: World, x: number, startY: number, align: 'left' | 'right'): number {
+    const { ctx } = this;
+    ctx.textAlign = align;
+    ctx.font = '12px Verdana';
+    ctx.fillStyle = world.zone.theme.accent;
+    const atSea = world.sailing || world.appliedZoneId === VOYAGE_ZONE_ID;
+    const lvText = !atSea && world.zone.level > 0 ? ` — Monster Lv ${world.zone.level}` : '';
+    const sceneGround = world.scene?.zoneId === world.zone.id;
+    const caveD = sceneGround ? undefined : world.zone.caveDepth;
+    const stratText = caveD != null
+      ? ` · ${stratumOf(caveD).name} · Depth ${caveD}` : '';
+    ctx.fillText(`${world.zone.name}${lvText}${stratText}`, x, startY);
+    ctx.font = '11px Verdana';
+    ctx.fillStyle = '#9ab0c8';
+    let hudStatusText: string;
+    if (sceneGround) {
+      hudStatusText = dayCycle(sceneSkyTime(world)).label;
+    } else {
+      const hudZone = (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0
+        ? world.seamless.surfaceOverworldDefAt(world.player.pos.x, world.player.pos.y)
+        : null) ?? world.zone;
+      const hudKey = `${hudZone.id}|${Math.floor(world.time)}`;
+      if (hudKey !== this.hudLineMemoKey) {
+        this.hudLineMemoKey = hudKey;
+        this.hudLineMemoVal = world.sim.hudLine(hudZone, world.time);
+      }
+      hudStatusText = this.hudLineMemoVal;
+    }
+    ctx.fillText(hudStatusText, x, startY + 18);
+    ctx.font = '12px Verdana';
+    ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
+    ctx.fillText(world.objectiveText(), x, startY + 36);
+    let nextY = startY + 54;
+    if (world.mireilleXpBuff > 0) {
+      const t = Math.ceil(world.mireilleXpBuff);
+      ctx.fillStyle = '#a0d8a0';
+      ctx.fillText(`✦ +5% XP blessing — ${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, '0')}`, x, nextY);
+      nextY += 18;
+    }
+    const rep = world.sim.reputation.hud();
+    if (rep) {
+      ctx.fillStyle = '#e8c87a';
+      ctx.fillText(rep, x, nextY);
+      nextY += 18;
+    }
+    return nextY;
+  }
+
+  /** ONE seat's status block: the identity line + optional P1..P4 badge +
+   *  mode badge + disconnect warning + unspent-point nudges. Solo passes
+   *  defaults (`baseY = 26`, no playerBadge) for 100% classic output. */
+  private drawHudStatus(
+    world: World,
+    seat: Seat,
+    x: number,
+    align: 'left' | 'right',
+    worldInfo: boolean,
+    baseY = 26,
+    playerBadge?: { label: string; color: string },
+    profileKey?: SeatProfileId,
+    forceKbm = false,
+  ): void {
     const { ctx } = this;
     const p = seat.actor;
     const m = seat.meta;
-    // A guest's hints name PAD glyphs (a couch guest IS a pad); the classic
-    // block keeps the live keyboard/pad arbitration it always had.
-    const hintKey = (id: 'panelTree' | 'panelInv'): string =>
-      worldInfo ? this.actionKey(id) : padDisplay(this.getSettings?.().padBinds[id] ?? '');
+    const s = this.getSettings?.();
+    const hintKey = (id: 'panelTree' | 'panelInv'): string => {
+      if (forceKbm && s) return keyDisplay(s.keybinds[id]);
+      if (seat.couch || (!worldInfo && !forceKbm)) {
+        return padDisplay(s ? resolveSeatPadBinds(s, profileKey)[id] : '');
+      }
+      return this.actionKey(id);
+    };
     ctx.textAlign = align;
     ctx.font = 'bold 14px Verdana';
-    ctx.fillStyle = '#c8a84b';
-    // THE NAME leads; the class rides along only when they differ (an unnamed
-    // "Rogue — Level 5 Rogue" would read as a stutter).
-    const titleLine = m.name !== m.classDef.name
+    ctx.fillStyle = playerBadge ? playerBadge.color : '#c8a84b';
+    const rawTitle = m.name !== m.classDef.name
       ? `${m.name}  —  Level ${p.level} ${m.classDef.name}`
       : `${m.classDef.name}  —  Level ${p.level}`;
-    ctx.fillText(titleLine, x, 26);
-    // CHARACTER-MODE chip (data-driven — any stage that declares a badge shows
-    // one): the Immortal's SWORN → UNDYING standing, at a glance, in mode color.
+    const titleLine = playerBadge ? `[${playerBadge.label}] ${rawTitle}` : rawTitle;
+    ctx.fillText(titleLine, x, baseY);
     const stage = world.seatStageDef(seat);
     if (stage.badge) {
       const titleW = this.measureHudText('bold 14px Verdana', titleLine);
@@ -11058,100 +11182,30 @@ export class Renderer {
       const chipX = align === 'left' ? x + titleW + 12 : x - titleW - 12 - bw;
       const col = world.seatModeDef(seat).color;
       ctx.fillStyle = '#16121c';
-      ctx.fillRect(chipX, 14, bw, 15);
+      ctx.fillRect(chipX, baseY - 12, bw, 15);
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
-      ctx.strokeRect(chipX, 14, bw, 15);
+      ctx.strokeRect(chipX, baseY - 12, bw, 15);
       ctx.fillStyle = col;
-      ctx.textAlign = 'left'; // the badge keeps its own left edge inside the chip
-      ctx.fillText(stage.badge, chipX + 6, 25);
+      ctx.textAlign = 'left';
+      ctx.fillText(stage.badge, chipX + 6, baseY - 1);
       ctx.textAlign = align;
     }
-    let hintY = worldInfo ? 100 : 46; // a guest's hints start right under its title
-    // A guest whose CONTROLLER left (Bluetooth sleep, device churn): the
-    // flank says so where the hints would sit. Reconnecting the same device
-    // re-binds the seat by itself (the identity sweep) and clears this.
-    if (!worldInfo && this.couchPadLost.includes(seat.id)) {
+    let hintY = baseY + 20;
+    if (worldInfo) {
+      hintY = this.drawHudWorldBanner(world, x, baseY + 20, align);
+    }
+    if (this.couchPadLost.includes(seat.id)) {
       ctx.font = 'bold 12px Verdana';
       ctx.fillStyle = '#e8685a';
       ctx.fillText('CONTROLLER DISCONNECTED — reconnect to rejoin', x, hintY);
       hintY += 18;
     }
-    if (worldInfo) {
-      ctx.font = '12px Verdana';
-      ctx.fillStyle = world.zone.theme.accent;
-      // AT SEA the banner keeps its mouth shut about levels: voyageZoneDef
-      // rebuilds the pseudo-zone carrying the DEPARTURE PORT's level, which is
-      // not the open water's danger at all. It can't simply be zeroed at the
-      // source — beginWraithsailBoarding prices her decks off zone.level (the
-      // floor under the interception's radial coord), so a level-0 sea would
-      // silently cheapen a deep-water fight. The lie dies at the READ instead.
-      // A co-op guest's own world.zone still aliases a node in its local graph
-      // (applyZone patches only name/level/theme), so the id of the terrain it
-      // MIRRORS is the honest tell for a client — hence both reads.
-      const atSea = world.sailing || world.appliedZoneId === VOYAGE_ZONE_ID;
-      const lvText = !atSea && world.zone.level > 0 ? ` — Monster Lv ${world.zone.level}` : '';
-      // Underground, the banner names the BAND (the strata fabric) AND the rung
-      // standing on it: where you are on the world's vertical ladder, and how
-      // far down that is. Both read the ONE caveDepth datum — the number IS the
-      // depth stratumOf was asked about — so band and rung can never disagree.
-      const sceneGround = world.scene?.zoneId === world.zone.id;
-      const caveD = sceneGround ? undefined : world.zone.caveDepth;
-      const stratText = caveD != null
-        ? ` · ${stratumOf(caveD).name} · Depth ${caveD}` : '';
-      ctx.fillText(`${world.zone.name}${lvText}${stratText}`, x, 46);
-      // Living-world status: time of day · weather · who holds this ground.
-      ctx.font = '11px Verdana';
-      ctx.fillStyle = '#9ab0c8';
-      let hudStatusText: string;
-      if (sceneGround) {
-        hudStatusText = dayCycle(sceneSkyTime(world)).label;
-      } else {
-        const hudZone = (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0
-          ? world.seamless.surfaceOverworldDefAt(world.player.pos.x, world.player.pos.y)
-          : null) ?? world.zone;
-        const hudKey = `${hudZone.id}|${Math.floor(world.time)}`;
-        if (hudKey !== this.hudLineMemoKey) {
-          this.hudLineMemoKey = hudKey;
-          this.hudLineMemoVal = world.sim.hudLine(hudZone, world.time);
-        }
-        hudStatusText = this.hudLineMemoVal;
-      }
-      ctx.fillText(hudStatusText, x, 64);
-      ctx.font = '12px Verdana';
-      ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
-      ctx.fillText(world.objectiveText(), x, 82);
-    }
-    // The kill counter is RUN-END information (credits math, the death
-    // screen) — mid-run it's clutter, so the HUD no longer carries it.
-    // Unspent-point nudges only — carried-gem COUNTS retired (the refreshed
-    // inventory owns that bookkeeping; a tally here was clutter, and its hint
-    // key had already drifted from the binds). Keys read live from settings.
     ctx.font = '12px Verdana';
-    // THE HERO'S NUDGE IS RETIRED (2026-09-05, SHOW not TELL): unspent passive
-    // points show as THE MENU BAR's pip on the Passive Tree page (ui/menubar.ts
-    // menuPip — the tree's tile wears the count, the button rolls it up).
-    // A couch GUEST has no bar of their own, so the line still speaks to them.
     if (m.passivePoints > 0 && !worldInfo) {
       ctx.fillStyle = '#ffd700';
       ctx.fillText(`${m.passivePoints} passive point${m.passivePoints > 1 ? 's' : ''} — press ${hintKey('panelTree')}`, x, hintY);
       hintY += 18;
-    }
-    // (The skill-point nudge retired with the point lane — skill levels are
-    // Ability-Essence-fed; the Skills drawer's wallet readout owns that story.)
-    if (worldInfo && world.mireilleXpBuff > 0) {
-      const t = Math.ceil(world.mireilleXpBuff);
-      ctx.fillStyle = '#a0d8a0';
-      ctx.fillText(`✦ +5% XP blessing — ${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, '0')}`, x, hintY);
-      hintY += 18;
-    }
-    if (worldInfo) {
-      const rep = world.sim.reputation.hud();
-      if (rep) {
-        ctx.fillStyle = '#e8c87a';
-        ctx.fillText(rep, x, hintY);
-        hintY += 18;
-      }
     }
     const statusReadout = this.getSettings?.().statusReadout ?? 'hover';
     if (statusReadout === 'focus' || statusReadout === 'corner') {
@@ -11256,7 +11310,7 @@ export class Renderer {
     }
     if (boss && bar) {
       const info: { pips: number; lit: number; hl: boolean } = bar;
-      const oy = world.party.strip.length > 1 ? 20 : 0;
+      const oy = world.couchSeats().length >= 2 ? 116 : (world.party.strip.length > 1 ? 20 : 0);
       const bw2 = Math.min(520, w - 200);
       const bx = w / 2 - bw2 / 2;
       // Ward armor agrees with the body/source links; the bar retains real life.

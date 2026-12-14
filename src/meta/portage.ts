@@ -51,7 +51,8 @@ import {
 } from './character';
 import {
   ACCOUNT_KEY, ACCOUNT_SLOT, SETTINGS_KEY, SETTINGS_SLOT,
-  diskPutRaw, loadAccount, loadAccountAsync, loadSettingsAsync, suppressSaves,
+  diskPutRaw, flushBrowserStorageSync, idbDeleteRaw, idbPutRaw,
+  loadAccount, loadAccountAsync, loadSettingsAsync, suppressSaves,
 } from './persistence';
 
 export const SAVE_EXPORT_KIND = 'hollow-wake-save-export';
@@ -176,7 +177,7 @@ export function planSaveImport(text: string): SaveImportVerdict {
   return {
     ok: true,
     plan: {
-      accountBody: JSON.stringify(serializeAccount(account)),
+      accountBody: JSON.stringify(serializeAccount(account, false)),
       settingsBody: JSON.stringify(serializeSettings(settings)),
       characters,
       wipeSlots,
@@ -195,17 +196,24 @@ export function planSaveImport(text: string): SaveImportVerdict {
 export async function applySaveImport(plan: SaveImportPlan): Promise<void> {
   // FIRST: the stand-down. From here to the reload no autosave can write.
   suppressSaves('save import in flight — restarting');
+  flushBrowserStorageSync();
   const disk: Promise<void>[] = [];
-  try { window.localStorage.setItem(ACCOUNT_KEY, plan.accountBody); } catch { /* quota — disk still lands */ }
+  try { window.localStorage.setItem(ACCOUNT_KEY, plan.accountBody); } catch { /* quota — IDB/disk still lands */ }
+  disk.push(idbPutRaw(ACCOUNT_KEY, plan.accountBody));
   disk.push(diskPutRaw(ACCOUNT_SLOT, plan.accountBody));
   try { window.localStorage.setItem(SETTINGS_KEY, plan.settingsBody); } catch { /* ignore */ }
+  disk.push(idbPutRaw(SETTINGS_KEY, plan.settingsBody));
   disk.push(diskPutRaw(SETTINGS_SLOT, plan.settingsBody));
   for (const c of plan.characters) {
-    try { window.localStorage.setItem(charKeyFor(c.slot), c.body); } catch { /* ignore */ }
+    const k = charKeyFor(c.slot);
+    try { window.localStorage.setItem(k, c.body); } catch { /* quota — IDB/disk still lands */ }
+    disk.push(idbPutRaw(k, c.body));
     disk.push(diskPutRaw(c.slot, c.body));
   }
   for (const s of plan.wipeSlots) {
-    try { window.localStorage.removeItem(charKeyFor(s)); } catch { /* ignore */ }
+    const k = charKeyFor(s);
+    try { window.localStorage.removeItem(k); } catch { /* ignore */ }
+    disk.push(idbDeleteRaw(k));
     disk.push(diskPutRaw(s, '{}')); // the resetAccount idiom: mismatch → fresh default
   }
   await Promise.all(disk);

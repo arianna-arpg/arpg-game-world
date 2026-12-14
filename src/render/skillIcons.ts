@@ -229,6 +229,20 @@ function bakeGrayscaleIcon(src: HTMLCanvasElement): HTMLCanvasElement {
   const out = document.createElement('canvas');
   out.width = w; out.height = h;
   const octx = out.getContext('2d')!;
+  // Pure-GPU Rec.709 / HSL zero-saturation desaturation + alpha mask: avoids
+  // synchronous `getImageData` GPU->CPU readback stalls when buffs expire or
+  // mana affordability toggles mid-combat.
+  octx.drawImage(src, 0, 0);
+  octx.globalCompositeOperation = 'saturation';
+  if (octx.globalCompositeOperation === 'saturation') {
+    octx.fillStyle = '#808080';
+    octx.fillRect(0, 0, w, h);
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(src, 0, 0);
+    octx.globalCompositeOperation = 'source-over';
+    return out;
+  }
+  octx.globalCompositeOperation = 'source-over';
   if (!grayScratch) {
     grayScratch = document.createElement('canvas');
     grayScratchCtx = grayScratch.getContext('2d', { willReadFrequently: true });
@@ -247,11 +261,11 @@ function bakeGrayscaleIcon(src: HTMLCanvasElement): HTMLCanvasElement {
         const lum = Math.round(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
         d[i] = d[i + 1] = d[i + 2] = lum;
       }
+      octx.clearRect(0, 0, w, h);
       octx.putImageData(img, 0, 0);
       return out;
     }
   }
-  octx.drawImage(src, 0, 0);
   return out;
 }
 

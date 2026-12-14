@@ -515,6 +515,7 @@ export function installSkillShowcases(root: HTMLElement = document.body): void {
     !n.classList.contains('inv-ribbon-inset');
   new MutationObserver((records) => {
     for (const r of records) {
+      if (r.target instanceof SVGElement) continue;
       if (r.type === 'attributes') {
         const el = r.target as HTMLElement;
         const m = mounts.get(el), spec = specOf(el);

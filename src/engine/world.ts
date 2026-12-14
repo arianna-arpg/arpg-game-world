@@ -162,6 +162,7 @@ import { REACTIVE_CUE_CFG } from '../data/combatReadability';
 import { Actor, shellArcFactor, type AmbushSpec, type BrainPhase, type CastingState, type GainEvent, type MonsterPartDef, type Team } from './actor';
 import { EventBus } from './eventbus';
 import { Party } from './party';
+import { evaluatePartyGather, humanTransitSeats, type PartyGatherPip } from './partyTransit';
 import { NullInput, SPENT_PRESS_CFG, type PlayerInput, type PlayerInputSource, type MetaAction } from '../net/intent';
 import { ZONE_MEMORY_CFG, captureZoneContents, restoreZoneContents, savedZoneContents, type ZoneContents } from './zonecontents';
 import { TOWN_PORTAL_CFG } from '../data/townportals';
@@ -4298,6 +4299,7 @@ export class World {
    *  this, so quitting without dying can't lose the unlock. World stays
    *  persistence-free (it can't import the save layer); main.ts owns disk. */
   accountDirty = false;
+  accountTelemetryDirty = false;
   /** The player closed the vocation menu without choosing — stop re-offering
    *  until they step away from the giver (cleared when the dwell breaks). */
   private vocationOfferDeclined = false;
@@ -4706,6 +4708,7 @@ export class World {
    *  respawn, an own-ring corpse reclaim) — main.ts persists promptly, the same
    *  contract accountDirty keeps for account writes. */
   charDirty = false;
+  charSaveUrgent = false;
   /** A roster-saved character asked to leave for the main menu (the pause
    *  menu's Save & Main Menu — their "End Run"). main.ts saves + exits. */
   menuExitRequested = false;
@@ -6386,7 +6389,7 @@ export class World {
   }
   private recordDeed(event: DeedEvent): void {
     if (!this.metaProgressionActive()) return;
-    if (this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountDirty = true;
+    if (this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountTelemetryDirty = true;
     this.runCombatDeeds.record(this.runDeedLedger, event, this.time);
   }
   private deedEnemy(a: Actor): boolean {
@@ -65813,43 +65816,42 @@ export class World {
     // is dwelled exactly like a surface one; enterSidezone stacks the way home).
     // indoorsOnly kinds (the cellar hatch) also demand the player stand under
     // the SAME ROOF as the mouth — nobody dwells a hatch through a house wall.
-    if (!this.player.dead && !this.player.downed && !this.traversal) {
-      // Player-side roof resolved ONCE per frame; each mouth carries its own
-      // precomputed home roof (loadZone) — the indoors gate is two compares.
-      const playerRoof = this.caveEntrances.some(c => c.roof !== undefined && c.roof !== null)
-        ? this.roofedStructureAt(this.player.pos) : null;
-      const onMouth = (cm: { pos: Vec2; kind: string; roof?: PlacedStructure | null; mouthTier?: number }): boolean => {
-        const foot = this.steeredCaparisonSteed(this.player) ?? this.player;
-        return this.footprintEdgeDist(this.player, cm.pos) <= transitRadius(`sidezone:${cm.kind}`, 28)
-          // THE STORY GATE (mouthTier — the under-tier lanes): a mouth dwells
-          // only from ITS OWN story. A taproot gate seated down in the root
-          // galleries never triggers under a surface walker crossing the duct
-          // line above it — and a surface mouth never triggers under a duct
-          // runner passing beneath it (drawn == dwelled, both directions).
-          && (cm.mouthTier ?? 0) === (this.player.tier ?? 0)
-          && (!sidezoneOf(cm.kind)?.indoorsOnly || (!!cm.roof && cm.roof === playerRoof))
-          // THE CONDITIONED DOOR (SidezoneDef.when — the lair fabric's night
-          // barrow): a closed door never starts the dwell. The refusal READ
-          // lives below the mouth scan, so the schedule is never a mystery.
+    const transitSeats = humanTransitSeats(this.seats);
+    const anyTransitHeroAlive = transitSeats.some(s => !s.actor.dead && !s.actor.downed);
+    if (anyTransitHeroAlive && !this.traversal) {
+      const hasRoofedMouth = this.caveEntrances.some(c => c.roof !== undefined && c.roof !== null);
+      const seatOnMouth = (seat: Seat, cm: { pos: Vec2; kind: string; roof?: PlacedStructure | null; mouthTier?: number }): boolean => {
+        const hero = seat.actor;
+        if (hero.dead || hero.downed) return false;
+        const heroRoof = hasRoofedMouth ? this.roofedStructureAt(hero.pos) : null;
+        const foot = this.steeredCaparisonSteed(hero) ?? hero;
+        return this.footprintEdgeDist(hero, cm.pos) <= transitRadius(`sidezone:${cm.kind}`, 28)
+          && (cm.mouthTier ?? 0) === (hero.tier ?? 0)
+          && (!sidezoneOf(cm.kind)?.indoorsOnly || (!!cm.roof && cm.roof === heroRoof))
           && (!sidezoneOf(cm.kind)?.when || this.radianceCondHeld(sidezoneOf(cm.kind)!.when!.cond))
-          // THE SEALED MOUTH (SidezoneDef.sealedBy — the exhumation law,
-          // data/lonecrypt.ts): a riddle-sealed door never starts the dwell
-          // either; its refusal rides the same float below.
           && !this.sidezoneSealHolds(cm.kind, cm)
-          && (this.dwellReachable(this.player.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(this.player, { tier: cm.mouthTier }))
-            || (foot !== this.player && this.dwellReachable(foot.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(this.player, { tier: cm.mouthTier }))));
+          && (this.dwellReachable(hero.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(hero, { tier: cm.mouthTier }))
+            || (foot !== hero && this.dwellReachable(foot.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(hero, { tier: cm.mouthTier }))));
       };
       if (this.caveExitGrace) {
-        if (!this.caveEntrances.some(onMouth)) this.caveExitGrace = false;
+        const stillOnAny = this.caveEntrances.some(cm => transitSeats.some(s => seatOnMouth(s, cm)));
+        if (!stillOnAny) this.caveExitGrace = false;
         this.caveDwellIdx = -1;
         this.caveDwellMouth = null;
       } else {
         let mouthIdx = -1;
-        for (let i = 0; i < this.caveEntrances.length; i++) { if (onMouth(this.caveEntrances[i])) { mouthIdx = i; break; } }
-        // THE CONDITIONED DOOR + SEALED MOUTH refusal cues: standing on a
-        // door whose hour or riddle seal still holds triggers its refusal
-        // visual (throttled) — and a riddle-sealed mouth also pulses the
-        // unsolved stones that hold it shut.
+        let mouthIdle = false;
+        for (const s of transitSeats) {
+          const hero = s.actor;
+          if (hero.dead || hero.downed) continue;
+          for (let i = 0; i < this.caveEntrances.length; i++) {
+            if (seatOnMouth(s, this.caveEntrances[i])) {
+              mouthIdx = i;
+              if (this.seatIdle(s) && !hero.push) { mouthIdle = true; break; }
+            }
+          }
+          if (mouthIdle) break;
+        }
         if (mouthIdx < 0 && this.time - this.doorRefusalAt > 2.5) {
           for (const cm of this.caveEntrances) {
             const sz = sidezoneOf(cm.kind);
@@ -65857,7 +65859,8 @@ export class World {
             const sealShut = !condShut && this.sidezoneSealHolds(cm.kind, cm);
             if (!condShut && !sealShut) continue;
             const r = transitRadius(`sidezone:${cm.kind}`, 28);
-            if (dist(this.player.pos, cm.pos) > r + this.player.radius) continue;
+            const touched = transitSeats.some(s => !s.actor.dead && !s.actor.downed && dist(s.actor.pos, cm.pos) <= r + s.actor.radius);
+            if (!touched) continue;
             this.doorRefusalAt = this.time;
             const refusalFx = condShut
               ? (sz!.when!.refusalFx ?? 'doorHourShut')
@@ -65884,22 +65887,17 @@ export class World {
             break;
           }
         }
-        // Dwell builds only while standing idle AND not being knocked (a knockback
-        // onto a mouth must never carry you under).
-        if (mouthIdx >= 0 && this.playerIdle() && !this.player.push) {
+        if (mouthIdx >= 0 && mouthIdle) {
           const cm = this.caveEntrances[mouthIdx];
-          if (this.caveDwellMouth !== cm) {
+          if (this.caveDwellMouth !== cm || this.caveDwellIdx !== mouthIdx) {
             this.caveDwellMouth = cm;
+            this.caveDwellIdx = mouthIdx;
             this.caveDwellStart = this.time;
           }
-          this.caveDwellIdx = mouthIdx;
-          if (this.time - this.caveDwellStart >= dwellOf(cm.kind)) {
+          const gather = evaluatePartyGather(this.seats, cm.pos, dwellOf(cm.kind));
+          if (this.time - this.caveDwellStart >= gather.requiredSec) {
             this.caveDwellIdx = -1;
             this.caveDwellMouth = null;
-            // A TRAVERSAL mouth (SidezoneDef.traversal — the geyser) rides the
-            // vertical-crossing cinematic: mint the pocket NOW (its `below`
-            // anchor sizes the understory capture), start the crossing, and
-            // step in behind the veil. Classic mouths keep the instant step.
             const sz = sidezoneOf(cm.kind);
             if (sz?.traversal) {
               const parentId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(cm, cm.pos) : this.zone.id;
@@ -66116,19 +66114,27 @@ export class World {
           // the 'realm_gate' family) — a heavier gate can ask a longer, wider linger
           // with one data row.
           let onGate: { pos: Vec2; kind: string; key: string; enter: () => void } | null = null, bestGD = Infinity;
-          for (const g of gates) {
-            const edgeD = this.footprintEdgeDist(this.player, g.pos);
-          const foot = this.steeredCaparisonSteed(this.player) ?? this.player;
-          if (edgeD <= transitRadius(`realm_gate:${g.kind}`, 32) && edgeD < bestGD
-            && (this.dwellReachable(this.player.pos, g.pos, transitReach(`realm_gate:${g.kind}`), this.storyPair(this.player))
-              || (foot !== this.player && this.dwellReachable(foot.pos, g.pos, transitReach(`realm_gate:${g.kind}`), this.storyPair(this.player))))) { bestGD = edgeD; onGate = g; }
+          for (const s of transitSeats) {
+            const hero = s.actor;
+            if (hero.dead || hero.downed || hero.push || !this.seatIdle(s)) continue;
+            for (const g of gates) {
+              const edgeD = this.footprintEdgeDist(hero, g.pos);
+              const foot = this.steeredCaparisonSteed(hero) ?? hero;
+              if (edgeD <= transitRadius(`realm_gate:${g.kind}`, 32) && edgeD < bestGD
+                && (this.dwellReachable(hero.pos, g.pos, transitReach(`realm_gate:${g.kind}`), this.storyPair(hero))
+                  || (foot !== hero && this.dwellReachable(foot.pos, g.pos, transitReach(`realm_gate:${g.kind}`), this.storyPair(hero))))) {
+                bestGD = edgeD;
+                onGate = g;
+              }
+            }
           }
-          if (onGate && this.playerIdle() && !this.player.push) {
+          if (onGate) {
             if (this.realmDwellKey !== onGate.key) {
               this.realmDwellKey = onGate.key; this.realmDwellKind = onGate.kind;
               this.realmDwellPos = onGate.pos; this.realmDwellStart = this.time;
             }
-            if (this.time - this.realmDwellStart >= transitDwell(`realm_gate:${onGate.kind}`)) {
+            const gather = evaluatePartyGather(this.seats, onGate.pos, transitDwell(`realm_gate:${onGate.kind}`));
+            if (this.time - this.realmDwellStart >= gather.requiredSec) {
               this.realmDwellKey = '';
               onGate.enter();
               return; // entering a realm — the rest of this frame belongs to the old zone
@@ -66137,19 +66143,24 @@ export class World {
             this.realmDwellKey = ''; // stepped off / acting / knocked → the dwell resets
           }
         }
-        // ARENA WARD SEALS (data/arenas.ts): dwell one to SHATTER it — the same
-        // deliberate linger as every transit; the 'ward_seal' transit row sets
-        // the feel. Breaking the last seal manifests the warded boss.
+        // ARENA WARD SEALS (data/arenas.ts): any idle, un-pushed human seat can dwell to shatter one.
         if (this.arenaWard) {
           let onSeal: Doodad | null = null, sealD = Infinity;
-          for (const s of this.arenaWard.seals) {
-            const edgeD = this.footprintEdgeDist(this.player, s.pos);
-            const foot = this.steeredCaparisonSteed(this.player) ?? this.player;
-            if (edgeD <= transitRadius(`ward_seal:${s.kind}`, 30) && edgeD < sealD
-              && (this.dwellReachable(this.player.pos, s.pos, transitReach(`ward_seal:${s.kind}`), this.storyPair(this.player, s))
-                || (foot !== this.player && this.dwellReachable(foot.pos, s.pos, transitReach(`ward_seal:${s.kind}`), this.storyPair(this.player, s))))) { sealD = edgeD; onSeal = s; }
+          for (const seat of transitSeats) {
+            const hero = seat.actor;
+            if (hero.dead || hero.downed || hero.push || !this.seatIdle(seat)) continue;
+            for (const s of this.arenaWard.seals) {
+              const edgeD = this.footprintEdgeDist(hero, s.pos);
+              const foot = this.steeredCaparisonSteed(hero) ?? hero;
+              if (edgeD <= transitRadius(`ward_seal:${s.kind}`, 30) && edgeD < sealD
+                && (this.dwellReachable(hero.pos, s.pos, transitReach(`ward_seal:${s.kind}`), this.storyPair(hero, s))
+                  || (foot !== hero && this.dwellReachable(foot.pos, s.pos, transitReach(`ward_seal:${s.kind}`), this.storyPair(hero, s))))) {
+                sealD = edgeD;
+                onSeal = s;
+              }
+            }
           }
-          if (onSeal && this.playerIdle() && !this.player.push) {
+          if (onSeal) {
             if (this.wardDwellSeal !== onSeal) { this.wardDwellSeal = onSeal; this.wardDwellStart = this.time; }
             if (this.time - this.wardDwellStart >= transitDwell(`ward_seal:${onSeal.kind}`)) {
               this.wardDwellSeal = null;
@@ -66159,20 +66170,26 @@ export class World {
             this.wardDwellSeal = null;
           }
         }
-        // HOLDFAST: dwell beside the toll keeper to pay (carried Essence, or a gem
-        // seized at random — the guardian's UnlockSpec decides). Only while the gate
-        // is sealed + the wardens un-roused — drawing steel cancels the parley. A
-        // CONSUMED latch ('done') keeps it from re-firing while you stand; it re-arms
-        // ONLY when you step out of the ring (one parley per approach — a refused
-        // toll or acting beside the keeper never re-prompts; the Dwell-gate
-        // discipline, hand-rolled for the ring).
+        // HOLDFAST: any living human seat may dwell beside the toll keeper to pay.
         const keeper = this.holdfastKeeper();
-        const nearKeeper = !!keeper && dist(this.player.pos, keeper.pos) <= transitRadius('holdfast', 78)
-          && this.dwellReachable(this.player.pos, keeper.pos, transitReach('holdfast'), this.storyPair(this.player, keeper));
+        const keeperReach = transitRadius('holdfast', 78);
+        let nearKeeper = false;
+        let idleKeeper = false;
+        if (keeper) {
+          for (const s of transitSeats) {
+            const hero = s.actor;
+            if (hero.dead || hero.downed) continue;
+            if (dist(hero.pos, keeper.pos) <= keeperReach
+              && this.dwellReachable(hero.pos, keeper.pos, transitReach('holdfast'), this.storyPair(hero, keeper))) {
+              nearKeeper = true;
+              if (this.seatIdle(s) && !hero.push) { idleKeeper = true; break; }
+            }
+          }
+        }
         if (!nearKeeper) {
           this.holdfastDwellKey = ''; // stepped out of the ring → re-arm
         } else if (this.holdfastDwellKey !== 'done') {
-          if (this.playerIdle() && !this.player.push) {
+          if (idleKeeper) {
             if (this.holdfastDwellKey !== 'holdfast') { this.holdfastDwellKey = 'holdfast'; this.holdfastDwellPos = vec(keeper!.pos.x, keeper!.pos.y); this.holdfastDwellStart = this.time; }
             if (this.time - this.holdfastDwellStart >= transitDwell('holdfast')) {
               this.holdfastDwellKey = 'done'; // consumed — won't re-fire until you move away
@@ -66222,35 +66239,31 @@ export class World {
     // Portals: DWELL on one (stand idle ~0.5s) to step through — so running OVER
     // a boundary no longer yanks you to the next zone (crossing a boundary should
     // never punish you). Sealed exits still nag; the minions follow on travel.
-    if (!this.player.dead && !this.player.downed) {
-      // Pick the NEAREST unlocked portal the player is standing within (not the
-      // first in array order) — so even an overlapping/hand-authored portal pair
-      // each stays reachable (you step through whichever you're closer to). The
-      // placement-time spacing makes overlaps not happen; this is belt-and-suspenders.
+    if (anyTransitHeroAlive) {
       let onExit: ZoneExit | null = null, bestD = Infinity;
       let lockedExit: ZoneExit | null = null, lockedD = Infinity;
-      for (const e of this.exits) {
-        const foot = this.steeredCaparisonSteed(this.player) ?? this.player;
-        const d = Math.min(dist(this.player.pos, e.pos), foot !== this.player ? dist(foot.pos, e.pos) : Infinity);
-        if (d > e.radius) continue;
-        const reach = transitReach(e.boundary ? `zone_exit:${e.boundary}` : 'zone_exit');
-        if (!this.dwellReachable(this.player.pos, e.pos, reach, this.storyPair(this.player))
-          && (foot === this.player || !this.dwellReachable(foot.pos, e.pos, reach, this.storyPair(this.player)))) continue;
-        if (this.isExitLocked(e)) { if (d < lockedD) { lockedD = d; lockedExit = e; } continue; }
-        if (d < bestD) { bestD = d; onExit = e; }
+      for (const s of transitSeats) {
+        const hero = s.actor;
+        if (hero.dead || hero.downed) continue;
+        const heroIdle = this.seatIdle(s) && !hero.push;
+        for (const e of this.exits) {
+          const foot = this.steeredCaparisonSteed(hero) ?? hero;
+          const d = Math.min(dist(hero.pos, e.pos), foot !== hero ? dist(foot.pos, e.pos) : Infinity);
+          if (d > e.radius) continue;
+          const reach = transitReach(e.boundary ? `zone_exit:${e.boundary}` : 'zone_exit');
+          if (!this.dwellReachable(hero.pos, e.pos, reach, this.storyPair(hero))
+            && (foot === hero || !this.dwellReachable(foot.pos, e.pos, reach, this.storyPair(hero)))) continue;
+          if (this.isExitLocked(e)) { if (d < lockedD) { lockedD = d; lockedExit = e; } continue; }
+          if (heroIdle && d < bestD) { bestD = d; onExit = e; }
+        }
       }
       if (!onExit && lockedExit && this.lockHint <= 0) {
         this.lockHint = 1.5;
-        // A HOLDFAST exit shows its guardian's bespoke hint (a toll, not the
-        // objective); a road held by a living EVENT names its holder instead.
         const lockOwnerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(lockedExit, lockedExit.pos) : this.zone.id;
         const lockOwnerDef = this.zoneMap[lockOwnerId] ?? this.zone;
         const led = lockOwnerDef.exits[lockedExit.defIndex];
         const gdef = led?.lock && this.holdfastSite ? this.sim.holdfastField?.def(this.holdfastSite.defId) : null;
         const eb = led && led.to !== '?' ? edgeBlockAt(this, lockOwnerDef.id, led.to) : null;
-        // The harborhold causeway names its own ask (break the siege / raise
-        // the ruin) — the quay beyond is the hold's reward, and the door
-        // says so (HARBORHOLD_CFG.quay.lockHint).
         const holdHint = led?.lock === 'harborhold' && lockOwnerDef.harborhold
           ? (lockOwnerDef.harborhold.state === 'fallen'
             ? HARBORHOLD_CFG.quay.lockHint.fallen : HARBORHOLD_CFG.quay.lockHint.besieged)
@@ -66285,18 +66298,15 @@ export class World {
       if (!onExit && !lockedExit) {
         this.seamlessExitGrace = false;
       }
-      // Dwell builds only while standing idle AND not being KNOCKED — a knockback
-      // onto a portal must never carry you off (it's not your intent). A live
-      // traversal owns the player outright — no portal can claim them mid-air.
-      if (onExit && !this.seamlessExitGrace && this.playerIdle() && !this.player.push && !this.traversal) {
+      if (onExit && !this.seamlessExitGrace && !this.traversal) {
         if (this.exitDwellExit !== onExit || this.exitDwellIdx !== onExit.defIndex) {
           this.exitDwellExit = onExit;
           this.exitDwellIdx = onExit.defIndex;
           this.exitDwellStart = this.time;
         }
-        // A boundary-gate exit dwells on its own transit row (family-chained:
-        // 'zone_exit:<gate>' falls back to 'zone_exit' when no row is registered).
-        if (this.time - this.exitDwellStart >= transitDwell(onExit.boundary ? `zone_exit:${onExit.boundary}` : 'zone_exit')) {
+        const kind = onExit.boundary ? `zone_exit:${onExit.boundary}` : 'zone_exit';
+        const gather = evaluatePartyGather(this.seats, onExit.pos, transitDwell(kind));
+        if (this.time - this.exitDwellStart >= gather.requiredSec) {
           this.travelThrough(onExit);
           return; // everything else this frame belongs to the old zone
         }
@@ -66317,13 +66327,19 @@ export class World {
 
   /** Dwell-to-travel progress on the exit the player lingers on (renderer ring),
    *  or null when not dwelling on any exit. */
-  exitDwellView(): { pos: Vec2; frac: number; kind: string } | null {
+  exitDwellView(): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] } | null {
     if (this.exitDwellIdx < 0) return null;
     const e = (this.exitDwellExit && this.exits.includes(this.exitDwellExit) ? this.exitDwellExit : null)
       ?? this.exits.find(x => x.defIndex === this.exitDwellIdx);
     if (!e) return null;
     const kind = e.boundary ? `zone_exit:${e.boundary}` : 'zone_exit';
-    return { pos: vec(e.pos.x, e.pos.y), frac: clamp((this.time - this.exitDwellStart) / transitDwell(kind), 0, 1), kind };
+    const gather = evaluatePartyGather(this.seats, e.pos, transitDwell(kind));
+    return {
+      pos: vec(e.pos.x, e.pos.y),
+      frac: clamp((this.time - this.exitDwellStart) / Math.max(0.01, gather.requiredSec), 0, 1),
+      kind,
+      ...(gather.pips ? { pips: gather.pips } : {}),
+    };
   }
 
   /** THE SEALED MOUTH (SidezoneDef.sealedBy — the exhumation law, kit in
@@ -66370,19 +66386,31 @@ export class World {
 
   /** Dwell-to-enter progress on the sidezone mouth the player lingers on
    *  (renderer ring), or null when not dwelling on any mouth. */
-  caveDwellView(): { pos: Vec2; frac: number; kind: string } | null {
+  caveDwellView(): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] } | null {
     const cm = (this.caveDwellMouth && this.caveEntrances.includes(this.caveDwellMouth) ? this.caveDwellMouth : null)
       ?? (this.caveDwellIdx >= 0 && this.caveDwellIdx < this.caveEntrances.length ? this.caveEntrances[this.caveDwellIdx] : null);
     if (!cm) return null;
-    return { pos: vec(cm.pos.x, cm.pos.y), frac: clamp((this.time - this.caveDwellStart) / dwellOf(cm.kind), 0, 1), kind: `sidezone:${cm.kind}` };
+    const gather = evaluatePartyGather(this.seats, cm.pos, dwellOf(cm.kind));
+    return {
+      pos: vec(cm.pos.x, cm.pos.y),
+      frac: clamp((this.time - this.caveDwellStart) / Math.max(0.01, gather.requiredSec), 0, 1),
+      kind: `sidezone:${cm.kind}`,
+      ...(gather.pips ? { pips: gather.pips } : {}),
+    };
   }
 
   /** Dwell-to-enter progress on the realm gate the player lingers on (renderer ring),
    *  or null when not dwelling on any gate. */
-  realmDwellView(): { pos: Vec2; frac: number; kind: string } | null {
+  realmDwellView(): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] } | null {
     if (!this.realmDwellKey) return null;
     const kind = `realm_gate:${this.realmDwellKind}`;
-    return { pos: vec(this.realmDwellPos.x, this.realmDwellPos.y), frac: clamp((this.time - this.realmDwellStart) / transitDwell(kind), 0, 1), kind };
+    const gather = evaluatePartyGather(this.seats, this.realmDwellPos, transitDwell(kind));
+    return {
+      pos: vec(this.realmDwellPos.x, this.realmDwellPos.y),
+      frac: clamp((this.time - this.realmDwellStart) / Math.max(0.01, gather.requiredSec), 0, 1),
+      kind,
+      ...(gather.pips ? { pips: gather.pips } : {}),
+    };
   }
 
   /** Dwell-to-open progress on the structure door the player pushes on (renderer
@@ -66572,9 +66600,9 @@ export class World {
    *  single ring pass. Each entry names its transit KIND, so the ring's style
    *  (radius/width/color) is a data row in data/transit.ts, never a renderer
    *  constant. New dwell families join by pushing here. */
-  dwellRingsView(): { pos: Vec2; frac: number; kind: string }[] {
-    const out: { pos: Vec2; frac: number; kind: string }[] = [];
-    const add = (v: { pos: Vec2; frac: number; kind: string } | null): void => {
+  dwellRingsView(): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] }[] {
+    const out: { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] }[] = [];
+    const add = (v: { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] } | null): void => {
       if (v && v.frac > 0.02) out.push(v);
     };
     // THE DWELL TELL's fills: the stations and NPCs the seat lingers at.

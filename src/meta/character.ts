@@ -34,7 +34,12 @@ import type { ItemInstance } from '../engine/items';
 import type { Attributes } from '../engine/stats';
 import { emptyAbilityEssences, emptyEssences, MAX_LEARNED_SKILLS, type PlayerMeta, type Seat, type World } from '../engine/world';
 import type { ExpeditionManifest } from '../packages/manifest';
-import { diskBeacon, diskGet, diskPut, saveAccount, saveAccountDurable, saveRefused, saveSuppressed } from './persistence';
+import {
+  diskBeacon, diskGet, diskPut, idbGetRaw,
+  readBrowserStorage, removeBrowserStorage,
+  saveAccount, saveAccountDurable, saveRefused, saveSuppressed,
+  writeBrowserStorage,
+} from './persistence';
 import { DEATH_SCHEMA, MAX_DEATH_RECORDS, type DeathRecord } from './death';
 import { DEFAULT_MODE_ID, mintCharId, modeById, ROSTER_SLOT_BASE, type RosterEntry } from './modes';
 import type { WorldStateSave } from './worldstate';
@@ -610,7 +615,7 @@ export function applySavedCharacter(world: World, save: CharacterSave): boolean 
 }
 
 function cachedCharacter(slot: number): CharacterSave | null {
-  try { return JSON.parse(window.localStorage.getItem(charKeyFor(slot)) ?? 'null') as CharacterSave | null; }
+  try { return JSON.parse(readBrowserStorage(charKeyFor(slot)) ?? 'null') as CharacterSave | null; }
   catch { return null; }
 }
 export function loadCharacter(): CharacterSave | null {
@@ -621,10 +626,17 @@ export function loadCharacter(): CharacterSave | null {
 /** One authority choice for every character slot: an existing disk tombstone
  *  or incompatible save must never resurrect a newer-looking cached mirror. */
 async function loadCharacterSlot(slot: number): Promise<CharacterSave | null> {
+  const key = charKeyFor(slot);
   const disk = await diskGet<CharacterSave>(slot);
-  const data = disk !== null ? disk : cachedCharacter(slot);
+  let data = disk !== null ? disk : cachedCharacter(slot);
+  if (disk === null && data === null) {
+    const raw = await idbGetRaw(key);
+    if (raw !== null) {
+      try { data = JSON.parse(raw) as CharacterSave | null; } catch { data = null; }
+    }
+  }
   if (isCurrentCharacterSave(data)) {
-    try { window.localStorage.setItem(charKeyFor(slot), JSON.stringify(data)); } catch { /* ignore */ }
+    writeBrowserStorage(key, JSON.stringify(data), false);
     return data;
   }
   if (data && typeof data.schemaVersion === 'number') {
@@ -633,7 +645,7 @@ async function loadCharacterSlot(slot: number): Promise<CharacterSave | null> {
     // must not schedule a wipe against an unseen save on that endpoint.
     if (disk !== null) diskPut(slot, '{}');
   }
-  try { window.localStorage.removeItem(charKeyFor(slot)); } catch { /* ignore */ }
+  removeBrowserStorage(key);
   return null;
 }
 export const loadCharacterAsync = (): Promise<CharacterSave | null> => loadCharacterSlot(CHAR_SLOT);
@@ -716,17 +728,27 @@ export function characterBody(world: World, save: CharacterSave): string {
       splices.push({ at, len: token.length, json: s.json });
     }
     if (ok && splices.length) {
-      splices.sort((a, b) => b.at - a.at);
-      for (const s of splices) body = body.slice(0, s.at) + s.json + body.slice(s.at + s.len);
-      return body;
+      splices.sort((a, b) => a.at - b.at);
+      let out = '';
+      let cursor = 0;
+      for (const s of splices) {
+        out += body.slice(cursor, s.at) + s.json;
+        cursor = s.at + s.len;
+      }
+      out += body.slice(cursor);
+      return out;
     }
   }
   return JSON.stringify(save);
 }
 
-export function saveCharacter(world: World): void {
+export function saveCharacter(world: World, opts?: { deferLocalStorage?: boolean }): void {
+  world.charDirty = false;
+  world.charSaveUrgent = false;
   if (saveRefused('character')) return; // the crash trap's stand-down (persistence.ts)
-  if (!world.clientActionHook) saveAccount(world.account, { skipIfUnchanged: true });
+  if (!world.clientActionHook) {
+    saveAccount(world.account, { skipIfUnchanged: true, deferLocalStorage: opts?.deferLocalStorage });
+  }
   const slot = saveSlotFor(world);
   if (slot < 0) return;
   let body: string;
@@ -735,7 +757,7 @@ export function saveCharacter(world: World): void {
   // days (the rawJSON regression). Loud on the console, visible to probes.
   try { body = characterBody(world, serializeCharacter(world)); }
   catch (e) { console.error('[save] serializeCharacter threw — nothing written:', e); return; }
-  try { window.localStorage.setItem(charKeyFor(slot), body); } catch { /* ignore */ }
+  writeBrowserStorage(charKeyFor(slot), body, opts?.deferLocalStorage);
   diskPut(slot, body);
 }
 
@@ -744,6 +766,8 @@ export function saveCharacter(world: World): void {
  *  and the worldstate's exact-resume promise is only as honest as the last
  *  write that actually landed. Same routing as saveCharacter. */
 export function saveCharacterDurable(world: World): void {
+  world.charDirty = false;
+  world.charSaveUrgent = false;
   if (saveRefused('character')) return; // stand-down: the quit flush refuses too
   if (!world.clientActionHook) saveAccountDurable(world.account);
   const slot = saveSlotFor(world);
@@ -754,7 +778,7 @@ export function saveCharacterDurable(world: World): void {
   let body: string;
   try { body = characterBody(world, serializeCharacter(world)); }
   catch (e) { console.error('[save] serializeCharacter threw — durable write refused:', e); return; }
-  try { window.localStorage.setItem(charKeyFor(slot), body); } catch { /* ignore */ }
+  writeBrowserStorage(charKeyFor(slot), body, false);
   diskBeacon(slot, body);
 }
 
@@ -763,7 +787,7 @@ export function clearCharacter(): void {
   // run off the back of untrusted state (frozen means frozen — both halves,
   // so the disk-first loader isn't left disagreeing with localStorage).
   if (saveRefused('character wipe')) return;
-  try { window.localStorage.removeItem(CHAR_KEY); } catch { /* ignore */ }
+  removeBrowserStorage(CHAR_KEY);
   // DURABLE wipe: must survive the player closing the game on the death screen,
   // else the disk-first loader resurrects the dead character (permadeath break).
   diskBeacon(CHAR_SLOT, '{}');
@@ -777,7 +801,7 @@ export const loadRosterSave = (slot: number): Promise<CharacterSave | null> => l
 
 /** Durably empty a roster slot (vessel deletion — a deliberate roster action). */
 export function wipeRosterSlot(slot: number): void {
-  try { window.localStorage.removeItem(charKeyFor(slot)); } catch { /* ignore */ }
+  removeBrowserStorage(charKeyFor(slot));
   diskBeacon(slot, '{}');
 }
 
@@ -797,12 +821,12 @@ export function syncRosterEntry(account: Account, world: World): RosterEntry | n
 /** THE run-persistence choke point: save the character to its routed slot and,
  *  for roster characters, refresh the account index card beside it — every
  *  autosave/baseline/dirty-flag path calls this one helper. */
-export function persistRun(account: Account, world: World): void {
+export function persistRun(account: Account, world: World, opts?: { deferLocalStorage?: boolean }): void {
   const synced = !saveSuppressed() && modeById(world.meta.modeId).save === 'roster'
     ? syncRosterEntry(account, world) : null;
-  saveCharacter(world);
+  saveCharacter(world, opts);
   if (synced && (world.clientActionHook || account !== world.account) && !saveSuppressed()) {
-    saveAccount(account);
+    saveAccount(account, { deferLocalStorage: opts?.deferLocalStorage });
   }
 }
 
@@ -902,7 +926,7 @@ export function saveCouchGuest(
   let body: string;
   try { body = JSON.stringify(serializeCouchGuest(world, seat, dormant)); }
   catch (e) { console.error('[save] serializeCouchGuest threw — nothing written:', e); return; }
-  try { window.localStorage.setItem(charKeyFor(slot), body); } catch { /* ignore */ }
+  writeBrowserStorage(charKeyFor(slot), body, false);
   if (durable) diskBeacon(slot, body); else diskPut(slot, body);
   const entry = account.roster.find(r => r.charId === seat.meta.charId);
   if (entry) {

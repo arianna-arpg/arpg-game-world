@@ -45,8 +45,9 @@ export function startCursorMotion(
   const arm = (): void => {
     lastActive = performance.now();
     if (frame) { clearTimeout(timer); timer = undefined; clear(); }
-    if (!allowed()) { clearTimeout(timer); timer = undefined; return; }
-    if (timer === undefined) timer = setTimeout(tick, cfg.delaySec * 1000);
+    if (timer !== undefined) return;
+    if (!allowed()) return;
+    timer = setTimeout(tick, cfg.delaySec * 1000);
   };
   const on = (type: string, listener: EventListener): void => document.addEventListener(type, listener, { capture: true, passive: true, signal: events.signal });
   on('pointermove', e => { const p = e as PointerEvent; inside = p.pointerType === 'mouse'; held = p.buttons !== 0; arm(); });

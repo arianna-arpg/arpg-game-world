@@ -43,7 +43,7 @@
   height: 52px;
   box-sizing: border-box;
   border-radius: 5px;
-  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.16s ease;
 }
 
 #skills-panel .arts-rack-empty {
@@ -130,7 +130,7 @@
   padding: 8px 9px 8px 13px;
   margin-bottom: 6px;
   overflow: hidden;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: border-color 0.14s ease, opacity 0.16s ease;
 }
 
 #skills-panel .skill-entry.arts-card:hover,

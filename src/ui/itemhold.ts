@@ -9,14 +9,20 @@ export class ItemHoldController {
   private hold: { target: ItemHoldTarget; paintedEl: HTMLElement | null; x: number; y: number; started: number;
     fired: boolean; timer: number; off: () => void } | null = null;
   constructor(private afterFire: (pad: boolean) => void) {}
-  begin(target: ItemHoldTarget, x: number, y: number, pad: boolean): void {
+  begin(target: ItemHoldTarget, x: number, y: number, pad: boolean, pointerId?: number): void {
     this.end();
     const h = { target, paintedEl: null as HTMLElement | null, x, y, started: performance.now(), fired: false, timer: 0, off: () => {} };
-    const cancel = (): void => this.end();
+    const samePointer = (e: PointerEvent): boolean => pointerId === undefined || e.pointerId === pointerId;
+    const cancel = (e?: Event): void => {
+      if (e instanceof PointerEvent && !samePointer(e)) return;
+      this.end();
+    };
     const move = (e: PointerEvent): void => {
-      if (!e.buttons || Math.hypot(e.clientX - x, e.clientY - y) > ITEM_HOLD_CFG.slopPx) cancel();
+      if (!samePointer(e)) return;
+      if (!e.buttons || Math.hypot(e.clientX - x, e.clientY - y) > ITEM_HOLD_CFG.slopPx) this.end();
     };
     const release = (e: PointerEvent): void => {
+      if (!samePointer(e)) return;
       const el = target.element();
       const tap = !h.fired && !pad && e.target instanceof Node && el?.contains(e.target);
       this.end();
