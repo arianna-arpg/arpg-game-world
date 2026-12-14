@@ -258,6 +258,8 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
+import { drawMartialMark } from './vis/fieldMarks';
+import type { MagneticMark } from '../engine/magneticField';
 import { drawCompassMark, meridianOutline, shapeMeridian } from './vis/compassInk';
 import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
@@ -1427,87 +1429,12 @@ export class Renderer {
       for (const mark of world.magnetism.marks()) {
         const p = mark.points[0];
         if (!p || !this.companionCuePointVisible(p,mark.tier,world)) continue;
-        ctx.save();
-        ctx.strokeStyle = ctx.fillStyle = mark.color;
-        ctx.beginPath();
-        if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
-          const radius = mark.size!;
-          shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
-          ctx.lineWidth = 1.2;
-          ctx.globalAlpha = .55;
-          ctx.beginPath();
-          this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
-          ctx.stroke();
-          ctx.globalAlpha = .13; ctx.fill();
-          ctx.globalAlpha = 1;
-          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
-            facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
-            exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
-          ctx.restore();
-          continue;
-        }
-        if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
-          drawWritSeal(ctx, mark, world.time);
-          ctx.restore();
-          continue;
-        }
-        if (drawCompassMark(ctx,mark,world.time)) { ctx.restore(); continue; }
-        if (mark.kind === 'field') {
-          ctx.lineWidth = 1.4;
-          for (let i=0;i<3;i++) {
-            const dir = world.time * 1.4 + i * Math.PI * 2/3;
-            ctx.beginPath(); ctx.arc(p.x,p.y,mark.size!,dir,dir+.72); ctx.stroke();
-            ctx.beginPath(); ctx.arc(p.x,p.y,8,dir-.7,dir+.55); ctx.stroke();
-          }
-        } else {
-          ctx.moveTo(p.x,p.y);
-          for (let qi = 1; qi < mark.points.length; qi++) {
-            const q = mark.points[qi];
-            ctx.lineTo(q.x,q.y);
-          }
-          if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
-            ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
-            ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
-            if (mark.kind==='current') {
-              const tip=mark.points[1];
-              ctx.beginPath();ctx.arc(tip.x,tip.y,2.8,0,Math.PI*2);ctx.fill();
-            }
-          } else {
-            ctx.closePath(); ctx.globalAlpha = mark.kind === 'cut' ? .75 : mark.kind === 'material' ? .69 : .18;
-            ctx.fill();
-            if (mark.kind === 'rim') {
-              ctx.globalAlpha=.8; ctx.beginPath();
-              ctx.moveTo(mark.points[1].x,mark.points[1].y); ctx.lineTo(mark.points[2].x,mark.points[2].y); ctx.stroke();
-            }
-          }
-        }
-        ctx.restore();
+        this.drawMagneticMark(mark,world);
       }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
         if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(mark.x, mark.y, mark.radius, mark.facing - mark.arc / 2, mark.facing + mark.arc / 2);
-        if (mark.kind === 'point') {
-          ctx.fillStyle = '#593462';
-          ctx.fill();
-          ctx.lineWidth = 1.8;
-          ctx.strokeStyle = '#fff3a8';
-          ctx.stroke();
-          ctx.fillStyle = '#fff3a8';
-          ctx.fillRect(mark.x - 1, mark.y - 1, 2, 2);
-        } else {
-          ctx.strokeStyle = mark.kind === 'rim' ? 'rgba(157,243,212,.28)' : 'rgba(116,201,204,.35)';
-          ctx.lineWidth = mark.kind === 'rim' ? 5 : 2;
-          ctx.stroke();
-          if (mark.kind === 'rim') {
-            ctx.lineWidth = 1.4;
-            ctx.strokeStyle = '#a8eedc';
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
+        drawMartialMark(ctx,mark,world.time);
       }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
@@ -6627,6 +6554,36 @@ export class Renderer {
 
   /** Event positions are already resolved by the host. An unlocated pulse
    * stays on the caster's flank, clear of the aiming point and health bar. */
+  private drawMagneticMark(mark: MagneticMark, world: World): void {
+    const ctx=this.ctx, p=mark.points[0];
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = mark.color;
+    ctx.beginPath();
+    if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
+      const radius = mark.size!;
+      shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = .55;
+      ctx.beginPath();
+      this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
+      ctx.stroke();
+      ctx.globalAlpha = .13; ctx.fill();
+      ctx.globalAlpha = 1;
+      drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
+        facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+        exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+      ctx.restore();
+      return;
+    }
+    if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
+      drawWritSeal(ctx, mark, world.time);
+      ctx.restore();
+      return;
+    }
+    drawCompassMark(ctx,mark,world.time);
+    ctx.restore();
+  }
+
   private drawInscriptionEvents(actor: Actor, world: World): void {
     if (actor.dead || actor.downed) return;
     const cfg=INSCRIPTION_MOTION_STYLE, ctx=this.ctx;

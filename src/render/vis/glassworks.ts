@@ -40,13 +40,33 @@ function line(c:Brush, x:number,y:number, X:number,Y:number, color:string, width
 }
 
 /** The two end caps locate the finite face even on a triangular prism. */
-function caps(c:Brush,w:number,d:number,color:string,locked:boolean) {
+function caps(c:Brush,m:MirrorPane,tint:string) {
+  const w=m.span,d=m.depth,locked=m.prisoner!==undefined;
   for (const side of [-1,1]) {
     c.save(); c.scale(1,side); c.translate(0,w);
     c.beginPath(); c.moveTo(-d*.52,-w*.15); c.lineTo(0,-w*.04);
     c.lineTo(d*.52,-w*.15); c.lineTo(d*.34,0); c.lineTo(0,w*.1); c.lineTo(-d*.34,0); c.closePath();
     c.fillStyle=locked?'#883f32':'#594536'; c.fill(); c.strokeStyle=locked?'#ffc38b':brass; c.lineWidth=1.2; c.stroke();
-    jewel(c,0,0,Math.min(5.6,d*.31),color,Math.PI/2);
+    // While occupied the central inlay gives way to the captive. Keep
+    // the pane's identifying cut on the crown, clear of the hold timer.
+    const r=Math.min(5.6,d*.31);
+    if (!locked || side===1 || m.kind==='speculum') {
+      jewel(c,0,0,r,locked&&side===1?'#e3967c':tint,Math.PI/2);
+    } else {
+      c.fillStyle=shadow; c.strokeStyle=tint; c.lineWidth=1.4; c.beginPath();
+      if (m.kind==='witness') {
+        c.moveTo(-1.45*r,0); c.quadraticCurveTo(0,-1.5*r,1.45*r,0);
+        c.quadraticCurveTo(0,1.5*r,-1.45*r,0);
+      } else if (m.kind==='prism') {
+        c.moveTo(0,r); c.lineTo(-r,-r*.62); c.lineTo(r,-r*.62);
+      } else c.arc(0,0,r*.83,0,TAU);
+      c.closePath(); c.fill(); c.stroke();
+      c.fillStyle=tint;
+      if (m.kind==='witness') {
+        c.beginPath(); c.ellipse(0,0,r*.3,r*.57,0,0,TAU); c.fill();
+      } else if (m.kind==='focus') drawSkillMark(c,'rays',r*1.28,.27);
+      else if (m.kind==='prism') jewel(c,0,0,r*.52,tint);
+    }
     c.restore();
   }
 }
@@ -188,7 +208,7 @@ export function drawPane(c:Brush,pane:Actor,now:number) {
       line(c,0,side*w,0,side*w*.47,withAlpha(color,.76),1.2);
     }
   }
-  caps(c,w,d,color,held);
+  caps(c,m,pane.color);
   c.restore();
   if (!held) glint(c,pane,now);
   c.restore();
@@ -249,7 +269,10 @@ export function drawFixture(c:Brush,a:Actor,now:number) {
     const p=g.partner, live=(g.markUntil??0)>now && g.marked!==undefined;
     c.setLineDash(live?[]:[5,4]); c.lineDashOffset=-now*9;
     line(c,a.pos.x,a.pos.y,p.x,p.y,live?'#fff1b7':'#9cbfdc',live?2:1.2); c.setLineDash([]);
-    for (const u of [.16,.84]) jewel(c,a.pos.x+(p.x-a.pos.x)*u,a.pos.y+(p.y-a.pos.y)*u,live?4.8:3,live?brass:silver);
+    // Once the wire is tripped the dash motion stops. The two sight
+    // crystals beat together until the mark expires or a shot spends it.
+    const size=live?4.55+.65*Math.cos(((g.markUntil??now)-now)*12):3;
+    for (const u of [.16,.84]) jewel(c,a.pos.x+(p.x-a.pos.x)*u,a.pos.y+(p.y-a.pos.y)*u,size,live?brass:silver);
   }
   if (g?.ember && g.ember.until>now) {
     const e=g.ember;

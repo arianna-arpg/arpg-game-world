@@ -23,7 +23,7 @@ export { SUPPORT_ROLES, type SupportRole } from '../data/supportVisuals';
 
 export const SUPPORT_PULSE_SECONDS = 0.55;
 export const SUPPORT_LINK_SECONDS = .26;
-export interface SupportPulse { at:number; x?:number; y?:number; tier?:number }
+export interface SupportPulse { at:number; stat?:string; x?:number; y?:number; tier?:number }
 type SupportSite = {pos:{x:number; y:number}; tier:number};
 const rolesByDef = new WeakMap<SupportDef,readonly SupportRole[]>();
 export function supportRoles(d:SupportDef):readonly SupportRole[] {
@@ -96,7 +96,14 @@ function fittedView(gem:SupportInstance) {
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
     mods.some(m=>m.stat==='constructMaxCount' || m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
-  return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
+  let cut:SupportCut|undefined;
+  if (vein) {
+    cut={kind:'brood',species:vein.monsterId,count:vein.count,hits:vein.hits??1,chance:vein.pct??1};
+  } else if (def.rollBase) {
+    const repeats=mods.find(m=>m.stat==='repeatCount')?.value;
+    if (repeats) cut={kind:'flurry',repeats,speed:1+(mods.find(m=>m.stat==='attackSpeed')?.value??0)};
+  }
+  return {def,rolled,level,mods,banks,populations,vein,cut,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
     lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
 function viewOf(gem:SupportInstance) {
@@ -104,7 +111,13 @@ function viewOf(gem:SupportInstance) {
   if(cached && cached.def===gem.def && cached.level===gem.level && cached.rolled===gem.rolled) return cached;
   const view=fittedView(gem);fittedViews.set(gem,view);return view;
 }
+/** Compact drawing inputs from the actual fitted cut. Copy the resolved
+ * values so remote seats never have to roll or inspect the host's gear. */
+export type SupportCut =
+  | {kind:'brood'; species:string; count:number; hits:number; chance:number}
+  | {kind:'flurry'; repeats:number; speed:number};
 export interface SupportMark {
+  cut?: SupportCut;
   id:string; name:string; color:string; role:SupportRole; graft:boolean; serving:boolean;
   pulse?:SupportPulse; useAt?:number;
   roles?:readonly SupportRole[]; fired?:boolean; routedTo?:'crew'|'component';
@@ -417,6 +430,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     if (!gem) continue;
     const d=gem.def, view=viewOf(gem), roles=view.roles, role=roles[0];
     const mark:SupportMark={id:d.id,name:d.name,color:d.color,role,roles,graft:!!inst.grafts?.includes(gem),serving:serving.includes(gem) && (!(d.requiresMechanisms?.length || d.rollBase || inst.def.castPolicy) || supportFitsOwnInst(d,inst,gem.rolled))};
+    if (view.cut) mark.cut=view.cut;
     if (d.presentation?.counter) mark.counter=d.presentation.counter;
     if (!mark.serving) {
       if (supportFitsInst(d,inst,gem.rolled)) mark.routedTo='component';
@@ -564,10 +578,10 @@ export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, no
     ids.push(gem.def.id);
   }
   if (!ids.length) return;
-  noteSupportFired(inst,ids,now,site);
+  noteSupportFired(inst,ids,now,site,stat);
   return [...new Set(ids)];
 }
-export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number, site?:SupportSite):void {
+export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number, site?:SupportSite, stat?:string):void {
   if (!ids.length) return;
   const state=inst.state ??= {};
   const recent=state.supportFiredAt ??= Object.create(null);
@@ -580,7 +594,7 @@ export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:
     // Repeated ticks sustain the socket without constantly restarting its motion.
     const prev=pulses[id];
     if (!prev || now<prev.at || now-prev.at>=SUPPORT_PULSE_SECONDS*.65 || (site && prev.x===undefined))
-      pulses[id]=site ? {at:now,x:site.pos.x,y:site.pos.y,tier:site.tier} : {at:now};
+      pulses[id]=site ? {at:now,x:site.pos.x,y:site.pos.y,tier:site.tier,stat} : {at:now,stat};
   }
 }
 
@@ -597,6 +611,7 @@ export function copySupportPresentation(rows:SupportPresentation):SupportPresent
   return Object.fromEntries(Object.entries(rows).map(([id,marks])=>[id,marks.map(m=>{
     const copy={...m};
     if (m.pulse) copy.pulse={...m.pulse};
+    if (m.cut) copy.cut={...m.cut};
     if (m.meter) copy.meter={...m.meter};
     if (m.extraReadings) copy.extraReadings=m.extraReadings.map(r=>({...r,meter:{...r.meter}}));
     return copy;

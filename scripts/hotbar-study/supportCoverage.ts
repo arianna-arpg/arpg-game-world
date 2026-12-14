@@ -30,7 +30,7 @@ function cuts(def:SupportDef) {
 }
 const hosts=[SKILLS.cleave,...Object.values(SKILLS).filter(s=>s!==SKILLS.cleave).sort((a,b)=>Number(!!a.noDrop)-Number(!!b.noDrop))];
 
-export function auditSupports() {
+export function auditSupports(definitions:readonly SupportDef[]=Object.values(SUPPORTS)) {
   const world=makeSimWorld('warrior',0x6518), actor=world.player;
   function fit(def:SupportDef,level:number,rolled:SupportRolled|undefined) {
     const expected=expectedReadings(def,level,rolled);
@@ -63,7 +63,7 @@ export function auditSupports() {
     }
     throw Error('No serving host with '+expected+' readings for '+def.id+' level '+level+' '+JSON.stringify(rolled));
   }
-  return Object.values(SUPPORTS).map(def=>{
+  return definitions.map(def=>{
     const levels=Array.from({length:supportMaxLevel(def)},(_,i)=>i+1);
     const variants=cuts(def).map(rolled=>({rolled,levels:levels.map(level=>({level,...fit(def,level,rolled)}))}));
     if (def.rollBase) {

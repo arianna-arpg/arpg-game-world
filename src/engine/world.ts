@@ -47902,6 +47902,7 @@ export class World {
       ?? guardian.sheet.get('guardParryPower', gtags, gextra))
       + guardian.sheet.get('parryCounterBonus', gtags, gextra);
     if (window > 0 && (cs.channelTime ?? 99) <= window) {
+      if (spec.parry?.window === undefined) noteSupportStat(guardian, cs.inst, 'guardParry', this.time, gtags, guardian);
       const parryCueFacing = angleTo(guardian.pos, threatPos);
       // Riposte snaps the guardian's face toward the parried blow.
       guardian.facing = angleTo(guardian.pos, attacker.pos);
@@ -47938,7 +47939,7 @@ export class World {
       this.tapCharges(guardian, 'block');
       this.onChitinHitOrBlock(guardian);
       this.onAegisBlock(guardian, attacker);
-      this.rollOwnProcs(guardian, 'block', {});
+      this.rollOwnProcs(guardian, 'block', { guard: { inst: cs.inst, tags: gtags, extra: gextra, parry: true } });
       this.rollTriggers(guardian, 'block', { aim: vec(attacker.pos.x, attacker.pos.y) });
       // Riposte-style stances spend themselves on the answer.
       if (spec.endOnParry) {
@@ -47960,6 +47961,7 @@ export class World {
     this.tapCharges(guardian, 'block');
     this.onChitinHitOrBlock(guardian);
     this.onAegisBlock(guardian, attacker);
+    this.rollOwnProcs(guardian, 'block', { guard: { inst: cs.inst, tags: gtags, extra: gextra, parry: false } });
     // CAST-ON-BLOCK trigger gems answer the raised-shield block too.
     this.rollTriggers(guardian, 'block', { aim: vec(attacker.pos.x, attacker.pos.y) });
     if ((cs.shield ?? 0) <= 0) {
@@ -53420,7 +53422,7 @@ export class World {
           duration: SUPPORTBASE_CFG.spawn.duration,
         }, vec(target.pos.x, target.pos.y),
         { host: true, capKey: supportFamily.vein(inst.def.id,s.def.id) });
-        if (born.length) noteSupportFired(inst,[s.def.id],this.time);
+        if (born.length) noteSupportFired(inst,[s.def.id],this.time,target);
       }
     }
     const elite = target.rarity === 'rare' || target.rarity === 'champion'
@@ -54342,6 +54344,8 @@ export class World {
     owner: Actor, trigger: ProcDef['trigger'],
     opts?: {
       tags?: Set<SkillTag>; extra?: Modifier[]; inst?: SkillInstance; target?: Actor; depth?: number; bracket?: number;
+      /** Guard-local chances answer a shield hit. Only a parry also rolls the actor's own block effects. */
+      guard?: { inst: SkillInstance; tags: Set<SkillTag>; extra: Modifier[]; parry: boolean };
       /** 'hurt': the incoming blow was critical (the crit / noCrit gates). */
       crit?: boolean;
       receivedAmounts?: Partial<Record<DamageType, number>>;
@@ -54355,7 +54359,8 @@ export class World {
     const idx = procIndex();
     const trigIds = idx.byTriggerIds[trigger];
     if (!trigIds?.length) return;
-    const armed = owner.sheet.armedFamily('proc_', trigIds, opts?.extra);
+    const guard = opts?.guard;
+    const armed = owner.sheet.armedFamily('proc_', trigIds, guard?.extra ?? opts?.extra);
     if (!armed.length) return;
     const depth = opts?.depth ?? 0;
     if (depth >= this.procDepthAllowed(owner)) return;
@@ -54372,12 +54377,17 @@ export class World {
       if (proc.crit && !opts?.crit) continue;
       if (proc.noCrit && opts?.crit) continue;
       if (proc.vs && (!opts?.target || !this.victimGate(proc.vs, opts.target, owner))) continue;
-      if (!this.procGates(owner, proc, opts?.inst ?? null)) continue;
-      const c = this.procChance(owner, proc, depth, opts?.tags, opts?.extra);
+      // Resolve each proc once, even when the actor and the held Art both grant it.
+      // A parry's unrelated global effects retain their original actor context.
+      const fromGuard = guard?.extra.some(m => m.stat === 'proc_' + proc.id);
+      if (guard && !guard.parry && !fromGuard) continue;
+      const source = fromGuard ? guard : opts;
+      if (!this.procGates(owner, proc, source?.inst ?? null)) continue;
+      const c = this.procChance(owner, proc, depth, source?.tags, source?.extra);
       if (c <= 0 || !chance(c)) continue;
       if (!this.procReady(owner, proc)) continue;
-      this.executeProc(proc, owner, opts?.inst ?? null, opts?.target ?? null, depth, opts?.aim,
-        opts?.inst && opts.extra ? noteSupportStat(owner,opts.inst,'proc_'+proc.id,this.time,opts.tags) : undefined);
+      this.executeProc(proc, owner, source?.inst ?? null, opts?.target ?? null, depth, opts?.aim,
+        source?.inst && source.extra ? noteSupportStat(owner,source.inst,'proc_'+proc.id,this.time,source.tags,fromGuard ? owner : undefined) : undefined);
     }
   }
 

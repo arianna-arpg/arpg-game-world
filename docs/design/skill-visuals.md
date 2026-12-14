@@ -292,6 +292,32 @@ overlapping projectile releases and their secondary effects among eleven enemies
 status releases, death interactions and hotbar feedback. Material checks and
 controlled HUD states each carry their own evidence label.
 
+### Inscription and Glassworks coverage
+
+Use these checks together when adding a socket, a new roll dimension, or a
+mechanic with more than one visible state.
+
+- `node --import tsx balance/probe_inscriptionevents.ts` exercises an eligible
+  host per configuration. A host release and a separate event are recorded
+  independently. Direct trigger and collision trials enter the corresponding
+  handler. Guard controls compare a frontal strike with and without the socket,
+  including a parry, unrelated actor effects and a second hit during cooldown.
+  The optional `--report` writes `balance/reports/census-fits.json`.
+- `node balance/debuff-coverage.cjs --refraction` fits and paints every level
+  of every configuration, checks inactive and expired states, compares the
+  rolled designs and stages mirror contacts, held bodies and fixtures. Both
+  checks enable rolled bases on copied definitions only. Availability in the
+  game still follows the production switch. A staged pulse proves the drawing
+  can run. Only the event probe credits a resolved activation.
+- `node balance/debuff-coverage.cjs --arts-after` samples the Art, impact,
+  link, mark and seal painters. Field studies include the guard and magnetic
+  marks and the supported Meridian outlines at a common bearing. Set
+  `HW_ART_FRAMES=1` to retain native strips for the two animation courses.
+- Set `HW_COVERAGE_JSON` to a file path for the release census above to
+  retain the observation behind each entry. Count unique definitions,
+  configurations, levels and staged comparisons separately. An actor with
+  no listed Art can still have scripted actions outside the release census.
+
 ## Following a painter or passive into combat
 
 Run `node balance/skill-impact-ui.cjs --targets <previous-coverage.html>` with

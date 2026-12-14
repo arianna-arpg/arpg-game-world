@@ -1,4 +1,5 @@
 // Native transparent strips, normalized footprints. Keep the same camera on both revisions.
+import { fieldStudies, meridianStudies, paintFieldStudy, paintMeridian } from './fieldMarkStudies.mjs';
 import { paintArt } from './visualIdentityStudy';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
@@ -53,6 +54,8 @@ export function start(){
   entry('Actor','charges','Stored charges','leyden',(c,a)=>drawLeydenOrbit(c,origin,23,'#85e9ff',a,{charges:1+Math.floor(a*6)}),2.5);
   entry('Actor','overcharge','Overcharge','armature',(c,a)=>drawOvercharge(c,origin,21,a,1-a),2.5);
   entry('Actor','barding','Barding','caparison',(c,a)=>drawBarding(c,origin,24,a-.5,'#edbc69',.54),2.5);
+  for(const f of fieldStudies) entry('Field',f.id,f.name,f.detail,(c,t)=>paintFieldStudy(c,f.id,t),1.85);
+  for(const f of meridianStudies(SUPPORTS)) entry('Meridian',f.id,f.name,'Field footprint',(c,t)=>paintMeridian(c,f,t),1.48);
   return rows.length;
 }
 export function sample(offset,n){

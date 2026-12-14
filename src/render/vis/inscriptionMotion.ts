@@ -1,6 +1,7 @@
 import type { SupportMark } from '../../engine/supportPresentation';
 import { SUPPORT_PULSE_SECONDS } from '../../engine/supportPresentation';
-import { INSCRIPTION_MOTION, INSCRIPTION_ACCENTS, INSCRIPTION_MOTION_STYLE as STYLE } from '../../data/inscriptionMotion';
+import { SUPPORTS } from '../../data/supports';
+import { INSCRIPTION_MOTION, eventAccent, BROOD_MARKS, INSCRIPTION_MOTION_STYLE as STYLE } from '../../data/inscriptionMotion';
 import { ICON_GESTURES, ICON_SUBJECTS, type IconSubject } from '../skillIconArt';
 import { SUPPORT_ICON_CATALOG } from '../supportIconCatalog';
 import { drawSkillMark } from './skillBurstVoice';
@@ -30,12 +31,35 @@ export function drawInscriptionMotion(c:Brush,m:SupportMark,now:number,size:numb
   if (!m.fired || !m.serving || !m.pulse || !Number.isFinite(now+size) || size<=0) return false;
   const t=(now-m.pulse.at)/SUPPORT_PULSE_SECONDS;
   if (t<0 || t>=1) return false;
-  const [motion,material]=INSCRIPTION_ACCENTS[m.id]??INSCRIPTION_MOTION[m.role]??INSCRIPTION_MOTION.mod;
+  const definition=SUPPORTS[m.id];
+  const accent=definition && eventAccent(definition,m.pulse.stat);
+  const [motion,material]=accent??INSCRIPTION_MOTION[m.role]??INSCRIPTION_MOTION.mod;
   const recipe=SUPPORT_ICON_CATALOG[m.id], tint=m.color, light=shade(tint,.66);
   const ease=t*(2-t), beat=Math.sin(Math.PI*t), opacity=Math.min(1, .45+t*5, (1-t)*2.9);
   c.save(); c.lineCap=c.lineJoin='round'; c.scale(size/12,size/12); c.globalAlpha*=opacity;
   const n=motion==='split'||motion==='bind'?2:motion==='bloom'?5:3;
-  for (let i=0;i<n;i++) {
+  if (m.cut?.kind==='flurry') {
+    // The delay between cuts grows as the fitted attack-speed penalty increases.
+    const {repeats,speed}=m.cut, count=Math.min(6,Math.max(1,repeats));
+    for(let i=0;i<count;i++){
+      const u=Math.min(1,Math.max(0,(t*Math.max(.5,speed)-i*.17)/.54));
+      const offset=(i-(count-1)*.5)*8;
+      c.save(); c.translate(offset+4-8*u,-14+27*u); c.rotate(1.92);
+      c.globalAlpha*=.4+.6*Math.sin(u*Math.PI);
+      c.strokeStyle=light; c.fillStyle=tint; c.lineWidth=1.2;
+      drawSkillMark(c,'blades',4+2*Math.sin(Math.PI*u),u); c.restore();
+    }
+  } else if (m.cut?.kind==='brood') {
+    const {species,count,hits,chance}=m.cut;
+    const [motif,col]=BROOD_MARKS[species]??['teeth',tint];
+    const spin=hits>1?Math.PI*9/hits:chance<1?-1.7:.6;
+    for(let i=0;i<Math.min(8,count);i++) {
+      const a=-Math.PI/2+i*TAU/count+spin*ease, reach=6+ease*10;
+      c.save(); c.translate(reach*Math.cos(a),reach*Math.sin(a)); c.rotate(a);
+      c.lineWidth=1.15; c.fillStyle=col; c.strokeStyle=shade(col,.65);
+      drawSkillMark(c,motif,3.2+beat*1.5,t); c.restore();
+    }
+  } else for (let i=0;i<n;i++) {
     const u=(i+.5)/n-.5;
     let x=0,y=0,a=0;
     switch(motion) {

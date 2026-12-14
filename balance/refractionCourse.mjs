@@ -1,7 +1,10 @@
 import { SUPPORTS } from '../src/data/supports';
-import { supportRoles } from '../src/engine/supportPresentation';
+import { SKILLS } from '../src/data/skills';
+import { makeSkillGem } from '../src/engine/skills';
+import { auditSupports } from '../scripts/hotbar-study/supportCoverage';
+import { supportMarks, supportRoles } from '../src/engine/supportPresentation';
 import { drawInscriptionMotion } from '../src/render/vis/inscriptionMotion';
-import { reflectedBearing } from '../src/engine/optics';
+import { GLASS, reflectedBearing } from '../src/engine/optics';
 import { drawSupportRail } from '../src/render/vis/supportRail';
 
 export function inspect(){
@@ -34,12 +37,14 @@ export function inspect(){
   function scene(id,title,note,kind,color,extra={}){
     strip(id,title,note,t=>{
       const held=extra.held;
-      const m=pane.mirror={kind,depth:19,span:32,fireAt:time+.95,...(held?{prisoner:body.id,releaseAt:time+1.05}:{})};
+      const m=pane.mirror={kind,depth:19,span:32,fireAt:time+.95,...(held?{prisoner:body.id,releaseAt:time+GLASS.holdTime}:{})};
       if (!held && (kind==='speculum'||kind==='prism') && t>=.375) {
         const incoming=.34, split=kind==='prism';
         Object.assign(m,{contactAt:time+.375,contactX:pos.x,contactY:pos.y,incoming,
           outgoing:reflectedBearing(incoming,pane.facing)-(split ? .19 : 0),outputStep:.19,outputCount:split?3:1});
       }
+      const clock=held?t*(kind==='focus'?GLASS.focusDelay:GLASS.holdTime):t;
+      world.time=time+clock;
       pane.color=color;
       body.mirrorDepth=Math.min(1,t*5);
       ctx.scale(2,2); ctx.translate(-pos.x,-pos.y);
@@ -53,7 +58,7 @@ export function inspect(){
       }
     });
   }
-  let checks=0;
+  let checks=0, levels=0;
   try {
     r.ctx=ctx;
     scene('speculum','Silvered Speculum','A glint turns at the silver seam. A hit traces the actual bounce.','speculum','#90e8ff');
@@ -62,6 +67,12 @@ export function inspect(){
     scene('witness','Witness Glass','The pupil turns with the tracking pane.','witness','#e7c981');
     scene('focus','Focal Convergence','The moving edges close in as the stored beam approaches release.','focus','#fedc84');
     scene('held','Enemy in glass','Chains hold the enemy until the amber strips run out. A shot can break the glass.','speculum','#90e8ff',{held:true});
+    for (const [kind,label,color] of [
+      ['prism','Prism','#ddafff'],['lens','Passage Glass','#8fede9'],
+      ['witness','Witness Glass','#e7c981'],['focus','Focal Convergence','#fedc84'],
+    ]) scene('held_'+kind,label+' · captive',kind==='prism'
+      ? 'The chains narrow to fit the prism. The angled amber edges show the remaining hold.'
+      : 'The chains close over the captive and the amber edge drains toward release.',kind,color,{held:true});
     pane.mirror=undefined;
     const fixture=(id,title,desc,glass)=>strip(id,title,desc,t=>{
       pane.glass=glass;ctx.scale(2.25,2.25);ctx.translate(-pos.x,-pos.y);
@@ -70,6 +81,22 @@ export function inspect(){
     fixture('polish','Polished Quicksilver','The projection on the fixture catches an incoming projectile from one side.',{face:-.32});
     fixture('spent','Spent silver','The face recharges before it can turn another projectile.',{face:-.32,dullUntil:time+.75});
     fixture('ember','Solar Aperture','A second crossing can ignite the ember before it expires.',{ember:{pos,angle:-.2,until:time+1.1}});
+    strip('array','Observatory Array','A dashed sightline turns solid when a foe crosses it. The two gold crystals pulse together while the mark lasts.',t=>{
+      const other={x:pos.x+46,y:pos.y-8};
+      ctx.scale(2.2,2.2);ctx.translate(-pos.x,-pos.y);
+      r.drawGlassFixture({...pane,pos:{x:pos.x-46,y:pos.y+8},glass:{
+        partner:other,...(t>=.35?{marked:body.id,markUntil:time+1.6}:{})
+      }},world);
+    });
+    for (const remote of [false,true]) strip(remote?'guide_lens':'guide',
+      remote?'Catoptric Ricochet · passage':'Catoptric Ricochet · bank',
+      remote?'The outgoing guide starts at the far pane.':'The pale line approaches the bank. Gold travels along the new bearing.',()=>{
+        ctx.scale(4,4);ctx.translate(-pos.x,-pos.y);
+        const hit={x:pos.x-(remote?10:0),y:pos.y+7};
+        const origin=remote?{x:pos.x+6,y:pos.y+3}:hit;
+        r.drawGlassFixture({...pane,glass:undefined,bankSight:[{approach:{x:hit.x-10,y:hit.y-7},hit,origin,
+          exit:{x:origin.x+13,y:origin.y-13}}]},world);
+      });
     const skin={rail:'#192529',trim:'#dfb974'};
     function mark(id){
       const d=SUPPORTS[id],roles=supportRoles(d);
@@ -95,8 +122,30 @@ export function inspect(){
     pad.width=pad.height=64;
     const c=pad.getContext('2d',{willReadFrequently:true});
     c.translate(32,32);
-    for(const id of Object.keys(SUPPORTS)){
-      const m=mark(id), at=m.pulse.at;
+    const defs=Object.values(SUPPORTS).map(d=>d.rollBase?{...d,rollBase:{...d.rollBase,forceEnabled:true}}:d);
+    // Use the actual level, resolved rolls and linked prerequisites. Merely
+    // passing a different rolled key can still select the default cut.
+    for(const [index,row] of auditSupports(defs).entries()){
+      const id=row.id, def=defs[index], shapes=new Set();
+      for(const v of row.variants){
+        let signature='';
+        for(const trial of v.levels){
+          const inst=makeSkillGem(SKILLS[trial.host],1,'legendary');
+          trial.links.forEach((key,i)=>inst.sockets[i]={def:SUPPORTS[key],level:1});
+          inst.sockets[trial.links.length]={def,rolled:v.rolled,level:trial.level};
+          const fitted=supportMarks(world,world.player,inst).find(m=>m.id===id && m.serving);
+          if (!fitted) throw Error('Missing fit '+id);
+          const at=time+.0625, m={...fitted,fired:true,pulse:{at}};
+          signature=inspectMotion(m,at);
+          levels++;
+        }
+        if (def.rollBase && shapes.has(signature)) failures.push(id+' indistinguishable cut '+JSON.stringify(v.rolled));
+        shapes.add(signature);
+        checks++;
+      }
+    }
+    function inspectMotion(m,at){
+      const {id}=m;
       function paint(dt){
         c.clearRect(-32,-32,64,64);
         if (!drawInscriptionMotion(c,m,at+dt,15)) failures.push(id+' cue missing');
@@ -109,8 +158,10 @@ export function inspect(){
       if(drawInscriptionMotion(c,m,at-1,15)||drawInscriptionMotion(c,m,at+.56,15)
         ||drawInscriptionMotion(c,{...m,serving:false},at+.2,15)
         ||drawInscriptionMotion(c,{...m,fired:false},at+.2,15)) failures.push(id+' false cue');
-      checks++;
+      let hash=2166136261;
+      for (const bytes of [a,b]) for(let i=0;i<bytes.length;i++) hash=Math.imul(hash^bytes[i],16777619);
+      return hash;
     }
   } finally { r.ctx=original; world.time=time; }
-  return {rows,failures,checks};
+  return {rows,failures,checks,levels};
 }
