@@ -5471,7 +5471,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   scion_wax: {
     id: "scion_wax", name: "Grafting Wax",
     description: "Constructs created by inscribed Arts are coated in a Waxy Shell granting massive character-level-scaling Armor and 50% hit damage reduction for 4 seconds or the first 3 hits taken. If the Waxy Shell is destroyed, it ejects Wax Shrapnel dealing character-level-scaling Physical/Fire damage around the construct.",
-    color: "#ffd06e", requiresTags: ["construct", "totem"],
+    color: "#ffd06e", requiresTags: ["construct", "totem", "cultivar"], requiresMechanisms: ["construct"],
     grantsTags: ["aoe", "fire", "duration"],
     mods: [mod('waxyShellArmor', 'flat', 150), gaugeMod('waxyShellArmor', 'flat', 18, 'level'), mod('waxyShellShrapnel', 'flat', 7), gaugeMod('waxyShellShrapnel', 'flat', 1.15, 'level')],
     perLevel: [mod('waxyShellShrapnel', 'flat', 2), mod('waxyShellArmor', 'increased', 0.15)],

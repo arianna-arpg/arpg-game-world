@@ -52,7 +52,9 @@ app.whenReady().then(async () => {
         const rect = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: rect.x + 8, clientY: rect.y + 8 }));
         check('hover opens the rich card', !tip.classList.contains('hidden'));
-        return tip.textContent;
+        const clone = tip.cloneNode(true);
+        for (const b of clone.querySelectorAll('.inspect-link')) b.remove();
+        return clone.textContent;
       };
       const before = JSON.stringify(w.vendorStock), known = w.meta.knownSkills.size;
       const request = w.requestMeta.bind(w), intents = [];
