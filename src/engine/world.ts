@@ -15469,15 +15469,57 @@ export class World {
   }
 
   private clearTransitSpot(at: Vec2, clear = MIN_PORTAL_SEP + 14): Vec2 {
-    if (this.clearOfDoors(at, clear)) return at;
-    for (let ring = 1; ring <= 5; ring++) {
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2 + ring * 0.39; // stagger rings so probes never line up
-        const p = this.clampPos(vec(at.x + Math.cos(a) * clear * ring, at.y + Math.sin(a) * clear * ring), 30);
-        if (this.clearOfDoors(p, clear)) return p;
+    let base = at;
+    let translated = false;
+    if (this.seamlessSurfaceActive) {
+      const seat = this.seamless?.activeSeat();
+      if (seat && seat.zoneId !== START_ZONE
+        && (at.x < seat.originPx.x || at.x > seat.originPx.x + seat.w
+          || at.y < seat.originPx.y || at.y > seat.originPx.y + seat.h)
+        && at.x >= 0 && at.x <= this.arena.w && at.y >= 0 && at.y <= this.arena.h) {
+        const hitRegion = this.seamless?.regionIdAt(at.x, at.y);
+        const isArenaCenter = Math.abs(at.x - this.arena.w * 0.5) < 1 && Math.abs(at.y - this.arena.h * 0.5) < 1;
+        if (isArenaCenter || !hitRegion || hitRegion === START_ZONE || !this.seamless?.mounted.has(hitRegion)) {
+          const fx = this.arena.w > 0 ? at.x / this.arena.w : 0.5;
+          const fy = this.arena.h > 0 ? at.y / this.arena.h : 0.5;
+          base = vec(seat.originPx.x + fx * seat.w, seat.originPx.y + fy * seat.h);
+          translated = true;
+        }
       }
     }
-    return at;
+    if (!translated) {
+      if (this.clearOfDoors(base, clear)) return base;
+      for (let ring = 1; ring <= 5; ring++) {
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + ring * 0.39; // stagger rings so probes never line up
+          const p = this.clampPos(vec(base.x + Math.cos(a) * clear * ring, base.y + Math.sin(a) * clear * ring), 30);
+          if (this.clearOfDoors(p, clear)) return p;
+        }
+      }
+      return base;
+    }
+    const spotReady = (p: Vec2): boolean =>
+      this.clearOfDoors(p, clear)
+      && (!this.walk || (
+        this.walk.isWalkable(p.x, p.y)
+        && this.walk.isWalkable(p.x, p.y + 230)
+        && (this.walk.isWalkable(p.x - 175, p.y + 180)
+          || this.walk.isWalkable(p.x + 175, p.y + 180)
+          || this.walk.isWalkable(p.x - 175, p.y + 340)
+          || this.walk.isWalkable(p.x + 175, p.y + 340))
+      ))
+      && !this.pointInSolid(p.x, p.y, 24);
+    if (spotReady(base)) return base;
+    const step = Math.min(clear, 95);
+    for (let ring = 1; ring <= 7; ring++) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2 + ring * 0.39;
+        const p = this.clampPos(vec(base.x + Math.cos(a) * step * ring, base.y + Math.sin(a) * step * ring), 30);
+        if (spotReady(p)) return p;
+      }
+    }
+    if (this.clearOfDoors(base, clear) && (!this.walk || this.walk.isWalkable(base.x, base.y))) return base;
+    return this.clampPos(base, 30);
   }
 
   /** A stand-clear spot for an INTERACTIVE placement (altar, shrine, spire,
