@@ -47,6 +47,11 @@ function observeHostVisibility(el: HTMLElement): void {
 }
 
 export function syncInspectHost(el: HTMLElement): void {
+  if (inspectHosts.size >= 16) {
+    for (const h of inspectHosts) {
+      if (!h.isConnected) inspectHosts.delete(h);
+    }
+  }
   el.dataset.inspectHost = '';
   inspectHosts.add(el);
   observeHostVisibility(el);

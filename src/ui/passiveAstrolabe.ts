@@ -35,6 +35,7 @@ const SECTOR_SIZE = 750;
 
 class SectorBucket {
   private unbucketed = '';
+  private unbucketedChunks: string[] = [];
   private sectors = new Map<number, string>();
 
   add(markup: string, x?: number, y?: number): void {
@@ -48,19 +49,42 @@ class SectorBucket {
     this.sectors.set(key, (this.sectors.get(key) ?? '') + markup);
   }
 
+  addChunks(chunks: readonly string[]): void {
+    for (let i = 0; i < chunks.length; i++) {
+      if (chunks[i]) this.unbucketedChunks.push(chunks[i]);
+    }
+  }
+
   get empty(): boolean {
-    return !this.unbucketed && this.sectors.size === 0;
+    return !this.unbucketed && this.unbucketedChunks.length === 0 && this.sectors.size === 0;
+  }
+
+  chunks(): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < this.unbucketedChunks.length; i++) out.push(this.unbucketedChunks[i]);
+    if (this.unbucketed) out.push(this.unbucketed);
+    for (const chunk of this.sectors.values()) out.push(`<g>${chunk}</g>`);
+    return out;
   }
 
   html(): string {
-    if (this.sectors.size === 0) return this.unbucketed;
-    let out = this.unbucketed;
+    const prefix = this.unbucketedChunks.length ? this.unbucketedChunks.join('') + this.unbucketed : this.unbucketed;
+    if (this.sectors.size === 0) return prefix;
+    let out = prefix;
     for (const chunk of this.sectors.values()) {
       out += `<g>${chunk}</g>`;
     }
     return out;
   }
 }
+
+export interface AstrolabeMountSlice {
+  ensureParent: () => Element;
+  html: string;
+  inSeam: boolean;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Geometry stays in its authored frame. A seam's track belongs to the
  * inner of its two bands while the socket on the other side changes identity.
@@ -76,6 +100,52 @@ export class AstrolabeLayers {
     if (seam) this.seams[ring].add(markup, x, y);
     else if (ring) this.rings[ring].add(markup, x, y);
     else this.fixed.add(markup, x, y);
+  }
+
+  addChunks(chunks: readonly string[]): void {
+    this.fixed.addChunks(chunks);
+  }
+
+  mountPlan(svg: SVGSVGElement): AstrolabeMountSlice[] {
+    const slices: AstrolabeMountSlice[] = [];
+    const directSvg = (): Element => svg;
+    if (!this.layered) {
+      for (const html of this.fixed.chunks()) slices.push({ ensureParent: directSvg, html, inSeam: false });
+      return slices;
+    }
+    const lazyGroup = (getHost: () => Element, attr: string, val = ''): (() => Element) => {
+      let el: SVGGElement | null = null;
+      return () => {
+        if (!el) {
+          el = document.createElementNS(SVG_NS, 'g');
+          el.setAttribute(attr, val);
+          getHost().appendChild(el);
+        }
+        return el;
+      };
+    };
+    const pushInk = (getHost: () => Element, bucket: SectorBucket, inSeam: boolean): void => {
+      if (bucket.empty) return;
+      const getInk = lazyGroup(getHost, 'data-star-ink');
+      for (const html of bucket.chunks()) slices.push({ ensureParent: getInk, html, inSeam });
+    };
+    const pushSeam = (getHost: () => Element, idx: number): void => {
+      const bucket = this.seams[idx];
+      if (bucket.empty) return;
+      const getSeam = lazyGroup(getHost, 'data-star-seam', bands[idx]);
+      pushInk(getSeam, bucket, true);
+    };
+    pushInk(directSvg, this.fixed, false);
+    pushSeam(directSvg, 0);
+    for (let i = 0; i < bands.length; i++) {
+      const ringBucket = this.rings[i + 1];
+      const seamBucket = this.seams[i + 1];
+      if (ringBucket.empty && seamBucket.empty) continue;
+      const getBand = lazyGroup(directSvg, 'data-star-band', bands[i]);
+      pushInk(getBand, ringBucket, false);
+      pushSeam(getBand, i + 1);
+    }
+    return slices;
   }
 
   html(): string {

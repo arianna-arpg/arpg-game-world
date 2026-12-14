@@ -9,17 +9,20 @@
 //                writes one for HTML-string surfaces (tooltips, cards);
 //   imperative   mountSkillShowcase(host, spec) → a handle to update/dispose.
 //
-// The host does the rest: boots THE ENGINE (showcase.html in a hidden
-// same-origin frame — its own realm, so the showcase can never reach the live
-// world or the player's saves) lazily and once, plays the skill of the
-// showcase most recently brought on screen after a short settle, copies each
-// engine frame into that element's own canvas (cover-fit), softens the loop
-// seams, and tears the engine down when nothing has needed it for a while.
+// The host boots THE ENGINE (`showcase.html?worker=1` in a hidden same-origin
+// frame backed by a Dedicated Web Worker + OffscreenCanvas, falling back to
+// synchronous `engine.ts` only if Workers/OffscreenCanvas are unavailable),
+// plays the skill of the showcase most recently brought on screen after a
+// short settle, keeps the stage hidden (`opacity: 0`) until the first rendered
+// frame arrives from the worker so loading never stalls or flashes on the main
+// thread, blits each transferred `ImageBitmap` into the element's canvas
+// (cover-fit), softens loop seams, and pauses immediately when off screen.
 // Contract: docs/engine/skill-showcases.md.
 // ---------------------------------------------------------------------------
 
-import { SHOWCASE_CFG } from '../data/skillShowcase';
-import type { ShowcaseEngineApi } from './engine';
+import { SHOWCASE_CFG, SHOWCASE_SETUPS } from '../data/skillShowcase';
+import type { ShowcaseEngineApi, ShowcaseFrameInfo } from './engine';
+import type { ShowcaseAsyncWorkerClient } from './hostedWorkerBridge';
 import type { ShowcaseSpec } from './stage';
 
 export const SHOWCASE_ATTR = 'data-skill-showcase';
@@ -29,6 +32,9 @@ const EMPTY_ATTR = 'data-showcase-empty';
 /** Hover intent: a showcase plays only once it has stayed on screen this long
  *  (a cursor sweeping a grid of skills restages nothing). */
 const SETTLE_MS = 140;
+/** Worker-backed showcases hold zero main-thread World state; keep warm longer
+ *  between inventory visits so re-hovering Arts never pays cold worker boot. */
+const WORKER_IDLE_DISPOSE_SEC = Math.max(SHOWCASE_CFG.idleDisposeSec, 600);
 
 export interface SkillShowcaseHandle {
   readonly element: HTMLElement;
@@ -44,6 +50,7 @@ interface Mount {
   key: string;
   visible: boolean;
   shownAt: number;
+  resizeRaf: number;
   io: IntersectionObserver;
   ro: ResizeObserver;
 }
@@ -57,7 +64,7 @@ const specKey = (s: ShowcaseSpec): string =>
 /** One showcase element for HTML-string surfaces. `width` (CSS px) suits a
  *  shrink-wrapped box such as the tooltip; omit it to fill the container. */
 export function skillShowcaseMarkup(spec: ShowcaseSpec, opts: { width?: number; className?: string } = {}): string {
-  if (!SHOWCASE_CFG.enabled) return '';
+  if (!SHOWCASE_CFG.enabled || SHOWCASE_SETUPS[spec.skillId]?.skip) return '';
   const esc = (v: string): string => v.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const sup = (spec.supports ?? []).map(s => `${s.id}${s.level ? `:${s.level}` : ''}`).join(',');
   return `<div class="skill-showcase${opts.className ? ` ${esc(opts.className)}` : ''}" ${SHOWCASE_ATTR}="${esc(spec.skillId)}"`
@@ -82,15 +89,23 @@ function specOf(el: HTMLElement): ShowcaseSpec | null {
 
 let frame: HTMLIFrameElement | null = null;
 let engine: ShowcaseEngineApi | null = null;
+let workerClient: ShowcaseAsyncWorkerClient | null = null;
 let booting: Promise<ShowcaseEngineApi | null> | null = null;
 let playing: string | null = null;
 let idleTimer: number | null = null;
+let workerGen = 0;
+let workerInFlight = false;
+let workerStageReady = false;
+let workerRenderW = 0;
+let workerRenderH = 0;
 
 function bootEngine(): Promise<ShowcaseEngineApi | null> {
   if (booting) return booting;
   booting = new Promise((resolve) => {
     const f = document.createElement('iframe');
-    f.src = new URL('showcase.html', document.baseURI).href;
+    const url = new URL('showcase.html', document.baseURI);
+    url.searchParams.set('worker', '1');
+    f.src = url.href;
     // (no title: the game's hint fabric turns titles into hover hints)
     f.dataset.skillShowcaseEngine = '1';
     f.tabIndex = -1;
@@ -103,9 +118,20 @@ function bootEngine(): Promise<ShowcaseEngineApi | null> {
     });
     const fail = (): void => { resolve(null); };
     f.addEventListener('load', () => {
-      const api = f.contentWindow?.__hwShowcase;
-      if (!api) { fail(); return; }
-      api.ready.then(() => { engine = api; resolve(api); }, fail);
+      const cw = f.contentWindow;
+      if (!cw) { fail(); return; }
+      const afterModule = (): void => {
+        const api = cw.__hwShowcase;
+        if (!api) { fail(); return; }
+        api.ready.then(() => {
+          engine = api;
+          workerClient = cw.__hwShowcaseWorker ?? null;
+          wake();
+          resolve(api);
+        }, fail);
+      };
+      if (cw.__hwShowcaseBoot) cw.__hwShowcaseBoot.then(afterModule, fail);
+      else afterModule();
     }, { once: true });
     f.addEventListener('error', fail, { once: true });
     frame = f;
@@ -114,16 +140,44 @@ function bootEngine(): Promise<ShowcaseEngineApi | null> {
   return booting;
 }
 
+function stopPlayback(): void {
+  if (workerClient) {
+    workerClient.stopAsync();
+    workerInFlight = false;
+    workerStageReady = false;
+    workerGen = 0;
+  } else {
+    engine?.stop();
+  }
+  playing = null;
+  phase = null;
+  acc = 0;
+}
+
 function disposeEngine(): void {
-  engine?.stop();
+  stopPlayback();
+  workerClient?.dispose();
   frame?.remove();
-  frame = null; engine = null; booting = null; playing = null;
+  frame = null;
+  engine = null;
+  workerClient = null;
+  booting = null;
+  workerRenderW = 0;
+  workerRenderH = 0;
 }
 
 /** Boot the engine now (a surface about to show showcases may call this when
  *  it opens, so the first showcase needs no wait). */
 export function prewarmSkillShowcases(): void {
-  if (SHOWCASE_CFG.enabled) void bootEngine();
+  if (!SHOWCASE_CFG.enabled || booting || engine) return;
+  const run = (): void => {
+    if (SHOWCASE_CFG.enabled && !booting && !engine) void bootEngine();
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 300 });
+  } else {
+    window.setTimeout(run, 32);
+  }
 }
 
 // ---- the driver: one loop while anything is on screen ----------------------
@@ -135,6 +189,28 @@ let acc = 0;
 let blits = 0;
 let phase: { t: number; cycle: number } | null = null;
 
+function ensureMountCanvasSize(m: Mount): void {
+  if (m.canvas.width > 0 && m.canvas.height > 0) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cw = m.host.clientWidth || Math.round(parseFloat(m.host.style.getPropertyValue('--skill-showcase-w')) || 258);
+  const ch = m.host.clientHeight || Math.round((cw * 9) / 16);
+  const w = Math.min(SHOWCASE_CFG.render.w, Math.max(2, Math.round(cw * dpr)));
+  const h = Math.min(SHOWCASE_CFG.render.h, Math.max(2, Math.round(ch * dpr)));
+  if (m.canvas.width !== w || m.canvas.height !== h) {
+    m.canvas.width = w;
+    m.canvas.height = h;
+  }
+}
+
+function targetWorkerRenderDims(m: Mount): { w: number; h: number } {
+  ensureMountCanvasSize(m);
+  // Render at exact mount resolution (floored at 480x270 so close detail stays crisp,
+  // capped at SHOWCASE_CFG.render) — avoids 3.5x wasted pixel fill on small tooltips.
+  const w = Math.min(SHOWCASE_CFG.render.w, Math.max(480, m.canvas.width));
+  const h = Math.min(SHOWCASE_CFG.render.h, Math.max(270, Math.round((w * 9) / 16)));
+  return { w, h };
+}
+
 function activeMount(now: number): Mount | null {
   let best: Mount | null = null;
   for (const m of mounts.values()) {
@@ -144,51 +220,154 @@ function activeMount(now: number): Mount | null {
   return best;
 }
 
-function blit(m: Mount, alpha: number): void {
-  const src = engine!.canvas, cw = m.canvas.width, ch = m.canvas.height;
-  if (!cw || !ch || !src.width || !src.height) return;
-  // cover-fit: fill the element, crop the engine frame's overflow evenly
-  const k = Math.max(cw / src.width, ch / src.height);
+function blitSource(m: Mount, src: CanvasImageSource, srcW: number, srcH: number, alpha: number): void {
+  ensureMountCanvasSize(m);
+  const cw = m.canvas.width, ch = m.canvas.height;
+  if (!cw || !ch || !srcW || !srcH) return;
+  const k = Math.max(cw / srcW, ch / srcH);
   const sw = cw / k, sh = ch / k;
   m.ctx.globalAlpha = 1;
   m.ctx.fillStyle = '#000';
   m.ctx.fillRect(0, 0, cw, ch);
   m.ctx.globalAlpha = alpha;
-  m.ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, cw, ch);
+  m.ctx.drawImage(src, (srcW - sw) / 2, (srcH - sh) / 2, sw, sh, 0, 0, cw, ch);
   m.ctx.globalAlpha = 1;
-  // A surface can distinguish a real frame from a still-loading canvas.
   if (!m.host.hasAttribute('data-showcase-ready')) m.host.setAttribute('data-showcase-ready', '');
   blits++;
 }
 
+function seamAlpha(p: { t: number; cycle: number }): number {
+  const { fade } = SHOWCASE_CFG;
+  return Math.max(0, Math.min(1, p.t / fade.in, Math.max(0, (p.cycle - p.t) / fade.out)));
+}
+
 /** QA: what the host holds right now (the hidden harness reads this). */
 export function skillShowcaseStats(): { mounts: number; visible: number; engine: boolean; playing: string | null; running: boolean; blits: number } {
-  let total = 0;
-  let visible = 0;
-  for (const m of mounts.values()) {
-    total++;
-    if (m.visible && m.host.isConnected) visible++;
-  }
+  const all = [...mounts.values()];
   return {
-    mounts: total, visible,
+    mounts: all.length, visible: all.filter(m => m.visible && m.host.isConnected).length,
     engine: !!engine, playing, running: raf !== 0, blits,
   };
 }
 
+function startWorkerStage(m: Mount): void {
+  if (!workerClient) return;
+  const key = m.key;
+  const dims = targetWorkerRenderDims(m);
+  workerRenderW = dims.w;
+  workerRenderH = dims.h;
+  playing = key;
+  acc = 0;
+  phase = null;
+  workerInFlight = true;
+  workerStageReady = false;
+  m.host.removeAttribute(EMPTY_ATTR);
+  const gen = workerClient.playAsync(
+    m.spec,
+    dims.w,
+    dims.h,
+    (bitmap: ImageBitmap, info: ShowcaseFrameInfo) => {
+      if (gen !== workerGen || playing !== key) {
+        bitmap.close();
+        return;
+      }
+      workerInFlight = false;
+      workerStageReady = true;
+      phase = info;
+      const alpha = seamAlpha(info);
+      // Blit onto every currently visible mount sharing this active spec key.
+      for (const cand of mounts.values()) {
+        if (cand.visible && cand.host.isConnected && cand.key === key) {
+          blitSource(cand, bitmap, bitmap.width, bitmap.height, alpha);
+        }
+      }
+      bitmap.close();
+    },
+    (reason: string) => {
+      if (gen !== workerGen) return;
+      workerInFlight = false;
+      workerStageReady = false;
+      for (const cand of mounts.values()) {
+        if (cand.key === key) cand.host.setAttribute(EMPTY_ATTR, reason || 'no showcase');
+      }
+    },
+  );
+  workerGen = gen;
+}
+
+function anyVisibleMount(): boolean {
+  for (const m of mounts.values()) {
+    if (!m.host.isConnected) {
+      handleOf(m).dispose();
+      continue;
+    }
+    if (m.visible) return true;
+  }
+  return false;
+}
+
+let settleTimer: number | null = null;
+
+function earliestSettleRemainingMs(now: number): number | null {
+  let best: number | null = null;
+  for (const m of mounts.values()) {
+    if (!m.visible || !m.host.isConnected || m.host.hasAttribute(EMPTY_ATTR)) continue;
+    const rem = Math.max(0, SETTLE_MS - (now - m.shownAt));
+    if (best === null || rem < best) best = rem;
+  }
+  return best;
+}
+
 function loop(now: number): void {
   raf = 0;
-  let anyVisible = false;
-  for (const m of mounts.values()) {
-    if (m.visible && m.host.isConnected) { anyVisible = true; break; }
+  if (settleTimer !== null) { window.clearTimeout(settleTimer); settleTimer = null; }
+  if (!anyVisibleMount()) {
+    if (playing !== null) stopPlayback();
+    scheduleIdle();
+    return;
   }
-  if (!anyVisible) { scheduleIdle(); return; }
   cancelIdle();
-  raf = requestAnimationFrame(loop);
   const dt = Math.min(100, last ? now - last : 0);
   last = now;
   const m = activeMount(now);
-  if (!m) return;
+  if (!m) {
+    const waitMs = earliestSettleRemainingMs(now);
+    if (waitMs !== null) {
+      settleTimer = window.setTimeout(() => { settleTimer = null; wake(); }, Math.max(4, Math.ceil(waitMs)));
+    }
+    return;
+  }
+  if (m.host.hasAttribute(EMPTY_ATTR)) return;
   if (!engine) { void bootEngine(); return; }
+  raf = requestAnimationFrame(loop);
+
+  // ---- Off-thread Worker path (zero main-thread World/Renderer work) --------
+  if (workerClient) {
+    if (playing !== m.key) {
+      startWorkerStage(m);
+      return;
+    }
+    if (m.host.hasAttribute(EMPTY_ATTR)) return;
+    const dims = targetWorkerRenderDims(m);
+    if (dims.w > workerRenderW || dims.h > workerRenderH) {
+      workerRenderW = dims.w;
+      workerRenderH = dims.h;
+      workerClient.resize(dims.w, dims.h);
+    }
+    if (!workerStageReady || workerInFlight) return;
+    const step = 1000 / SHOWCASE_CFG.fps;
+    acc += dt;
+    if (acc >= step) {
+      const steps = Math.min(2, Math.floor(acc / step));
+      acc -= steps * step;
+      if (acc > step) acc = 0;
+      workerInFlight = true;
+      workerClient.requestNextFrame(workerGen, steps * step);
+    }
+    return;
+  }
+
+  // ---- Synchronous fallback path (only if Workers/OffscreenCanvas absent) ---
   if (playing !== m.key) {
     const info = engine.play(m.spec);
     playing = m.key;
@@ -206,12 +385,9 @@ function loop(now: number): void {
     if (!info) { m.host.setAttribute(EMPTY_ATTR, engine.why ?? 'stopped'); playing = null; return; }
     phase = info;
   }
-  if (acc > step) acc = 0; // a long stall resumes in step, never in a burst
-  if (!phase || !steps) return; // nothing new drawn: the element keeps its frame
-  // the loop seam: a soft blink out at a cycle's end, in at the next start
-  const { fade } = SHOWCASE_CFG;
-  const alpha = Math.min(1, phase.t / fade.in, Math.max(0, (phase.cycle - phase.t) / fade.out));
-  blit(m, Math.max(0, alpha));
+  if (acc > step) acc = 0;
+  if (!phase || !steps) return;
+  blitSource(m, engine.canvas, engine.canvas.width, engine.canvas.height, seamAlpha(phase));
 }
 
 function wake(): void {
@@ -220,10 +396,11 @@ function wake(): void {
 
 function scheduleIdle(): void {
   if (idleTimer !== null || !frame) return;
+  const waitSec = workerClient ? WORKER_IDLE_DISPOSE_SEC : SHOWCASE_CFG.idleDisposeSec;
   idleTimer = window.setTimeout(() => {
     idleTimer = null;
-    if (![...mounts.values()].some(m => m.visible && m.host.isConnected)) disposeEngine();
-  }, SHOWCASE_CFG.idleDisposeSec * 1000);
+    if (!anyVisibleMount()) disposeEngine();
+  }, waitSec * 1000);
 }
 
 function cancelIdle(): void {
@@ -244,7 +421,7 @@ export function mountSkillShowcase(host: HTMLElement, spec: ShowcaseSpec): Skill
   host.appendChild(canvas);
   const ctx = canvas.getContext('2d')!;
   const m: Mount = {
-    host, canvas, ctx, spec, key: specKey(spec), visible: false, shownAt: 0,
+    host, canvas, ctx, spec, key: specKey(spec), visible: false, shownAt: 0, resizeRaf: 0,
     io: new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       const vis = e.isIntersecting && e.intersectionRatio > 0;
@@ -252,11 +429,21 @@ export function mountSkillShowcase(host: HTMLElement, spec: ShowcaseSpec): Skill
       m.visible = vis;
       if (vis) wake();
     }),
-    ro: new ResizeObserver(() => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.min(SHOWCASE_CFG.render.w, Math.round(host.clientWidth * dpr));
-      const h = Math.min(SHOWCASE_CFG.render.h, Math.round(host.clientHeight * dpr));
-      if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+    ro: new ResizeObserver((entries) => {
+      const rect = entries[entries.length - 1]?.contentRect;
+      const cw = rect ? rect.width : 0;
+      const ch = rect ? rect.height : 0;
+      if (m.resizeRaf) cancelAnimationFrame(m.resizeRaf);
+      m.resizeRaf = requestAnimationFrame(() => {
+        m.resizeRaf = 0;
+        if (!canvas.isConnected) return;
+        const rw = cw > 0 ? cw : host.clientWidth;
+        const rh = ch > 0 ? ch : host.clientHeight;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.min(SHOWCASE_CFG.render.w, Math.round(rw * dpr));
+        const h = Math.min(SHOWCASE_CFG.render.h, Math.round(rh * dpr));
+        if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+      });
     }),
   };
   m.io.observe(host);
@@ -278,10 +465,16 @@ function handleOf(m: Mount): SkillShowcaseHandle {
       wake();
     },
     dispose(): void {
+      if (m.resizeRaf) { cancelAnimationFrame(m.resizeRaf); m.resizeRaf = 0; }
       m.io.disconnect(); m.ro.disconnect();
+      m.canvas.width = 0; m.canvas.height = 0;
       m.canvas.remove();
       mounts.delete(m.host);
-      if (playing === m.key && ![...mounts.values()].some(x => x.key === m.key)) playing = null;
+      if (playing === m.key) {
+        let stillUsed = false;
+        for (const x of mounts.values()) { if (x.key === m.key) { stillUsed = true; break; } }
+        if (!stillUsed) stopPlayback();
+      }
     },
   };
 }
@@ -322,6 +515,7 @@ export function installSkillShowcases(root: HTMLElement = document.body): void {
     !n.classList.contains('inv-ribbon-inset');
   new MutationObserver((records) => {
     for (const r of records) {
+      if (r.target instanceof SVGElement) continue;
       if (r.type === 'attributes') {
         const el = r.target as HTMLElement;
         const m = mounts.get(el), spec = specOf(el);
@@ -354,8 +548,10 @@ function injectStyle(): void {
   s.dataset.owner = 'skill-showcase';
   s.textContent =
     '.skill-showcase{position:relative;display:block;width:var(--skill-showcase-w,100%);max-width:100%;aspect-ratio:16/9;'
-    + 'overflow:hidden;border-radius:3px;background:#0b0e13;}'
-    + '.skill-showcase>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}'
+    + 'overflow:hidden;border-radius:3px;background:radial-gradient(ellipse at 50% 55%,#161b24 0%,#0b0e13 80%);contain:strict;}'
+    + '.skill-showcase>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 140ms ease-out;}'
+    + '.skill-showcase[data-showcase-ready]>canvas{opacity:1;}'
+    + '@media (prefers-reduced-motion:reduce){.skill-showcase>canvas{transition:none;}}'
     + `.skill-showcase[${EMPTY_ATTR}]{display:none;}`;
   document.head.appendChild(s);
 }

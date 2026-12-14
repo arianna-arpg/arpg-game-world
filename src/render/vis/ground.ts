@@ -29,6 +29,8 @@ import { liquidBodyIsLive, paintBlendUnderlay, paintLiquidStatics, type DoodadVi
 import { paintStructureFloors } from './floors';
 import { paintRegionMasonry, paintRegionFoliage } from './regionMaterials';
 import { releaseCanvas } from './sprites';
+import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
+import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
 import { VIS_ABLATE, VIS_CFG, VIS_TELEMETRY } from './visConfig';
 import { registerDoodadFamily } from '../../engine/doodadFamilies';
 
@@ -48,6 +50,93 @@ function strSeed(s: string): number {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0) % 100000;
+}
+
+const RGB_CACHE = new Map<string, number>();
+
+function parseHexRgb(hex: string): number {
+  let v = RGB_CACHE.get(hex);
+  if (v !== undefined) return v;
+  const s = hex.startsWith('#') ? hex.slice(1) : hex;
+  v = s.length === 3
+    ? ((parseInt(s[0] + s[0], 16) << 16) | (parseInt(s[1] + s[1], 16) << 8) | parseInt(s[2] + s[2], 16))
+    : (parseInt(s.slice(0, 6), 16) || 0);
+  if (RGB_CACHE.size > 4096) RGB_CACHE.clear();
+  RGB_CACHE.set(hex, v);
+  return v;
+}
+
+const IS_LITTLE_ENDIAN = (() => {
+  const b = new ArrayBuffer(4);
+  new Uint8Array(b)[0] = 1;
+  return new Uint32Array(b)[0] === 1;
+})();
+
+function packOpaqueRgb(r: number, g: number, b: number): number {
+  const ri = r <= 0 ? 0 : r >= 255 ? 255 : (r + 0.5) | 0;
+  const gi = g <= 0 ? 0 : g >= 255 ? 255 : (g + 0.5) | 0;
+  const bi = b <= 0 ? 0 : b >= 255 ? 255 : (b + 0.5) | 0;
+  return IS_LITTLE_ENDIAN
+    ? (0xff000000 | (bi << 16) | (gi << 8) | ri) >>> 0
+    : ((ri << 24) | (gi << 16) | (bi << 8) | 0xff) >>> 0;
+}
+
+let mottleImgData: ImageData | null = null;
+let mottleImgU32: Uint32Array | null = null;
+function getMottleBuffer(ctx: CanvasRenderingContext2D, C: number): { img: ImageData; u32: Uint32Array } {
+  if (!mottleImgData || mottleImgData.width !== C || mottleImgData.height !== C || !mottleImgU32) {
+    mottleImgData = ctx.createImageData(C, C);
+    mottleImgU32 = new Uint32Array(mottleImgData.data.buffer);
+  }
+  return { img: mottleImgData, u32: mottleImgU32 };
+}
+
+function stampMottleCell(u32: Uint32Array, C: number, gx: number, gy: number, cell: number, px32: number): void {
+  const xEnd = Math.min(C, gx + cell);
+  const yEnd = Math.min(C, gy + cell);
+  for (let y = gy; y < yEnd; y++) {
+    let idx = y * C + gx;
+    const rowEnd = y * C + xEnd;
+    while (idx < rowEnd) u32[idx++] = px32;
+  }
+}
+
+let palOutR = 0;
+let palOutG = 0;
+let palOutB = 0;
+function samplePalRgb(p: readonly number[], t0: number): void {
+  const t = t0 * (p.length - 1);
+  const i = Math.min(p.length - 2, Math.floor(t));
+  const f = t - i;
+  const c0 = p[i], c1 = p[i + 1];
+  const r0 = (c0 >> 16) & 255, g0 = (c0 >> 8) & 255, b0 = c0 & 255;
+  palOutR = r0 + (((c1 >> 16) & 255) - r0) * f;
+  palOutG = g0 + (((c1 >> 8) & 255) - g0) * f;
+  palOutB = b0 + ((c1 & 255) - b0) * f;
+}
+
+const aoStripMemo = new Map<string, HTMLCanvasElement>();
+function getAoStrip(dir: 'n' | 's' | 'e' | 'w'): HTMLCanvasElement {
+  const hit = aoStripMemo.get(dir);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  const horiz = dir === 'e' || dir === 'w';
+  c.width = horiz ? 32 : 1;
+  c.height = horiz ? 1 : 32;
+  const gCtx = c.getContext('2d')!;
+  const g = dir === 's'
+    ? gCtx.createLinearGradient(0, 0, 0, 32)
+    : dir === 'n'
+      ? gCtx.createLinearGradient(0, 32, 0, 0)
+      : dir === 'e'
+        ? gCtx.createLinearGradient(0, 0, 32, 0)
+        : gCtx.createLinearGradient(32, 0, 0, 0);
+  g.addColorStop(0, '#000000');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  gCtx.fillStyle = g;
+  gCtx.fillRect(0, 0, c.width, c.height);
+  aoStripMemo.set(dir, c);
+  return c;
 }
 
 /** Per-mottle-cell distance to the nearest disc EDGE, as a chamfer distance
@@ -145,7 +234,7 @@ interface ChunkEntry { img: HTMLCanvasElement | ImageBitmap | null; pending: boo
 function dropChunkImg(img: HTMLCanvasElement | ImageBitmap | null): void {
   if (!img) return;
   if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
-  else releaseCanvas(img as HTMLCanvasElement);
+  else releaseTileCanvas(img as HTMLCanvasElement);
 }
 
 export class GroundRenderer {
@@ -207,6 +296,29 @@ export class GroundRenderer {
    *  null entry = the zone is unblended (the common case, zero cost). */
   private blendMemo: { zoneId: string; info: { at: BlendSampler; theme: ZoneTheme } | null } | null = null;
 
+  count(): number { return this.chunks.size; }
+  bytes(): number {
+    const px = VIS_CFG.ground.chunk * VIS_CFG.ground.chunk * 4;
+    return this.chunks.size * px + (this.scratch ? px : 0);
+  }
+  clearAll(releaseScratch = false): void {
+    for (const e of this.chunks.values()) dropChunkImg(e.img);
+    this.chunks.clear();
+    this.zoneEpoch++;
+    this.snapAt = 0;
+    this.zoneRef = null;
+    this.staticGroups = [];
+    this.staticArr = null; this.staticLen = -1; this.staticRev = -1;
+    this.prevBaked.clear();
+    this.bedsDirty.length = 0;
+    this.bedsPrimed = false;
+    this.blendMemo = null;
+    if (releaseScratch && this.scratch) {
+      releaseCanvas(this.scratch);
+      this.scratch = null;
+    }
+  }
+
   /** Resolve (and memoize) the current zone's blend for the bake passes. */
   private blendFor(world: World): { at: BlendSampler; theme: ZoneTheme } | null {
     const z = world.zone;
@@ -264,8 +376,13 @@ export class GroundRenderer {
       y1 = Math.min(Math.floor(Math.max(0, world.arenaHull.h - 1) / C), y1);
     }
     const bakeT0 = performance.now();
+    const effectiveMaxChunks = Math.max(
+      VIS_CFG.ground.maxChunks,
+      Math.max(1, x1 - x0 + 3) * Math.max(1, y1 - y0 + 3),
+    );
+    const unlimitedGround = !Number.isFinite(VIS_CFG.ground.bakeBudgetMs);
     const budgetLeft = (): boolean =>
-      performance.now() - bakeT0 < VIS_CFG.ground.bakeBudgetMs;
+      unlimitedGround || (performance.now() - bakeT0 < VIS_CFG.ground.bakeBudgetMs && frameBakeBudgetLeft());
 
     // The async swap needs createImageBitmap and the config's word; with
     // both, snapLaneAsync routes each bake by recent demand (steady = sync,
@@ -328,7 +445,7 @@ export class GroundRenderer {
           { img: this.bake(world, wf, m.cx, m.cy), pending: false, v: ver, b: this.bedsRev, at: ++this.bakeSeq });
       }
       bakedNew = true;
-      this.evictOverCap();
+      this.evictOverCap(effectiveMaxChunks);
     }
     stale.sort((a, b) => a.entry.at - b.entry.at);
     for (const s of stale) {
@@ -389,7 +506,7 @@ export class GroundRenderer {
             this.chunks.set(key,
               { img: this.bake(world, wf, cx, cy), pending: false, v: ver, b: this.bedsRev, at: ++this.bakeSeq });
           }
-          this.evictOverCap();
+          this.evictOverCap(effectiveMaxChunks);
           break outer;
         }
       }
@@ -465,8 +582,8 @@ export class GroundRenderer {
 
   /** Drop least-recently-used chunks past the cache cap, freeing their
    *  backing stores eagerly (see releaseCanvas). */
-  private evictOverCap(): void {
-    while (this.chunks.size > VIS_CFG.ground.maxChunks) {
+  private evictOverCap(maxChunks: number = VIS_CFG.ground.maxChunks): void {
+    while (this.chunks.size > maxChunks) {
       const oldest = this.chunks.keys().next().value;
       if (oldest === undefined) break;
       const old = this.chunks.get(oldest);
@@ -615,14 +732,18 @@ export class GroundRenderer {
    *  ~0.8MB canvas per rebake through the allocator (the GC-hitch tax). */
   private bake(world: World, wf: GridWalkField | null, cx: number, cy: number,
     reuse?: HTMLCanvasElement): HTMLCanvasElement {
+    const bt0 = performance.now();
     VIS_TELEMETRY.groundBakes++;
 
     const CFG = VIS_CFG.ground;
     const C = CFG.chunk;
     const theme = world.zone.theme;
-    const c = reuse ?? document.createElement('canvas');
-    c.width = C; c.height = C;
+    const c = reuse ?? acquireTileCanvas(C);
+    if (c.width !== C || c.height !== C) { c.width = C; c.height = C; }
     const ctx = c.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     const ox = cx * C, oy = cy * C; // world coords of the chunk origin
 
     // --- Base + noise mottle: the floor stops being one flat rectangle. ---
@@ -662,14 +783,24 @@ export class GroundRenderer {
     const bBias = clamp(bgs.bias ?? 0.5, 0.08, 0.92);
     const bBiasExp = Math.log(1 - bBias) / Math.log(0.5);
     const bPal = bgs.palette && bgs.palette.length >= 2 ? bgs.palette : null;
-    /** One palette gradient sample (shared by both sides). */
-    const palCol = (p: string[], t0: number): string => {
-      const t = t0 * (p.length - 1);
-      const i = Math.min(p.length - 2, Math.floor(t));
-      return mix(p[i], p[i + 1], t - i);
-    };
-    ctx.fillStyle = theme.floor;
-    ctx.fillRect(0, 0, C, C);
+    const fRgb = parseHexRgb(theme.floor);
+    const fR = (fRgb >> 16) & 255, fG = (fRgb >> 8) & 255, fB = fRgb & 255;
+    const dRgb = parseHexRgb(dark);
+    const darkR = (dRgb >> 16) & 255, darkG = (dRgb >> 8) & 255, darkB = dRgb & 255;
+    const lRgb = parseHexRgb(light);
+    const lightR = (lRgb >> 16) & 255, lightG = (lRgb >> 8) & 255, lightB = lRgb & 255;
+    const palRgb = pal ? pal.map(parseHexRgb) : null;
+    const even = clamp(gs.evenness ?? 0, 0, 1);
+
+    const bfRgb = bTheme ? parseHexRgb(bTheme.floor) : 0;
+    const bfR = (bfRgb >> 16) & 255, bfG = (bfRgb >> 8) & 255, bfB = bfRgb & 255;
+    const bdRgb = bTheme ? parseHexRgb(bDark) : 0;
+    const bDarkR = (bdRgb >> 16) & 255, bDarkG = (bdRgb >> 8) & 255, bDarkB = bdRgb & 255;
+    const blRgb = bTheme ? parseHexRgb(bLight) : 0;
+    const bLightR = (blRgb >> 16) & 255, bLightG = (blRgb >> 8) & 255, bLightB = blRgb & 255;
+    const bPalRgb = bPal ? bPal.map(parseHexRgb) : null;
+    const bEven = clamp(bgs.evenness ?? 0, 0, 1);
+
     const cell = CFG.cell;
     const ns = CFG.noiseScale / (gs.scale ?? 1);
     const nsx = ns / (gs.stretchX ?? 1);
@@ -699,26 +830,20 @@ export class GroundRenderer {
       return out;
     };
     const waterDiscs = coast ? near(coastReach, k => waterKinds.includes(k)) : [];
-    // Crowns influence out to the PRESENCE ring (a clearing is only a clearing
-    // when canopy stands near-but-not-over) — pad the gather to the full ring
-    // or the effect seams at chunk borders.
     const presenceReach = clearReach * 2.2;
     const crownDiscs = clearing
       ? near(presenceReach, k => !!DOODAD_VISUALS[k]?.canopy) : [];
-    // Both positional rules read MIN distance-to-nearest-edge — one chamfer
-    // field each answers every cell (see edgeDistanceField; the per-cell ×
-    // per-disc form was the forest's 40ms chunk-bake hitch).
     const coastField = waterDiscs.length
       ? edgeDistanceField(waterDiscs, ox, oy, C, cell, coastReach) : null;
     const crownField = crownDiscs.length
       ? edgeDistanceField(crownDiscs, ox, oy, C, cell, presenceReach) : null;
+    const { img: mottleImg, u32: mottleU32 } = getMottleBuffer(ctx, C);
     for (let gy = 0; gy < C; gy += cell) {
       for (let gx = 0; gx < C; gx += cell) {
         const nn = valueNoise((ox + gx) * nsx, (oy + gy) * ns, this.seed);
         let n = clamp(0.5 + (nn - 0.5) * 2.6, 0, 1);
         if (biasExp !== 1) n = 1 - Math.pow(1 - n, biasExp);
         if (coast && coastField) {
-          // Proximity 1 at the water's edge → 0 at reach; slide the sample.
           const de = edgeDistAt(coastField, gx, gy);
           if (de < coastReach) {
             const prox = 1 - Math.max(0, de) / coastReach;
@@ -726,67 +851,65 @@ export class GroundRenderer {
           }
         }
         if (clearing && crownField) {
-          // A CLEARING is a gap IN a forest: glow needs crowns NEAR (presence)
-          // but not OVER (cover). Open country far from any crown gets no lift
-          // — otherwise a sparse meadow washes wall-to-wall (it did).
           const de = edgeDistAt(crownField, gx, gy);
           const cover = de <= 0 ? 1 : de < clearReach ? 1 - de / clearReach : 0;
           const presence = de < presenceReach ? 1 - de / presenceReach : 0;
           const glow = presence * (1 - cover);
           if (glow > 0) n = clamp(n + clearing.lift * glow, 0, 1);
         }
-        let col: string;
-        let a: number;
-        if (pal) {
-          col = palCol(pal, n);
-          // Coverage shaping: by default the gradient's MIDDLE thins so the
-          // base floor patches through (mottle); `evenness` flattens that
-          // toward uniform strength — a pure color-to-color blend.
+        let cR: number, cG: number, cB: number, a: number;
+        if (palRgb) {
+          samplePalRgb(palRgb, n);
+          cR = palOutR; cG = palOutG; cB = palOutB;
           const shaped = 0.4 + 0.6 * Math.abs(n - 0.5) * 2;
-          const even = clamp(gs.evenness ?? 0, 0, 1);
-          a = alphaCap * strength * (shaped + (1 - shaped) * even);
+          a = clamp(alphaCap * strength * (shaped + (1 - shaped) * even), 0, 1);
         } else if (n < 0.5) {
-          a = Math.min(1, (0.5 - n) * 2) * alphaCap;
-          col = dark;
+          a = clamp(Math.min(1, (0.5 - n) * 2) * alphaCap, 0, 1);
+          cR = darkR; cG = darkG; cB = darkB;
         } else {
-          a = Math.min(1, (n - 0.5) * 2) * alphaCap;
-          col = light;
+          a = clamp(Math.min(1, (n - 0.5) * 2) * alphaCap, 0, 1);
+          cR = lightR; cG = lightG; cB = lightB;
         }
-        // BLEND MIX: where the partner's weight rises, its floor coats the
-        // cell (the base coat its mottle expects) and its own noise sample —
-        // its grain scale, bias, palette — mixes over the base side's.
+        let bgR = fR, bgG = fG, bgB = fB;
         if (blend && bTheme) {
-          const wb = blend.at(ox + gx, oy + gy);
+          const wb = clamp(blend.at(ox + gx, oy + gy), 0, 1);
           if (wb > 0.004) {
-            ctx.globalAlpha = wb;
-            ctx.fillStyle = bTheme.floor;
-            ctx.fillRect(gx, gy, cell, cell);
+            bgR = fR + (bfR - fR) * wb;
+            bgG = fG + (bfG - fG) * wb;
+            bgB = fB + (bfB - fB) * wb;
             const nn2 = valueNoise((ox + gx) * bNsx, (oy + gy) * bNs, this.seed + 47);
             let n2 = clamp(0.5 + (nn2 - 0.5) * 2.6, 0, 1);
             if (bBiasExp !== 1) n2 = 1 - Math.pow(1 - n2, bBiasExp);
-            let col2: string;
-            let a2: number;
-            if (bPal) {
-              col2 = palCol(bPal, n2);
+            let c2R: number, c2G: number, c2B: number, a2: number;
+            if (bPalRgb) {
+              samplePalRgb(bPalRgb, n2);
+              c2R = palOutR; c2G = palOutG; c2B = palOutB;
               const shaped2 = 0.4 + 0.6 * Math.abs(n2 - 0.5) * 2;
-              const even2 = clamp(bgs.evenness ?? 0, 0, 1);
-              a2 = bAlphaCap * bStrength * (shaped2 + (1 - shaped2) * even2);
+              a2 = clamp(bAlphaCap * bStrength * (shaped2 + (1 - shaped2) * bEven), 0, 1);
             } else if (n2 < 0.5) {
-              a2 = Math.min(1, (0.5 - n2) * 2) * bAlphaCap;
-              col2 = bDark;
+              a2 = clamp(Math.min(1, (0.5 - n2) * 2) * bAlphaCap, 0, 1);
+              c2R = bDarkR; c2G = bDarkG; c2B = bDarkB;
             } else {
-              a2 = Math.min(1, (n2 - 0.5) * 2) * bAlphaCap;
-              col2 = bLight;
+              a2 = clamp(Math.min(1, (0.5 - n2) * 2) * bAlphaCap, 0, 1);
+              c2R = bLightR; c2G = bLightG; c2B = bLightB;
             }
-            col = wb >= 1 ? col2 : mix(col, col2, wb);
+            if (wb >= 1) {
+              cR = c2R; cG = c2G; cB = c2B;
+            } else {
+              cR += (c2R - cR) * wb;
+              cG += (c2G - cG) * wb;
+              cB += (c2B - cB) * wb;
+            }
             a = a + (a2 - a) * wb;
           }
         }
-        ctx.globalAlpha = a;
-        ctx.fillStyle = col;
-        ctx.fillRect(gx, gy, cell, cell);
+        const outR = bgR + (cR - bgR) * a;
+        const outG = bgG + (cG - bgG) * a;
+        const outB = bgB + (cB - bgB) * a;
+        stampMottleCell(mottleU32, C, gx, gy, cell, packOpaqueRgb(outR, outG, outB));
       }
     }
+    ctx.putImageData(mottleImg, 0, 0);
     ctx.globalAlpha = 1;
 
     // --- Speckle: sparse details from the theme's own vocabulary. ---------
@@ -874,6 +997,7 @@ export class GroundRenderer {
 
     // --- Walk-grid pass: static region visuals, walls, bevel + AO. --------
     if (wf) this.bakeRegions(ctx, world, wf, ox, oy, C);
+    noteFrameBakeMs(performance.now() - bt0);
     return c;
   }
 
@@ -1053,19 +1177,15 @@ export class GroundRenderer {
         if (openS) { ctx.fillStyle = bt.dark; ctx.fillRect(x, y + cell - bevel, cell, bevel); }
         if (openE) { ctx.fillStyle = bt.dark; ctx.fillRect(x + cell - bevel, y, bevel, cell); }
         ctx.globalAlpha = 1;
-        // Contact occlusion bleeding onto the neighboring FLOOR.
-        const ao = (fx: number, fy: number, fw: number, fh: number,
-          gx0: number, gy0: number, gx1: number, gy1: number): void => {
-          const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
-          g.addColorStop(0, withAlpha('#000000', CFG.aoAlpha));
-          g.addColorStop(1, withAlpha('#000000', 0));
-          ctx.fillStyle = g;
-          ctx.fillRect(fx, fy, fw, fh);
-        };
-        if (openS) ao(x, y + cell, cell, aoDepth, 0, y + cell, 0, y + cell + aoDepth);
-        if (openN) ao(x, y - aoDepth, cell, aoDepth, 0, y, 0, y - aoDepth);
-        if (openE) ao(x + cell, y, aoDepth, cell, x + cell, 0, x + cell + aoDepth, 0);
-        if (openW) ao(x - aoDepth, y, aoDepth, cell, x, 0, x - aoDepth, 0);
+        // Contact occlusion bleeding onto the neighboring FLOOR (cached 1×32 strips).
+        if (openS || openN || openE || openW) {
+          ctx.globalAlpha = CFG.aoAlpha;
+          if (openS) ctx.drawImage(getAoStrip('s'), x, y + cell, cell, aoDepth);
+          if (openN) ctx.drawImage(getAoStrip('n'), x, y - aoDepth, cell, aoDepth);
+          if (openE) ctx.drawImage(getAoStrip('e'), x + cell, y, aoDepth, cell);
+          if (openW) ctx.drawImage(getAoStrip('w'), x - aoDepth, y, aoDepth, cell);
+          ctx.globalAlpha = 1;
+        }
       }
     }
     // THE CLIFF READ (RegionVisualSpec.cliff, third pass): elevated tier
@@ -1090,26 +1210,23 @@ export class GroundRenderer {
           if (el === null || el >= myTier) return 0;       // wall or higher: no throw
           return myTier - el;
         };
-        const cast = (drop: number, south: boolean,
-          fx: number, fy: number, fw: number, fh: number,
-          lx0: number, ly0: number, lx1: number, ly1: number): void => {
+        const cast = (drop: number, south: boolean, dir: 'n' | 's' | 'e' | 'w',
+          fx: number, fy: number, fw: number, fh: number): void => {
           const a = Math.min(0.34, (0.14 + 0.06 * drop) * (south ? 1.3 : 1));
-          const g = ctx.createLinearGradient(lx0, ly0, lx1, ly1);
-          g.addColorStop(0, withAlpha('#000000', a));
-          g.addColorStop(1, withAlpha('#000000', 0));
-          ctx.fillStyle = g;
-          ctx.fillRect(fx, fy, fw, fh);
+          ctx.globalAlpha = a;
+          ctx.drawImage(getAoStrip(dir), fx, fy, fw, fh);
         };
         const reachOf = (drop: number, south: boolean): number =>
           cell * (0.45 + 0.22 * Math.min(3, drop)) * (south ? 1.5 : 1);
         let d = dropAt(gx, gy + 1);
-        if (d) { const rr = reachOf(d, true); cast(d, true, x, y + cell, cell, rr, 0, y + cell, 0, y + cell + rr); }
+        if (d) { const rr = reachOf(d, true); cast(d, true, 's', x, y + cell, cell, rr); }
         d = dropAt(gx, gy - 1);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x, y - rr, cell, rr, 0, y, 0, y - rr); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'n', x, y - rr, cell, rr); }
         d = dropAt(gx + 1, gy);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x + cell, y, rr, cell, x + cell, 0, x + cell + rr, 0); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'e', x + cell, y, rr, cell); }
         d = dropAt(gx - 1, gy);
-        if (d) { const rr = reachOf(d, false); cast(d, false, x - rr, y, rr, cell, x, 0, x - rr, 0); }
+        if (d) { const rr = reachOf(d, false); cast(d, false, 'w', x - rr, y, rr, cell); }
+        ctx.globalAlpha = 1;
         ctx.fillStyle = withAlpha('#000000', 0.3);
         if (dropAt(gx, gy + 1)) ctx.fillRect(x, y + cell, cell + 0.6, 1.4);
         if (dropAt(gx, gy - 1)) ctx.fillRect(x, y - 1.4, cell + 0.6, 1.4);

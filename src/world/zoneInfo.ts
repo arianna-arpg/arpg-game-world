@@ -25,7 +25,7 @@
 // and no source here, so they stay secret.
 // ---------------------------------------------------------------------------
 
-import { collectMarkers } from './mapMarkers';
+import { collectMarkers, type MapMarker } from './mapMarkers';
 import { BIOMES } from './biomes';
 import { boundaryGateOf } from '../data/boundaryGates';
 import { meldOf } from '../data/melds';
@@ -73,7 +73,7 @@ const GROUP_ORDER: Record<ZoneInfoKind, number> = { event: 0, modifier: 1, condi
 
 /** Resolve everything touching `zoneId` into an ordered, typed row list. Sources
  *  that throw are skipped so one bad contributor can't blank the whole box. */
-export function zoneInfoFor(world: World, zoneId: string): ZoneInfoEntry[] {
+export function zoneInfoFor(world: World, zoneId: string, precomputedZoneMarkers?: readonly MapMarker[]): ZoneInfoEntry[] {
   const out: ZoneInfoEntry[] = [];
   const zone = world.zoneMap[zoneId];
   if (!zone) return out;
@@ -85,7 +85,9 @@ export function zoneInfoFor(world: World, zoneId: string): ZoneInfoEntry[] {
   // WHOLE badge look (fill/stroke/text) + its detail line: since map icons are
   // pointer-transparent paint (the interactivity contract), this pane row IS the
   // icon's one and only info surface — it must read as the same badge.
-  for (const m of collectMarkers(world)) {
+  const markers = precomputedZoneMarkers ?? collectMarkers(world);
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i];
     if (m.zoneId !== zoneId) continue;
     if (m.fog === 'charted' && !charted) continue;
     out.push({

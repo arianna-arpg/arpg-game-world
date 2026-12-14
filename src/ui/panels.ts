@@ -13,7 +13,7 @@ import { newCodexState, renderCodex } from './codex';
 import { configureSkillArtwork, skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { passiveTreeArtAnchor, passiveTreeArtSvg } from './passiveTreeArt';
 import { passiveTreeEdge } from './passiveTreeEdges';
-import { passiveTreeRoutes, passiveTreeRouteArt, passiveRouteKey, highlightPassiveRoutes, invalidatePassiveRouteHighlights, seedPassiveRouteHighlights } from './passiveTreeRoutes';
+import { passiveTreeRoutes, passiveTreeRouteArt, passiveRouteKey, highlightPassiveRoutes, invalidatePassiveRouteHighlights, refreshPassiveRouteHighlightOverlay, seedPassiveRouteHighlights } from './passiveTreeRoutes';
 import { TreeViewportStage, type ViewBoxRect } from './treeViewportStage';
 import { passiveTreeNodeRadius } from '../data/passiveTreePresentation';
 import { PASSIVE_TREE_ROUTE_CFG, PASSIVE_TREE_VIEW_CFG } from '../data/passiveTreeLayoutConfig';
@@ -96,7 +96,7 @@ import { BAG_SORT_MODES, type BagSortDir } from '../engine/bagsort';
 import { equipmentFaceHtml, itemFaceHtml, supportBadgeHtml } from '../render/itemIcons';
 import { iconSvg } from './icons';
 import { ARTWORK_CATALOGUES, artworkUrl } from './artworkCatalogues';
-import { ABILITY_ICON_VIEW, replaceAbilityPanelHtml } from '../render/abilityArtwork';
+import { ABILITY_ICON_VIEW, prewarmAbilityIconStyle, replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { PortalButton } from './portalbutton';
 import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
@@ -159,7 +159,7 @@ import {
   canRotateStarRing, remapCrossSeamEdge, rotatedPassiveAdjacency, starNodeRing, starSocketRings,
   sanitizeRingRotations, type StarRingBand, type StarRingRotations,
 } from '../data/passiveRingRotation';
-import { AstrolabeLayers, PassiveAstrolabe, astrolabeControls, astrolabeTracks, ringInView, updateAstrolabeControls } from './passiveAstrolabe';
+import { AstrolabeLayers, PassiveAstrolabe, astrolabeControls, astrolabeTracks, ringInView, updateAstrolabeControls, type AstrolabeMountSlice } from './passiveAstrolabe';
 import { nearestTreeTarget, seedTreeProximityCircles, invalidateTreeProximity } from './treeProximity';
 import { CHOICE_GROUPS, PASSIVE_CHOICE_CFG, choiceDealClaimant, choiceDealSpent, choiceGroupOf, choiceLockReason, choiceNodeLocked, choiceOptionOf, choicePickLimit, choiceSearchText, chosenOf, graftSourcesOf, nodeChoiceOpen } from '../data/passiveChoices';
 import { passiveRefund, refundablePassiveIds } from '../engine/passiveRefund';
@@ -234,7 +234,7 @@ import { fatalEventTitle, mountDeathEpilogue } from './deathRecap';
 import type { DeathRecap } from '../engine/deathRecap';
 import { panelCloseHtml } from './panelClose';
 import { bindTooltips, configureTooltipDetail, installTooltipHints, hideTooltip, tooltipSource, tooltipSweep, TIP_ANCHOR_CLASS, TIP_CFG, type TooltipContent } from './tooltip';
-import { skillShowcaseMarkup } from '../showcase/host';
+import { prewarmSkillShowcases, skillShowcaseMarkup } from '../showcase/host';
 import { runRuneMinigame, runSmithMinigame } from './minigames';
 import { VENDORS, VENDOR_CFG, fmtRestock, type VendorDef } from '../data/vendors';
 import { BOUNTY_BOARD_CFG, bountyKindLabel } from '../data/bountyboard';
@@ -248,7 +248,7 @@ import { attachPanelMove, configurePanelLayout, panelLayoutRefresh, panelLayoutS
 import { ATLAS_LAYER_CHIPS, MAP_CFG, MAP_LABEL_MODES } from './mapConfig';
 import { ESCAPE_MODES, escapeModeOf } from './escapeConfig';
 import { explorationMapBounds, mapViewport, mapZoomLimits, mapZoomLabel } from './mapViewport';
-import { atlasChart, atlasKeep, atlasRaster, atlasRevision, setAtlasReadyListener, type AtlasChartInput, type AtlasRaster, type AtlasWorkerSpec } from './atlasPaint';
+import { atlasChart, atlasChartReset, atlasKeep, atlasRaster, atlasRevision, setAtlasReadyListener, type AtlasChartInput, type AtlasRaster, type AtlasWorkerSpec } from './atlasPaint';
 import { AtlasInputCache } from './atlasInputCache';
 import { MAP_LENS } from './mapLens';
 import { ATLAS_CFG, climateWords, featuresAt, featuresInRect } from '../world/atlas';
@@ -1329,6 +1329,9 @@ export class UI {
       { proximity: { selector: '.tree-node', radiusPx: TREE_REACH_PX, hysteresis: 0.35,
         suspended: () => !!this.passiveTreeDomCache?.astrolabe?.moving }, extend: true,
         onAnchor: el => highlightPassiveRoutes(this.passiveTree,el?.dataset.node) });
+    this.passiveTree.addEventListener('pointermove', () => {
+      this.passiveTreeDomCache?.astrolabe?.ink.deferWarmOnActivity();
+    }, { passive: true });
     this.updateHintBar(); // replace the static index.html placeholder with live binds
 
     // THE GRIMOIRE BINDING GESTURE (ui/dnd.ts — the drag fabric's first
@@ -1891,10 +1894,19 @@ export class UI {
    *  has a row here. */
   onCosmeticsChanged: (() => void) | null = null;
 
+  private wardrobeDispose: (() => void) | null = null;
+
+  private closeWardrobeView(): void {
+    this.wardrobeDispose?.();
+    this.wardrobeDispose = null;
+  }
+
   private wardrobeView(root: HTMLElement, back: () => void): void {
+    this.closeWardrobeView();
+    this.closeCodexView();
     this.escRefresh = null;
     const actor = this.getWorld().seats.length ? this.getWorld().player : undefined;
-    renderWardrobe(root, { account: this.getAccount(), back,
+    this.wardrobeDispose = renderWardrobe(root, { account: this.getAccount(), back: () => { this.closeWardrobeView(); back(); },
       hud: { get: () => this.getSettings(), save: appearance => {
         const settings = this.getSettings();
         const artworkChanged = settings.skillArtwork !== appearance.skillArtwork;
@@ -1925,6 +1937,7 @@ export class UI {
 
   private codexView(root: HTMLElement, back: () => void, page?: string): void {
     const context = root === this.escapeMenu ? 'world' : sideScreenContext();
+    this.closeWardrobeView();
     this.closeCodexView();
     this.escRefresh = null;
     hideTooltip(); dndCancel();
@@ -3413,7 +3426,7 @@ export class UI {
       const headName = inspectable && def ? inspectionLink(supportReferenceKey(def.id), mark.name) : esc(mark.name);
       linesHtml += '<div class="hotbar-support-detail" style="--ins-col:' + esc(mark.color) + '">'
         + '<span class="hotbar-grant-art">' + skillIconSvg(supportIconFace(mark), 26)
-        + (emblem ? '<img alt="" width="15" height="15" src="' + emblem + '">' : '') + '</span>'
+        + (emblem ? '<img alt="" width="15" height="15" decoding="async" src="' + emblem + '">' : '') + '</span>'
         + '<span><span class="tt-ins-head"><b>' + headName + '</b>'
         + (level !== undefined ? '<span class="tt-ins-lv">Lv ' + level + '</span>' : '')
         + (mark.graft ? '<span class="tt-ins-tag">Graft</span>' : '') + '</span>'
@@ -3477,8 +3490,27 @@ export class UI {
       + '</div>' + linesHtml + '</div>';
   }
 
+  private readonly skillTipCache = new Map<string, TooltipContent>();
+
   private equippedSkillTooltip(actor: Actor, inst: SkillInstance, extended: boolean, inspectable = true, seat?: Seat): TooltipContent {
     const d = inst.def;
+    let sockSig = '';
+    for (let i = 0; i < inst.sockets.length; i++) {
+      const s = inst.sockets[i];
+      sockSig += s ? `${s.def.id}@${s.level}:${s.rolled ? JSON.stringify(s.rolled) : ''},` : ',';
+    }
+    let graftSig = '';
+    if (seat?.wornGrafts?.length) {
+      for (let i = 0; i < seat.wornGrafts.length; i++) {
+        const g = seat.wornGrafts[i];
+        if (g.skillId === d.id) graftSig += `${g.def.id}@${g.level}:${g.state},`;
+      }
+    }
+    const cacheKey = `${inspectable ? 1 : 0}|${seat?.id ?? ''}|${actor.id}|${d.id}|${inst.level}|${inst.rarity ?? ''}|${empowermentRank(inst)}|${extended ? 1 : 0}|${actor.level}:${actor.sheet.revision}|${inst.grantedBy ?? ''}|${inst.attunedForm ?? ''}|${sockSig}|${graftSig}|${inst.treeNodes?.join(',') ?? ''}`;
+    if (cacheKey) {
+      const hit = this.skillTipCache.get(cacheKey);
+      if (hit) return hit;
+    }
     const preview = previewSkill(actor, inst);
     const charge = this.chargeCostText(inst);
     // The tooltip's FIRST LINE names the picked branch (skill-mode trees,
@@ -3500,7 +3532,7 @@ export class UI {
     } else {
       descBody = esc(d.description);
     }
-    return {
+    const built: TooltipContent = {
       title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : artName(d.id,skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
       description: descBody
         + this.previewRowsHtml(preview.rows, extended, inspectable),
@@ -3509,6 +3541,13 @@ export class UI {
         + openSlotsNote + linked.html,
       wide: linked.hasRows || (extended && preview.hasDetail),
     };
+    if (cacheKey) {
+      if (this.skillTipCache.size >= 128) {
+        this.skillTipCache.delete(this.skillTipCache.keys().next().value!);
+      }
+      this.skillTipCache.set(cacheKey, built);
+    }
+    return built;
   }
 
   /** '4◆' cost chip for an essence price, colored + titled by the essence. */
@@ -3974,6 +4013,33 @@ export class UI {
     this.hoveredZone = null;
     this.pinnedZone = null;
     this.oceanCache = null;
+    if (this.chartTimer) { window.clearTimeout(this.chartTimer); this.chartTimer = 0; }
+    this.atlasWorld = null;
+    this.atlasContext = '';
+    this.atlasInputsMemo.clear();
+    atlasChartReset();
+    this.invalidatePassiveTreeDomCache();
+    this.passiveLivePlayFrames = 0;
+    this.passiveLastLiveWorldTime = -1;
+    this.inventoryRenderOwner = undefined;
+    this.containerPane.reset();
+    this.artsEngraving.reset();
+    this.liveSummonStampMemo = null;
+    this.itemTipCache.clear();
+    this.statTooltipCache.clear();
+    this.attrTooltipCache.clear();
+    this.passiveRefundHoverCache = null;
+    this.passiveNodeTipCache = { stamp: '', adjacency: null, entries: new Map() };
+    this.passiveHoverKeyMemo = null;
+    this.memFlash.clear();
+    this.recallReveals.clear();
+    this.vendorPages.clear();
+    for (const pane of this.skillTreePanes.values()) {
+      for (const c of pane.el.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
+      pane.el.replaceChildren();
+      this.panelHtml.delete(pane.el);
+    }
+    prewarmAbilityIconStyle();
   }
 
   showClassSelect(onPick: (def: ClassDef, modeId?: string, name?: string, kitPicks?: Record<string, string>) => void, onBack?: () => void): void {
@@ -5147,7 +5213,7 @@ export class UI {
     const portrait = classArt && artworkUrl(classArt.src);
     const overviewHtml = `
       <div class="sheet-heading">
-        ${portrait ? `<img class="sheet-class-art" src="${esc(portrait)}" alt="" draggable="false">` : ''}
+        ${portrait ? `<img class="sheet-class-art" src="${esc(portrait)}" alt="" decoding="async" draggable="false">` : ''}
         ${this.closeGlyphHtml()}<h2><span data-tip="class">${m.classDef.name}</span>${vocTitle} <small>Level ${p.level}</small></h2>
         <div class="sheet-starters">Starting arts · ${starterChips}</div>
       </div>
@@ -5232,11 +5298,14 @@ export class UI {
     this.inventoryOpen = true;
     this.inventory.classList.remove('hidden');
     this.inventoryEntrance.open(this.inventory);
+    if (seat.meta.items.some(i => i.gem?.kind === 'skill')) {
+      prewarmSkillShowcases();
+    }
     if (!deferSyncToCaller) {
       this.inventoryPages.sync();
       this.folio.sync();
       this.refreshInventory();
-      this.refreshTree();
+      if (this.treeOpen) this.refreshTree();
       this.refreshCharSheet();
       this.folioStrip.update();
     }
@@ -5384,6 +5453,8 @@ export class UI {
    *  the hover overlay leads with what the hammer would pay — or the wheel,
    *  on the sell lane — or why the tool refuses (locked / worn). The
    *  keeper's-mark line shows in EVERY mode. */
+  private itemTipCache = new Map<string, { item: ItemInstance; tip: TooltipContent | null }>();
+
   private itemTooltip(uid: number, extended?: boolean, seat: Seat = this.getWorld().localSeat, salv: 'break' | 'sell' | null = null, resolved?: ItemInstance): TooltipContent | null {
     const item = resolved
       ?? this.fastBagItem(seat.meta, uid)
@@ -5393,6 +5464,35 @@ export class UI {
       ?? (seat === this.getWorld().localSeat && !this.getWorld().clientActionHook
         ? this.getWorld().account.reliquary.items.find(i => i.uid === uid) ?? seat.meta.stash?.items.find(i => i.uid === uid) : undefined);
     if (!item) return null;
+    const world = this.getWorld();
+    const hero = world.seatHero(seat);
+    const st = this.getSettings();
+    const inBag = seat.meta.items.includes(item);
+    const isWorn = !inBag && Object.values(seat.meta.equipped).includes(item);
+    const seatNote = !item.gem && !item.mem ? this.containerPane.tooltipNote(item) : null;
+    const barSig = item.gem?.kind === 'support'
+      ? hero.skills.map(sk => sk ? `${sk.def.id}:${sk.sockets.map(s => s?.def.id ?? '').join('.')}` : '').join('/')
+      : '';
+    const gemSig = item.gem
+      ? (item.gem.kind === 'support'
+        ? `sup:${item.gem.supportId}:${item.gem.level}:${item.gem.rolled ? JSON.stringify(item.gem.rolled) : ''}:${barSig}`
+        : `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`)
+      : item.mem
+        ? `m:${item.mem.length}`
+        : `e:${item.rarity}:${item.craftedSockets ?? 0}:${item.sockets?.join(',') ?? ''}:${item.affixes.length}:${seatNote?.text ?? ''}`;
+    const attrsSig = ATTRIBUTE_IDS.map(a => seat.meta.attrs[a] ?? 0).join(':');
+    const cacheKey = `${seat.id}|${item.uid}|${item.locked ? 1 : 0}|${inBag ? 1 : isWorn ? 2 : 0}|${salv ?? ''}|${extended ? 1 : 0}|${hero.level}:${hero.sheet.revision}|${attrsSig}|${this.lockGestureText()}|${st.tooltipDetail}|${gemSig}`;
+    const cached = this.itemTipCache.get(cacheKey);
+    if (cached && cached.item === item) return cached.tip;
+    const tip = this.buildItemTooltipUncached(item, extended, seat, salv);
+    if (this.itemTipCache.size >= 192) {
+      this.itemTipCache.delete(this.itemTipCache.keys().next().value!);
+    }
+    this.itemTipCache.set(cacheKey, { item, tip });
+    return tip;
+  }
+
+  private buildItemTooltipUncached(item: ItemInstance, extended: boolean | undefined, seat: Seat, salv: 'break' | 'sell' | null): TooltipContent | null {
     // THE RESIDENCE (M1): a gem wrapper's card speaks the gem, not the steel.
     if (item.gem) return this.gemItemTooltip(item, seat, salv);
     // THE STONE (M2): the pouch's card speaks the composition.
@@ -5750,6 +5850,21 @@ export class UI {
     };
   }
 
+  hasActiveMemFlash(): boolean {
+    return this.memFlash.size > 0;
+  }
+
+  refreshPassiveTreeLive(): void {
+    if (!this.treeOpen) return;
+    if (uiPressHeld(this.passiveTree)) return;
+    const w = this.getWorld(), seat = this.panelSeat(this.passiveTree);
+    const service = this.treeRealm === MAIN_REALM && !DEV.passiveTreeEditor && w.starAstrolabeUnlocked(seat)
+      ? w.starAstrolabeRefusal(seat) ?? '' : null;
+    if (service !== this.astrolabeService || this.passiveTreeArtStamp !== JSON.stringify(this.passiveTreeArtContext())) {
+      this.refreshTree();
+    }
+  }
+
   /** Automatic reads share the live-panel cadence. Compare each surface's
    *  markup separately, and defer while a press could lose its click target.
    *  Explicit actions retain their immediate refresh (including skill trees). */
@@ -5761,10 +5876,7 @@ export class UI {
     // A grant can arrive while this page is open. Refresh identities and their
     // nodes only when they change, after the existing held-press guard.
     if (live && this.treeOpen) {
-      const w = this.getWorld(), seat = this.panelSeat(this.passiveTree);
-      const service = this.treeRealm === MAIN_REALM && !DEV.passiveTreeEditor && w.starAstrolabeUnlocked(seat)
-        ? w.starAstrolabeRefusal(seat) ?? '' : null;
-      if (service !== this.astrolabeService || this.passiveTreeArtStamp !== JSON.stringify(this.passiveTreeArtContext())) this.refreshTree();
+      this.refreshPassiveTreeLive();
     }
     if (!this.inventoryOpen) return;
     // Explicit refreshes and click-lift carries still ride the drag fabric:
@@ -5790,6 +5902,11 @@ export class UI {
     // THE REVEAL's found-flash (skill-items M2): a freshly-recalled gem's
     // tile announces itself for a beat; stale marks prune themselves here.
     const nowMs = this.memFlash.size > 0 ? Date.now() : 0;
+    if (nowMs > 0) {
+      for (const [uid, until] of this.memFlash) {
+        if (nowMs > until) this.memFlash.delete(uid);
+      }
+    }
     const flashOf = (uid: number): string => {
       const until = this.memFlash.get(uid);
       if (!until) return '';
@@ -6792,11 +6909,16 @@ export class UI {
     }
     if (changed) this.refreshRecall();
     if (got && this.inventoryOpen && this.panelSeat(this.inventory) === seat) this.refreshInventory();
-    this.placeRecall();
+    if (changed || now - this.lastRecallPlaceAt >= 200) {
+      this.placeRecall();
+    }
   }
+
+  private lastRecallPlaceAt = 0;
 
   private placeRecall(): void {
     if (!this.recallOpen || !this.folioDrawn(this.recallMenu) || panelMoved(this.recallMenu)) return;
+    this.lastRecallPlaceAt = performance.now();
     const c = MEMORY_RECALL_UI_CFG, scale = uiScaleNow(), edge = c.edge * scale;
     const bottom = Math.max(edge, Math.min(window.innerHeight - edge,
       (this.hudCluster?.()?.y ?? window.innerHeight) - edge));
@@ -9665,6 +9787,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     stdEdges: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string; inactiveHtml: string }[];
     stdEdgesByKey: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string; inactiveHtml: string }[];
     allInactiveEdgesHtml: string;
+    inactiveEdgeChunks: string[];
+    formattedEdgeCursor: number;
+    edgeChunkBuf: string;
+    edgeChunkCount: number;
     stdClearEdges: (readonly [PassiveNode, PassiveNode])[];
     passiveRoutes: ReturnType<typeof passiveTreeRoutes>;
     skelMap: Map<string, boolean>;
@@ -9689,10 +9815,71 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     searchEdges: SVGElement[];
   } | null = null;
 
+  private pendingTreePrewarmTimer = 0;
+  private pendingTreeLockRaf = 0;
+  private pendingTreePrewarmSvg: SVGSVGElement | null = null;
+  private pendingTreePrewarmSlices: (AstrolabeMountSlice & { index: boolean })[] = [];
+  private pendingTreePrewarmCursor = 0;
+  private pendingTreePrewarmConsume: ((slice: AstrolabeMountSlice & { index: boolean }) => void) | null = null;
+  private pendingTreePrewarmFinalize: ((immediateLock: boolean) => void) | null = null;
+
+  private cancelPendingTreePrewarm(): void {
+    if (this.pendingTreePrewarmTimer) {
+      clearTimeout(this.pendingTreePrewarmTimer);
+      this.pendingTreePrewarmTimer = 0;
+    }
+    if (this.pendingTreeLockRaf) {
+      cancelAnimationFrame(this.pendingTreeLockRaf);
+      this.pendingTreeLockRaf = 0;
+    }
+    this.pendingTreePrewarmSvg = null;
+    this.pendingTreePrewarmSlices.length = 0;
+    this.pendingTreePrewarmCursor = 0;
+    this.pendingTreePrewarmConsume = null;
+    this.pendingTreePrewarmFinalize = null;
+  }
+
+  private flushPendingTreePrewarmBatches(): void {
+    if (this.pendingTreePrewarmTimer) {
+      clearTimeout(this.pendingTreePrewarmTimer);
+      this.pendingTreePrewarmTimer = 0;
+    }
+    if (this.pendingTreeLockRaf) {
+      cancelAnimationFrame(this.pendingTreeLockRaf);
+      this.pendingTreeLockRaf = 0;
+    }
+    const svg = this.pendingTreePrewarmSvg;
+    const consume = this.pendingTreePrewarmConsume;
+    const finalize = this.pendingTreePrewarmFinalize;
+    if (svg && svg.isConnected && consume) {
+      const slices = this.pendingTreePrewarmSlices;
+      for (let i = this.pendingTreePrewarmCursor; i < slices.length; i++) {
+        consume(slices[i]);
+      }
+      this.cancelPendingTreePrewarm();
+      finalize?.(true);
+      return;
+    }
+    this.cancelPendingTreePrewarm();
+  }
+
   invalidatePassiveTreeDomCache(): void {
+    this.cancelPendingTreePrewarm();
+    this.passiveTreeDomCache?.stage?.destroy();
     this.passiveTreeDomCache?.astrolabe?.destroy();
     this.passiveTreeDomCache = null;
     this.treeViewOwner = undefined;
+    this.passiveTree.classList.remove('tree-warm');
+    this.passiveTree.replaceChildren();
+    this.panelHtml.delete(this.passiveTree);
+  }
+
+  /** True when an opaque full-window DOM page covers 100% of the viewport so
+   *  Canvas2D world rendering behind it is completely invisible. */
+  isWorldCanvasOccluded(): boolean {
+    return !DEV.passiveTreeEditor && this.treeOpen && this.treeFullWindow
+      && !this.passiveTree.classList.contains('hidden')
+      && !this.passiveTree.classList.contains(FOLIO_SHELVED_CLASS);
   }
 
   private tickPassiveTreePrewarm(): void {
@@ -9712,41 +9899,58 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     if (world.time !== this.passiveLastLiveWorldTime) {
       this.passiveLastLiveWorldTime = world.time;
       this.passiveLivePlayFrames++;
-      if (this.passiveLivePlayFrames >= 20 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
-        this.passivePrewarmScheduled = true;
-        const schedule = typeof requestIdleCallback === 'function'
-          ? (cb: () => void) => requestIdleCallback(cb, { timeout: 250 })
-          : (cb: () => void) => setTimeout(cb, 16);
-        schedule(() => {
-          this.passivePrewarmScheduled = false;
-          if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || !this.startMenu.classList.contains('hidden') || this.escapeMenuOpen || this.uiBlocking()) return;
-          if (!this.getWorld().seats.length) return;
-          this.refreshTree(true);
-        });
+      if (this.passiveLivePlayFrames >= 6 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+        this.schedulePassiveDomPrewarm();
       }
     }
   }
 
+  private schedulePassiveDomPrewarm(): void {
+    if (this.passivePrewarmScheduled || this.passiveTreeDomCache || this.pendingTreePrewarmSvg) return;
+    this.passivePrewarmScheduled = true;
+    setTimeout(() => {
+      this.passivePrewarmScheduled = false;
+      if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.pendingTreePrewarmSvg || this.treeOpen || !this.startMenu.classList.contains('hidden') || this.escapeMenuOpen || this.uiBlocking()) return;
+      if (!this.getWorld().seats.length) return;
+      this.refreshTree(true);
+    }, 16);
+  }
+
   private schedulePassiveDataSlice(): void {
     this.passivePrewarmScheduled = true;
-    const schedule = typeof requestIdleCallback === 'function'
-      ? (cb: () => void) => requestIdleCallback(cb, { timeout: 120 })
-      : (cb: () => void) => setTimeout(cb, 16);
-    schedule(() => {
+    setTimeout(() => {
       this.passivePrewarmScheduled = false;
       if (DEV.passiveTreeEditor || this.passiveDataPrewarmed || this.escapeMenuOpen) return;
-      const g = this.getStaticRealmGraph(MAIN_REALM);
-      const end = Math.min(g.stdNodes.length, this.passivePrewarmNodeCursor + 800);
-      for (let i = this.passivePrewarmNodeCursor; i < end; i++) {
-        this.getDefaultStdNodeMarkup(g.stdNodes[i]);
+      if (!this.staticRealmGraphMemo.has(MAIN_REALM)) {
+        this.getStaticRealmGraph(MAIN_REALM, false);
+        this.schedulePassiveDataSlice();
+        return;
       }
-      this.passivePrewarmNodeCursor = end;
-      if (end >= g.stdNodes.length) {
+      const g = this.getStaticRealmGraph(MAIN_REALM, false);
+      const t0 = performance.now();
+      if (g.formattedEdgeCursor < g.stdEdges.length) {
+        this.advanceStaticRealmEdgeFormatting(g, 4.0);
+        this.schedulePassiveDataSlice();
+        return;
+      }
+      let i = this.passivePrewarmNodeCursor;
+      const cap = Math.min(g.stdNodes.length, i + 900);
+      while (i < cap) {
+        const batchEnd = Math.min(cap, i + 48);
+        for (; i < batchEnd; i++) this.getDefaultStdNodeMarkup(g.stdNodes[i]);
+        if (performance.now() - t0 >= 4.0) break;
+      }
+      this.passivePrewarmNodeCursor = i;
+      if (i >= g.stdNodes.length) {
         this.passiveDataPrewarmed = true;
+        if (!this.startMenu.classList.contains('hidden') || !this.accountScreen.classList.contains('hidden')) return;
+        if (this.getWorld().seats.length && !this.treeOpen && !this.uiBlocking()) {
+          this.schedulePassiveDomPrewarm();
+        }
       } else {
         this.schedulePassiveDataSlice();
       }
-    });
+    }, 8);
   }
 
   private getDefaultStdNodeMarkup(node: PassiveNode): string {
@@ -9776,9 +9980,46 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     return { subjects: { class: [classDef.id], vocation: vocations }, variant: classDef.id, color: classDef.color };
   }
 
-  private getStaticRealmGraph(realm: string) {
+  private advanceStaticRealmEdgeFormatting(
+    g: NonNullable<ReturnType<typeof this.staticRealmGraphMemo.get>>,
+    budgetMs: number,
+  ): void {
+    const t0 = budgetMs < Infinity ? performance.now() : 0;
+    let i = g.formattedEdgeCursor;
+    const n = g.stdEdges.length;
+    while (i < n) {
+      const batchEnd = Math.min(n, i + 48);
+      for (; i < batchEnd; i++) {
+        const e = g.stdEdges[i];
+        const route = g.passiveRoutes.get(e.routeKey);
+        e.inactiveHtml = route ? passiveTreeRouteArt(route, false, e.skel)
+          : `<line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}" data-a="${e.a.id}" data-b="${e.b.id}" stroke="${PASSIVE_TREE_ROUTE_CFG.inactive}" stroke-width="1.5"/>`;
+        g.allInactiveEdgesHtml += e.inactiveHtml;
+        g.edgeChunkBuf += e.inactiveHtml;
+        if (++g.edgeChunkCount >= 260) {
+          g.inactiveEdgeChunks.push(g.edgeChunkBuf);
+          g.edgeChunkBuf = '';
+          g.edgeChunkCount = 0;
+        }
+      }
+      if (budgetMs < Infinity && performance.now() - t0 >= budgetMs) break;
+    }
+    g.formattedEdgeCursor = i;
+    if (i >= n && g.edgeChunkBuf) {
+      g.inactiveEdgeChunks.push(g.edgeChunkBuf);
+      g.edgeChunkBuf = '';
+      g.edgeChunkCount = 0;
+    }
+  }
+
+  private getStaticRealmGraph(realm: string, ensureFormatted = true) {
     let g = this.staticRealmGraphMemo.get(realm);
-    if (g) return g;
+    if (g) {
+      if (ensureFormatted && g.formattedEdgeCursor < g.stdEdges.length) {
+        this.advanceStaticRealmEdgeFormatting(g, Infinity);
+      }
+      return g;
+    }
     const isSkelNode = (n: PassiveNode): boolean => n.kind === 'start' || n.kind === 'attr' || n.id.startsWith('node_');
     const stdNodes = Object.values(PASSIVE_NODES).filter(n => realmIdOf(n) === realm && !n.vocation);
     const stdClearNodes = stdNodes.map(n => ({ node: n, x: n.x, y: n.y, radius: passiveTreeNodeRadius(n) }));
@@ -9811,17 +10052,25 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       return tu === 0 ? (v.len - u.len) || u.key.localeCompare(v.key) : u.key.localeCompare(v.key);
     });
     const passiveRoutes = passiveTreeRoutes(stdNodes, baseRouteEdges);
-    let allInactiveEdgesHtml = '';
-    for (let i = 0; i < stdEdges.length; i++) {
-      const e = stdEdges[i];
-      const route = passiveRoutes.get(e.routeKey);
-      e.inactiveHtml = route ? passiveTreeRouteArt(route, false, e.skel)
-        : `<line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}" data-a="${e.a.id}" data-b="${e.b.id}" stroke="${PASSIVE_TREE_ROUTE_CFG.inactive}" stroke-width="1.5"/>`;
-      allInactiveEdgesHtml += e.inactiveHtml;
-    }
     const skelMap = new Map(stdEdges.map(e => [e.routeKey, e.skel]));
     const stdClearEdges = stdEdges.map(e => [e.a, e.b] as const);
-    g = { stdNodes, stdClearNodes, stdEdges, stdEdgesByKey, allInactiveEdgesHtml, stdClearEdges, passiveRoutes, skelMap };
+    g = {
+      stdNodes,
+      stdClearNodes,
+      stdEdges,
+      stdEdgesByKey,
+      allInactiveEdgesHtml: '',
+      inactiveEdgeChunks: [],
+      formattedEdgeCursor: 0,
+      edgeChunkBuf: '',
+      edgeChunkCount: 0,
+      stdClearEdges,
+      passiveRoutes,
+      skelMap,
+    };
+    if (ensureFormatted) {
+      this.advanceStaticRealmEdgeFormatting(g, Infinity);
+    }
     this.staticRealmGraphMemo.set(realm, g);
     return g;
   }
@@ -10086,6 +10335,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   refreshTree(prewarm = false): void {
     // A refresh rebuilds the SVG under the popup's feet — never orphan it.
     this.closeChoicePopup();
+    if (!prewarm) this.flushPendingTreePrewarmBatches();
     if (!prewarm && (!this.treeOpen || (!this.treeFullWindow && !this.folioDrawn(this.passiveTree)))) return;
     const world = this.getWorld();
     const seat = this.panelSeat(this.passiveTree);
@@ -10333,6 +10583,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (anyNodePatched) cache.stage?.invalidateOverview();
       if (astrolabeOpen) updateRingButtons();
       this.applyTreeSearch();
+      refreshPassiveRouteHighlightOverlay(this.passiveTree);
       if (revealFrom) cache.astrolabe?.reveal(revealFrom, syncedBox);
       cache.astrolabe?.sync(ringRot);
       if (astrolabeOpen && !astrolabeWhy) cache.astrolabe?.ink.warm();
@@ -10341,6 +10592,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     }
 
     // Release any reference to an outgoing SVG before replacing innerHTML so GC can collect it immediately.
+    this.cancelPendingTreePrewarm();
+    cache?.stage?.destroy();
     cache?.astrolabe?.destroy();
     this.passiveTreeDomCache = null;
     this.treeViewportInteractive = false;
@@ -10364,7 +10617,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       };
       // Z-order: inactive cluster/bridge web -> inactive skeleton -> active allocated paths on top.
       if (!layered && m.allocated.size <= 1) {
-        edgeLayers.add(staticGraph.allInactiveEdgesHtml, 0, false, undefined, undefined);
+        edgeLayers.addChunks(staticGraph.inactiveEdgeChunks);
       } else {
         for (let i = 0; i < staticGraph.stdEdges.length; i++) {
           const e = staticGraph.stdEdges[i];
@@ -10422,8 +10675,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.treeRealm, m, adjacency, refundMode, refundableSet, nodeStateKeys,
     );
     const tracksHtml = astrolabeOpen ? astrolabeTracks() : '';
-    const edgesHtml = `${tracksHtml}<g data-vocation-edges>${vocEdgesHtml}</g>${edgeLayers.html()}<g data-vocation-gates>${vocGatesHtml}</g>`;
-    const nodesHtml = `${nodeLayers.html()}<g data-vocation-nodes>${vocNodesHtml}</g>`;
+    const slicePrewarm = prewarm && !DEV.passiveTreeEditor && typeof requestAnimationFrame === 'function';
+    const inlineSvgBody = slicePrewarm
+      ? ''
+      : `${tracksHtml}<g data-vocation-edges>${vocEdgesHtml}</g>${edgeLayers.html()}<g data-vocation-gates>${vocGatesHtml}</g>${nodeLayers.html()}<g data-vocation-nodes>${vocNodesHtml}</g>`;
 
     const realmTabs = realms.length > 1 ? `<div class="realm-tabs">${realms.map(r => `
       <button class="realm-tab ${r.id === this.treeRealm ? 'active' : ''}" data-realm="${r.id}"
@@ -10453,7 +10708,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
           <span data-tree-status>${statusText}</span>
         </div>
       </div>
-      <div class="tree-viewport" style="aspect-ratio:${this.treeBox.w} / ${this.treeBox.h}"><canvas class="tree-panzoom-backdrop" aria-hidden="true"></canvas><svg viewBox="${viewBox}" id="tree-svg" style="cursor:var(--cursor-grab, grab);touch-action:none;--passive-hover-brightness:${PASSIVE_TREE_ROUTE_CFG.hoverBrightness};--passive-hover-duration:${PASSIVE_TREE_ROUTE_CFG.hoverDurationMs}ms">${passiveTreeArtSvg(passiveTreeArtContext, PASSIVE_NODES[classStartNode(m.classDef.id)], this.treeRealm, !!DEV.passiveTreeEditor)}${edgesHtml}${nodesHtml}</svg><div class="tree-pan-shield" aria-hidden="true"></div></div>`;
+      <div class="tree-viewport" style="aspect-ratio:${this.treeBox.w} / ${this.treeBox.h}"><canvas class="tree-panzoom-backdrop" aria-hidden="true"></canvas><svg viewBox="${viewBox}" id="tree-svg" style="cursor:var(--cursor-grab, grab);touch-action:none;--passive-hover-brightness:${PASSIVE_TREE_ROUTE_CFG.hoverBrightness};--passive-hover-duration:${PASSIVE_TREE_ROUTE_CFG.hoverDurationMs}ms">${passiveTreeArtSvg(passiveTreeArtContext, PASSIVE_NODES[classStartNode(m.classDef.id)], this.treeRealm, !!DEV.passiveTreeEditor)}${inlineSvgBody}</svg><svg viewBox="${viewBox}" id="tree-hover-svg" class="tree-hover-overlay" style="--passive-hover-brightness:${PASSIVE_TREE_ROUTE_CFG.hoverBrightness};--passive-hover-duration:${PASSIVE_TREE_ROUTE_CFG.hoverDurationMs}ms" aria-hidden="true"></svg><div class="tree-pan-shield" aria-hidden="true"></div></div>`;
     decorateInventoryPanel(this.passiveTree);
     this.passiveTree.querySelector('[data-tree-window]')?.addEventListener('click', () => {
       const owner = this.panelSeat(this.passiveTree).id;
@@ -10525,7 +10780,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       const nodeMap = new Map<string, { stateKey: string; g: Element | null; circle: SVGCircleElement; node: PassiveNode }>();
       let firstNodeEl: Element | null = null;
 
-      const indexGroupChildren = (host: Element, inSeam: boolean): void => {
+      const indexGroupChildren = (host: Element, inSeam: boolean, topLevelOfSvg: boolean): void => {
         for (let el = host.firstElementChild; el; el = el.nextElementSibling) {
           if (el.classList.contains('passive-tree-route')) {
             const g = el as SVGGElement;
@@ -10539,14 +10794,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             baseSearchEdges.push(g);
             if (inSeam) seams.push({ baseA: a, baseB: b, route: entry });
           } else if (el.classList.contains('passive-node-visual')) {
-            if (!firstNodeEl && host === svg) firstNodeEl = el;
+            if (!firstNodeEl && topLevelOfSvg) firstNodeEl = el;
             const circle = el.firstElementChild as SVGCircleElement | null;
             const nid = circle?.dataset.node;
             const node = nid ? PASSIVE_NODES[nid] : undefined;
             if (!circle || !nid || !node || node.vocation !== undefined) continue;
             nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: el, circle, node });
           } else if (el.classList.contains('tree-node')) {
-            if (!firstNodeEl && host === svg) firstNodeEl = el;
+            if (!firstNodeEl && topLevelOfSvg) firstNodeEl = el;
             const circle = el as SVGCircleElement;
             const nid = circle.dataset.node;
             const node = nid ? PASSIVE_NODES[nid] : undefined;
@@ -10554,7 +10809,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: null, circle, node });
           } else if (el.tagName === 'line' && el.hasAttribute('data-a') && el.hasAttribute('data-b')) {
             baseSearchEdges.push(el as SVGElement);
-          } else if (host === svg && el.hasAttribute('data-vocation-nodes') && !firstNodeEl) {
+          } else if (topLevelOfSvg && el.hasAttribute('data-vocation-nodes') && !firstNodeEl) {
             firstNodeEl = el;
           } else if (
             el.tagName === 'g' &&
@@ -10564,50 +10819,116 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             !el.hasAttribute('data-vocation-nodes') &&
             !el.hasAttribute('data-star-track')
           ) {
-            indexGroupChildren(el, inSeam || el.hasAttribute('data-star-seam'));
+            indexGroupChildren(el, inSeam || el.hasAttribute('data-star-seam'), false);
           }
         }
       };
-      indexGroupChildren(svg, false);
 
-      const { vocationEdges, vocationGates } = this.indexVocationElements(svg, m, nodeStateKeys, nodeMap);
-      const searchEdges = vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges;
-      const highlightNodeById = new Map<string, Element>();
-      const allCircles: SVGCircleElement[] = [];
-      for (const [nid, entry] of nodeMap) {
-        highlightNodeById.set(nid, entry.circle);
-        allCircles.push(entry.circle);
-      }
-      seedPassiveRouteHighlights(svg, searchEdges, highlightNodeById);
-      seedTreeProximityCircles(svg, '.tree-node', allCircles, layered);
+      const finalizeMountedSvg = (immediateLock: boolean): void => {
+        if (!firstNodeEl) {
+          firstNodeEl = svg.querySelector(':scope > [data-vocation-gates]')?.nextElementSibling ?? null;
+        }
+        const { vocationEdges, vocationGates } = this.indexVocationElements(svg, m, nodeStateKeys, nodeMap);
+        const searchEdges = vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges;
+        const highlightNodeById = new Map<string, Element>();
+        const allCircles: SVGCircleElement[] = [];
+        for (const [nid, entry] of nodeMap) {
+          highlightNodeById.set(nid, entry.circle);
+          allCircles.push(entry.circle);
+        }
+        seedPassiveRouteHighlights(svg, searchEdges, highlightNodeById);
+        seedTreeProximityCircles(svg, '.tree-node', allCircles, layered);
 
-      const viewportEl = svg.parentElement as HTMLElement | null;
-      const backdropEl = viewportEl?.querySelector<HTMLCanvasElement>(':scope > .tree-panzoom-backdrop') ?? null;
-      const stage = viewportEl ? new TreeViewportStage(viewportEl, svg, backdropEl, viewBoxRect) : undefined;
+        const viewportEl = svg.parentElement as HTMLElement | null;
+        const backdropEl = viewportEl?.querySelector<HTMLCanvasElement>(':scope > .tree-panzoom-backdrop') ?? null;
+        const stage = viewportEl ? new TreeViewportStage(viewportEl, svg, backdropEl, viewBoxRect) : undefined;
 
-      this.passiveTreeDomCache = {
-        key: structKey,
-        artStamp: this.passiveTreeArtStamp,
-        vocationsKey,
-        layered,
-        svg,
-        owner: seat, rotation: ringRot, seams,
-        stage,
-        astrolabe: layered ? new PassiveAstrolabe(svg, ringRot) : undefined,
-        firstNodeEl,
-        nodes: nodeMap,
-        routes: routeMap,
-        vocationEdges,
-        vocationGates,
-        baseSearchEdges,
-        searchEdges,
-      };
-      this.applyTreeSearch();
-      if (astrolabeOpen && !astrolabeWhy) this.passiveTreeDomCache.astrolabe?.ink.warm();
-      if (ringRot.middle || ringRot.outer) {
-        this.syncAstrolabeRoutes(this.passiveTreeDomCache, ringRot);
-        this.patchPassiveRouteStates(this.passiveTreeDomCache, m.allocated);
+        this.passiveTreeDomCache = {
+          key: structKey,
+          artStamp: this.passiveTreeArtStamp,
+          vocationsKey,
+          layered,
+          svg,
+          owner: seat, rotation: ringRot, seams,
+          stage,
+          astrolabe: layered ? new PassiveAstrolabe(svg, ringRot) : undefined,
+          firstNodeEl,
+          nodes: nodeMap,
+          routes: routeMap,
+          vocationEdges,
+          vocationGates,
+          baseSearchEdges,
+          searchEdges,
+        };
         this.applyTreeSearch();
+        if (astrolabeOpen && !astrolabeWhy) {
+          this.passiveTreeDomCache.astrolabe?.ink.warm();
+        }
+        if (ringRot.middle || ringRot.outer) {
+          this.syncAstrolabeRoutes(this.passiveTreeDomCache, ringRot);
+          this.patchPassiveRouteStates(this.passiveTreeDomCache, m.allocated);
+          this.applyTreeSearch();
+        }
+      };
+
+      if (slicePrewarm) {
+        const stagingSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const directStaging = (): Element => stagingSvg;
+        const slices: (AstrolabeMountSlice & { index: boolean })[] = [];
+        if (tracksHtml) slices.push({ ensureParent: directStaging, html: tracksHtml, inSeam: false, index: false });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-edges>${vocEdgesHtml}</g>`, inSeam: false, index: false });
+        for (const s of edgeLayers.mountPlan(stagingSvg)) slices.push({ ...s, index: true });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-gates>${vocGatesHtml}</g>`, inSeam: false, index: false });
+        for (const s of nodeLayers.mountPlan(stagingSvg)) slices.push({ ...s, index: true });
+        slices.push({ ensureParent: directStaging, html: `<g data-vocation-nodes>${vocNodesHtml}</g>`, inSeam: false, index: false });
+
+        const parserWrap = document.createElement('div');
+        const consume = (slice: AstrolabeMountSlice & { index: boolean }): void => {
+          const targetParent = slice.ensureParent();
+          if (!slice.html) return;
+          parserWrap.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${slice.html}</svg>`;
+          const parsedSvg = parserWrap.firstElementChild as SVGSVGElement | null;
+          if (!parsedSvg) return;
+          if (slice.index) indexGroupChildren(parsedSvg, slice.inSeam, targetParent === stagingSvg);
+          const frag = document.createDocumentFragment();
+          frag.append(...parsedSvg.childNodes);
+          targetParent.appendChild(frag);
+        };
+
+        this.pendingTreePrewarmSvg = svg;
+        this.pendingTreePrewarmSlices = slices;
+        this.pendingTreePrewarmCursor = 0;
+        this.pendingTreePrewarmConsume = consume;
+        this.pendingTreePrewarmFinalize = (immediateLock: boolean) => {
+          const frag = document.createDocumentFragment();
+          frag.append(...stagingSvg.childNodes);
+          svg.appendChild(frag);
+          finalizeMountedSvg(immediateLock);
+        };
+
+        const stepPrewarm = (): void => {
+          this.pendingTreePrewarmTimer = 0;
+          if (this.pendingTreePrewarmSvg !== svg || !svg.isConnected) {
+            this.cancelPendingTreePrewarm();
+            return;
+          }
+          if (this.pendingTreePrewarmCursor < this.pendingTreePrewarmSlices.length) {
+            const t0 = performance.now();
+            while (this.pendingTreePrewarmCursor < this.pendingTreePrewarmSlices.length) {
+              consume(this.pendingTreePrewarmSlices[this.pendingTreePrewarmCursor++]);
+              if (performance.now() - t0 >= 4.0) break;
+            }
+            this.pendingTreePrewarmTimer = window.setTimeout(stepPrewarm, 8);
+            return;
+          }
+          const finalize = this.pendingTreePrewarmFinalize;
+          this.cancelPendingTreePrewarm();
+          finalize?.(false);
+        };
+        this.pendingTreePrewarmTimer = window.setTimeout(stepPrewarm, 8);
+      } else {
+        indexGroupChildren(svg, false, true);
+        finalizeMountedSvg(true);
       }
     } else {
       this.passiveTree.classList.remove('tree-warm');
@@ -10619,8 +10940,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // pan and the editor's node-drag are disjoint by construction: pans
     // ignore '.tree-node' targets, node-drags start only on them.
     this.wireTreeControls();
-    if (prewarm) void this.passiveTree.offsetWidth;
-    else if (!DEV.passiveTreeEditor) this.artsEngraving.drawPassives(seat);
+    if (!prewarm && !DEV.passiveTreeEditor) this.artsEngraving.drawPassives(seat);
     // Let the DEV passive-tree editor re-attach its handlers to the new SVG.
     this.onTreeRender?.();
   }
@@ -10748,14 +11068,17 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         this.treeResizeRaf = requestAnimationFrame(() => {
           this.treeResizeRaf = 0;
           const current = this.observedTreeSvg;
-          if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
+          if (!current || !this.treeOpen || (!this.treeFullWindow && !this.folioDrawn(this.passiveTree))) return;
           const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
           cache?.stage?.invalidateViewportSize();
           const rect = this.treeViewBoxRect();
           const box = this.formatTreeViewBox(rect);
           if (box !== current.getAttribute('viewBox') || current.style.transform !== '') {
             if (cache?.stage) cache.stage.commitViewBox(rect, box);
-            else current.setAttribute('viewBox', box);
+            else {
+              current.setAttribute('viewBox', box);
+              current.parentElement?.querySelector(':scope > #tree-hover-svg')?.setAttribute('viewBox', box);
+            }
             this.closeChoicePopup();
             hideTooltip();
           }
@@ -10768,7 +11091,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       const box = this.formatTreeViewBox(rect);
       const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
       if (cache?.stage) cache.stage.commitViewBox(rect, box);
-      else svg.setAttribute('viewBox', box);
+      else {
+        svg.setAttribute('viewBox', box);
+        svg.parentElement?.querySelector(':scope > #tree-hover-svg')?.setAttribute('viewBox', box);
+      }
       return box;
     }
     return null;
@@ -10864,6 +11190,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         cache.stage.commitViewBox(rect, boxStr);
       } else {
         svg.setAttribute('viewBox', boxStr);
+        svg.parentElement?.querySelector(':scope > #tree-hover-svg')?.setAttribute('viewBox', boxStr);
       }
       const nextZoomTxt = `${Math.round(this.treeZoom * 100)}%`;
       if (lbl && lbl.textContent !== nextZoomTxt) lbl.textContent = nextZoomTxt;
@@ -10958,8 +11285,9 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   } | null = null;
   private passiveNodeTipCache: {
     stamp: string;
+    adjacency: ReturnType<typeof rotatedPassiveAdjacency> | null;
     entries: Map<string, TooltipContent | null>;
-  } = { stamp: '', entries: new Map() };
+  } = { stamp: '', adjacency: null, entries: new Map() };
 
   private passiveHoverKeyMemo: {
     seatId: string;
@@ -11352,6 +11680,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       const stateStamp = `${this.passiveHoverStateKey(seat, m, ringRot)}|${this.treeRealm}|${this.treeRefundMode ? 1 : 0}|${m.passivePoints}|${m.vocationPoints}|${hero.level}:${hero.sheet.revision}:${m.knownSkills.size}|${realmPtsSig}`;
       if (this.passiveNodeTipCache.stamp !== stateStamp) {
         this.passiveNodeTipCache.stamp = stateStamp;
+        this.passiveNodeTipCache.adjacency = rotatedPassiveAdjacency(ringRot);
         this.passiveNodeTipCache.entries.clear();
       }
       const rOpen = realmOpen(realmOf(node), world.ledger) ? 1 : 0;
@@ -11370,7 +11699,9 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         if (!needsAltUpgrade) return cached;
       }
     }
-    const adjacency = rotatedPassiveAdjacency(ringRot);
+    const adjacency = (!DEV.passiveTreeEditor && this.passiveNodeTipCache.adjacency)
+      ? this.passiveNodeTipCache.adjacency
+      : rotatedPassiveAdjacency(ringRot);
     const KIND_LABELS: Record<PassiveNode['kind'], string> = {
       start: 'class start', small: 'passive', notable: 'notable',
       keystone: 'keystone', attr: 'attribute', vocation: 'vocation',
@@ -13454,16 +13785,35 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     return this.mapDragging || this.mapWashDragging || uiPressHeld(this.worldMap);
   }
 
+  private mapGraphCache: {
+    world: World;
+    key: string;
+    edgesAndStubs: string;
+    nodes: string;
+    cards: string;
+    veilClip: string;
+    shown: ZoneDef[];
+    known: ZoneDef[];
+    visibleSet: Set<string>;
+  } | null = null;
+  private mapMarkersByZone = new Map<string, ReturnType<typeof collectMarkers>>();
+  private mapMarkersSynced = false;
+
   /** State signature for LiveRefreshGuard's 0.5s periodic map/journal poll. */
   mapLiveSignature(world: World): string {
     const s = this.getSettings();
     let layersOff = '';
     for (const id of this.mapLayersOff) layersOff += id + ',';
-    const log = world.questLog();
-    let quests = `${log.active.length}/${log.completed.length}:`;
-    for (let i = 0; i < log.active.length; i++) {
-      const q = log.active[i];
-      quests += `${q.id}:${q.standing}:${q.line}:${q.ask ?? ''}:${q.target ?? ''};`;
+    let quests = '';
+    if (this.mapTab === 'quests') {
+      const log = world.questLog();
+      quests = `${log.active.length}/${log.completed.length}:`;
+      for (let i = 0; i < log.active.length; i++) {
+        const q = log.active[i];
+        quests += `${q.id}:${q.standing}:${q.line}:${q.ask ?? ''}:${q.target ?? ''};`;
+      }
+    } else {
+      quests = `${world.completedQuests.size}:${world.bountyHands?.length ?? 0}`;
     }
     return [
       this.mapTab,
@@ -13524,7 +13874,53 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // THE KNOWLEDGE LAW's one read for the chart (World.visible: walked, beside
     // walked ground, surveyed, told, heard of) — or THE DEV LENS, which sees all.
     const lens = MAP_LENS;
-    const visibleSet = new Set<string>();
+    const labelMode = this.getSettings().mapLabels;
+    let graphHash = 0x811c9dc5;
+    for (let zi = 0; zi < zones.length; zi++) {
+      const z = zones[zi];
+      graphHash ^= (Math.round(z.map.x * 4) << 12) ^ Math.round(z.map.y * 4);
+      graphHash = Math.imul(graphHash, 0x01000193);
+      graphHash ^= (z.veiled ? 17 : 3) ^ (z.exits.length << 4) ^ ((z.searoutes?.length ?? 0) << 10) ^ ((z.underways?.length ?? 0) << 15);
+      graphHash = Math.imul(graphHash, 0x01000193);
+      if (z.harborhold) {
+        graphHash ^= z.harborhold.state.charCodeAt(0) ^ (z.harborhold.prosperity << 8);
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+      if (z.complex?.bountyPassage) {
+        graphHash ^= z.complex.bountyPassage.opened ? 97 : 41;
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+      for (let ei = 0; ei < z.exits.length; ei++) {
+        const e = z.exits[ei];
+        const locked = e.lock ? (world.sim.holdfastField?.isLocked(z.id, e.lock) ? 1 : 0) : 0;
+        graphHash ^= (e.to.length << 2) ^ locked ^ (e.to.charCodeAt(0) || 0);
+        graphHash = Math.imul(graphHash, 0x01000193);
+      }
+    }
+    const graphCacheKey = `${dim}|${painted ? 1 : 0}|${labelMode}|${lens.omniscient ? 1 : 0}|${world.zone.id}|${this.pinnedZone ?? ''}|${zones.length}|${visited.size}|${world.surveyed.size}|${world.discoveredWaypoints.size}|${world.completedObjectives.size}|${graphHash >>> 0}`;
+
+    let visibleSet: Set<string>;
+    let edgesAndStubs = '';
+    let nodes = '';
+    let cards = '';
+    let veilClip = '';
+    let shown: ZoneDef[];
+    let known: ZoneDef[];
+    const graphHit = this.mapGraphCache !== null
+      && this.mapGraphCache.world === world
+      && this.mapGraphCache.key === graphCacheKey;
+
+    if (graphHit) {
+      const g = this.mapGraphCache!;
+      visibleSet = g.visibleSet;
+      edgesAndStubs = g.edgesAndStubs;
+      nodes = g.nodes;
+      cards = g.cards;
+      veilClip = g.veilClip;
+      shown = g.shown;
+      known = g.known;
+    } else {
+    visibleSet = new Set<string>();
     for (const z of zones) {
       if (lens.omniscient || world.visible(z)) visibleSet.add(z.id);
     }
@@ -13593,10 +13989,44 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
           : (BIOMES[z.biome ?? '']?.enclave && !BIOMES[b.biome ?? '']?.enclave)
             ? BIOMES[z.biome ?? '']?.enclave : undefined;
         const enAccent = enGate ? boundaryGateOf(enGate.gate)?.accent : undefined;
+        const revEx = b.exits.find(x => x.to === z.id);
+        const holdfastLocked = !!(e.lock && world.sim.holdfastField?.isLocked(z.id, e.lock))
+          || !!(revEx?.lock && world.sim.holdfastField?.isLocked(b.id, revEx.lock));
+        const holdfastEdge = holdfastLocked || !!z.pocket || !!b.pocket;
+        const bpOnZ = z.complex?.bountyPassage?.to === b.id ? z.complex.bountyPassage : undefined;
+        const bpOnB = b.complex?.bountyPassage?.to === z.id ? b.complex.bountyPassage : undefined;
+        const bp = bpOnZ ?? bpOnB;
+        const bpLocked = !!bp && !bp.opened;
+        const harborLocked = (e.lock === 'harborhold' && !!z.harborhold && z.harborhold.state !== 'open')
+          || (revEx?.lock === 'harborhold' && !!b.harborhold && b.harborhold.state !== 'open');
+        const roadBarred = holdfastLocked || bpLocked || harborLocked;
+        const roadUnbarredGate = !roadBarred && (holdfastEdge || !!bp);
+        const roadStroke = roadBarred && known
+          ? '#c4863c'
+          : (enAccent && known ? enAccent : known ? '#5a5a72' : '#2c2c3a');
         if (painted) edges += `<line x1="${za.x}" y1="${za.y}" x2="${bb.x}" y2="${bb.y}" stroke="#0b0b12" stroke-width="4.4" stroke-opacity="0.5"/>`;
         edges += `<line x1="${za.x}" y1="${za.y}" x2="${bb.x}" y2="${bb.y}"
-          stroke="${enAccent && known ? enAccent : known ? '#5a5a72' : '#2c2c3a'}" stroke-width="${enAccent && known ? 2.6 : 2}"
-          ${known ? '' : 'stroke-dasharray="4 5"'}${enAccent && known ? ' stroke-opacity="0.75"' : ''}/>`;
+          stroke="${roadStroke}" stroke-width="${(enAccent || roadBarred) && known ? 2.6 : 2}"
+          ${known ? (roadBarred ? 'stroke-dasharray="5 3"' : '') : 'stroke-dasharray="4 5"'}${enAccent && known && !roadBarred ? ' stroke-opacity="0.75"' : ''}/>`;
+        if (known && (roadBarred || roadUnbarredGate)) {
+          const mx = ((za.x + bb.x) * 0.5).toFixed(1);
+          const my = ((za.y + bb.y) * 0.5).toFixed(1);
+          const mxN = (za.x + bb.x) * 0.5;
+          const myN = (za.y + bb.y) * 0.5;
+          if (roadBarred) {
+            edges += `<g class="map-gate-badge" data-gate="barred" pointer-events="none">`
+              + `<circle cx="${mx}" cy="${my}" r="5.6" fill="#141118" stroke="#e29b46" stroke-width="1.4"/>`
+              + `<line x1="${(mxN - 2.3).toFixed(1)}" y1="${(myN - 2.8).toFixed(1)}" x2="${(mxN - 2.3).toFixed(1)}" y2="${(myN + 2.8).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${mx}" y1="${(myN - 3.1).toFixed(1)}" x2="${mx}" y2="${(myN + 3.1).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${(mxN + 2.3).toFixed(1)}" y1="${(myN - 2.8).toFixed(1)}" x2="${(mxN + 2.3).toFixed(1)}" y2="${(myN + 2.8).toFixed(1)}" stroke="#f0b868" stroke-width="1.1"/>`
+              + `<line x1="${(mxN - 3.2).toFixed(1)}" y1="${my}" x2="${(mxN + 3.2).toFixed(1)}" y2="${my}" stroke="#e29b46" stroke-width="1.1"/></g>`;
+          } else {
+            edges += `<g class="map-gate-badge" data-gate="open" pointer-events="none" opacity="0.82">`
+              + `<circle cx="${mx}" cy="${my}" r="5.0" fill="#111816" stroke="#6ec89b" stroke-width="1.2"/>`
+              + `<line x1="${(mxN - 2.5).toFixed(1)}" y1="${(myN - 2.4).toFixed(1)}" x2="${(mxN - 2.5).toFixed(1)}" y2="${(myN + 2.4).toFixed(1)}" stroke="#8fe0b6" stroke-width="1.2"/>`
+              + `<line x1="${(mxN + 2.5).toFixed(1)}" y1="${(myN - 2.4).toFixed(1)}" x2="${(mxN + 2.5).toFixed(1)}" y2="${(myN + 2.4).toFixed(1)}" stroke="#8fe0b6" stroke-width="1.2"/></g>`;
+          }
+        }
       }
       // SEA LANES: crossings you have sailed (searoutes, recorded on landing)
       // — a dashed blue arc over the water, the naval half of the road graph.
@@ -13649,9 +14079,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // Settings.mapLabels mode ('hover' = rise under the cursor; 'always' = the
     // classic full chart) — except pinLabel kinds (data/zoneKinds.ts — towns),
     // the pinned zone, and the zone you stand in, whose cards stay FIXED on.
-    const labelMode = this.getSettings().mapLabels;
-    let nodes = '';
-    let cards = '';
     for (const z of zones) {
       if (!seen(z)) continue; // THE KNOWLEDGE LAW (World.visible) — or the dev lens
       const known = visited.has(z.id);
@@ -13759,6 +14186,30 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         ${showSub ? `<text x="${z.map.x}" y="${z.map.y + 38}" text-anchor="middle"
           font-size="9" fill="${kd ? kd.labelColor ?? '#8a8678' : bi ? bi.mapColor : '#8a8678'}">${esc(sub)}</text>` : ''}</g>`;
     }
+    edgesAndStubs = edges + stubs;
+    shown = zones.filter(z => visibleSet.has(z.id));
+    known = zones.filter(z => visited.has(z.id) && (z.dimension ?? 'surface') === dim);
+    const veilR = ATLAS_CFG.reveal.radius + ATLAS_CFG.reveal.feather;
+    veilClip = '';
+    if (!lens.omniscient) {
+      for (const z of shown) {
+        veilClip += `<circle cx="${z.map.x}" cy="${z.map.y}" r="${veilR}"/>`;
+        for (const b of z.berths ?? []) veilClip += `<circle cx="${b.x}" cy="${b.y}" r="${veilR}"/>`;
+      }
+    }
+    this.mapGraphCache = {
+      world,
+      key: graphCacheKey,
+      edgesAndStubs,
+      nodes,
+      cards,
+      veilClip,
+      shown,
+      known,
+      visibleSet,
+    };
+    }
+    const seen = (z: ZoneDef): boolean => visibleSet.has(z.id);
 
     // World-sim overlays: drifting weather fronts and faction territory.
     // Washes sit under the roads/nodes; contest badges ride on top. Territory
@@ -13766,7 +14217,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // SURFACE ONLY: the world-sim doesn't govern other dimensions (hell zones
     // never seed it — see chartFrontier), so its fronts/territory/biome wash
     // must not drift over the underworld tab.
-    const known = zones.filter(z => visited.has(z.id) && (z.dimension ?? 'surface') === dim);
     const hiddenLayers = new Set(this.mapLayersOff);
     if (painted) hiddenLayers.add('biomefield');
     const allLayers = world.sim.mapLayers(known, dim, hiddenLayers);
@@ -13848,7 +14298,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // through the ZONE PANE's marker fold (world/zoneInfo.ts) — never a
     // native tooltip fighting the hover card.
     this.mapBearings = [];
+    this.mapMarkersByZone.clear();
+    this.mapMarkersSynced = true;
     for (const m of collectMarkers(world)) {
+      if (m.zoneId) {
+        let bucket = this.mapMarkersByZone.get(m.zoneId);
+        if (!bucket) { bucket = []; this.mapMarkersByZone.set(m.zoneId, bucket); }
+        bucket.push(m);
+      }
       const node = m.zoneId ? world.zoneMap[m.zoneId] : undefined;
       if ((node?.dimension ?? m.dimension ?? 'surface') !== dim) continue;
       if (m.fog === 'charted' && (!node || !visited.has(node.id))) continue;
@@ -13857,7 +14314,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.mapBearings.push({ marker: m, ...at, unknown: !lens.omniscient && (node ? !seen(node) : !m.knownPosition) });
     }
 
-    const shown = zones.filter(z => seen(z));
     const home = zones.find(z => visited.has(z.id))?.map ?? { x: 0, y: 0 };
     const nextBox = explorationMapBounds(zones, visited, world.surveyed, home, lens.omniscient);
     if (lens.omniscient) for (const l of layers) for (const p of l.extent) {
@@ -13872,17 +14328,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     } else this.mapPan = { x: 0, y: 0 };
     this.mapBox = nextBox;
     this.mapBoxDimension = dim;
-    // THE VEIL CLIP: every overlay wash (weather, territory, the classic biome
-    // wash) is clipped to the known envelope — the same discs the painter's
-    // veil uses — unless the dev lens is omniscient.
-    const veilR = ATLAS_CFG.reveal.radius + ATLAS_CFG.reveal.feather;
-    let veilClip = '';
-    if (!lens.omniscient) {
-      for (const z of shown) {
-        veilClip += `<circle cx="${z.map.x}" cy="${z.map.y}" r="${veilR}"/>`;
-        for (const b of z.berths ?? []) veilClip += `<circle cx="${b.x}" cy="${b.y}" r="${veilR}"/>`;
-      }
-    }
 
     // Preserve side-box scroll when its live contents change.
     const prevAsideScroll = this.worldMap.querySelector<HTMLElement>('#map-aside')?.scrollTop ?? 0;
@@ -13929,15 +14374,21 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     if (section('map-chips', this.mapLayerChipsHtml(chipLayers, painted ? ATLAS_LAYER_CHIPS : []))) {
       this.wireMapTabs(this.worldMap.querySelector('#map-chips')!);
     }
-    section('map-veil-clip', veilClip);
-    const under = this.worldMap.querySelector('#map-under')!;
-    if (veilClip) under.setAttribute('clip-path', 'url(#map-veil-clip)');
-    else under.removeAttribute('clip-path');
+    if (rebuilt || !graphHit) {
+      section('map-veil-clip', veilClip);
+      const under = this.worldMap.querySelector('#map-under')!;
+      if (veilClip) under.setAttribute('clip-path', 'url(#map-veil-clip)');
+      else under.removeAttribute('clip-path');
+    }
     section('map-under', ocean + simUnder);
-    section('map-links', edges + stubs);
+    if (rebuilt || !graphHit) {
+      section('map-links', edgesAndStubs);
+    }
     section('map-over', simOver);
-    section('map-cards', cards);
-    section('map-nodes', nodes);
+    if (rebuilt || !graphHit) {
+      section('map-cards', cards);
+      section('map-nodes', nodes);
+    }
     this.syncMapLive(world, prevAsideScroll);
     if (rebuilt) this.wireMapControls();
   }
@@ -14422,7 +14873,11 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       + `<div class="zi-hint">${zoneId === world.zone.id ? 'you are here' : pinned ? 'pinned' : scouted ? 'scouted from afar, unwalked' : 'hovering'}</div>`
       + (chips.length ? `<div class="zi-chips">${chips.join('')}</div>` : '');
 
-    const entries = zoneInfoFor(world, zoneId);
+    const entries = zoneInfoFor(
+      world,
+      zoneId,
+      this.mapMarkersSynced ? (this.mapMarkersByZone.get(zoneId) ?? []) : undefined,
+    );
     if (entries.length === 0) {
       const msg = charted ? 'Nothing of note here.'
         : scouted ? 'Scouted from afar; walk its ground to learn more.'
@@ -14473,7 +14928,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const view = mapViewport(this.mapBox, this.mapZoom, this.mapPan);
     const world = this.getWorld();
     const origin = (world.zone.dimension ?? 'surface') === this.mapDimension
-      ? world.zone.map : { x: view.cx, y: view.cy };
+      ? world.zone.map
+      : { x: view.cx, y: view.cy };
     this.setPanelHtml(layer, mapBearingsSvg(this.mapBearings, view, origin));
   }
 
@@ -15017,6 +15473,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
 
   hideEscapeMenu(): void {
     if (this.saveExitPending) return;
+    this.closeWardrobeView();
     this.closeCodexView();
     this.escapeMenuOpen = false;
     this.escRefresh = null;
@@ -16010,6 +16467,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     if (this.treeFullWindow) this.closeTree();
     this.vaultPressCleanup?.();
     this.memoryReveal.close();
+    this.closeWardrobeView();
     this.closeCodexView();
     this.conversation?.reset(); this.conversationSpeakerId = null;
     this.closeInventory();
@@ -16025,6 +16483,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     this.oracleMenu.classList.add('hidden');
     this.vendorOpen = false;
     this.scrapMode = false;
+    if (this.vendorTicker !== null) { window.clearInterval(this.vendorTicker); this.vendorTicker = null; }
     this.vendorMenu.classList.add('hidden');
     this.applyBreakChrome(); // sheds the ⚒/⚙ from bench, counter AND bag together
     this.boroughOpen = false;
@@ -16032,11 +16491,20 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     this.boroughMenu.classList.add('hidden');
     delete this.boroughMenu.dataset.drop;
     this.bountiesOpen = false;
+    this.bountyPendingTake = null;
+    this.bountyGestureActive = false;
+    this.flushBountyPoses();
+    if (this.bountyBoardResizeObs) {
+      this.bountyBoardResizeObs.disconnect();
+      this.bountyBoardResizeObs = null;
+    }
+    if (this.bountyTicker !== null) { window.clearInterval(this.bountyTicker); this.bountyTicker = null; }
     this.bountyMenu.classList.add('hidden');
     this.closeChoicePopup();
     this.closeTreePopup();
     this.closeMemorySellPrompt();
     this.mapOpen = false;
+    if (this.chartTimer) { window.clearTimeout(this.chartTimer); this.chartTimer = 0; }
     this.caravanOpen = false;
     this.mercOpen = false;
     this.mercMenu.classList.add('hidden');

@@ -244,14 +244,18 @@ export function saveWorkshop(): void {
 
 /** Boot (sync): localStorage mirror → registries. Call BEFORE validateContent()
  *  so workshop defs ride the same one boot lint as shipped content. */
-export function loadWorkshopSync(): void {
+export function loadWorkshopSync(): boolean {
   let raw: string | null = null;
-  try { raw = window.localStorage.getItem(KEY); } catch { return; }
-  if (!raw) return;
+  try { raw = window.localStorage.getItem(KEY); } catch { return false; }
+  if (!raw) return false;
   try {
     const data = parseWorkshopSave(JSON.parse(raw));
-    if (data) graftAll(data);
+    if (data) {
+      graftAll(data);
+      return Object.keys(data.entities).length > 0 || Object.keys(data.glyphParts).length > 0 || Object.keys(data.doodads).length > 0;
+    }
   } catch { /* corrupt mirror — the disk reconcile may still restore */ }
+  return false;
 }
 
 /** Boot (async): the disk file is the cross-session authority — when it

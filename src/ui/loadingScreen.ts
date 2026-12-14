@@ -33,6 +33,7 @@ export class LoadingScreen {
   private request = 0;
   private presented: Promise<void> = Promise.resolve();
   private closeTimer?: ReturnType<typeof setTimeout>;
+  private sampleTimer?: ReturnType<typeof setInterval>;
   private paints = new Map<number, { token: number; resolve: () => void; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private clearWorldInput: () => void) {
@@ -47,7 +48,17 @@ export class LoadingScreen {
     window.addEventListener('blur', () => this.releasedKeys.clear());
     // Warm the lightweight document at boot, before the player chooses a vessel.
     document.body.append(frame);
-    setInterval(() => { if (this.visible && this.ready && !this.fallback && !this.closing) this.send(this.command({ type: 'sample' })); }, 100);
+  }
+  private ensureSampleTimer(): void {
+    if (this.sampleTimer !== undefined) return;
+    this.sampleTimer = setInterval(() => {
+      if (this.visible && this.ready && !this.fallback && !this.closing) this.send(this.command({ type: 'sample' }));
+    }, 100);
+  }
+  private stopSampleTimer(): void {
+    if (this.sampleTimer === undefined) return;
+    clearInterval(this.sampleTimer);
+    this.sampleTimer = undefined;
   }
   get active(): boolean { return this.visible; }
   get padQuarantined(): boolean {
@@ -75,6 +86,7 @@ export class LoadingScreen {
     this.settlePaints(); clearTimeout(this.closeTimer);
     const token = ++this.token;
     this.visible = true; this.closing = false; this.statusKey = ''; this.retry = undefined; this.failure = undefined;
+    this.ensureSampleTimer();
     this.cancel = options.cancel; this.latest = undefined; this.heldKeys.clear(); this.clearWorldInput();
     if (!this.fallback) { this.frame.style.display = 'block'; this.frame.focus({ preventScroll: true }); }
     // Publish the embedding frame's visibility before blocking the game. A child
@@ -126,6 +138,7 @@ export class LoadingScreen {
   }
   private hide(): void {
     clearTimeout(this.closeTimer);
+    this.stopSampleTimer();
     for (const key of this.heldKeys) this.releasedKeys.add(key);
     this.heldKeys.clear(); this.padHeld = true; this.clearWorldInput();
     this.visible = false; this.closing = false; this.cancel = this.retry = undefined; this.beginCommand = undefined;

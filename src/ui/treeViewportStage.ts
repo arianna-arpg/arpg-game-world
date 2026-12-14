@@ -202,13 +202,18 @@ const RING_DASH = [14, 14];
 const PORTRAIT_RING_DASH = [2, 9];
 const EMPTY_DASH: number[] = [];
 
+interface CachedPortraitEntry {
+  img: HTMLImageElement;
+  waiters: Set<() => void>;
+}
+
 const routePathMemo = new WeakMap<PassiveTreeRoute, Path2D>();
 const rotatedRoutePathCache = new Map<string, Path2D>();
 const silhouettePathCache = new Map<string, Path2D>();
 const inlayPathCache = new Map<string, Path2D>();
 const motifCache = new Map<string, CompiledMotif>();
 const glyphCache = new Map<string, CompiledGlyph>();
-const portraitImageCache = new Map<string, HTMLImageElement>();
+const portraitImageCache = new Map<string, CachedPortraitEntry>();
 
 let earnedCheckPath: Path2D | null = null;
 let availableCrownPath: Path2D | null = null;
@@ -216,6 +221,17 @@ let enamelSheenPath: Path2D | null = null;
 let tearFieldLut: Float32Array | null = null;
 let mistTileCanvas: HTMLCanvasElement | null = null;
 let mistTileKey = '';
+let mistTilePattern: CanvasPattern | null = null;
+let erosionPoolW = 0;
+let erosionPoolH = 0;
+let erosionHoleImg: ImageData | null = null;
+let erosionRimImg: ImageData | null = null;
+let erosionArrival = new Uint8Array(0);
+let erosionSortedIdx = new Uint32Array(0);
+const erosionCounts = new Uint32Array(256);
+const erosionOffsets = new Uint32Array(257);
+const erosionBucketMinY = new Uint16Array(256);
+const erosionBucketMaxY = new Uint16Array(256);
 let colorParseCtx: CanvasRenderingContext2D | null = null;
 const packedColorCache = new Map<string, number>();
 
@@ -302,6 +318,7 @@ function getCompiledGlyph(icon: IconSubject, symbolsMode: string): CompiledGlyph
     fillOutlineWidth: outline ? 1.9 : 0.85,
     strokes: [...strokeBuckets.values()],
   };
+  if (glyphCache.size >= 1024) glyphCache.delete(glyphCache.keys().next().value!);
   glyphCache.set(key, compiled);
   return compiled;
 }
@@ -436,7 +453,8 @@ function packColorWithAlpha(cssColor: string, alpha01: number): number {
   const d = colorParseCtx.getImageData(0, 0, 1, 1).data;
   const a = Math.max(0, Math.min(255, Math.round(alpha01 * 255)));
   const packed = ((a << 24) | (d[2] << 16) | (d[1] << 8) | d[0]) >>> 0;
-  if (packedColorCache.size < 256) packedColorCache.set(key, packed);
+  if (packedColorCache.size >= 512) packedColorCache.delete(packedColorCache.keys().next().value!);
+  packedColorCache.set(key, packed);
   return packed;
 }
 
@@ -526,6 +544,9 @@ export class TreeViewportStage {
   private settleRaf = 0;
   private holeCanvas: HTMLCanvasElement | null = null;
   private rimCanvas: HTMLCanvasElement | null = null;
+  private readonly hoverSvg: SVGSVGElement | null;
+  private readonly portraitUnsubscribers: (() => void)[] = [];
+  private destroyed = false;
 
   constructor(
     private readonly viewport: HTMLElement,
@@ -534,6 +555,38 @@ export class TreeViewportStage {
     initialViewBox: ViewBoxRect,
   ) {
     this.committed = { ...initialViewBox };
+    this.hoverSvg = viewport.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.cancelSettle();
+    for (const unsub of this.portraitUnsubscribers) unsub();
+    this.portraitUnsubscribers.length = 0;
+    this.preparedScene = null;
+    this.lastGeometry = null;
+    if (this.overviewCanvas) {
+      this.overviewCanvas.width = 0;
+      this.overviewCanvas.height = 0;
+      this.overviewCanvas = null;
+    }
+    if (this.holeCanvas) {
+      this.holeCanvas.width = 0;
+      this.holeCanvas.height = 0;
+      this.holeCanvas = null;
+    }
+    if (this.rimCanvas) {
+      this.rimCanvas.width = 0;
+      this.rimCanvas.height = 0;
+      this.rimCanvas = null;
+    }
+    if (this.backdrop) {
+      this.backdrop.style.opacity = '0';
+      this.backdrop.width = 0;
+      this.backdrop.height = 0;
+    }
+    this.backdropVisible = false;
   }
 
   captureViewportSize(): { width: number; height: number } {
@@ -575,9 +628,13 @@ export class TreeViewportStage {
   commitViewBox(box: ViewBoxRect, boxAttr: string): void {
     this.hideBackdropImmediate();
     if (this.svg.style.transform !== '') this.svg.style.transform = '';
+    if (this.hoverSvg && this.hoverSvg.style.transform !== '') this.hoverSvg.style.transform = '';
     this.committed = { x: box.x, y: box.y, w: box.w, h: box.h };
     if (this.svg.getAttribute('viewBox') !== boxAttr) {
       this.svg.setAttribute('viewBox', boxAttr);
+    }
+    if (this.hoverSvg && this.hoverSvg.getAttribute('viewBox') !== boxAttr) {
+      this.hoverSvg.setAttribute('viewBox', boxAttr);
     }
   }
 
@@ -589,9 +646,13 @@ export class TreeViewportStage {
   settleViewBox(box: ViewBoxRect, boxAttr: string): void {
     this.cancelSettle();
     if (this.svg.style.transform !== '') this.svg.style.transform = '';
+    if (this.hoverSvg && this.hoverSvg.style.transform !== '') this.hoverSvg.style.transform = '';
     this.committed = { x: box.x, y: box.y, w: box.w, h: box.h };
     if (this.svg.getAttribute('viewBox') !== boxAttr) {
       this.svg.setAttribute('viewBox', boxAttr);
+    }
+    if (this.hoverSvg && this.hoverSvg.getAttribute('viewBox') !== boxAttr) {
+      this.hoverSvg.setAttribute('viewBox', boxAttr);
     }
     const geom = this.lastGeometry;
     this.lastGeometry = null;
@@ -623,7 +684,9 @@ export class TreeViewportStage {
     const tx = ox1 - k * ox0;
     const ty = oy1 - k * oy0;
 
-    this.svg.style.transform = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    const xf = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    this.svg.style.transform = xf;
+    if (this.hoverSvg) this.hoverSvg.style.transform = xf;
 
     const leftExposed = tx > 0.5;
     const topExposed = ty > 0.5;
@@ -702,12 +765,15 @@ export class TreeViewportStage {
     }
 
     // Subtle atmospheric folio-parchment mist over newly uncovered territory
+    const prevKey = mistTileKey;
     const mistTile = ensureMistTile(surfaceColor, raisedColor);
     if (mistTile) {
-      const pattern = ctx.createPattern(mistTile, 'repeat');
-      if (pattern) {
+      if (!mistTilePattern || mistTileKey !== prevKey) {
+        mistTilePattern = ctx.createPattern(mistTile, 'repeat');
+      }
+      if (mistTilePattern) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = pattern;
+        ctx.fillStyle = mistTilePattern;
         ctx.fillRect(0, 0, W, H);
       }
     }
@@ -804,21 +870,35 @@ export class TreeViewportStage {
       return;
     }
 
-    const holeImg = holeCtx.createImageData(mw, mh);
-    const rimImg = rimCtx.createImageData(mw, mh);
+    if (!erosionHoleImg || !erosionRimImg || erosionPoolW !== mw || erosionPoolH !== mh) {
+      erosionPoolW = mw;
+      erosionPoolH = mh;
+      erosionHoleImg = holeCtx.createImageData(mw, mh);
+      erosionRimImg = rimCtx.createImageData(mw, mh);
+    }
+    const holeImg = erosionHoleImg;
+    const rimImg = erosionRimImg;
     const holeRgba = new Uint32Array(holeImg.data.buffer);
     const rimRgba = new Uint32Array(rimImg.data.buffer);
+    holeRgba.fill(0);
+    rimRgba.fill(0);
 
     const hasCore = ix1 > ix0 && iy1 > iy0;
     const maxSpan = hasCore
       ? Math.max(16, ix0, W - ix1, iy0, H - iy1)
       : Math.max(16, Math.hypot(W * 0.5, H * 0.5));
 
-    const arrival = new Uint8Array(total);
-    const counts = new Uint32Array(256);
-    const bucketMinY = new Uint16Array(256);
+    if (erosionArrival.length < total) {
+      erosionArrival = new Uint8Array(Math.max(total, 144_000));
+      erosionSortedIdx = new Uint32Array(Math.max(total, 144_000));
+    }
+    const arrival = erosionArrival;
+    const counts = erosionCounts;
+    counts.fill(0);
+    const bucketMinY = erosionBucketMinY;
     bucketMinY.fill(65535);
-    const bucketMaxY = new Uint16Array(256);
+    const bucketMaxY = erosionBucketMaxY;
+    bucketMaxY.fill(0);
     const tear = ensureTearField();
     let maxBucket = 1;
 
@@ -856,10 +936,11 @@ export class TreeViewportStage {
       }
     }
 
-    const offsets = new Uint32Array(257);
+    const offsets = erosionOffsets;
+    offsets[0] = 0;
     for (let b = 0; b < 256; b++) offsets[b + 1] = offsets[b] + counts[b];
     counts.set(offsets.subarray(0, 256));
-    const sortedIdx = new Uint32Array(total);
+    const sortedIdx = erosionSortedIdx;
     for (let i = 0; i < total; i++) sortedIdx[counts[arrival[i]]++] = i;
 
     const raisedCss = currentInterfaceTokens()['--inv-raised'] || '#132229';
@@ -959,15 +1040,33 @@ export class TreeViewportStage {
     const href = imgEl?.getAttribute('href') ?? '';
     let htmlImg: HTMLImageElement | null = null;
     if (href && typeof Image !== 'undefined') {
-      htmlImg = portraitImageCache.get(href) ?? null;
-      if (!htmlImg) {
-        htmlImg = new Image();
-        htmlImg.decoding = 'async';
-        htmlImg.src = href;
-        htmlImg.onload = () => {
-          this.invalidateOverview();
+      let entry = portraitImageCache.get(href);
+      if (!entry) {
+        const img = new Image();
+        const waiters = new Set<() => void>();
+        img.decoding = 'async';
+        img.onload = () => {
+          img.onload = null;
+          img.onerror = null;
+          const list = [...waiters];
+          waiters.clear();
+          for (const fn of list) fn();
         };
-        portraitImageCache.set(href, htmlImg);
+        img.onerror = () => {
+          img.onload = null;
+          img.onerror = null;
+          waiters.clear();
+        };
+        img.src = href;
+        entry = { img, waiters };
+        if (portraitImageCache.size >= 64) portraitImageCache.delete(portraitImageCache.keys().next().value!);
+        portraitImageCache.set(href, entry);
+      }
+      htmlImg = entry.img;
+      if (!htmlImg.complete && !this.destroyed) {
+        const onReady = () => { if (!this.destroyed) this.invalidateOverview(); };
+        entry.waiters.add(onReady);
+        this.portraitUnsubscribers.push(() => entry!.waiters.delete(onReady));
       }
     }
 
@@ -985,10 +1084,10 @@ export class TreeViewportStage {
     const haloX = +(haloCircle?.getAttribute('cx') ?? STAR_CENTER.x);
     const haloY = +(haloCircle?.getAttribute('cy') ?? STAR_CENTER.y);
     const haloR = +(haloCircle?.getAttribute('r') ?? 0);
-    const haloOpacity = +(haloCircle?.getAttribute('opacity') ?? 0);
+    const haloOpacity = +(haloCircle?.getAttribute('fill-opacity') ?? haloCircle?.getAttribute('opacity') ?? 0);
     const haloColor = haloStop?.getAttribute('stop-color') ?? '#c8a84b';
     const ringR = +(ringCircle?.getAttribute('r') ?? 0);
-    const ringOpacity = +(ringCircle?.getAttribute('opacity') ?? 0);
+    const ringOpacity = +(ringCircle?.getAttribute('stroke-opacity') ?? ringCircle?.getAttribute('opacity') ?? 0);
 
     return {
       href,

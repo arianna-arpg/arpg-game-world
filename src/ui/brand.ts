@@ -12,7 +12,7 @@ const escape = (s: string): string => s.replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 export function hollowWakeBrand(size: BrandSize = 'compact'): string {
   return `<img class="hw-brand" data-brand="${size}" src="${BRAND_PRESENTATION.logo}"
-    alt="${escape(GAME_TITLE)}" width="600" height="230"
+    alt="${escape(GAME_TITLE)}" width="600" height="230" decoding="async"
     style="--brand-width:${BRAND_PRESENTATION.widths[size]}px" draggable="false">`;
 }
 

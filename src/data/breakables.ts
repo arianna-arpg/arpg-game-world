@@ -78,6 +78,7 @@ for (const rem of REMAINS_SPECS) {
     {
       painter: 'breakableRemainsScree',
       order: rem.order ?? 18,
+      ...(rem.variant !== 'gloam_pollen' ? { bakeWhole: 'static' as const } : {}),
       params: {
         variant: rem.variant,
         primary: rem.primary,
@@ -198,6 +199,7 @@ for (const m of RUBBLE_MOUNDS) {
       order: 48,
       shadow: 0.48,
       longShadow: 0.65,
+      ...(m.variant !== 'cairn' ? { bakeWhole: 'static' as const } : {}),
       params: {
         variant: m.variant,
         primary: m.primary,
@@ -236,6 +238,7 @@ defineBreakableDoodad(
     painter: 'breakableCharnelWreck',
     order: 46,
     shadow: 0.42,
+    bakeWhole: 'static',
     params: { variant: 'bone_stack', primary: '#dcd2ba', secondary: '#8c806c', accent: '#241c18' },
   },
   {
@@ -283,6 +286,7 @@ defineBreakableDoodad(
     painter: 'breakableCharnelWreck',
     order: 47,
     shadow: 0.45,
+    bakeWhole: 'static',
     params: { variant: 'wicker_effigy', primary: '#8c7248', secondary: '#4c3c28', accent: '#9cd068' },
   },
   {
@@ -307,6 +311,7 @@ defineBreakableDoodad(
     painter: 'breakableCharnelWreck',
     order: 46,
     shadow: 0.46,
+    bakeWhole: 'static',
     params: { variant: 'rot_stump', primary: '#6e5036', secondary: '#2c2018', accent: '#c89648' },
   },
   {
@@ -335,6 +340,7 @@ defineBreakableDoodad(
     painter: 'breakableMicroVessel',
     order: 45,
     shadow: 0.4,
+    bakeWhole: 'static',
     params: { variant: 'pitch_jar', primary: '#9e623c', secondary: '#221a1e', accent: '#ff9640' },
   },
   {
@@ -357,6 +363,7 @@ defineBreakableDoodad(
     painter: 'breakableMicroVessel',
     order: 44,
     shadow: 0.38,
+    bakeWhole: 'static',
     params: { variant: 'wicker_hamper', primary: '#b89054', secondary: '#6e5028', accent: '#f0d068' },
   },
   {
@@ -423,6 +430,7 @@ defineBreakableDoodad(
     painter: 'breakableMicroVessel',
     order: 45,
     shadow: 0.42,
+    bakeWhole: 'static',
     params: { variant: 'canopic_jar', primary: '#c8bc9e', secondary: '#4c5e48', accent: '#dfb858' },
   },
   {
@@ -470,6 +478,7 @@ defineBreakableDoodad(
     painter: 'breakableMicroVessel',
     order: 45,
     shadow: 0.4,
+    bakeWhole: 'static',
     params: { variant: 'barnacle_amphora', primary: '#9c6e52', secondary: '#425e5c', accent: '#d8e4e0' },
   },
   {

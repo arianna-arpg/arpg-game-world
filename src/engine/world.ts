@@ -4226,6 +4226,9 @@ export class World {
    *  this, so quitting without dying can't lose the unlock. World stays
    *  persistence-free (it can't import the save layer); main.ts owns disk. */
   accountDirty = false;
+  /** Throttled telemetry-only dirty flag (combat deed accumulators): flushed on
+   *  idle cadence / character saves / tab hide / exit rather than every hit. */
+  accountTelemetryDirty = false;
   /** The player closed the vocation menu without choosing — stop re-offering
    *  until they step away from the giver (cleared when the dwell breaks). */
   private vocationOfferDeclined = false;
@@ -4633,6 +4636,9 @@ export class World {
    *  respawn, an own-ring corpse reclaim) — main.ts persists promptly, the same
    *  contract accountDirty keeps for account writes. */
   charDirty = false;
+  /** True only for lifecycle transitions (mode respawn/fall, own-ring corpse,
+   *  prologue home arrival) that must persist synchronously on this frame. */
+  charSaveUrgent = false;
   /** A roster-saved character asked to leave for the main menu (the pause
    *  menu's Save & Main Menu — their "End Run"). main.ts saves + exits. */
   menuExitRequested = false;
@@ -6163,7 +6169,9 @@ export class World {
     };
   }
   private recordDeed(event: DeedEvent): void {
-    if (this.metaProgressionActive() && this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountDirty = true;
+    if (this.metaProgressionActive() && this.combatDeeds.record(this.account.ledger, event, this.time)) {
+      this.accountTelemetryDirty = true;
+    }
   }
   private deedEnemy(a: Actor): boolean {
     return a.team === 'enemy' && !a.passive && !a.noBounty && !a.invulnerable
@@ -6397,6 +6405,7 @@ export class World {
       this.meta.modeStage = Math.min(this.meta.modeStage + 1, this.modeDef().stages.length - 1);
     }
     this.charDirty = true;
+    this.charSaveUrgent = true;
     // 6.5. THE GUEST COVENANT: every couch vessel at the wipe pays its own
     //      way (corpse + strip + stage) — the account-level writes above are
     //      never repeated (one account, one payment).
@@ -6462,6 +6471,7 @@ export class World {
       s.actor.fillResources();
     }
     this.charDirty = true;
+    this.charSaveUrgent = true;
     this.events.emit('player/modeDeath', { stage: stage.id, earned: 0 });
     // 7. The run is over — 'fall', so main.ts's epilogue keeps the vessel.
     this.onRunEnded('fall');
@@ -6610,7 +6620,7 @@ export class World {
     const ring = own ? this.charDeaths : this.account.deaths;
     ring.push(rec);
     while (ring.length > MAX_DEATH_RECORDS) ring.shift();
-    if (own) this.charDirty = true; // rides the character save, not the account
+    if (own) { this.charDirty = true; this.charSaveUrgent = true; } // rides the character save, not the account
   }
 
   /** A couch GUEST's corpse — same capture as recordDeath, routed by the
@@ -18888,7 +18898,7 @@ export class World {
       enemies.push({
         defId: a.defId, level: a.level, x: a.pos.x, y: a.pos.y,
         life: a.life, faction: a.faction, rarity: a.rarity, tag: a.tag,
-        ...(a.magicPack ? { magicPack: JSON.parse(JSON.stringify(a.magicPack)) as MagicPackState } : {}),
+        ...(a.magicPack ? { magicPack: structuredClone(a.magicPack) } : {}),
         ...(a.eliteAffixes !== undefined
           ? { eliteAffixes: [...a.eliteAffixes] }
           : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
@@ -19094,9 +19104,8 @@ export class World {
   /** Invoked by the utility skill's effect, after its ordinary cast completes. */
   private openTownPortal(seat: Seat, aim: Vec2): void {
     if (this.townPortalRefusal(seat)) return;
-    const origin = this.serializeWorldState().player;
+    const origin = this.serializePlayerSpot(false);
     if (!origin) return;
-    delete origin.vitals; // travelling never rolls back healing, costs or damage
     const at = seat.actor.pos;
     if (origin.cave) { origin.cave.x = at.x; origin.cave.y = at.y; }
     else { origin.x = at.x; origin.y = at.y; }
@@ -19361,6 +19370,53 @@ export class World {
     };
   }
 
+  /** Extract the hero's surface/cave anchor + optional vitals without
+   *  serializing the zone graph or zone memory (used by both openTownPortal
+   *  and serializeWorldState, keeping key order 100% identical). */
+  private serializePlayerSpot(includeVitals = true): WorldStateSave['player'] {
+    // The player's SPOT: the on-graph zone underfoot, or — underground — the
+    // ladder's surface anchor at the mouth we'd climb out to. Off-graph
+    // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
+    // the resume degrades to the town wake, never a dangling id.
+    const outermost = this.caveStack[0] ?? this.caveReturn;
+    const spotZone = this.zoneMap[this.zone.id] ? this.zone.id
+      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
+    const spotPos = this.zoneMap[this.zone.id] ? this.player.pos
+      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
+    if (!spotZone || !spotPos) return undefined;
+    const spotEntryFrom = this.zoneMap[this.zone.id] ? this.entryFrom : outermost?.entryFrom;
+    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
+    const laddered = !!this.caveMap[this.zone.id]
+      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
+      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
+        && typeof r.seed === 'number' && Number.isFinite(r.seed));
+    const p = this.player;
+    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    return {
+      zoneId: spotZone, x: spotPos.x, y: spotPos.y,
+      ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
+      ...(includeVitals ? {
+        vitals: {
+          life: vfrac(p.life, p.maxLife()),
+          mana: vfrac(p.mana, p.maxMana()),
+          es: vfrac(p.es, p.maxEs()),
+        },
+      } : {}),
+      ...(laddered ? {
+        cave: {
+          zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
+          rungs: ladderRungs.map(r => ({
+            zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
+            ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
+            kind: r.kind!, seed: r.seed!,
+            ...(r.underSpan ? { underSpan: r.underSpan } : {}),
+            ...(r.tier ? { tier: r.tier } : {}),
+          })),
+        },
+      } : {}),
+    };
+  }
+
   serializeWorldState(): WorldStateSave {
     // Snapshot the overlays FIRST: their bags carry the ownedZones claims
     // (world/overlay.ts convention) that decide which event ground rides.
@@ -19389,7 +19445,7 @@ export class World {
           // THE ONE TRUE ROW SERIALIZER — the memo layers cache only this
           // lane's output; no second derivation of the same bytes exists.
           this.zonesSaveRowDerives++;
-          const clone = JSON.parse(JSON.stringify(z)) as ZoneDef;
+          const clone = structuredClone(z);
           delete clone.exitBoundaries; // transient — re-derived every zone load
           delete clone.exitRoads;      // transient — the road annotation rides the same seam
           delete clone.exitMelds;      // transient — the meld annotation rides the same seam
@@ -19422,10 +19478,10 @@ export class World {
     // (puzzlesDone joined 2026-08-02: the capture took it, the schema and
     // the adopt read it, but this writer dropped it — solved riddles died
     // with the session. The writer audit's one finding, folded.)
-    const memoRowOf = (zoneId: string, m: ZoneMemory): SavedZoneMemory => ({
+    const memoRowOf = (zoneId: string, m: ZoneMemory, cloneContents = true): SavedZoneMemory => ({
       zoneId, seed: m.seed, savedAt: m.savedAt,
-      ...(m.contents ? { contents: structuredClone(m.contents) } : {}),
-      enemies: m.enemies.map(e => ({ ...e })),
+      ...(m.contents ? { contents: cloneContents ? structuredClone(m.contents) : m.contents } : {}),
+      enemies: cloneContents ? m.enemies.map(e => ({ ...e })) : m.enemies,
       ...(m.doorState ? { doorState: { ...m.doorState } } : {}),
       ...(m.hollows ? { hollows: [...m.hollows] } : {}),
       ...(m.annexOpen ? { annexOpen: [...m.annexOpen] } : {}),
@@ -19473,7 +19529,7 @@ export class World {
     }
     const live = this.zoneMemorySnapshot();
     if (live) {
-      const saved = memoRowOf(this.zone.id, live);
+      const saved = memoRowOf(this.zone.id, live, false);
       memory.push(saved);
       memParts.push(JSON.stringify(saved));
     }
@@ -19482,32 +19538,7 @@ export class World {
     // for plain JSON data — the zones lane's proven law; RIG H pins the
     // spliced bytes against a memo-less stringify through every event class.
     this.memorySaveMemo = { arr: memory, json: '[' + memParts.join(',') + ']' };
-    // The player's SPOT: the on-graph zone underfoot, or — underground — the
-    // ladder's surface anchor at the mouth we'd climb out to. Off-graph
-    // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
-    // the resume degrades to the town wake, never a dangling id.
-    const outermost = this.caveStack[0] ?? this.caveReturn;
-    const spotZone = this.zoneMap[this.zone.id] ? this.zone.id
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
-    const spotPos = this.zoneMap[this.zone.id] ? this.player.pos
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
-    const spotEntryFrom = this.zoneMap[this.zone.id] ? this.entryFrom : outermost?.entryFrom;
-    // THE UNDERGROUND LADDER (resume policy 'exact'): when the save catches
-    // us inside a caveMap pocket whose WHOLE descent is re-mintable — every
-    // rung a registered sidezone mouth carrying its mint seed (pitfalls, the
-    // Descent, realm arenas and the Wraithsail's decks are not, and never
-    // persist) — the ladder rides beside the surface anchor. The anchor
-    // STAYS the written zoneId/x/y, so an old reader, the 'town' policy, or
-    // any wake that can't stand the ladder up degrades to today's mouth
-    // wake; with the ladder absent the player block is byte-identical to
-    // what it always was.
-    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
-    const laddered = spotZone !== null && !!this.caveMap[this.zone.id]
-      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
-      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
-        && typeof r.seed === 'number' && Number.isFinite(r.seed));
-    const p = this.player;
-    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    const playerSpot = this.serializePlayerSpot(true);
     return {
       schemaVersion: WORLD_SCHEMA_VERSION,
       odyssey: this.odyssey.snapshot(),
@@ -19525,30 +19556,7 @@ export class World {
         completed: [...this.completedQuests],
       },
       questImbues: structuredClone(this.questImbues),
-      ...(spotZone && spotPos ? {
-        player: {
-          zoneId: spotZone, x: spotPos.x, y: spotPos.y,
-          ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
-          vitals: {
-            life: vfrac(p.life, p.maxLife()),
-            mana: vfrac(p.mana, p.maxMana()),
-            es: vfrac(p.es, p.maxEs()),
-          },
-          ...(laddered ? {
-            cave: {
-              zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
-              rungs: ladderRungs.map(r => ({
-                zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
-                ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
-                kind: r.kind!, seed: r.seed!,
-                ...(r.underSpan ? { underSpan: r.underSpan } : {}),
-                // + the mouth's story (the arrivalStory law — absent = ground)
-                ...(r.tier ? { tier: r.tier } : {}),
-              })),
-            },
-          } : {}),
-        },
-      } : {}),
+      ...(playerSpot ? { player: playerSpot } : {}),
       overlays,
       // THE MUSTER-ROLL LAW: locked officer sheets ride the save verbatim —
       // EMPTY sheets included (sold out must stay sold out). A sheet whose
@@ -19572,7 +19580,7 @@ export class World {
           ...(this.bountyRewards.length ? {
             rewards: this.bountyRewards.map(r => ({
               id: r.id, boardId: r.boardId, sourceTitle: r.sourceTitle, kind: r.kind,
-              item: JSON.parse(JSON.stringify(r.item)) as ItemInstance,
+              item: structuredClone(r.item),
               ...(r.group ? { group: { ...r.group } } : {}),
             })),
           } : {}),
@@ -31522,7 +31530,7 @@ export class World {
       pos: vec(c.pos.x, c.pos.y), radius: 64,
       color: '#d8b048', life: 0.5, maxLife: 0.5,
     });
-    if (own) this.charDirty = true; // the ring rides the character save
+    if (own) { this.charDirty = true; this.charSaveUrgent = true; } // the ring rides the character save
     else saveAccount(this.account); // fire-and-forget OK: a lost reclaim self-heals (corpse re-spawns)
   }
 

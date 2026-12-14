@@ -25,6 +25,12 @@ let angleScratch = new Float64Array(256);
 
 export type LitPolygon = { x: number; y: number }[] & { minR?: number };
 
+/** Minimum distance from the light source to any vertex of `poly` (when `>= targetR`,
+ *  a concentric disc of radius `targetR` lies strictly inside `poly` and needs no clip). */
+export function polyMinEnd(poly: readonly { x: number; y: number }[]): number {
+  return (poly as LitPolygon).minR ?? 0;
+}
+
 /** Terrain lights share the exact cell crossings used by native sight. The
  * source's story determines which decks and hanging walls stop its light.
  * Exact cell crossings also avoid thin corner leaks from sampled marching.

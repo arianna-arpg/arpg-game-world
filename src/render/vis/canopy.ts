@@ -35,12 +35,15 @@ import type { Doodad } from '../../engine/levelgen';
 import type { ZoneTheme } from '../../data/zones';
 import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { CANOPY_PAINTERS, CANOPY_STATIC, crownSprite, crownVariantOf } from './painters';
+import { registerVisCache } from './caches';
 import { releaseCanvas } from './sprites';
+import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
+import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
 import { VIS_CFG } from './visConfig';
 
 /** The zone/arena sliver of World the composite needs (structural — the vis
  *  layer never imports the engine's World). */
-interface WorldView { zone: object; arena: { w: number; h: number; boundless?: boolean } }
+interface WorldView { zone: object; groundCacheToken?: object; arena: { w: number; h: number; boundless?: boolean } }
 
 /** Shared empty params: registry-def IDENTITY feeds sprite-bake keys, so
  *  canopy defs that declare none must all share ONE object — a fresh `{}`
@@ -51,7 +54,7 @@ interface WarmThemeCrowns {
   exact: Map<string, HTMLCanvasElement>;
   sample: Map<string, { spr: HTMLCanvasElement; rq: number }>;
 }
-const warmCrowns = new WeakMap<ZoneTheme, WarmThemeCrowns>();
+const warmCrowns = new Map<ZoneTheme, WarmThemeCrowns>();
 const paramIds = new WeakMap<object, number>();
 let nextParamId = 1;
 function paramToken(params: Record<string, unknown>): number {
@@ -62,26 +65,68 @@ function paramToken(params: Record<string, unknown>): number {
 }
 function warmTable(theme: ZoneTheme): WarmThemeCrowns {
   let t = warmCrowns.get(theme);
-  if (!t) { t = { exact: new Map(), sample: new Map() }; warmCrowns.set(theme, t); }
+  if (t) {
+    if (warmCrowns.size > 4) { warmCrowns.delete(theme); warmCrowns.set(theme, t); }
+    return t;
+  }
+  t = { exact: new Map(), sample: new Map() };
+  if (warmCrowns.size >= 6) warmCrowns.delete(warmCrowns.keys().next().value!);
+  warmCrowns.set(theme, t);
   return t;
 }
+export function trimWarmCrowns(keepThemes: number): void {
+  while (warmCrowns.size > Math.max(0, keepThemes)) {
+    const oldest = warmCrowns.keys().next().value;
+    if (oldest === undefined) break;
+    warmCrowns.delete(oldest);
+  }
+  for (const wt of warmCrowns.values()) {
+    for (const [k, c] of wt.exact) if (c.width === 0) wt.exact.delete(k);
+    for (const [k, s] of wt.sample) if (s.spr.width === 0) wt.sample.delete(k);
+  }
+}
+
+registerVisCache({
+  id: 'canopyWarmCrowns',
+  count: () => warmCrowns.size,
+  onRegionSwap: () => trimWarmCrowns(4),
+  onZoneSwap: () => trimWarmCrowns(2),
+  onRunSwap: () => trimWarmCrowns(0),
+});
 function drawCrownCanvas(ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement,
   o: Doodad, scale: number, alpha: number): void {
-  const half = (spr.width / 2) * scale;
+  const w = spr.width * scale;
+  const h = spr.height * scale;
+  const half = w * 0.5;
   const rot = o.rot ?? 0;
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = alpha;
   if (rot === 0) {
-    const prev = ctx.globalAlpha;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(spr, o.pos.x - half, o.pos.y - half, spr.width * scale, spr.height * scale);
+    ctx.drawImage(spr, o.pos.x - half, o.pos.y - half, w, h);
     ctx.globalAlpha = prev;
     return;
   }
-  ctx.save();
-  ctx.translate(o.pos.x, o.pos.y);
-  ctx.rotate(rot);
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(spr, -half, -half, spr.width * scale, spr.height * scale);
-  ctx.restore();
+  if (typeof ctx.getTransform === 'function') {
+    const base = ctx.getTransform();
+    const cd = Math.cos(rot), sd = Math.sin(rot);
+    ctx.setTransform(
+      base.a * cd + base.c * sd,
+      base.b * cd + base.d * sd,
+      base.c * cd - base.a * sd,
+      base.d * cd - base.b * sd,
+      base.a * o.pos.x + base.c * o.pos.y + base.e,
+      base.b * o.pos.x + base.d * o.pos.y + base.f,
+    );
+    ctx.drawImage(spr, -half, -half, w, h);
+    ctx.setTransform(base.a, base.b, base.c, base.d, base.e, base.f);
+  } else {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(rot);
+    ctx.drawImage(spr, -half, -half, w, h);
+    ctx.restore();
+  }
+  ctx.globalAlpha = prev;
 }
 
 function warmCrownExact(theme: ZoneTheme, o: Doodad, name: string, params: Record<string, unknown>): HTMLCanvasElement {
@@ -113,10 +158,10 @@ export function blitCrown(ctx: CanvasRenderingContext2D, theme: ZoneTheme,
  *  (warming up to `budgetState.coldLeft` missing variants along the way). */
 function ensureMembersWarm(theme: ZoneTheme, members: readonly Doodad[],
   budgetState: { coldLeft: number }): boolean {
-  const wt = warmTable(theme);
   for (let i = 0; i < members.length; i++) {
     const o = members[i];
     if (o.gone || o.felled) continue;
+    const wt = warmTable(theme);
     const meta = metaOf(o.kind);
     const rq = Math.max(8, Math.round(o.radius / 5) * 5);
     const v = crownVariantOf(o);
@@ -231,6 +276,7 @@ export class CanopySlices {
    *  One crown spanning several local/pending chunks is submitted once. */
   private standInDrawn = new Set<Doodad>();
   private zoneRef: object | null = null;
+  private seamlessEpoch = -1;
   private arenaRef: { w: number; h: number; boundless?: boolean } | null = null;
   private frameNo = 0;
   private frameDt = 0;
@@ -245,20 +291,71 @@ export class CanopySlices {
     this.frameDt = dt;
     this.active.length = 0;
     this.standInDrawn.clear();
-    if (this.zoneRef !== world.zone) {
-      this.zoneRef = world.zone;
-      for (const { g, ck } of this.lru.values()) {
-        const c = g.slices.get(ck);
-        if (c) { g.slices.delete(ck); this.recycle(c); }
+    const zKey = world.groundCacheToken ?? world.zone;
+    const sw = world as unknown as { seamlessSurfaceActive?: boolean; seamless?: { surfaceEpoch: number } };
+    const curEpoch = sw.seamlessSurfaceActive && sw.seamless ? sw.seamless.surfaceEpoch : -1;
+    if (this.zoneRef !== zKey) {
+      this.zoneRef = zKey;
+      if (!(curEpoch >= 0 && curEpoch === this.seamlessEpoch)) {
+        for (const { g, ck } of this.lru.values()) {
+          const c = g.slices.get(ck);
+          if (c) { g.slices.delete(ck); this.recycle(c); }
+        }
+        this.lru.clear();
       }
-      this.lru.clear();
+      this.seamlessEpoch = curEpoch;
     }
     this.arenaRef = world.arena;
   }
 
   private recycle(c: HTMLCanvasElement): void {
-    if (this.pool.length < 12) this.pool.push(c);
-    else releaseCanvas(c);
+    releaseTileCanvas(c);
+  }
+
+  count(): number {
+    return this.lru.size;
+  }
+
+  bytes(): number {
+    const C = VIS_CFG.canopy.compositeChunk;
+    return (this.lru.size + this.pool.length) * C * C * 4;
+  }
+
+  pruneStale(): void {
+    const keepOffPlane = this.seamlessEpoch >= 0 && this.lru.size <= 32;
+    if (!keepOffPlane) {
+      for (const [tok, { g, ck }] of this.lru) {
+        if (this.frameNo - g.frame > 180) {
+          const c = g.slices.get(ck);
+          if (c) { g.slices.delete(ck); this.recycle(c); }
+          this.lru.delete(tok);
+        }
+      }
+    }
+    while (this.pool.length > 8) releaseCanvas(this.pool.pop()!);
+    trimWarmCrowns(4);
+  }
+
+  clear(releasePool = false): void {
+    this.seamlessEpoch = -1;
+    for (const { g, ck } of this.lru.values()) {
+      const c = g.slices.get(ck);
+      if (c) {
+        g.slices.delete(ck);
+        if (releasePool) releaseCanvas(c);
+        else this.recycle(c);
+      }
+    }
+    this.lru.clear();
+    this.active.length = 0;
+    this.standInDrawn.clear();
+    if (releasePool) {
+      while (this.pool.length) releaseCanvas(this.pool.pop()!);
+      this.zoneRef = null;
+      trimWarmCrowns(0);
+    } else {
+      trimWarmCrowns(2);
+    }
   }
 
   /** Offer a static veil crown to the composite. Returns its drawn alpha
@@ -342,8 +439,11 @@ export class CanopySlices {
           let c = g.slices.get(ck);
           if (!c) {
             if (bakes < cfg.maxBakesPerFrame && performance.now() - t0 < cfg.bakeBudgetMs
+              && (!Number.isFinite(cfg.bakeBudgetMs) || frameBakeBudgetLeft())
               && ensureMembersWarm(theme, members, budgetState)) {
+              const bt0 = performance.now();
               c = this.bake(g, ck, cx, cy, theme, members);
+              noteFrameBakeMs(performance.now() - bt0);
               bakes++;
             } else {
               local.push({ cx, cy, members, pending: true });
@@ -366,7 +466,11 @@ export class CanopySlices {
           this.standInDrawn.add(o);
           const meta = metaOf(o.kind);
           const alpha = g.fades.get(o) ?? a;
-          blitBudgetedCrown(ctx, theme, o, meta.name, meta.params, alpha, budgetState);
+          if (!tile.pending && g.diverged.has(o)) {
+            blitCrown(ctx, theme, o, meta.name, meta.params, alpha);
+          } else {
+            blitBudgetedCrown(ctx, theme, o, meta.name, meta.params, alpha, budgetState);
+          }
         }
         ctx.restore();
       }
@@ -415,10 +519,17 @@ export class CanopySlices {
   private bake(g: PatchGroup, ck: number, cx: number, cy: number,
     theme: ZoneTheme, members: readonly Doodad[]): HTMLCanvasElement {
     const chunk = VIS_CFG.canopy.compositeChunk;
-    const c = this.pool.pop() ?? document.createElement('canvas');
-    c.width = chunk; c.height = chunk; // width set resets the bitmap (recycled or fresh)
+    const c = this.pool.pop() ?? acquireTileCanvas(chunk);
+    if (c.width !== chunk || c.height !== chunk) {
+      c.width = chunk;
+      c.height = chunk;
+    }
     const bctx = c.getContext('2d');
     if (bctx) {
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
+      bctx.globalAlpha = 1;
+      bctx.globalCompositeOperation = 'source-over';
+      bctx.clearRect(0, 0, chunk, chunk);
       bctx.translate(-cx * chunk, -cy * chunk);
       for (const o of members) {
         // A crushed crown leaves the composite (the rampage fabric — the
@@ -427,6 +538,7 @@ export class CanopySlices {
         const meta = metaOf(o.kind);
         blitCrown(bctx, theme, o, meta.name, meta.params, 1);
       }
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     g.slices.set(ck, c);
     this.lru.set(`${g.id}|${ck}`, { g, ck });
@@ -441,6 +553,7 @@ export class CanopySlices {
   }
 
   private lruTouch(g: PatchGroup, ck: number): void {
+    if (this.lru.size <= ((VIS_CFG.canopy.maxSlices * 3) >> 2)) return;
     const tok = `${g.id}|${ck}`;
     const ent = this.lru.get(tok);
     if (ent) { this.lru.delete(tok); this.lru.set(tok, ent); }

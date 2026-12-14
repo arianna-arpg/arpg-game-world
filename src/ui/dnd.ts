@@ -150,6 +150,9 @@ let cursorEl: Element | null = null;
 let lastRawHit: Element | null | undefined = undefined;
 let pointerX = 0, pointerY = 0;
 let scrollHoverRaf = 0;
+let dragMoveRaf = 0;
+let dragMovePending = false;
+let dragMoveX = 0, dragMoveY = 0;
 let lastMark = 0;
 let domDirty = true;
 const markedCan = new Set<HTMLElement>();
@@ -289,8 +292,17 @@ function activeDndRoots(): HTMLElement[] {
   return roots;
 }
 
+let dndObserver: MutationObserver | null = null;
+const DND_OBSERVE_OPTS: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['class', 'data-drop', 'data-drag'],
+};
+
 function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number): void {
   carried = payload;
+  if (dndObserver && document.body) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = true;
@@ -385,7 +397,10 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   const p = carried;
   armed = null;
   carried = null;
+  dndObserver?.disconnect();
   if (scrollHoverRaf) { cancelAnimationFrame(scrollHoverRaf); scrollHoverRaf = 0; }
+  if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
+  dragMovePending = false;
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = false;
@@ -429,7 +444,7 @@ function install(): void {
         p.classList.contains('rune-field')
       );
     };
-    new MutationObserver((records) => {
+    dndObserver = new MutationObserver((records) => {
       if (!carried || domDirty) return;
       for (let i = 0; i < records.length; i++) {
         const r = records[i];
@@ -464,12 +479,8 @@ function install(): void {
         domDirty = true;
         return;
       }
-    }).observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'data-drop', 'data-drag'],
     });
+    if (carried) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -494,6 +505,21 @@ function install(): void {
     }
   }, true);
 
+  const applyCarriedMove = (x: number, y: number): void => {
+    markTargets(false);
+    hover(x, y);
+    moveGhost(x, y);
+  };
+  const flushCarriedMove = (): void => {
+    if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
+    if (dragMovePending && carried) {
+      dragMovePending = false;
+      applyCarriedMove(dragMoveX, dragMoveY);
+    } else {
+      dragMovePending = false;
+    }
+  };
+
   document.addEventListener('pointermove', (e) => {
     if (armed && !carried) {
       const dx = e.clientX - armed.x, dy = e.clientY - armed.y;
@@ -505,15 +531,29 @@ function install(): void {
       }
     }
     if (carried) {
-      markTargets(false);
-      hover(e.clientX, e.clientY);
-      moveGhost(e.clientX, e.clientY);
+      if (!dragMoveRaf && typeof requestAnimationFrame === 'function') {
+        applyCarriedMove(e.clientX, e.clientY);
+        dragMoveRaf = requestAnimationFrame(() => {
+          dragMoveRaf = 0;
+          if (dragMovePending && carried) {
+            dragMovePending = false;
+            applyCarriedMove(dragMoveX, dragMoveY);
+          }
+        });
+      } else if (typeof requestAnimationFrame === 'function') {
+        dragMoveX = e.clientX;
+        dragMoveY = e.clientY;
+        dragMovePending = true;
+      } else {
+        applyCarriedMove(e.clientX, e.clientY);
+      }
     }
   }, true);
 
   document.addEventListener('pointerup', (e) => {
     armed = null;
     if (!carried || mode !== 'drag') return;
+    flushCarriedMove();
     // The browser's follow-up click must not re-fire source verbs — but it
     // arrives within the same input burst or not at all (release off-window,
     // synthetic ups), so the swallow DECAYS rather than lying in wait for

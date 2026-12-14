@@ -107,6 +107,7 @@ const BUTTON_BIT = [1, 4, 2, 8, 16];
 const WHEEL_IDLE_MS = 150;
 
 const rectCache = new WeakMap<SVGSVGElement, { width: number; height: number }>();
+const observedByHost = new WeakMap<Element, SVGSVGElement>();
 let sharedResizeObserver: ResizeObserver | null = null;
 
 function observeSvgSize(svg: SVGSVGElement): void {
@@ -114,12 +115,23 @@ function observeSvgSize(svg: SVGSVGElement): void {
   if (!sharedResizeObserver) {
     sharedResizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
+        const target = entry.target as SVGSVGElement;
+        if (!target.isConnected) {
+          sharedResizeObserver?.unobserve(target);
+          continue;
+        }
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
-          rectCache.set(entry.target as SVGSVGElement, { width, height });
+          rectCache.set(target, { width, height });
         }
       }
     });
+  }
+  const hostEl = svg.parentElement;
+  if (hostEl) {
+    const prev = observedByHost.get(hostEl);
+    if (prev && prev !== svg) sharedResizeObserver.unobserve(prev);
+    observedByHost.set(hostEl, svg);
   }
   sharedResizeObserver.observe(svg);
 }

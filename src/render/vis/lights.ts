@@ -16,6 +16,7 @@ import { visibilityRaster, type VisibilityRasterView } from './visibilityRaster'
 // ---------------------------------------------------------------------------
 
 import type { World } from '../../engine/world';
+import { skyOf } from '../../data/zones';
 import { presenceProfile } from '../../data/skillPresenceVisuals';
 import { dayCycle, sceneSkyTime } from '../../world/daynight';
 import type { Doodad } from '../../engine/levelgen';
@@ -28,8 +29,8 @@ import { courtLord } from '../../packages/courts';
 import { registerDoodadFamily } from '../../engine/doodadFamilies';
 import { withAlpha } from './color';
 import { resolveColor } from './painters';
-import { LightSightCache, litPolygon } from './sight';
-import { baked, drawGlow } from './sprites';
+import { LightSightCache, litPolygon, polyMinEnd } from './sight';
+import { baked, drawGlow, glowSprite } from './sprites';
 import { VIS_CFG } from './visConfig';
 import { drawReadableLightMask } from './readableLight';
 import type { CombatRect } from './combatFocus';
@@ -444,11 +445,10 @@ export class LightLayer {
     for (let li = 0; li < this.lights.length; li++) {
       const L = this.lights[li];
       const sx = (L.x - camX) * k, sy = (L.y - camY) * k, sr = Math.max(1, L.r * k);
-      const poly = L.poly as ({ x: number; y: number }[] & { minR?: number }) | null;
-      const needClip = !!poly && (poly.minR === undefined || poly.minR < L.r);
+      const needClip = !!L.poly && polyMinEnd(L.poly) < L.r;
       if (needClip) {
         b.save();
-        clipScreenPoly(b, poly!, camX, camY, k);
+        clipScreenPoly(b, L.poly!, camX, camY, k);
       }
       b.globalAlpha = Math.min(1, L.intensity * 1.15);
       b.drawImage(punch, sx - sr, sy - sr, sr * 2, sr * 2);
@@ -468,39 +468,59 @@ export class LightLayer {
     }
   }
 
-  /** Additive color bloom on strong sources — the emissive shimmer. */
+  /** Additive color bloom on strong sources — batches unclipped glows into a
+   *  single `'lighter'` pass and skips 1080p polygon clips whenever `L.poly`
+   *  stays beyond the `0.6 * L.r` bloom radius. */
   private bloom(ctx: CanvasRenderingContext2D, camX: number, camY: number,
     zoom: number, strength: number): void {
-    if (strength <= 0.02) return;
-    for (let li = 0; li < this.lights.length; li++) {
-      const L = this.lights[li];
+    if (strength <= 0.02 || !this.lights.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    let anyClipped = false;
+    for (let i = 0; i < this.lights.length; i++) {
+      const L = this.lights[i];
       if (L.intensity < 0.25) continue;
+      const bloomWorldR = L.r * 0.6;
+      if (L.poly && polyMinEnd(L.poly) < bloomWorldR) {
+        anyClipped = true;
+        continue;
+      }
       const sx = (L.x - camX) * zoom, sy = (L.y - camY) * zoom;
+      const br = bloomWorldR * zoom;
       const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
-      const bloomR = L.r * 0.6;
-      const poly = L.poly as ({ x: number; y: number }[] & { minR?: number }) | null;
-      if (poly && (poly.minR === undefined || poly.minR < bloomR)) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(glowSprite(L.color), sx - br, sy - br, br * 2, br * 2);
+    }
+    if (anyClipped) {
+      for (let i = 0; i < this.lights.length; i++) {
+        const L = this.lights[i];
+        if (L.intensity < 0.25) continue;
+        const bloomWorldR = L.r * 0.6;
+        if (!L.poly || polyMinEnd(L.poly) >= bloomWorldR) continue;
+        const sx = (L.x - camX) * zoom, sy = (L.y - camY) * zoom;
+        const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
         ctx.save();
-        clipScreenPoly(ctx, poly, camX, camY, zoom);
-        drawGlow(ctx, sx, sy, bloomR * zoom, L.color, alpha);
+        clipScreenPoly(ctx, L.poly, camX, camY, zoom);
+        drawGlow(ctx, sx, sy, bloomWorldR * zoom, L.color, alpha);
         ctx.restore();
-      } else {
-        drawGlow(ctx, sx, sy, bloomR * zoom, L.color, alpha);
       }
     }
+    ctx.restore();
   }
 
   /** How dark the world is right now: the night curve, lifted by a zone's
    *  own ambient floor (caves are dark at noon), tempered where another
    *  system owns the dark (the Descent's survival vignette). */
   private ambientDark(world: World): number {
+    const sheltered = skyOf(world.zone) === 'sheltered';
     const night = 1 - dayCycle(sceneSkyTime(world)).light;
     // Ease the curve so dusk arrives gently and deep night lands hard.
     // Per-biome depth: a canopied forest's night is not a steppe's
     // (ZoneTheme.nightDark overrides the global lever).
-    let dark = (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark)
-      * night * night * (3 - 2 * night);
-    const floor = world.zone.theme.ambientDark;
+    let dark = sheltered
+      ? 0
+      : (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark) * night * night * (3 - 2 * night);
+    const floor = world.zone.theme.ambientDark ?? (sheltered ? 0.52 : undefined);
     if (floor !== undefined) dark = Math.max(dark, floor);
     // THE GLOAMING: the dark that EATS light — deeper than any natural hour,
     // even at noon. One eased scalar from the engine (gloom × its ceiling).
