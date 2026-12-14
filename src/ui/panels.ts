@@ -134,7 +134,7 @@ import {
 } from '../data/bestiary';
 import { sceneDue } from '../engine/scenes';
 import { dndCancel, dndCarried, dndRefreshHover, dndSwallowClick, registerDragSource, registerDropTarget, type DragPayload } from './dnd';
-import { PAD_POINTER_ID } from './padpointer';
+import { isPadPointerId } from './padpointer';
 import { applyUiScale, uiScaleNow } from './uiScale';
 import { bindFolioKeys, FolioCore, FolioStrip, FOLIO_SHELVED_CLASS, installFolioStyles, type FolioLeafSpec } from './folio';
 import type { TownSiteId } from '../data/townBuild';
@@ -177,7 +177,7 @@ import { collectMarkers } from '../world/mapMarkers';
 import { mapBearingsSvg, type BearingTarget } from './mapBearings';
 import { zoneInfoFor, type ZoneInfoEntry } from '../world/zoneInfo';
 import type { Seat, VendorEntry, VendorHoldRow, World } from '../engine/world';
-import { COUCH_CFG, couchMinPads } from '../data/couch';
+import { COUCH_CFG } from '../data/couch';
 import { HOLD_CLASSES } from '../data/harborholds';
 import {
   accountLevelThreshold, featureEnabled, FEATURE, isClassUnlocked, isSkillUnlockedForDrop, isVaultAvailable,
@@ -204,7 +204,7 @@ import '../data/menu';
 // in the vestiges' runes; THE OPENING CHOOSER (meta/classkit.ts): the class
 // card's mastery alternates.
 import { encipher } from '../data/runescript';
-import { MU_CFG } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
+import { MU_CFG, MU_SCENE_ID } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
 import { STATUS_DEFS } from '../engine/status'; // the muOffer marker's own ink lights the card header
 import { kitChoicesFor, kitRungOf } from '../meta/classkit';
 import { MERC_CFG } from '../meta/mercs';
@@ -945,7 +945,7 @@ export class UI {
     bindItemTooltips: (el) => bindTooltips(el, (t, ext) =>
       t.dataset.tip === 'item' ? this.itemTooltip(Number(t.dataset.itemUid), ext, this.panelSeat(this.inventory), null) : null,
     { extend: true }),
-    padLock: (ev) => ev.button === 0 && ev.pointerId === PAD_POINTER_ID,
+    padLock: (ev) => ev.button === 0 && isPadPointerId(ev.pointerId),
     beginLockHold: (ev, uid, pad) => this.beginLockHold(ev, uid, this.panelSeatIds.get(this.inventory), pad),
   });
   private get skillsOpen(): boolean { return this.inventoryPages.isOpen('skills'); }
@@ -1215,6 +1215,11 @@ export class UI {
   onCouchJoin?: () => void;
   /** Wired beside it: every seated guest leaves (vessels saved first). */
   onCouchLeave?: () => void;
+  /** Optional hooks registered by CouchPanelManager (simultaneous 1–4P docked panels). */
+  couchPanelBlocking?: (seatId: string) => boolean;
+  couchPanelEsc?: (seatId: string) => boolean;
+  couchPanelHideAll?: () => void;
+  couchPanelRects?: () => { x: number; y: number; w: number; h: number }[];
   /** Passive-tree zoom/pan — same model as the map, so the tree stays legible AND
    *  extensible: the fitted box is the node bounds (auto-fits any layout), and you
    *  zoom/drag to navigate as more nodes are added. Persist across opens. */
@@ -1474,7 +1479,8 @@ export class UI {
     // the GESTURE, so a drag that ends outside the panel (drop to ground)
     // still resolves as its owner. Cleared on a microtask after each
     // dispatch — the frame loop never sees a stale latch.
-    let gestureSeat: string | null = null;
+    const gestureSeats = new Map<number, string>();
+    let lastReleasedSeat: string | null = null;
     const couchOwnerOf = (t: EventTarget | null): string | null => {
       if (!(t instanceof Node)) return null;
       for (const el of [this.charSheet, this.inventory, ...this.inventoryPages.entries().map(p => p.el), this.vendorMenu,
@@ -1499,14 +1505,22 @@ export class UI {
       queueMicrotask(() => { w.uiActionSeatId = null; });
     };
     window.addEventListener('pointerdown', (e) => {
-      gestureSeat = couchOwnerOf(e.target);
-      stamp(gestureSeat);
+      const s = couchOwnerOf(e.target);
+      if (s) gestureSeats.set(e.pointerId, s);
+      else gestureSeats.delete(e.pointerId);
+      stamp(s);
     }, { capture: true });
     window.addEventListener('pointerup', (e) => {
-      stamp(couchOwnerOf(e.target) ?? gestureSeat);
-      setTimeout(() => { gestureSeat = null; }, 0); // outlive the trailing click
+      const remembered = gestureSeats.get(e.pointerId) ?? null;
+      gestureSeats.delete(e.pointerId);
+      lastReleasedSeat = remembered;
+      stamp(couchOwnerOf(e.target) ?? remembered);
+      setTimeout(() => { if (lastReleasedSeat === remembered) lastReleasedSeat = null; }, 0);
     }, { capture: true });
-    window.addEventListener('click', (e) => stamp(couchOwnerOf(e.target) ?? gestureSeat), { capture: true });
+    window.addEventListener('click', (e) => {
+      const pid = e instanceof PointerEvent ? e.pointerId : -1;
+      stamp(couchOwnerOf(e.target) ?? gestureSeats.get(pid) ?? lastReleasedSeat);
+    }, { capture: true });
     window.addEventListener('change', (e) => stamp(couchOwnerOf(e.target)), { capture: true });
     // After the drag fabric's capture listener: a carried item's cancel wins.
     // Consume the press before item holds, reservation holds or gameplay see it.
@@ -2182,9 +2196,11 @@ export class UI {
    *  clears the dock — the classic centered layout, byte-identical solo. */
   private ownPanel(el: HTMLElement, seat: Seat): void {
     this.panelSeatIds.set(el, seat.id);
-    el.classList.toggle('couch-left', seat.couch?.side === 'left');
-    el.classList.toggle('couch-right', seat.couch?.side === 'right');
-    if (seat.couch) panelMoveReset(el); // THE PANEL MOVE yields to the flank dock
+    const w = this.getWorld();
+    const side = seat.couch?.side ?? (w.couchActive() && seat === w.localSeat ? 'left' : undefined);
+    el.classList.toggle('couch-left', side === 'left');
+    el.classList.toggle('couch-right', side === 'right');
+    if (side) panelMoveReset(el); // THE PANEL MOVE yields to the flank dock
   }
 
   /** Is a blocking surface up FOR THIS SEAT'S HANDS? Global surfaces (pause,
@@ -2192,6 +2208,7 @@ export class UI {
    *  the per-player panels gate only the seat that owns them — one player's
    *  open bag must never flip the other's pad into pointer mode. */
   blockingFor(seatId: string): boolean {
+    if (this.couchPanelBlocking?.(seatId)) return true;
     if (this.inventoryPages.isIndependent('passives', seatId)) return true;
     // THE MENU BAR's tray is the hero's (its pad pointer wakes on it).
     if (this.menuBar.isTrayOpen() && seatId === this.getWorld().localSeat.id) return true;
@@ -2215,6 +2232,7 @@ export class UI {
   /** Seat-scoped panel census + close (the couch escape cascade): only the
    *  named seat's owned panels count/close — hideAll() stays the full clear. */
   anyPanelOpenFor(seatId: string): boolean {
+    if (this.couchPanelBlocking?.(seatId)) return true;
     if (this.inventoryPages.isIndependent('passives', seatId)) return true;
     const owned = (el: HTMLElement, open: boolean): boolean =>
       open && (this.panelSeatIds.get(el) ?? this.getWorld().localSeat.id) === seatId;
@@ -2303,6 +2321,7 @@ export class UI {
    *  its ordinary panels. Host-global dialogs (caravan, sail, hold, merc,
    *  borough, vocation) belong to the local hero. True = press consumed. */
   escCascadeFor(seatId: string): boolean {
+    if (this.couchPanelEsc?.(seatId)) return true;
     if (this.dismissFullWindowTree(seatId)) return true;
     if (this.cancelSalvageMode(seatId)) return true;
     if (this.closeNpcFront(seatId)) return true;
@@ -5351,13 +5370,17 @@ export class UI {
         pageMask |= (1 << (i & 30));
       }
     }
-    if (fixedMask === 0 && pageMask === 0) {
+    const extraCouchRects = this.couchPanelRects?.();
+    if (fixedMask === 0 && pageMask === 0 && (!extraCouchRects || extraCouchRects.length === 0)) {
       EMPTY_OBSTRUCTION_RECTS.length = 0;
       return EMPTY_OBSTRUCTION_RECTS;
     }
-    const key = `${panelMoveEpoch()}|${fixedMask}|${pageMask}|${pages.length}|${window.innerWidth}|${window.innerHeight}|${uiScaleNow() || 1}|${this.panelHtmlRev}`;
+    const extraSig = extraCouchRects?.length
+      ? extraCouchRects.map(r => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';')
+      : '';
+    const key = `${panelMoveEpoch()}|${fixedMask}|${pageMask}|${pages.length}|${window.innerWidth}|${window.innerHeight}|${uiScaleNow() || 1}|${this.panelHtmlRev}|${extraSig}`;
     if (key === this.obstrCacheKey) return this.cachedObstructions;
-    const out: { x: number; y: number; w: number; h: number }[] = [];
+    const out: { x: number; y: number; w: number; h: number }[] = extraCouchRects ? [...extraCouchRects] : [];
     const add = (el: Element | null): void => {
       if (!el || el.classList.contains('hidden')) return;
       const r = el.getBoundingClientRect();
@@ -6293,7 +6316,7 @@ export class UI {
     // never double as a lift. (The pad has no second button here, so a
     // pouch's Recall still has no pad door — named, not solved.)
     q<HTMLElement>('[data-lock-uid]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
+      const pad = ev.button === 0 && isPadPointerId(ev.pointerId);
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const uid = Number(el.dataset.lockUid);
       const it = findCarried(seatMeta(), uid)?.item; // bag, doll, or a side board
@@ -6463,7 +6486,7 @@ export class UI {
     };
   }
   private beginLockHold(ev: PointerEvent, uid: number, seatId: string | undefined, pad = false): void {
-    this.itemHold.begin(this.lockTarget(uid, seatId), ev.clientX, ev.clientY, pad);
+    this.itemHold.begin(this.lockTarget(uid, seatId), ev.clientX, ev.clientY, pad, ev.pointerId);
   }
   private endLockHold(): void { this.itemHold.end(); }
   private paintLockHold(): void { this.itemHold.paint(); }
@@ -8711,11 +8734,11 @@ export class UI {
     // in co-op; the client's optimistic repaint self-heals off the snapshot).
     // The shared hold consumes controller clicks after firing.
     q<HTMLElement>('[data-vhold]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
+      const pad = ev.button === 0 && isPadPointerId(ev.pointerId);
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const target = this.vendorHoldTarget(el); if (!target) return;
       if (!pad) { ev.preventDefault(); ev.stopPropagation(); }
-      this.itemHold.begin(target, ev.clientX, ev.clientY, pad);
+      this.itemHold.begin(target, ev.clientX, ev.clientY, pad, ev.pointerId);
     }));
     this.paintLockHold();
     q<HTMLButtonElement>('button[data-vcomm-open]').forEach(btn => btn.addEventListener('click', () => {
@@ -15359,25 +15382,18 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       // connected, and a guest seat is free (or filled, for Leave). Solo
       // machines never see either.
       const couchSeated = this.getWorld().couchSeats().length;
-      // …and never mid-SCENE (engine/scenes.ts): a cinematic's holds, fell
-      // covenant and staged spawns are authored for the one hero living the
-      // introduction — the join row returns the moment the scene ends.
-      const couchPossible = this.onCouchJoin && !this.isCoopClient()
-        && !this.getWorld().scene
-        && couchSeated < COUCH_CFG.join.maxLocal - 1;
-      // Below the census the row still TEACHES: a controller is invisible to
-      // the browser until its first button press (the gamepad privacy gate),
-      // so the disabled row names the unlock — and the census watcher
-      // (main.ts couchTick → refreshEscapeCouchRow) enables it live the
-      // moment that press lands. couchMinPads() = the dial, or the
-      // ?couchpads dev lever (the KB-hero + one-pad-guest couch).
-      const needPads = couchMinPads();
-      const couchRow = !couchPossible ? ''
-        : connectedPadIndices().length >= needPads
-          ? '<button id="esc-couch">Local Co-op: Player Joins</button>'
-          : `<button id="esc-couch" disabled>Local Co-op: press any button on ${needPads > 1 ? 'a 2nd controller' : 'a controller'}</button>`;
+      const activeSceneId = this.getWorld().scene?.def.id;
+      const sceneBlocksCouch = !!activeSceneId && activeSceneId !== MU_SCENE_ID;
+      const couchPossible = Boolean(this.onCouchJoin) && !this.isCoopClient() && !sceneBlocksCouch;
+      const padCount = connectedPadIndices().length;
+      const couchLabel = couchSeated > 0
+        ? `Local Co-op: Manage Party (${1 + couchSeated}P)`
+        : padCount > 0
+          ? 'Local Co-op: Add Players'
+          : 'Local Co-op: Setup / Add Players';
+      const couchRow = couchPossible ? `<button id="esc-couch">${couchLabel}</button>` : '';
       const couchLeaveRow = this.onCouchLeave && couchSeated > 0
-        ? '<button id="esc-couch-leave">Local Co-op: Guest Leaves</button>' : '';
+        ? `<button id="esc-couch-leave">Local Co-op: ${couchSeated > 1 ? 'All Guests Leave' : 'Guest Leaves'}</button>` : '';
       // THE TWO DOORS, told apart at a glance and on hover: End Run FORFEITS
       // (essence to the Reckoning, character lost); Save & Exit leaves the
       // game with the run saved exactly as it stands (the quit flush's
@@ -16463,6 +16479,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   }
 
   hideAll(): void {
+    this.couchPanelHideAll?.();
     this.menuBar.closeTray();
     if (this.treeFullWindow) this.closeTree();
     this.vaultPressCleanup?.();

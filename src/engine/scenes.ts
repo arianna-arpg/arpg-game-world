@@ -49,6 +49,7 @@ import {
 import {
   MU_CFG, MU_SCENE_ID, MU_ZONE, apparitionDefId, APPARITION_UNKNOWN_ID,
 } from '../data/mu';
+import { CLASSES } from '../data/classes';
 import { muDeal } from './muDeal';
 import { muRings } from './muRing';
 import { MODE_BY_ID } from '../meta/modes';
@@ -1186,6 +1187,41 @@ registerSceneStage('mu', {
       if (row === nearest?.row) continue;
       row.t = 0;
       row.noted = false; // step-out re-arms the latch (the Dwell law)
+    }
+    // Local couch guests in Mu can attune to an awake unlocked class statue by lingering beside it!
+    if (w.couchActive()) {
+      const guestDwell = ((st as unknown as { guestDwell?: Map<string, { id: number; t: number }> }).guestDwell ??= new Map());
+      for (const gs of w.seats) {
+        if (!gs.couch || gs.actor.dead) continue;
+        let gNear: { row: MuApp; a: Actor; d: number } | null = null;
+        for (const row of apps) {
+          if (row.rank !== 'awake' || !row.classId) continue;
+          const a = w.actors.find(x => x.id === row.id);
+          if (!a) continue;
+          const d = dist(gs.actor.pos, a.pos) - a.radius;
+          if (d <= MU_CFG.dwell.radius && (!gNear || d < gNear.d)) gNear = { row, a, d };
+        }
+        if (!gNear || !w.seatIdle(gs) || gs.meta.classDef.id === gNear.row.classId) {
+          guestDwell.delete(gs.id);
+          continue;
+        }
+        const cur = guestDwell.get(gs.id);
+        const nextT = (cur && cur.id === gNear.row.id ? cur.t : 0) + dt;
+        if (nextT >= MU_CFG.dwell.sec) {
+          guestDwell.delete(gs.id);
+          const nextCls = CLASSES.find(c => c.id === gNear!.row.classId);
+          if (nextCls) {
+            gs.meta.classDef = nextCls;
+            gs.meta.name = nextCls.name;
+            gs.actor.name = nextCls.name;
+            gs.actor.color = nextCls.color;
+            gs.actor.look = nextCls.look;
+            w.text(vec(gs.actor.pos.x, gs.actor.pos.y - gs.actor.radius - 18), nextCls.name, nextCls.color, 13);
+          }
+        } else {
+          guestDwell.set(gs.id, { id: gNear.row.id, t: nextT });
+        }
+      }
     }
     sc.bar = null;
     if (!nearest) {
