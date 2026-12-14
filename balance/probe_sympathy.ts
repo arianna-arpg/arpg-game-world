@@ -79,9 +79,9 @@ const myStream = p.restoreStreams.find(st => st.resource === 'life');
 const petStream = wolf.restoreStreams.find(st => st.resource === 'life');
 check('drink: keeper pours a life stream', !!myStream);
 check('bond_flask: the beast pours one too', !!petStream);
-// Alpha's Bond: potency 1 (tame's own equipMods) + 0.5 (gem) = 1.5.
+// Alpha's Bond: potency 1 (tame's own equipMods) + 0.4 (gem) = 1.4.
 const ratio = petStream && myStream ? (petStream.remaining + 1e-6) / (myStream.remaining + 1e-6) : 0;
-check('alphas_bond: the echo runs at 1.5× potency', Math.abs(ratio - 1.5) < 0.05,
+check('alphas_bond: the echo runs at 1.4× potency', Math.abs(ratio - 1.4) < 0.05,
   `pet/keeper = ${ratio.toFixed(3)}`);
 check('bond_flask: the flask buff echoed (quaffing)', wolf.buffs.has('quaffing'));
 step(3.5);

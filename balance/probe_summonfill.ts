@@ -60,7 +60,7 @@ interface LaneLog {
   reservedEnd: number;
 }
 
-function runLane(skill: string, gems: GemSpec[], seconds: number, offAt?: number): LaneLog {
+function runLane(skill: string, gems: GemSpec[], seconds: number, offAt?: number, fixture = { count: 3, maxActive: 5 }): LaneLog {
   const world = makeSimWorld('hivecaller', SEED);
   const build = starterBuild('hivecaller', 40);
   build.skills = [{ id: skill, level: 1, supports: gems.length ? gems : undefined }];
@@ -76,7 +76,7 @@ function runLane(skill: string, gems: GemSpec[], seconds: number, offAt?: number
   // shipped Hivecall baseline and nodes are exercised in probe_hivecall.ts.
   if (inst.def.hivecall && inst.def.delivery.type === 'summon') {
     inst.def = { ...inst.def, hivecall: undefined, name: 'Generic contract fixture',
-      delivery: { ...inst.def.delivery, count: 3, maxActive: 5 } };
+      delivery: { ...inst.def.delivery, count: fixture.count, maxActive: fixture.maxActive } };
   }
   const aim = vec(p.pos.x + 120, p.pos.y);
   world.useSkill(p, inst, aim, true);
@@ -180,11 +180,9 @@ function runLane(skill: string, gems: GemSpec[], seconds: number, offAt?: number
   // queued in the trickle. (The pool swap, unlearn and owner death reach
   // the same purge with no cooldown in the way.)
   const gems = [
-    { id: 'cascading_call', level: 10 },
-    { id: 'commanding', level: 1 },
-    { id: 'legion_doctrine', level: 10 },
+    { id: 'cascading_call', level: 1 },
   ];
-  const c = runLane('summon_swarmlings', gems, 6, 3.85);
+  const c = runLane('summon_swarmlings', gems, 6, 3.85, { count: 8, maxActive: 10 });
   check('C: the stagger was genuinely mid-flight at the OFF-press',
     c.births.filter(x => x.t < 3.85).reduce((s, x) => s + x.n, 0) === 9,
     c.births.map(x => `t=${x.t.toFixed(2)} +${x.n}`).join(' · '));

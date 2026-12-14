@@ -2033,6 +2033,8 @@ export interface ResourceOrb {
   kind: string;
   /** Restore amount for pouring kinds (charge payloads live on the def). */
   amount: number;
+  /** True for natural/harvest orb drops that add def.amount.pctOfMax on pickup (false for explicit-amount siphon orbs). */
+  pctScale?: boolean;
   bob: number;
   life: number;
   /** SIPHON orbs home to their owner and pour on arrival (nobody else can
@@ -34969,9 +34971,9 @@ export class World {
     if (Math.abs(mult - 1) < 1e-6) return Math.max(1, Math.round(base));
     const st = (inst.state ??= {});
     const raw = base * mult + (st.throngYieldCarry ?? 0);
-    const whole = Math.floor(raw + 1e-9);
-    st.throngYieldCarry = Math.max(0, raw - whole);
-    return Math.max(1, whole);
+    const whole = Math.max(1, Math.round(raw));
+    st.throngYieldCarry = Math.max(-0.5, Math.min(0.5, raw - whole));
+    return whole;
   }
 
   /** One pocket's mint: the HEART draws from the anchor's main salted
@@ -45844,7 +45846,8 @@ export class World {
         mod('life', 'more', RELIQUARY_CFG.minion.baseLife * factor - 1),
       ]);
     }
-    const wasAtFullLife = minion.life >= minion.maxLife() * 0.99;
+    const oldMax = minion.maxLife();
+    const wasAtFullLife = oldMax > 0 && minion.life >= oldMax - 1e-6;
     const throngSpentPlies = Math.max(0, minion.pliesMax - minion.plies);
     minion.sheet.setSource('minionCombat', inherited.combatMods);
     minion.sheet.setSource('owner', inherited.ownerMods);
@@ -45862,7 +45865,10 @@ export class World {
       caster.sheet.get('minionUndying', inherited.tags, inherited.extra));
     minion.deathHealPct = Math.max(minion.deathHealPct,
       caster.sheet.get('minionDeathHeal', inherited.tags, inherited.extra));
-    if (wasAtFullLife) minion.life = minion.maxLife();
+    const newMax = minion.maxLife();
+    if (wasAtFullLife) minion.life = newMax;
+    else if (oldMax > 0 && Math.abs(newMax - oldMax) > 1e-6) minion.life = Math.min(newMax, (minion.life / oldMax) * newMax);
+    else if (minion.life > newMax) minion.life = newMax;
     if (!inst.def.throng) return;
     minion.summonInst = inst;
     const evo = throngEvolution(inst), units = minion.throngUnits ?? 1;
@@ -49929,10 +49935,9 @@ export class World {
    * Free execution has no payment, so echoes cannot mint a second shield. */
   private paySkillCost(caster: Actor, inst: SkillInstance, cost: { mana: number; life: number; esShare?: number }): void {
     const manaBefore = caster.mana;
-    const resManaBefore = caster.reservedMana;
     const paidLife = caster.overdrive.life && caster.life <= cost.life ? 0 : Math.max(0, cost.life);
     caster.payCost(cost);
-    const actualMana = Math.max(0, manaBefore - caster.mana) + Math.max(0, caster.reservedMana - resManaBefore);
+    const actualMana = Math.max(0, manaBefore - caster.mana);
     const paid = { mana: actualMana, life: paidLife };
     if (paid.mana && !caster.construct) this.celestial.bank(caster,paid.mana);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
@@ -53919,7 +53924,8 @@ export class World {
           ? swoonBase * caster.sheet.get('damage', skillContextTags(inst, ['physical']), extra) * potencyFor('swoon') * septicFlatMult
           : undefined;
         const hasAnyDot = dpsOut2 > 0 || (swoonDps ?? 0) > 0;
-        const acceptedStatus = target.applyStatus(sid, dpsOut2, durScale, caster.name, {
+        const statusDurScale = sid === 'winded' ? durScale * (3.0 / 1.4) : durScale;
+        const acceptedStatus = target.applyStatus(sid, dpsOut2, statusDurScale, caster.name, {
           propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
           stacksBonus: stacksBonusFor(sid),
           casterId: caster.id,
@@ -69692,7 +69698,7 @@ export class World {
         const window = cs.sparkWindow ?? 0;
         const spark = window > 0 && stages > 0 && (cs.sinceStage ?? 999) <= window;
         const sparkMult = spark
-          ? 1 + a.sheet.get('sparkBonus', tags, extra, spec.windowBonus ?? 0.35)
+          ? 1 + a.sheet.get('sparkBonus', tags, extra, spec.windowBonus)
           : 1;
         a.casting = null;
         a.useLock = 0.15;
@@ -70801,6 +70807,7 @@ export class World {
       pos: opts?.clamp === false ? p
         : this.clampPos(p, 8, undefined, story !== undefined && story >= 1 ? { tier: story } : undefined),
       kind, amount: opts?.amount ?? orbAmount(def, this.zone.level),
+      pctScale: opts?.amount === undefined || undefined,
       bob: rand(0, Math.PI * 2), life: opts?.life ?? def.life ?? 12,
       homeTo: opts?.homeTo,
       flowFromTier: opts?.flowFromTier,
@@ -70818,12 +70825,14 @@ export class World {
     const def = ORB_DEFS[orb.kind];
     if (!def) return;
     const gained: string[] = [];
+    let pouredAmt = orb.amount;
     if (def.restore && orb.amount > 0) {
       const poolMax = def.restore === 'life' ? a.lifeCeiling()
         : def.restore === 'mana' ? a.availableMaxMana()
         : a.maxEs();
-      const pctBonus = def.amount.pctOfMax ? Math.round(poolMax * def.amount.pctOfMax) : 0;
+      const pctBonus = orb.pctScale && def.amount.pctOfMax ? Math.round(poolMax * def.amount.pctOfMax) : 0;
       const finalAmt = orb.amount + pctBonus;
+      pouredAmt = finalAmt;
       // noEvent: the scoop events ONCE, whole, on the 'orb' channel below —
       // a 'restore' twin here would replay the same gain twice.
       this.applyRestore(a, {
@@ -70843,7 +70852,7 @@ export class World {
     this.tapCharges(a, 'orbPickup', undefined, orb.kind);
     this.refundOnOrb(a, orb.kind);
     if (a.gainEvents.length < 64) {
-      a.gainEvents.push({ kind: 'orb', id: orb.kind, depth: 0, n: orb.amount });
+      a.gainEvents.push({ kind: 'orb', id: orb.kind, depth: 0, n: pouredAmt });
     }
     if (gained.length) this.text(a.pos, gained.join('  '), def.color, 12, 'gains');
     if (orb.conduitBlast) this.fireRemnantConduitBlast(a, orb.pos, orb.conduitBlast, orb.tier ?? a.tier);

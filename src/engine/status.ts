@@ -1121,7 +1121,6 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   winded_airborne: {
     label: 'Airborne', color: '#dceeff', duration: 0.55,
     hardCC: true,
-    bodyCue: { lean: -0.35 },
     description: 'Knocked briefly into the air and unable to act.',
     powerInert: true,
   },
@@ -1406,7 +1405,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // for a heartbeat. A brief heaviness, never a spiral (the fall itself cost
   // whatever the shelf's CollapseSpec priced it at).
   winded: {
-    label: 'Winded', color: '#c8d4ea', duration: 3.0,
+    label: 'Winded', color: '#c8d4ea', duration: 1.4,
     voice: false,
     bodyCue: { lean: 0.55, parts: [{ kind: 'breathPuff', x: 0.45, y: 0.05,
       scale: 1.15, alpha: 0.9, params: { period: 1.4, duty: 0.85, opacity: 0.8 } }] },

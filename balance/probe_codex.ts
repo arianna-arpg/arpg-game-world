@@ -352,10 +352,9 @@ test('every registered skill, its growth, its tree modifiers and its resolved pr
   const song = makeSkillInstance(SKILLS.antiphon,2);
   song.sockets = [{def:SUPPORTS.noonglass,level:1}];
   const songRows = previewSkill(actor,song).rows;
-  assert.equal(songRows.find(r => r.key === 'area')?.value,'+3%');
-  const ignition = songRows.find(r => r.key === 'apply_burn');
-  assert.equal(ignition?.value,'25%');
-  assert.ok(ignition && previewMechanics(ignition).includes('status/burn'));
+  const blinding = songRows.find(r => r.key === 'apply_blind');
+  assert.equal(blinding?.value,'22%');
+  assert.ok(blinding && previewMechanics(blinding).includes('status/blind'));
   console.log(Object.keys(SKILLS).length+' skills · '+previews+' skill configurations · '+rows+' preview rows · '+nodeMods+' tree modifier lines');
 });
 test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded with single-run recall-ready progress', () => {

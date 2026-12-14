@@ -197,6 +197,11 @@ export const GRANTED_BUFF_LOOKS: Record<string, BuffLook> = {
 
   assault_orders: crown('banner'), assault_tempo: hand('drum'), enrage: hand('fist'),
   orphan_frenzy: hand('claws'), frag_ferocity: hand('fangs'), frag_bulwark: shoulder('plate'),
+  boiling_blood: rise('blood'), exerted_strike: hand('hammer'), feral_momentum_haste: trail('claws'),
+  slow_weather_charge: shoulder('cloud'), quick_draw_focus: hand('target'),
+  mineral_attuned_physical: hand('sword'), mineral_attuned_fire: hand('flame'),
+  mineral_attuned_cold: hand('icicle'), mineral_attuned_lightning: hand('lightning'),
+  mineral_attuned_chaos: hand('void'),
   shrine_swiftness: trail('wings'), shrine_wrath: hand('axes'), shrine_stoneskin: shoulder('rock'),
   shrine_barrage: hand('quiver'), shrine_renewal: rise('flower'), remnant_fire: hand('flame'),
   remnant_cold: hand('icicle'), remnant_lightning: hand('lightning'),

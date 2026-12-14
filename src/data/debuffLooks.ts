@@ -211,6 +211,17 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   spore_pollinated: seal('flower','Alchemical golden pollen blossom drifting overhead','#d8ec72'),
   aegis_sheared: seal('capacitor','Sheared galvanic capacitor arc flickering overhead','#6ce6ff'),
   glassbound: skin('prism','Crystalline prism shell encasing the body','#a8f0ff',.32,ink('prism','#e2fbff',0,-.06,1.08)),
+  scouring_grit_debuff: surface('rubble','Abrasive grit scouring armor plates',ink('rubble','#d49a68',-.22,.28,1.12)),
+  uprooted_rot: surface('roots','Torn roots withering off native ground',ink('roots','#8fbf6a',0,.48,1.08)),
+  pin_wing: surface('feather','Clipped wing-pin holding the bearer grounded',ink('feather','#a8d080',.42,.34,1.02)),
+  aggravated: surface('wound','Torn crimson wound bleeding freely',ink('wound','#e85050',.14,.08,1.16)),
+  venom_coat: native('venom','Rising green venom bubbles'),
+  off_balance: seal('stagger','Broken footing and off-balance stance','#e0be74',.26),
+  hallowed_flame: native('pyre','Sanctified golden flames on the body'),
+  aureate_judgment: seal('gavel','Golden judgment seal suspended overhead','#f4d672'),
+  scent_drawn: seal('flower','Alluring scent trail drawing the bearer closer','#eca8cc'),
+  hastened_unwinding: seal('hourglass','Accelerated hourglass unwinding active afflictions','#92efe6'),
+  winded_airborne: worn('wings','Lifted off the ground by an updraft',{upright:true,lean:.28,parts:[ink('wings','#dceeff',0,-.55,.92)]}),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']
     .map(id => [id,native('spear','Lodged metal spikes')])),
 };

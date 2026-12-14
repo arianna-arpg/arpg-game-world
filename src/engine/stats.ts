@@ -1057,7 +1057,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   catoptricReturnMult: { label: 'Catoptric Bank Re-Hit Multiplier', base: 0.4, min: 0, percent: true, desc: 'Damage multiplier applied when a Catoptric Ricochet projectile banks off terrain to strike an already-hit target again.' },
   inverseStageSpeed:   { label: 'Reversing Filament Unwind Speed', base: 3, min: 0.5, desc: 'Speed multiplier at which Reversing Filament unwinds an inverted charge-up Art from peak stage downward.' },
   inverseStageGrace:   { label: 'Reversing Filament Top-Stage Grace', base: 0.12, min: 0, desc: 'Grace window in seconds at the start of a Reversing Filament hold during which releasing fires at peak stage.' },
-  lingerFieldScale:    { label: 'Lingering Field Tick Scale', base: 0.12, min: 0, percent: true, desc: 'Share of the Art\'s hit damage dealt every 0.5s by lingering ground fields left behind via No Man\'s Land.' },
+  lingerFieldScale:    { label: 'Lingering Field Tick Scale', base: 0.4, min: 0, percent: true, desc: 'Share of the Art\'s hit damage dealt every 0.5s by lingering ground fields left behind by an Art or No Man\'s Land.' },
   // --- Wave A (Passes 1-4) Bespoke Inscription Stats ---
   zoneScour:           { label: 'Ground Scouring Shred', base: 0, min: 0, percent: true, desc: 'Causes standing area effects to scour Armor and Elemental/Chaos Resistances from enemies while they remain inside.' },
   uprooterDot:         { label: 'Uprooted Chaos Rot', base: 0, min: 0, desc: 'Chaos damage per second inflicted on terrain-bound enemies struck while displaced off their native ground, persisting while they remain off it.' },
