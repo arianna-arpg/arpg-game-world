@@ -14,13 +14,14 @@ import {
   deserializeAccount, makeAccount, serializeAccount,
   type Account, type AccountSave,
 } from './account';
+import { storageKey } from '../buildProfile';
 import {
   deserializeSettings, makeSettings, serializeSettings,
   type Settings, type SettingsSave,
 } from './settings';
 
-const KEY = 'arpg_account_v1';
-const SETTINGS_KEY = 'arpg_settings_v1';
+const KEY = storageKey('arpg_account_v1');
+const SETTINGS_KEY = storageKey('arpg_settings_v1');
 
 // --- THE SAVE STAND-DOWN (the crash trap's fatal latch) ----------------------
 // One page-lifetime latch: after main.ts's crash trap reports a FATAL error,
@@ -106,7 +107,7 @@ function diskEndpointSuppressed(): boolean {
   return typeof document !== 'undefined' && diskEndpointRetryAt > nowClock();
 }
 
-const IDB_NAME = 'hollow_wake_saves_v1';
+const IDB_NAME = storageKey('hollow_wake_saves_v1');
 const IDB_STORE = 'kv';
 let idbPromise: Promise<IDBDatabase | null> | null = null;
 

@@ -25,10 +25,11 @@ import {
 import { gaugeFill, gaugeLockLeft } from '../../engine/gauge';
 import { EYECATCH_STYLES } from '../../render/vis/eyecatch';
 import { SKILLS } from '../../data/skills';
+import { storageKey } from '../../buildProfile';
 import type { DevTabDef } from '../panel';
 import { DEV_UI, btn, check, css, hrow, numInput, option, section, selectEl } from '../ui';
 
-const LAB_KEY = 'dev_ultlab';
+const LAB_KEY = storageKey('dev_ultlab');
 
 function persist(): void {
   try { localStorage.setItem(LAB_KEY, JSON.stringify(labSnapshot())); } catch { /* ignore */ }

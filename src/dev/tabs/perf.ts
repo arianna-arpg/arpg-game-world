@@ -15,6 +15,7 @@
 import { webDisturbance } from '../../engine/worldgen';
 import type { DevTabDef } from '../panel';
 import { DEV_UI, css, btn, section } from '../ui';
+import { storageKey } from '../../buildProfile';
 import { Z_LADDER } from '../../ui/zorder';
 
 interface Rings { gap: number[]; sim: number[]; ren: number[] }
@@ -46,7 +47,7 @@ function windowStats(r: Rings, n: number): {
   };
 }
 
-const CHIP_KEY = 'dev_pulse_chip';
+const CHIP_KEY = storageKey('dev_pulse_chip');
 let chip: HTMLElement | null = null;
 function setChip(on: boolean): void {
   try { localStorage.setItem(CHIP_KEY, on ? '1' : '0'); } catch { /* ignore */ }

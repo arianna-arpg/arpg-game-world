@@ -1,4 +1,5 @@
 import './ui/memoryReveal.css';
+import { storageKey } from './buildProfile';
 import './ui/deathRecap.css';
 import type { DeathRecap } from './engine/deathRecap';
 import './ui/memoryBanners.css';
@@ -1180,7 +1181,7 @@ const urlHasDev = ((): boolean => {
   catch { return false; }
 })();
 const devPanelOptIn = ((): boolean => {
-  try { return urlHasDev || localStorage.getItem('dev_panel') === '1'; }
+  try { return urlHasDev || localStorage.getItem(storageKey('dev_panel')) === '1'; }
   catch { return urlHasDev; }
 })();
 // Cross-check the data files; authoring mistakes warn instead of failing silently.

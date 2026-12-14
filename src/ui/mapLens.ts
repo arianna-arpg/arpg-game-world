@@ -25,9 +25,11 @@ export interface MapLens {
   cursorRead: boolean;
 }
 
+import { storageKey } from '../buildProfile';
+
 export const MAP_LENS: MapLens = { omniscient: false, cursorRead: false };
 
-const KEY = 'dev_maplens';
+const KEY = storageKey('dev_maplens');
 
 export function setMapLens(patch: Partial<MapLens>): void {
   Object.assign(MAP_LENS, patch);

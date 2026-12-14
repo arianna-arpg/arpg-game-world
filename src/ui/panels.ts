@@ -1,4 +1,5 @@
 import { chamberGroupHint } from '../render/vis/supportCounters';
+import { storageKey } from '../buildProfile';
 import { supportEmblemUrl } from '../render/vis/supportEmblems';
 import { supportCaption, supportMarks } from '../engine/supportPresentation';
 import { SAVE_EXIT_DESTINATIONS, requestAppExit, type SaveExitDestination } from './exitMenu';
@@ -12439,7 +12440,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     if (this.bountyPosesLoaded) return;
     this.bountyPosesLoaded = true;
     try {
-      const raw = window.localStorage?.getItem('hollow_wake_bounty_poses_v1');
+      const raw = window.localStorage?.getItem(storageKey('hollow_wake_bounty_poses_v1'));
       if (!raw) return;
       const parsed = JSON.parse(raw) as Record<string, { nx: number; ny: number; rot: number; z: number }>;
       if (!parsed || typeof parsed !== 'object') return;
@@ -12470,7 +12471,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (this.bountyNotePoses.size > 64) {
         this.bountyNotePoses = new Map(entries);
       }
-      window.localStorage?.setItem('hollow_wake_bounty_poses_v1', JSON.stringify(Object.fromEntries(entries)));
+      window.localStorage?.setItem(storageKey('hollow_wake_bounty_poses_v1'), JSON.stringify(Object.fromEntries(entries)));
     } catch { /* ignore storage errors */ }
   }
 
