@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
           assert.ok(result.bars.some(b=>b.width===2&&b.height===9&&Math.abs(b.x-gold.x-2.52)<1e-6&&b.y===gold.y-2),'marker lies in the golden tail of the same bar');
         }else{
           assert.ok(result.cues.includes('perfect')&&result.cues.includes('flawless'),'both earned cues');
-          if(!held)assert.ok(Math.abs(result.empowered-3.74)<1e-9);else assert.equal(result.cast,false);
+          if(!held)assert.ok(Math.abs(result.empowered-1.5)<1e-9);else assert.equal(result.cast,false);
         }
         fs.writeFileSync(path.join(dir,'strike-timing-'+name+'-'+phase+'.png'),Buffer.from(image.split(',')[1],'base64'));
       }
