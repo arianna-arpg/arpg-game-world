@@ -73,7 +73,8 @@ export function guardCapacity(a: Actor, inst: SkillInstance): number {
   const tags = skillContextTags(inst), mods = instanceMods(inst);
   return Math.max(0, ((inst.def.guard?.shieldLife ?? 0)
     + a.sheet.get('armor', tags, mods) * (guardArtsOf(inst)?.armorRatio ?? 0))
-    * a.sheet.get('guardStrength', tags, mods));
+    * a.sheet.get('guardStrength', tags, mods)
+    * a.sheet.get('artPotency', tags, mods));
 }
 
 export function guardArtAbsorb(a: Actor, inst: SkillInstance, power = 1): { amount: number; duration: number } | undefined {

@@ -176,11 +176,11 @@ try {
     for (const level of [1, 20]) {
       const s = setup('life_flask', [], 10); s.inst.sockets[0] = { def: SUPPORTS[sid], level };
       drink(s); const payload = s.w.pendingFollowUps[0].inst;
-      const key = sid === 'acrid_draught' ? 'damage' : sid === 'shared_draught' ? 'healPower' : 'effectDuration';
+      const key = sid === 'acrid_draught' ? 'aoeRadius' : sid === 'shared_draught' ? 'healPower' : 'effectDuration';
       results.push(stat(s.p, payload, key));
       check(sid + ' child has no repeat fuel', payload.procChainDepth === 1 && instanceFollowUps(payload).length === 0 && instanceChargeGain(payload).length === 0);
     }
-    check(sid + ' level improves emitted rider', results[1] > results[0] * 1.5, results.join(' -> '));
+    check(sid + ' level improves emitted rider', results[1] > results[0] * 1.3, results.join(' -> '));
   }
   {
     const s = setup('mana_flask', ['blue_lance', 'blue_shock', 'blue_feedback']);

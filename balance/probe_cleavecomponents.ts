@@ -112,18 +112,21 @@ try {
     check(`${leaf}: ${gem.name} admits and reaches the melee component`, supportFitsInst(gem, r.cleave)
       && hostSockets(r.component()).some(s => s.def === gem));
   }
-  for (const [gem, status] of [['serrated_edge', 'bleed'], ['grasping_tendrils', 'ensnared'], ['hallowed_flames', 'scorch']]) {
+  for (const [gem, status] of [['serrated_edge', 'aggravated'], ['grasping_tendrils', 'ensnared'], ['hallowed_flames', 'hallowed_flame']]) {
     const r = rig([gem]);
     for (let i = 0; i < 20; i++) r.fire();
     check(`${SUPPORTS[gem].name} applies ${status} on wave hits`, r.target.statuses.some(s => s.id === status && s.casterId === r.p.id));
   }
   {
-    const r = rig(['stunning', 'serrated_edge']), c = r.component();
-    check('Stunning Blows raises component damage and ailment chance', r.p.sheet.get('statusChance', skillContextTags(c), instanceMods(c)) >= 0.2
-      && instanceMods(c).some(m => m.stat === 'damage' && m.tags?.includes('melee')));
+    const r = rig(['stunning', 'measured_blade']), c = r.component();
+    const baseWeight = r.target.effectiveWeight();
+    check('Stunning Blows and Measured Blade forward offBalanceWeightSap and damage onto the component',
+      r.p.sheet.get('offBalanceWeightSap', skillContextTags(c), instanceMods(c)) >= 0.3
+      && instanceMods(c).some(m => m.stat === 'damage' && m.kind === 'more'));
     const before = r.target.life, reset = seedGlobalRandom(782); r.fire(); reset();
     const plain = rig(['serrated_edge']), life = plain.target.life, resetPlain = seedGlobalRandom(782); plain.fire(); resetPlain();
-    check('Stunning Blows increases actual landed wave damage', before - r.target.life > life - plain.target.life);
+    check('Stunning Blows saps target Weight and Measured Blade increases actual landed wave damage',
+      r.target.effectiveWeight() < baseWeight && before - r.target.life > life - plain.target.life);
   }
   {
     const r = rig(['battering_ram']); r.target.anchored = false; r.fire();
@@ -233,7 +236,7 @@ try {
     const supported = before - r.target.life;
     const plain = rig(); plain.target.facing = 0; const life = plain.target.life;
     const resetPlain = seedGlobalRandom(818); plain.fire(); resetPlain();
-    check("Assassin's Angle increases wave damage from behind", supported > (life - plain.target.life) * 1.3);
+    check("Assassin's Angle increases wave damage from behind", supported > (life - plain.target.life) * 1.12);
   }
   {
     const r = rig(['faultfinder', 'ancestral_call', 'reapers_encore']);

@@ -34,8 +34,12 @@ export function orbHitChance(actor: Actor, kind: string, base: number, now: numb
   // Loading an earlier world clock must not strand a surviving actor's roll.
   if (at !== undefined && now >= at && now - at + 1e-9 < C.interval) return 0;
   bank.set(kind, now);
-  const max = def.restore === 'life' ? actor.lifeCeiling() : def.restore === 'mana' ? actor.availableMaxMana() : 0;
-  const value = def.restore === 'life' ? actor.life : actor.mana;
+  const max = def.restore === 'life' ? actor.lifeCeiling()
+    : def.restore === 'mana' ? actor.availableMaxMana()
+    : def.restore === 'es' ? actor.maxEs() : 0;
+  const value = def.restore === 'life' ? actor.life
+    : def.restore === 'mana' ? actor.mana
+    : def.restore === 'es' ? actor.es : 0;
   const need = max > 0 ? clamp(1 - value / (max * C.resourceBelow)) : 0;
   return Math.min(C.chanceCap, base * (1 + C.maxBonus * need * orbReserveNeed(actor, kind)));
 }

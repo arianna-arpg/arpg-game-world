@@ -146,8 +146,10 @@ export class WritInscriptions {
     if (opening && socketSpec(inst, 'verdict')) {
       this.openings.splice(this.openings.indexOf(opening), 1);
       const level = hostSockets(inst).find(s => s.def.verdict)!.level;
-      target.damagePoise(6 + level * .8, owner);
-      this.world.compassHit(target, owner, 4 + level * .8, type, 'Summary Judgment');
+      const bonusLvl = Math.max(0, level - 1);
+      const charLvl = Math.max(1, owner.level);
+      target.damagePoise(5 + 0.5 * charLvl + 1.5 * bonusLvl, owner);
+      this.world.compassHit(target, owner, 4 + 0.65 * charLvl + 1.5 * bonusLvl, type, 'Summary Judgment');
       noteSupportFired(inst, ['summary_judgment'], now);
       if (target.dead) return;
     }
@@ -212,7 +214,11 @@ export class WritInscriptions {
         if (nearSegment(p, h.at, end) > r && !crosses(before, p, h.at, end) &&
           nearSegment(h.at, before, p) > r && nearSegment(end, before, p) > r) continue;
         const key = h.end ? 'passWire' : 'splitSeal', level = hostSockets(h.inst).find(s => s.def[key])?.level;
-        if (level) this.world.compassHit(foe, h.owner, (h.end ? 3 : 5) + level * .8, skillBaseTypeOf(h.inst.def.baseDamage) ?? 'physical', h.end ? 'Process Wire' : 'Severance Toll');
+        if (level) {
+          const bonusLvl = Math.max(0, level - 1), charLvl = Math.max(1, h.owner.level);
+          const dmg = h.end ? (3 + 0.5 * charLvl + 1 * bonusLvl) : (4 + 0.65 * charLvl + 1.5 * bonusLvl);
+          this.world.compassHit(foe, h.owner, dmg, skillBaseTypeOf(h.inst.def.baseDamage) ?? 'physical', h.end ? 'Process Wire' : 'Severance Toll');
+        }
         noteSupportFired(h.inst, [h.end ? 'process_wire' : 'severance_toll'], now);
         return false;
       }

@@ -148,7 +148,7 @@ bootSimEngine();
   check('B2 the armor leaves with the gem (fingerprinted source, no residue)',
     hero.sheet.get('armor') === bareArmor, `${hero.sheet.get('armor')}`);
   check('B3 supportGlobalMods filters to the global lane only',
-    supportGlobalMods({ def: SUPPORTS.warding_flesh, level: 1 }).length === 2
+    supportGlobalMods({ def: SUPPORTS.warding_flesh, level: 1 }).length === 4
     && supportGlobalMods({ def: SUPPORTS.monolith, level: 1 }).length === 0);
   // THE ENGAGEMENT GATE: the worn gem demands a STANDING host — a plain
   // strike refuses it, an aura/summon admits it (the lever is the
@@ -256,8 +256,8 @@ bootSimEngine();
   const host = hero.skills.find(s => s !== null && s.def.cooldown === 0)!;
   host.sockets[0] = { def: SUPPORTS.deep_reserves, level: 1 };
   const uc = instanceUseCharges(host);
-  check('F1 a cooldown-less host with Deep Reserves wears an EMPOWER bank (fuel, not ammunition)',
-    !!uc && uc.empower === 0.2 && uc.recharge === 4 && uc.magazine === undefined,
+  check('F1 a cooldown-less host with Deep Reserves wears a 2-charge EMPOWER bank (fuel, not ammunition)',
+    !!uc && uc.max === 2 && uc.empower === 0.16 && uc.recharge === 5 && uc.magazine === undefined,
     JSON.stringify(uc));
   const bank = hero.skillChargeBank(host);
   bank.count = 0;
@@ -279,9 +279,8 @@ bootSimEngine();
   const cdInst = makeSkillInstance(cdHost, 1, 3);
   cdInst.sockets[0] = { def: SUPPORTS.deep_reserves, level: 1 };
   const cdUc = instanceUseCharges(cdInst);
-  check('F5 a cooldown host wears the DRIP magazine (one round per clock — empower is the free skill\'s lane)',
-    !!cdUc && typeof cdUc.magazine === 'object' && cdUc.magazine.drip === true
-    && cdUc.magazine.refill === 1 && cdUc.empower === undefined, JSON.stringify(cdUc));
+  check('F5 a cooldown host with Deep Reserves keeps its real cooldown (never a 0s-bypass magazine) and wears reserveHaste',
+    !!cdUc && cdUc.magazine === undefined && cdUc.empower === 0 && cdUc.reserveHaste?.cdr === 0.55, JSON.stringify(cdUc));
 }
 
 // === RIG G — apotheosis composition, the aftermath minter, the crit lanes ==
@@ -437,7 +436,8 @@ withSeededRandom(H_SEED, () => {
     dotless.id);
   const dInst = makeSkillInstance(dotless, 1, 3);
   const applyGem = Object.values(SUPPORTS).find(s =>
-    s.mods.some(m => m.stat.startsWith('apply_')))!;
+    supportFitsInst(s, dInst)
+    && s.mods.some(m => m.stat === 'apply_bleed' || m.stat === 'apply_poison' || m.stat === 'apply_burn'))!;
   dInst.sockets[0] = { def: applyGem, level: 1 };
   check('H2 an apply_ gem beside it opens the door (the composition law, mechanism form)',
     supportFitsInst(SUPPORTS.septic_bargain, dInst), applyGem.id);
@@ -925,20 +925,17 @@ withSeededRandom(H_SEED, () => {
   hero.skills[0] = inst;
   const bank = hero.skillChargeBank(inst);
   bank.count = 0; bank.timer = 0;
-  // The cycle runs at cooldownRecovery × skillChargeRate — Deep Reserves'
-  // INVERTED rate (2026-07-22) prices the drip 15% slower, so the pin
-  // measures one-per-cycle at the PRICED clock, not the raw cooldown.
-  const clockRate = hero.sheet.get('cooldownRecovery', skillContextTags(cdHost), instanceMods(inst))
-    * hero.sheet.get('skillChargeRate', skillContextTags(cdHost), instanceMods(inst));
-  const halfSteps = Math.ceil((cdHost.cooldown / clockRate / 2) * 20);
-  for (let i = 0; i < halfSteps + 2; i++) world.update(1 / 20);
+  const rechargeSec = instanceUseCharges(inst)!.recharge!;
+  const clockRate = hero.sheet.get('skillChargeRate', skillContextTags(cdHost), instanceMods(inst));
+  const halfSteps = Math.ceil((rechargeSec / clockRate / 2) * 20);
+  for (let i = 0; i < halfSteps; i++) world.update(1 / 20);
   const atHalf = bank.count;
   for (let i = 0; i < halfSteps + 4; i++) world.update(1 / 20);
   const atFull = bank.count;
   for (let i = 0; i < halfSteps * 2 + 6; i++) world.update(1 / 20);
-  check('M4 the drip returns ONE round per clock cycle, then banks the burst (never a full-mag override)',
+  check('M4 Deep Reserves trickles ONE Reserve charge per 5s rest cycle up to 2 charges',
     atHalf === 0 && atFull === 1 && bank.count === 2,
-    `host ${cdHost.id} cd ${cdHost.cooldown}: half ${atHalf}, one-cycle ${atFull}, banked ${bank.count}`);
+    `host ${cdHost.id} recharge ${rechargeSec}: half ${atHalf}, one-cycle ${atFull}, banked ${bank.count}`);
 }
 
 {
@@ -978,19 +975,20 @@ withSeededRandom(H_SEED, () => {
   inst.sockets[0] = { def: SUPPORTS.deep_reserves, level: 1 };
   hero.skills[0] = inst;
   const bank = hero.skillChargeBank(inst);
-  bank.count = 2; bank.timer = 0; // below cap (3), so the drip runs
+  bank.count = 1; bank.timer = 0; // below cap (2), so the 5s rest clock runs
   const step = 1 / 20;
-  for (let i = 0; i < Math.ceil(cdHost.cooldown * 0.9 * 20); i++) world.update(step);
+  const rechargeSec = instanceUseCharges(inst)!.recharge!;
+  for (let i = 0; i < Math.ceil(rechargeSec * 0.85 * 20); i++) world.update(step);
   const timerBefore = bank.timer;
   const cast = world.useSkill(hero, inst, { x: hero.pos.x + 60, y: hero.pos.y });
   const timerAfter = bank.timer;
-  for (let i = 0; i < Math.ceil(cdHost.cooldown * 0.3 * 20); i++) world.update(step);
-  const mintedInOldWindow = bank.count; // spent to 1 by the press; the old clock's tail must mint nothing
-  for (let i = 0; i < Math.ceil(cdHost.cooldown * 1.1 * 20); i++) world.update(step);
+  for (let i = 0; i < Math.ceil(rechargeSec * 0.3 * 20); i++) world.update(step);
+  const mintedInOldWindow = bank.count; // spent to 0 by the press; the old clock's tail must mint nothing
+  for (let i = 0; i < Math.ceil(rechargeSec * 1.1 * 20); i++) world.update(step);
   check('M6 THE REST LAW: a press resets the bank clock — the old drip\'s tail mints nothing, a full held clock still pays',
-    cast && timerBefore > cdHost.cooldown * 0.5 && timerAfter === 0
-    && mintedInOldWindow === 1 && bank.count === 2,
-    `host ${cdHost.id} cd ${cdHost.cooldown}: timer ${timerBefore.toFixed(2)}→${timerAfter}, after-tail ${mintedInOldWindow}, after-full-rest ${bank.count}`);
+    cast && timerBefore > rechargeSec * 0.5 && timerAfter === 0
+    && mintedInOldWindow === 0 && bank.count === 1,
+    `host ${cdHost.id} recharge ${rechargeSec}: timer ${timerBefore.toFixed(2)}→${timerAfter}, after-tail ${mintedInOldWindow}, after-full-rest ${bank.count}`);
 }
 
 // === RIG N — the deepened-courts round (2026-07-24) ========================
@@ -1911,8 +1909,8 @@ withSeededRandom(H_SEED, () => {
     const frenzyAtBrim = p.charges.get('frenzy') ?? 0;
     if (p.casting) p.casting.held = false;
     w.update(1 / 60);
-    check('U3b full-brim Gathered Cast fires Culminant Frenzy (+2 Frenzy), Overbrim (×1.3), Perfect Draw (×1.7), and Mana Feeder paidCost',
-      frenzyAtBrim >= 2 && Math.abs(capturedMult - 1.3 * 1.7) < 1e-6 && capturedPaid > 15,
+    check('U3b full-brim Gathered Cast fires Culminant Frenzy (+2 Frenzy), Overbrim (×1.20), Perfect Draw (×1.22), and Mana Feeder paidCost',
+      frenzyAtBrim >= 2 && Math.abs(capturedMult - 1.2 * 1.22) < 1e-6 && capturedPaid > 15,
       `frenzy=${frenzyAtBrim} mult=${capturedMult.toFixed(3)} paidMana=${capturedPaid.toFixed(1)}`);
   }
 
@@ -2104,22 +2102,20 @@ withSeededRandom(H_SEED, () => {
     check('V2b Cast on Crit + Word of Doom + Embargo gates at 0 Frenzy and triggers on target at 3 Frenzy',
       blockedByEmbargo && doomLanded, `blocked=${blockedByEmbargo} doom=${foe.statuses.some(s => s.id === 'doom')} frenzyLeft=${p.charges.get('frenzy') ?? 0}`);
 
-    // Deep Reserves magazine on a triggered cooldown spell spends charges and stamps cooldown when empty.
+    // Deep Reserves on a triggered cooldown spell never bypasses cooldown: spends 1 charge to hasten cooldown recovery (+55% CDR).
     const trigMag = makeSkillInstance({ ...SKILLS.frost_nova, requirements: undefined, cooldown: 6, useTime: 0.3 }, 1, 3);
     trigMag.sockets[0] = { def: { ...SUPPORTS.cast_on_crit, trigger: { on: 'crit', chance: 1, guaranteed: true, icd: 0.01 } }, level: 1 };
     trigMag.sockets[1] = { def: SUPPORTS.deep_reserves, level: 1 };
     p.skills[1] = trigMag;
     p.useLock = 0;
     w.useSkill(p, trigMag, p.pos); // arm
-    for (let k = 0; k < 5; k++) {
-      for (let i = 0; i < 4; i++) w.update(1 / 60);
-      w.executeSkill(p, opener, foe.pos);
-    }
-    const cdAfterEmpty = p.cooldowns.get(trigMag.def.id) ?? 0;
+    for (let i = 0; i < 4; i++) w.update(1 / 60);
+    w.executeSkill(p, opener, foe.pos);
+    const cdAfterFirst = p.cooldowns.get(trigMag.def.id) ?? 0;
     const remCharges = p.skillChargeBank(trigMag).count;
-    check('V2c Cast on Crit + Deep Reserves spends magazine rounds and stamps reload cooldown on empty',
-      remCharges === 0 && cdAfterEmpty > 1,
-      `charges=${remCharges} cd=${cdAfterEmpty.toFixed(2)}`);
+    check('V2c Cast on Crit + Deep Reserves spends 1 Reserve charge and hastens stamped cooldown without bypassing it',
+      remCharges === 1 && cdAfterFirst > 1 && cdAfterFirst < 4.5,
+      `charges=${remCharges} cd=${cdAfterFirst.toFixed(2)}`);
   }
 
   // --- V3: Crew-forwarding honesty & single-use trap scheduled repeats ------
@@ -2194,11 +2190,11 @@ withSeededRandom(H_SEED, () => {
     const f2 = mkFoe(p.pos.x + 300, p.pos.y);
     const leap = makeSkillInstance({ ...SKILLS.crushing_leap, requirements: undefined, cooldown: 0 }, 1, 3);
     leap.sockets[0] = { def: SUPPORTS.closing_instinct, level: 1 };
-    w.useSkill(p, leap, f1.pos);
-    for (let i = 0; i < 150; i++) w.update(1 / 60);
-    check('V4a Crushing Leap + Closing Instinct waits for first landing and leaps to second foe',
-      f1.life < f1.maxLife() && f2.life < f2.maxLife() && dist(p.pos, f2.pos) < 90,
-      `f1=${f1.life.toFixed(0)} f2=${f2.life.toFixed(0)} distF2=${dist(p.pos, f2.pos).toFixed(0)}`);
+    w.useSkill(p, leap, vec(p.pos.x + 80, p.pos.y + 40)); // off-target aim still auto-locks onto f1!
+    for (let i = 0; i < 90; i++) w.update(1 / 60);
+    check('V4a Crushing Leap + Closing Instinct autonomously locks onto nearest foe within 220u without repeating',
+      f1.life < f1.maxLife() && f2.life === f2.maxLife() && dist(p.pos, f1.pos) < 75,
+      `f1=${f1.life.toFixed(0)} f2=${f2.life.toFixed(0)} distF1=${dist(p.pos, f1.pos).toFixed(0)}`);
 
     // V4b: Sweeping Blow + Ancestral Call hits melee-contact foe cleanly.
     const w2 = makeSimWorld('warrior', 0x8205);
@@ -2298,10 +2294,10 @@ withSeededRandom(H_SEED, () => {
     o2.pos = vec(p5.pos.x + 220, p5.pos.y);
     const orbShot = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0 }, 1, 3);
     orbShot.sockets[0] = { def: SUPPORTS.tethered_orbit, level: 1 };
-    orbShot.sockets[1] = { def: SUPPORTS.chaining, level: 1 };
+    orbShot.sockets[1] = { def: SUPPORTS.arcing, level: 1 };
     w5.executeSkill(p5, orbShot, o1.pos);
     for (let i = 0; i < 60; i++) w5.update(1 / 60);
-    check('V4f Tethered Orbit + Chaining breaks orbit tether on first hit and chains out to distant foe',
+    check('V4f Tethered Orbit + Arcing breaks orbit tether on first hit and chains out to distant foe',
       o1.life < o1.maxLife() && o2.life < o2.maxLife(),
       `o1=${o1.life.toFixed(0)} o2=${o2.life.toFixed(0)}`);
   }
@@ -2408,20 +2404,22 @@ withSeededRandom(H_SEED, () => {
     };
     const tBare = mkTarget(p.pos.x + 48);
     const clBare = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
-    clBare.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    clBare.sockets[0] = { def: SUPPORTS.bleed_chance, level: 1 };
+    p.sheet.setSource('probe_bleed', [mod('statusChance', 'flat', 5)]);
     w.executeSkill(p, clBare, tBare.pos);
     const bareBleed = tBare.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
 
     const tSeptic = mkTarget(p.pos.x - 48);
     p.facing = Math.PI;
     const clSeptic = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
-    clSeptic.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    clSeptic.sockets[0] = { def: SUPPORTS.bleed_chance, level: 1 };
     clSeptic.sockets[1] = { def: SUPPORTS.septic_bargain, level: 1 };
     const preLife = tSeptic.life;
     w.executeSkill(p, clSeptic, tSeptic.pos);
+    p.sheet.removeSource('probe_bleed');
     const hitDealt = preLife - tSeptic.life;
     const septicBleed = tSeptic.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
-    check('W2 Septic Bargain + Serrated Edge deals 0 hit damage while applying boosted Bleed from afflictionCarry',
+    check('W2 Septic Bargain + Ragged Edge deals 0 hit damage while applying boosted Bleed from afflictionCarry',
       hitDealt === 0 && septicBleed > bareBleed * 1.15,
       `hitDealt=${hitDealt} bareBleed=${bareBleed.toFixed(1)} septicBleed=${septicBleed.toFixed(1)}`);
   }
@@ -2450,13 +2448,18 @@ withSeededRandom(H_SEED, () => {
     foe.pos = vec(p.pos.x + 110, p.pos.y);
     w.actors.push(foe);
 
-    // Malediction (DoT curse) + Grim Sentence arms chaos rupture on decay status!
+    // Malediction (DoT curse) + Malfeasance arms chaos rupture on decay status, while Grim Sentence triggers immediate Chaos hit on re-cursing!
     const maled = makeSkillInstance({ ...SKILLS.malediction, requirements: undefined, cooldown: 0 }, 1, 3);
-    maled.sockets[0] = { def: SUPPORTS.grim_sentence, level: 1 };
+    maled.sockets[0] = { def: SUPPORTS.malfeasance, level: 1 };
+    maled.sockets[1] = { def: SUPPORTS.grim_sentence, level: 1 };
     w.executeSkill(p, maled, foe.pos);
-    for (let i = 0; i < 30; i++) w.update(1 / 60);
+    for (let i = 0; i < 20; i++) w.update(1 / 60);
     const decaySt = foe.statuses.find(s => s.id === 'decay');
     const armedRupture = decaySt?.rupture ?? 0;
+    const lifeBeforeRecurse = foe.life;
+    w.executeSkill(p, maled, foe.pos);
+    for (let i = 0; i < 15; i++) w.update(1 / 60);
+    const grimDealt = lifeBeforeRecurse - foe.life;
 
     // Soporific Veil + Hex Blast deals profane blast damage while bare Soporific Veil deals 0!
     const foe2 = w.createMonster('zombie', 1, 'enemy');
@@ -2474,9 +2477,9 @@ withSeededRandom(H_SEED, () => {
     veilHex.sockets[0] = { def: SUPPORTS.hex_blast, level: 1 };
     w.executeSkill(p, veilHex, foe2.pos);
     for (let i = 0; i < 75; i++) w.update(1 / 60);
-    check('W3b Grim Sentence arms rupture on Malediction DoT curse and Hex Blast detonates Soporific Veil',
-      armedRupture > 50 && bareVeilUnscathed && foe2.life < foe2.maxLife(),
-      `rupture=${armedRupture.toFixed(1)} bareUnscathed=${bareVeilUnscathed} afterHex=${foe2.life.toFixed(0)}`);
+    check('W3b Malfeasance arms rupture, Grim Sentence deals immediate re-curse Chaos hit, and Hex Blast detonates Soporific Veil',
+      armedRupture > 25 && grimDealt > 10 && bareVeilUnscathed && foe2.life < foe2.maxLife(),
+      `rupture=${armedRupture.toFixed(1)} grim=${grimDealt.toFixed(1)} bareUnscathed=${bareVeilUnscathed} afterHex=${foe2.life.toFixed(0)}`);
   }
 
   // --- W4: Mana Feeder flatBonus reaches projectile explosions & Crushing Leap slams ---

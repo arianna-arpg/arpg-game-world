@@ -272,7 +272,7 @@ export class CompassInscriptions {
       for (const foe of this.world.enemiesOf(spark.owner, tier)) {
         if (dist(foe.pos, spark.at) > 26 + foe.radius || foe.invulnerable || !this.world.lineOfFire(spark.at, foe.pos, tier))
           continue;
-        this.world.compassHit(foe, spark.owner, 5 + 2 * spark.level, 'lightning', 'Spark-Gap Condenser');
+        this.world.compassHit(foe, spark.owner, 5 + 0.8 * Math.max(1, spark.owner.level) + 2 * Math.max(0, spark.level - 1), 'lightning', 'Spark-Gap Condenser');
         if (!foe.dead)
           this.world.pushActor(foe, angleTo(foe.pos, spark.at), Math.min(15, dist(foe.pos, spark.at)), spark.owner);
       }
@@ -299,7 +299,7 @@ export class CompassInscriptions {
     this.burst(target.pos, target.tier, 18, def.color);
     for (const foe of this.world.enemiesOf(owner, target.tier)) {
       if (dist(foe.pos, target.pos) <= 18 + foe.radius && !foe.invulnerable && this.world.lineOfFire(target.pos, foe.pos, target.tier))
-        this.world.compassHit(foe, owner, 4 + 2 * gem.level, type, 'Resonant Imprint');
+        this.world.compassHit(foe, owner, 4 + 0.7 * Math.max(1, owner.level) + 2 * Math.max(0, gem.level - 1), type, 'Resonant Imprint');
     }
     noteSupportFired(inst, [gem.def.id], this.world.time);
   }

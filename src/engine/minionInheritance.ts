@@ -77,6 +77,8 @@ export function resolveMinionInheritance(caster: Actor, inst: SkillInstance,
     mod('lifeRegen', 'increased', regenRate - 1),
     mod('lifeRegenPct', 'increased', regenRate - 1),
   ];
+  const recoup = get('minionRecoupPct');
+  if (recoup > 0) ownerMods.push(mod('recuperate', 'flat', recoup));
   // Forward element-tagged minionDamage (e.g. ['fire'], ['chaos']) even when the
   // summon skill itself lacks that elemental tag so converted/added elemental minion hits scale.
   for (const elem of ['physical', 'fire', 'cold', 'lightning', 'chaos'] as const) {

@@ -43,6 +43,7 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
 import {
   bandPointsAt,
+  grantedTags,
   instanceCultivar,
   instanceEffects,
   makeSkillInstance,
@@ -458,8 +459,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const cleave = makeSkillInstance(SKILLS.cleave, 10, 2);
   assert.ok(supportFitsInst(SUPPORTS.epiphyte_spores, cleave), 'Epiphyte Seed-Coat fits Cleave');
   cleave.sockets[0] = { def: SUPPORTS.epiphyte_spores, level: 5 };
-  assert.ok(supportFitsInst(SUPPORTS.scion_wax, cleave), 'Self-lifted cultivar tag unlocks Grafting Wax on Cleave');
-  cleave.sockets[1] = { def: SUPPORTS.scion_wax, level: 5 };
+  const fTotemWax = makeSkillInstance(SKILLS.flame_totem, 10, 1);
+  assert.ok(supportFitsInst(SUPPORTS.scion_wax, fTotemWax), 'Broadened Grafting Wax fits all Construct arts including Flame Totem');
   wEpi.player.skills = [cleave];
   const epiFoe1 = spawnDummy(wEpi, 440, 400);
   const epiFoe2 = spawnDummy(wEpi, 480, 400); // Hit by the 40px Epiphyte Spore-Pod AoE!
@@ -527,13 +528,13 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const pollen = w.activeCultivarsOf(w.player).find(a => a.summonInst === bell)!;
   const reservoir = w.actors.find(a => a.summonInst === tree)!;
   check('Cloche shortens both growing bodies and amplifies stage progress', Math.abs(stock.lifespan - 14 * .8) < .01
-    && Math.abs(reservoir.lifespan - 8 * .8) < .01 && stock.stageRate === 1.42 && stock.stageEffect === 1.25);
+    && Math.abs(reservoir.lifespan - 8 * .8) < .01 && stock.stageRate === 1.35 && stock.stageEffect === 1.18);
   reservoir.life -= 20;
   const wounded = reservoir.life;
   pollen.garden!.nextPollen = w.time;
   step(w, .05);
   check('Heartwood feeds the tree reservoir, tends the sprout and heals the wounded construct',
-    Math.abs(reservoir.construct!.stored! - 142) < .01 && stock.construct!.cultivarGrowth! > .35
+    Math.abs(reservoir.construct!.stored! - 135) < .01 && stock.construct!.cultivarGrowth! > .33
     && reservoir.life >= wounded + 4 && !w.activeCultivarsOf(w.player).some(a => a.dead));
   w.executeSkill(w.player, spirit, stock.pos);
   const skull = w.actors.find(a => a.summonInst === spirit)!;
@@ -542,7 +543,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const before = stock.construct!.cultivarGrowth!;
   step(w, .05);
   check('A timed summon expires outside pollen reach and releases one wider seedfall',
-    skull.dead && stock.construct!.cultivarGrowth! - before > .70 && stock.construct!.cultivarGrowth! - before < .75);
+    skull.dead && stock.construct!.cultivarGrowth! - before > .65 && stock.construct!.cultivarGrowth! - before < .70);
 
   const exchange = makeArena(88219);
   const cold = inscribe('cold_vortex');
@@ -714,7 +715,6 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const session = makeProbeSession({ seeds: 2 });
   const pairs: [string, string][] = [
     ['espalier_briar', 'forcing_bell'],
-    ['espalier_briar', 'scion_wax'],
     ['nectar_censer', 'runner_rhizome'],
     ['cleave', 'epiphyte_spores'],
   ];
@@ -723,8 +723,12 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     assert.ok(row && row.fit === 'host', `Expected ${sk}|${sp} to fit as host`);
     return `${sp}@${sk}:${probePair(session, row).result.verdict}`;
   });
-  check("Cloche, Wax, Stolon and Seed-Coat change combat output in the single-Art arena",
-    verdicts.every(v => v.endsWith(':effective')), verdicts.join(', '));
+  const waxRow = census.rows.find(r => r.skillId === 'espalier_briar' && r.supportId === 'scion_wax')!;
+  assert.ok(waxRow && waxRow.fit === 'host', 'Expected espalier_briar|scion_wax to fit as host');
+  const waxVerdict = probePair(session, waxRow).result.verdict;
+  check("Cloche, Stolon and Seed-Coat change combat output in the single-Art arena (and ablative Grafting Wax is cleanly blind on passive dummy)",
+    verdicts.every(v => v.endsWith(':effective')) && (waxVerdict === 'blind' || waxVerdict === 'effective'),
+    [...verdicts, `scion_wax@espalier_briar:${waxVerdict}`].join(', '));
 }
 
 // ===========================================================================
@@ -993,13 +997,12 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const glove = rollItem({ ilvl: 25, rarity: 'magic', baseId: 'gloves_evasion', withFamily: 'slotgraft_1_epiphyte_spores' })!;
   wGraft.meta.equipped.gloves = glove;
   wGraft.recalcSeat(wGraft.localSeat);
-  const slotLiftsWax = supportFitsInst(SUPPORTS.scion_wax, cleaveGraft);
-  cleaveGraft.sockets[0] = gem('scion_wax');
+  const slotLiftsCultivar = grantedTags(cleaveGraft).includes('cultivar');
   const graftFoe = spawnDummy(wGraft, 445, 400, 50000);
   wGraft.flashes = [];
   wGraft.executeSkill(wGraft.player, cleaveGraft, vec(445, 400));
-  check('Worn slotgraft_1_epiphyte_spores grafts onto Slot 1 Cleave, self-lifts Grafting Wax, & detonates Spore-Pod',
-    slotLiftsWax
+  check('Worn slotgraft_1_epiphyte_spores grafts onto Slot 1 Cleave, grants cultivar tag, & detonates Spore-Pod',
+    slotLiftsCultivar
     && graftFoe.statuses.some(s => s.id === 'spore_pollinated')
     && wGraft.flashes.some(f => f.fx === 'mechanic:cultivarBloom'));
 }

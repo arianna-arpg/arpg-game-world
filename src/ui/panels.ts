@@ -72,7 +72,7 @@ import { resistValue } from '../engine/damage';
 import { chargeLabel } from '../engine/charges';
 import {
   crewBoardingOpen, crewSkillsServed, effectiveSkillLevel, essenceTierForLevel, instanceChargeCost, SKILL_LEVEL_BANDS, SKILL_RARITIES, skillMaxLevel,
-  socketsWithGrafts, supportMaxLevel, treeNodeRefusal, treeSpentBranch,
+  socketsWithGrafts, treeNodeRefusal, treeSpentBranch,
   type SkillDef, type SkillInstance, type SkillRarity, type SkillTreeNode, type SupportInstance,
 } from '../engine/skills';
 import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
@@ -118,7 +118,7 @@ import {
 import { ITEM_BASES } from '../data/itembases';
 import {
   ABILITY_ESSENCE_CFG, ABILITY_ESSENCES, abilityEssenceOfTier, ESSENCES, ESSENCE_IDS,
-  ESSENCE_VALUE_LABEL, essenceUnitsForValue, FONT_CFG, skillLevelAbilityCost, supportLevelAbilityCost,
+  ESSENCE_VALUE_LABEL, essenceUnitsForValue, FONT_CFG, skillLevelAbilityCost,
   type AbilityCost, type EssenceCost, type EssenceId,
 } from '../data/essences';
 import {
@@ -3598,7 +3598,8 @@ export class UI {
    *  supports share the banded curve; supports at the supportMul).
    *  Affordability reads the INVENTORY panel's owner (the drawer's home). */
   private abilityLevelBtn(attr: string, level: number, atMax: boolean, support = false): string {
-    const cost = support ? supportLevelAbilityCost(level + 1) : skillLevelAbilityCost(level + 1);
+    if (support) return '';
+    const cost = skillLevelAbilityCost(level + 1);
     const afford = this.getWorld().canAffordAbilityEssence(this.panelSeat(this.inventory), cost);
     const d = abilityEssenceOfTier(cost.tier);
     return `<button ${attr} ${!afford || atMax ? 'disabled' : ''}
@@ -6164,14 +6165,8 @@ export class UI {
           const gp = supportGemPayloadOf(i);
           const teach = !!sp && lessonSkills.includes(sp.skillId);
           const gd = gp ? SUPPORTS[gp.supportId] : null;
-          const cost = gd ? supportLevelAbilityCost(gp!.level + 1) : null;
-          const canLvl = !!(gd && gp && !breaking && gp.level < supportMaxLevel(gd)
-            && world.canAffordAbilityEssence(invSeat, cost!));
-          const lvlBtn = canLvl
-            ? `<button data-gemlvl-inv="${i.uid}" title="Level up for ${cost!.count}× ${abilityEssenceOfTier(cost!.tier).label}"
-                style="position:absolute;bottom:-1px;right:0;font-size:9px;line-height:10px;padding:0 2px;
-                background:#241d2e;border:1px solid #4a3a5a;border-radius:3px;color:#c8a8ff;cursor:var(--cursor-point, pointer)">+</button>`
-            : '';
+          void gd;
+          const lvlBtn = '';
           return `<div tabindex="0" data-tip="item" data-item-uid="${i.uid}" data-bag-item="1" data-lock-uid="${i.uid}"
             ${verb} data-drop="gearTile:${i.uid}" ${sp ? `data-gem-skill="${i.uid}"` : ''}
             class="bag-item-tile ability-item ${teach ? 'tut-glow' : ''}${itemFlashes[idx]}"
@@ -8893,11 +8888,8 @@ export class UI {
         data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
         data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
         <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
-        <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)} <b>L${s.level}</b></span>
-        <span class="arts-sup-actions"><button data-gemlvl="${def.id}:${i}"
-          ${!world.canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
-          title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
-        <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
+        <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)}${s.level > 1 ? ` <b>L${s.level}</b>` : ''}</span>
+        <span class="arts-sup-actions"><button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
       </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
         title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">

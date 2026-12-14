@@ -266,6 +266,8 @@ export class AttackSequences {
       rupture: rupture > 0 ? rupture : undefined, ruptureType: sd.element,
       stacksBonus: Math.round(s.owner.sheet.get('ailmentStacks', tags, extra)),
       leech: s.owner.sheet.get('dotLeech_' + id, tags, extra),
+      finalBloomChance: dps > 0 ? (s.owner.sheet.get('finalBloomChance', tags, extra) || undefined) : undefined,
+      finalBloomFlat: dps > 0 ? (s.owner.sheet.get('finalBloomFlat', tags, extra) || undefined) : undefined,
       propagates: Math.random() < s.owner.sheet.get('dotPropagates', tags, extra) }));
   }
 

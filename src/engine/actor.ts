@@ -382,6 +382,8 @@ export interface ConstructState {
   /** Dome: projectile-interception radius and what happens on contact. */
   domeRadius?: number;
   domeMode?: 'dissolve' | 'deflect' | 'slow';
+  /** Mirror Coating per-dome reflection cooldown timestamp. */
+  deflectReadyAt?: number;
   /** Dome 'slow': the stall factor worn by enemy projectiles inside. */
   domeSlow?: number;
   /** kind 'pod' (Broodpod / Nitrocask): the payload hatched when the
@@ -1597,6 +1599,7 @@ export class Actor {
    *  trickles a resource until spent. Life flows through healBy. */
   restoreStreams: { resource: 'life' | 'mana' | 'es'; perSec: number; remaining: number;
     overheal?: number;
+    overhealCapPct?: number;
     onHeal?: (amount:number)=>void;
     sourceInst?: import('./skills').SkillInstance;
     feedingCue?: import('../data/feedingCues').FeedingCueSpec | false }[] = [];
@@ -1613,6 +1616,27 @@ export class Actor {
   /** LIFE SEAL (Mortis Seal): while set, healBy cannot raise life above
    *  this value — the toggle stamps it on, clears it off. */
   lifeSealAt?: number;
+  // Wave-D transient runtime timers & states
+  bloodletterFuryReadyAt = 0;
+  clamorSwapLeft = 0;
+  clamorSwapToId?: number;
+  clamorSwapIcdLeft = 0;
+  clamorActiveDr = 0;
+  clamorActiveLeft = 0;
+  ringingGauge = 0;
+  vaporizePuddleReadyAt = 0;
+  gutterglowHitReadyAt = 0;
+  remnantHitDropReadyAt = 0;
+  remnantConduitReadyAt = 0;
+  waxyShell?: {
+    hitsLeft: number;
+    until: number;
+    shrapnelDmg: number;
+    baseShrapnel?: number;
+    inst?: SkillInstance;
+    ownerId: number;
+    radius: number;
+  };
   /** INVOCATION RUNES: the ordered sequence banked by elemental casts
    *  while an invoking skill sits on the bar (see SkillDef.invokes) —
    *  order matters; the invoke consumes the lot. */
@@ -2784,6 +2808,7 @@ export class Actor {
     this.pos = vec(pos.x, pos.y);
     this.life = 1;
     this.mana = 1;
+    this.sheet.setGauges([['level', 1]]);
   }
 
   maxLife(): number { return this.sheet.get('life'); }
@@ -2920,6 +2945,11 @@ export class Actor {
     if (this.bracedForStrike()) w *= 2;
     if (this.poise > 0 && !this.poiseBroken) {
       w *= 1 + this.poise * DEFENSE_CFG.weight.perPoise;
+    }
+    const ob = this.statuses.find(s => s.id === 'off_balance' && s.stacks > 0);
+    if (ob) {
+      const sap = Math.min(0.48, 0.30 * (ob.power ?? 1));
+      w *= Math.pow(1 - sap, ob.stacks);
     }
     return Math.max(DEFENSE_CFG.weight.min, w);
   }
@@ -3567,6 +3597,7 @@ export class Actor {
    *  (tags + instance mods), so investment reaches every seat — and a gem's
    *  own perLevel mods scale the very pump it grafts. */
   private updateConduits(dt: number): void {
+    if (this.casting?.mode !== 'guard') this.conduitHoldSec = 0;
     for (const inst of this.skills) {
       if (!inst) continue;
       const cs = this.casting;
@@ -3596,26 +3627,96 @@ export class Actor {
     }
   }
 
+  /** Accumulated conduit fuel for bespoke conduit releases (Crystal Cistern spikes, Thoughtburn pulses, Reckless Transfusion ramp). */
+  conduitHoldSec = 0;
+  crystalSpikeDrained = 0;
+  crystalSpikes: { angle: number; energy: number }[] = [];
+  crystalSpikeNextAt = 0;
+  thoughtburnDrained = 0;
+  thoughtburnNextAt = 0;
+  // Wave A inscription runtime state:
+  pursuitUntil = 0;
+  pursuitBonus = 0;
+  cutthroatReadyAt = 0;
+  stealthGrantedAt = -1;
+  quailScatterReadyAt = 0;
+  bondbreakerReadyAt = 0;
+  opportunistReadyAt = 0;
+  ostinatoSid = '';
+  ostinatoRun = 0;
+  autoLungeReadyAt = 0;
+  viseCrushReadyAt = 0;
+  livingMissileReadyAt = 0;
+  exterminatorSplashReadyAt = 0;
+  terminalPhaseUntil = 0;
+  ostinatoLeft = 0;
+  // Wave C inscription runtime state:
+  stunIcdUntil = 0;
+  windedPopReadyAt = 0;
+  sunbakedReadyAt = 0;
+  sunbakedPane?: { angle: number; remaining: number; damage: number; casterId: number; inst?: SkillInstance };
+  aureateReadyAt = 0;
+  lightningRod?: { remaining: number; hits: number; damage: number; casterId: number; inst?: SkillInstance };
+  grimSentenceReadyAt = 0;
+  hastenedUnwindReadyAt = 0;
+  feralMomentumReadyAt = 0;
+  tranceBarrier?: { hp: number; maxHp: number; pulseTimer: number };
+  keenStudyCaptured?: { skillId: string; until: number };
+  keenStudyReadyAt = 0;
+  heldNoteIdleSec = 0;
+  exertedPoiseActive = false;
+  exertedBonus = 0;
+
   /** One pump, one frame: draw from the source (never past its floor, never
-   *  more than the destination can hold at the exchange rate), deliver
-   *  through the destination's gain gate. A source that yields nothing (a
-   *  BROKEN poise bar is drain-inert) feeds nothing — no free lunches
-   *  through dead pools. */
+   *  more than the destination can hold at the exchange rate unless fullDrain),
+   *  deliver through the destination's gain gate. */
   private tickConduit(spec: ConduitSpec, dt: number, rate: number, eff: number): void {
     const src = CONDUIT_POOLS[spec.from];
     const dst = CONDUIT_POOLS[spec.to];
     const srcMax = src.max(this);
     if (srcMax <= 0) return;                     // endpoint absent (no guard raised)
+    const dstMax = dst.max(this);
     const room = dst.room(this);
-    if (room < CONDUIT_CFG.minRoom) return;       // destination full: the pump idles
-    const perPoint = spec.ratio * eff;
-    const want = ((spec.drainPct ?? 0) * srcMax + (spec.drainFlat ?? 0)) * rate * dt;
-    if (perPoint <= 0 || want <= 0) return;
+    const bypassRoom = !!(spec.fullDrain || spec.crystalSpikes || spec.thoughtburnPulse);
+    if (!bypassRoom && room < CONDUIT_CFG.minRoom) return; // destination full: the pump idles
+    const charLvl = Math.max(1, this.level ?? 1);
+    const flatDrainPerSec = (spec.drainFlat ?? 0) + (spec.drainPerCharLvl ?? 0) * charLvl;
+    const baseWantPerSec = ((spec.drainPct ?? 0) * srcMax + flatDrainPerSec) * rate;
+    const want = baseWantPerSec * dt;
+    if (want <= 0) return;
+    // Compute effective perPoint exchange rate (%-of-dstMax normalized, charLvl flat, or classic ratio):
+    let perPoint = spec.ratio * eff;
+    if (spec.restorePct !== undefined && dstMax > 0 && baseWantPerSec > 0) {
+      perPoint = ((spec.restorePct * dstMax * rate * eff) / baseWantPerSec);
+    } else if ((spec.restoreFlatBase !== undefined || spec.restorePerCharLvl !== undefined) && baseWantPerSec > 0) {
+      const flatRestorePerSec = ((spec.restoreFlatBase ?? 0) + (spec.restorePerCharLvl ?? 0) * charLvl) * eff;
+      perPoint = (flatRestorePerSec * rate) / baseWantPerSec;
+    }
+    if (perPoint <= 0) return;
     const avail = src.cur(this) - srcMax * (spec.floor ?? CONDUIT_CFG.floor);
-    if (avail <= 0) return;                      // source resting at its floor
-    const drained = src.drain(this, Math.min(want, avail, room / perPoint));
-    if (drained <= 0) return;
-    dst.feed(this, drained * perPoint);
+    const capByRoom = bypassRoom ? Infinity : (room / perPoint);
+    const drained = avail > 0 ? src.drain(this, Math.min(want, avail, capByRoom)) : 0;
+    // Reckless Transfusion: ravenous escalating Life drain alongside Poise, even at full Guard!
+    let lifeDrained = 0;
+    if (spec.lifeDrainPctBase) {
+      this.conduitHoldSec += dt;
+      const lifePctPerSec = (spec.lifeDrainPctBase + (spec.lifeDrainPctRamp ?? 0) * this.conduitHoldSec) * rate;
+      const maxLife = this.maxLife();
+      const lifeAvail = Math.max(0, this.life - 1);
+      lifeDrained = Math.min(lifeAvail, maxLife * lifePctPerSec * dt);
+      if (lifeDrained > 0) this.life -= lifeDrained;
+    }
+    if (drained <= 0 && lifeDrained <= 0) return;
+    const feedAmt = drained * perPoint + (lifeDrained > 0 && dstMax > 0 ? (spec.restorePct ?? 0.16) * dstMax * eff * dt * 0.5 : 0);
+    if (room > 0 && feedAmt > 0 && !spec.crystalSpikes) {
+      dst.feed(this, Math.min(room, feedAmt));
+    }
+    if (spec.crystalSpikes && drained > 0) {
+      this.crystalSpikeDrained += drained * eff;
+    }
+    if (spec.thoughtburnPulse && drained > 0) {
+      this.thoughtburnDrained += drained * eff;
+    }
   }
 
   private syncBuffSource(id: string): void {
@@ -3673,6 +3774,12 @@ export class Actor {
       power?: number;
       /** True when this application critically afflicted (`dotCrit`). */
       crit?: boolean;
+      buildupDps?: number;
+      tormentBackload?: number;
+      finalBloomChance?: number;
+      finalBloomFlat?: number;
+      hallowedBurst?: number;
+      fromCurse?: boolean;
     },
   ): boolean {
     const def = STATUS_DEFS[id];
@@ -3751,15 +3858,31 @@ export class Actor {
       }
       if (opts?.crit || dps > existing.dps) existing.crit = opts?.crit || existing.crit;
       existing.dps = Math.max(existing.dps, dps);
+      if (opts?.buildupDps) existing.buildupDps = Math.max(existing.buildupDps ?? 0, opts.buildupDps);
       // (Per-stack mods — Vulnerable — refold at the tail, power-aware.)
       // BUILDUP (chill → frozen): at peak intensity the stacks are consumed
       // into the declared successor status. Any stacking status can declare
       // a buildup — the ladder is data, not code. The crank rides the rung.
       if (def.buildup && existing.stacks >= cap) {
+        const carryDps = existing.buildupDps ?? 0;
+        const carryCaster = existing.casterId ?? opts?.casterId;
+        const carrySkill = existing.skillId ?? opts?.skillId;
+        const carryProp = existing.propagates || opts?.propagates;
+        const carryBrood = existing.brood ?? opts?.brood;
+        const carryLeech = existing.leech ?? opts?.leech;
+        const carryBloomChance = existing.finalBloomChance ?? opts?.finalBloomChance;
+        const carryBloomFlat = existing.finalBloomFlat ?? opts?.finalBloomFlat;
         const i = this.statuses.indexOf(existing);
         if (i !== -1) this.statuses.splice(i, 1);
         this.sheet.removeSource('status:' + id);
-        this.applyStatus(def.buildup.into, 0, durationScale, sourceName, { power });
+        this.applyStatus(def.buildup.into, carryDps, durationScale, sourceName, {
+          power, casterId: carryCaster, skillId: carrySkill,
+          propagates: carryProp || undefined,
+          brood: carryBrood,
+          leech: carryLeech,
+          finalBloomChance: carryBloomChance,
+          finalBloomFlat: carryBloomFlat,
+        });
       }
     } else if (existing && def.stackPolicy === 'strongest' && !fixedFuse) {
       // STRONGEST-WINS (ignite): a mightier application seizes the ailment
@@ -3787,6 +3910,14 @@ export class Actor {
       if (!fixedFuse) existing.remaining = Math.max(existing.remaining, duration);
       if (opts?.crit) existing.crit = true;
       else if (dps > existing.dps) existing.crit = undefined;
+      if (opts?.fromCurse) existing.fromCurse = true;
+      if (opts?.propagates) existing.propagates = true;
+      if (opts?.brood) existing.brood = opts.brood;
+      if (opts?.leech) existing.leech = Math.max(existing.leech ?? 0, opts.leech);
+      if (opts?.finalBloomChance) existing.finalBloomChance = Math.max(existing.finalBloomChance ?? 0, opts.finalBloomChance);
+      if (opts?.finalBloomFlat) existing.finalBloomFlat = Math.max(existing.finalBloomFlat ?? 0, opts.finalBloomFlat);
+      if (opts?.tormentBackload) existing.tormentBackload = Math.max(existing.tormentBackload ?? 0, opts.tormentBackload);
+      if (opts?.hallowedBurst) existing.hallowedBurst = Math.max(existing.hallowedBurst ?? 0, opts.hallowedBurst);
       existing.dps = Math.max(existing.dps, dps);
     } else {
       this.statuses.push({
@@ -3802,6 +3933,12 @@ export class Actor {
         casterId: opts?.casterId, skillId: opts?.skillId,
         brood: opts?.brood,
         leech: opts?.leech,
+        buildupDps: opts?.buildupDps,
+        tormentBackload: opts?.tormentBackload,
+        finalBloomChance: opts?.finalBloomChance,
+        finalBloomFlat: opts?.finalBloomFlat,
+        hallowedBurst: opts?.hallowedBurst,
+        fromCurse: opts?.fromCurse,
         total: duration, statusDuration: duration,
         // THE BANK's first deposit: this blow is the peak, the read 1/capMul.
         bankPeak: banking ? opts?.transfer?.peak ?? dps : undefined,
@@ -3844,6 +3981,10 @@ export class Actor {
       existing.skillId = existing.skillId ?? opts.skillId;
       existing.brood = existing.brood ?? opts.brood;
       if (opts.leech) existing.leech = Math.max(existing.leech ?? 0, opts.leech);
+      if (opts.buildupDps) existing.buildupDps = Math.max(existing.buildupDps ?? 0, opts.buildupDps);
+      if (opts.tormentBackload) existing.tormentBackload = Math.max(existing.tormentBackload ?? 0, opts.tormentBackload);
+      if (opts.finalBloomChance) existing.finalBloomChance = Math.max(existing.finalBloomChance ?? 0, opts.finalBloomChance);
+      if (opts.finalBloomFlat) existing.finalBloomFlat = Math.max(existing.finalBloomFlat ?? 0, opts.finalBloomFlat);
     }
     // THE POWER REFOLD (one site for every existing-status path): the
     // strongest crank landed so far scales the folded mods — per-stack
@@ -4038,9 +4179,11 @@ export class Actor {
         ha = Math.imul(ha ^ r.pips, 0x01000193); hb = (Math.imul(hb, 31) + r.pips) | 0;
       }
     }
-    let anyInstant = false;
+    const lvGauge = Math.max(1, Math.min(200, Math.floor(this.level ?? 1)));
+    let anyInstant = true;
+    INSTANT_GAUGE_VALS.fill(0);
+    INSTANT_GAUGE_VALS[0] = lvGauge;
     if (this.sheet.hasGaugeMods() || this.skillGaugeRefs().size > 0) {
-      INSTANT_GAUGE_VALS[0] = this.gaugeReferenced('level') ? Math.max(1, Math.min(200, Math.floor(this.level ?? 1))) : 0;
       INSTANT_GAUGE_VALS[1] = this.woundStacks > 0 && this.gaugeReferenced('wounds') ? Math.min(25, this.woundStacks) : 0;
       INSTANT_GAUGE_VALS[2] = this.inertiaStacks > 0 && this.gaugeReferenced('inertia') ? Math.min(20, this.inertiaStacks) : 0;
       INSTANT_GAUGE_VALS[3] = this.harmonyStacks > 0 && this.gaugeReferenced('harmony') ? Math.min(10, this.harmonyStacks) : 0;
@@ -4062,14 +4205,13 @@ export class Actor {
       INSTANT_GAUGE_VALS[19] = this.critChargeCount > 0 && this.gaugeReferenced('critCharge') ? Math.min(3, this.critChargeCount) : 0;
       INSTANT_GAUGE_VALS[20] = this.chordCount > 0 && this.gaugeReferenced('chord') ? Math.min(3, this.chordCount) : 0;
       INSTANT_GAUGE_VALS[21] = this.tidalSwings > 0 && this.gaugeReferenced('tidalSwings') ? Math.min(6, this.tidalSwings) : 0;
-      for (let gi = 0; gi < INSTANT_GAUGE_IDS.length; gi++) {
-        const gv = INSTANT_GAUGE_VALS[gi];
-        if (gv > 0) {
-          anyInstant = true;
-          const k = 0x500000 | gi;
-          ha = Math.imul(ha ^ k, 0x01000193); hb = (Math.imul(hb, 31) + k) | 0;
-          ha = Math.imul(ha ^ gv, 0x01000193); hb = (Math.imul(hb, 31) + gv) | 0;
-        }
+    }
+    for (let gi = 0; gi < INSTANT_GAUGE_IDS.length; gi++) {
+      const gv = INSTANT_GAUGE_VALS[gi];
+      if (gv > 0) {
+        const k = 0x500000 | gi;
+        ha = Math.imul(ha ^ k, 0x01000193); hb = (Math.imul(hb, 31) + k) | 0;
+        ha = Math.imul(ha ^ gv, 0x01000193); hb = (Math.imul(hb, 31) + gv) | 0;
       }
     }
     if (this.derivedGauges && this.derivedGauges.size > 0) {
@@ -4124,6 +4266,9 @@ export class Actor {
   tickChronoStatuses(rawDt: number): void {
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       const s = this.statuses[i];
+      if (s.id === 'uprooted_rot' && this.rootedSpec && !this.rootedHeld) {
+        s.remaining = Math.max(s.remaining, 2.0);
+      }
       if (STATUS_DEFS[s.id]?.timeScale === undefined) continue;
       s.remaining -= rawDt;
       if (s.remaining <= 0) {
@@ -4446,6 +4591,10 @@ export class Actor {
       }
     }
     if (this.useLock > 0) this.useLock -= dt;
+    if (this.ostinatoLeft > 0) {
+      this.ostinatoLeft = Math.max(0, this.ostinatoLeft - dt);
+      if (this.ostinatoLeft <= 0) { this.ostinatoSid = ''; this.ostinatoRun = 0; }
+    }
     if (this.reflexLock > 0) this.reflexLock -= dt;
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.aiCooldown > 0) this.aiCooldown -= dt;
@@ -4496,10 +4645,19 @@ export class Actor {
 
     // Statuses + DoT accumulation, pooled BY TYPE (the status's dotType).
     let dot: Partial<Record<DamageType | 'untyped', number>> | null = null;
+    const unwinder = this.statuses.find(o => o.id === 'hastened_unwinding' && o.remaining > 0);
+    const bleedAggravated = this.idleFor < STANCE_MOVE_WINDOW
+      || this.statuses.some(o => o.id === 'aggravated' && o.remaining > 0);
     for (let i = this.statuses.length - 1; i >= 0; i--) {
       const s = this.statuses[i];
+      if (s.id === 'uprooted_rot' && this.rootedSpec && !this.rootedHeld) {
+        s.remaining = Math.max(s.remaining, 2.0);
+      }
       // Chrono statuses expire on the unbent clock (see chronoDt above).
-      const advance = Math.min(s.remaining,s.advance ?? 0);
+      const unwindExtra = (unwinder && s.id !== 'hastened_unwinding' && !STATUS_DEFS[s.id]?.beneficial)
+        ? dt * (unwinder.power ?? 0.75)
+        : 0;
+      const advance = Math.min(s.remaining, (s.advance ?? 0) + unwindExtra);
       const advancedStacks = advance && (s.stackTimes?.reduce((sum,t)=>sum+Math.min(t,advance),0) ?? advance*s.stacks);
       const priorProgress = s.total ? Math.max(0,1-s.remaining/s.total) : 0;
       s.advance = undefined;
@@ -4528,11 +4686,39 @@ export class Actor {
         }
         const midpoint = s.total ? Math.min(1,priorProgress+advance/(2*s.total)) : 0;
         const advancedCurve = sdef?.dpsCurve==='ramp'?2*midpoint:sdef?.dpsCurve==='taper'?2*(1-midpoint):1;
-        const rawTick = s.dps * (s.stacks * curve * dt + advancedStacks*advancedCurve);
+        const bleedRate = (s.id === 'bleed' && bleedAggravated) ? 1.5 : 1;
+        const rawTick = s.dps * (s.stacks * curve * dt + advancedStacks*advancedCurve) * bleedRate;
         const tick = shareDot?.(s,rawTick,key) ?? rawTick;
-        dot ??= {};
-        dot[key] = (dot[key] ?? 0) + tick;
-        onDotTick?.(s, tick, key);
+        if (s.id === 'hallowed_flame') {
+          const half = tick * 0.5;
+          dot ??= {};
+          dot.physical = (dot.physical ?? 0) + half;
+          dot.fire = (dot.fire ?? 0) + half;
+          onDotTick?.(s, half, 'physical');
+          onDotTick?.(s, half, 'fire');
+        } else if (s.id === 'torment' && (s.tormentBackload ?? 0) > 0) {
+          s.tormentAcc = (s.tormentAcc ?? 0) + tick;
+          const beat = Math.max(0.2, s.dps * 0.5);
+          let payNow = 0;
+          while (s.tormentAcc >= beat) {
+            s.tormentAcc -= beat;
+            if (chance(0.5)) {
+              payNow += beat;
+            } else {
+              s.rupture = (s.rupture ?? 0) + beat * s.tormentBackload!;
+              s.ruptureType = 'chaos';
+            }
+          }
+          if (payNow > 0) {
+            dot ??= {};
+            dot[key] = (dot[key] ?? 0) + payNow;
+            onDotTick?.(s, payNow, key);
+          }
+        } else {
+          dot ??= {};
+          dot[key] = (dot[key] ?? 0) + tick;
+          onDotTick?.(s, tick, key);
+        }
         // BROOD clauses bank the tick toward the world's hatch roll.
         if (s.brood) s.broodAcc = (s.broodAcc ?? 0) + tick;
         // DOT LEECH banks toward the applier's healing (world pays it).
@@ -4566,8 +4752,9 @@ export class Actor {
     // stooping dive sheds it). Re-DERIVED here rather than hooked, so every
     // removal path — expiry above, cleanses, dispel splices — self-heals on
     // the next tick without a web of callbacks.
-    let fly = this.flyingBase;
-    if (!fly && this.statuses.length) {
+    const pinnedWing = this.statuses.some(s => s.id === 'pin_wing' && s.stacks > 0);
+    let fly = pinnedWing ? false : this.flyingBase;
+    if (!fly && !pinnedWing && this.statuses.length) {
       for (const s of this.statuses) {
         if (STATUS_DEFS[s.id]?.flight) { fly = true; break; }
       }
@@ -4654,8 +4841,9 @@ export class Actor {
         if (spill > 0.0001) {
           const oh = Math.max(this.sheet.get('overheal'), st.overheal ?? 0);
           if (oh > 0) {
+            const capPct = st.overhealCapPct ?? this.sheet.get('overhealCapPct');
             const restoreGainBefore = this.absorb;
-            this.absorb = Math.min(this.maxLife() * 0.5, this.absorb + spill * oh);
+            this.absorb = Math.min(this.maxLife() * capPct, this.absorb + spill * oh);
             this.absorbTimer = Math.max(this.absorbTimer, 6);
             noteRestoreGain(this, 'absorb', this.absorb - restoreGainBefore, st.feedingCue);
           }
@@ -4671,6 +4859,13 @@ export class Actor {
     }
 
     // USE-CHARGE recovery (SkillDef.useCharges), per equipped bank:
+    if (this.clamorSwapLeft > 0) this.clamorSwapLeft = Math.max(0, this.clamorSwapLeft - dt);
+    if (this.clamorSwapIcdLeft > 0) this.clamorSwapIcdLeft = Math.max(0, this.clamorSwapIcdLeft - dt);
+    if (this.clamorActiveLeft > 0) {
+      this.clamorActiveLeft = Math.max(0, this.clamorActiveLeft - dt);
+      if (this.clamorActiveLeft <= 0) this.clamorActiveDr = 0;
+    }
+    if (this.ringingGauge > 0) this.ringingGauge = Math.max(0, this.ringingGauge - dt * 0.05);
     //  - MAGAZINE lane: the emptying press stamped the skill's cooldown and
     //    flagged the bank; expiry pours the refill back in ONE go (an active
     //    reload — restoreSkillCharges — beats it by wiping clock and flag).
@@ -5015,8 +5210,17 @@ export class Actor {
   speedFactor(inst: SkillInstance): number {
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
-    const base = tags.has('attack') ? this.sheet.get('attackSpeed', tags, extra)
+    let base = tags.has('attack') ? this.sheet.get('attackSpeed', tags, extra)
       : this.sheet.get('castSpeed', tags, extra);
+    if (this.sheet.get('ostinatoTempo', tags, extra) > 0) {
+      const run = (this.ostinatoLeft > 0 && this.ostinatoSid === inst.def.id) ? this.ostinatoRun : 0;
+      if (run === 0) base *= 0.88;
+      else if (run === 1) base *= 0.94;
+    }
+    const uc = instanceUseCharges(inst);
+    if (uc?.reserveHaste && (inst.state?.reserveChargeSpent || this.skillChargeBank(inst).count > 0)) {
+      base *= 1 + uc.reserveHaste.speed;
+    }
     return tags.has('reload')
       ? base * this.sheet.get('reloadSpeed', tags, extra) : base;
   }
@@ -5049,8 +5253,21 @@ export class Actor {
     // requirement passes by construction).
     if (socketSpec(inst, 'guardCast')) return 0;
     const delivery = instanceDelivery(inst);
-    const baseTime = delivery.type === 'summon' ? delivery.arts?.summonTime ?? inst.def.useTime : inst.def.useTime;
-    return baseTime / this.speedFactor(inst);
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const added = this.sheet.get('addedCastTime', tags, extra);
+    const rawBase = delivery.type === 'summon' ? delivery.arts?.summonTime ?? inst.def.useTime : inst.def.useTime;
+    const debt = inst.state?.borrowedHasteDebt ?? 0;
+    const indebtedBase = debt > 0 ? Math.max(0.18, rawBase) * (1 + debt) : rawBase;
+    const baseTime = Math.max(0, indebtedBase + added);
+    let resolved = baseTime / this.speedFactor(inst);
+    if (resolved > 0) {
+      const qdShave = this.sheet.get('quickDrawShave', tags, extra);
+      if (qdShave > 0 && (this.idleFor >= 1.0 || inst.state?.quickDrawFocused)) {
+        resolved = Math.max(0.08, resolved - qdShave);
+      }
+    }
+    return resolved;
   }
 
   /** Bonus capacity from equipment and each distinct worn Art. */
@@ -5074,7 +5291,7 @@ export class Actor {
    * Actual cost after supports, cost modifiers, and resource conversion.
    * costToLife moves the mana portion onto life; costToMana the reverse.
    */
-  skillCost(inst: SkillInstance): { mana: number; life: number } {
+  skillCost(inst: SkillInstance): { mana: number; life: number; esShare?: number } {
     if (replenishingDelivery(inst)) return { mana: 0, life: 0 };
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
@@ -5110,9 +5327,11 @@ export class Actor {
     const mana = (baseMana * mult * (1 - toLife) + baseLife * mult * toMana)
       * this.sheet.get('manaUseCost', tags, extra);
     const life = baseLife * mult * (1 - toMana) + baseMana * mult * toLife;
+    const esShare = this.sheet.get('costToEsShare', tags, extra);
     return {
       mana: mana > 0 ? Math.ceil(mana) : 0,
       life: life > 0 ? Math.ceil(life) : 0,
+      ...(esShare > 0 ? { esShare } : {}),
     };
   }
 
@@ -5147,20 +5366,39 @@ export class Actor {
   /** Can the cost be paid — counting the esToMana FRACTION of the energy
    *  shield as a battery, and OVERDRIVE debt headroom when a lane's toggle
    *  is running? */
-  canAfford(cost: { mana: number; life: number }): boolean {
-    const esMana = this.es * this.sheet.get('esToMana');
-    const manaOk = this.mana + esMana >= cost.mana
-      || cost.mana - (this.mana + esMana) <= this.overdraftHeadroom('mana');
+  canAfford(cost: { mana: number; life: number; esShare?: number }): boolean {
+    const shieldDivert = cost.esShare && cost.mana > 0
+      ? Math.min(cost.mana * cost.esShare, this.ward + this.es) : 0;
+    const remEs = Math.max(0, this.es - Math.max(0, shieldDivert - this.ward));
+    const esMana = remEs * this.sheet.get('esToMana');
+    const effManaCost = Math.max(0, cost.mana - shieldDivert);
+    const manaOk = this.mana + esMana >= effManaCost
+      || effManaCost - (this.mana + esMana) <= this.overdraftHeadroom('mana');
     const lifeOk = this.life > cost.life
       || cost.life <= this.overdraftHeadroom('life');
     return manaOk && lifeOk;
   }
 
-  /** Pay a cost: mana first, then energy shield (Thought Siphon — only the
-   *  esToMana FRACTION of the pool is usable), then life — and, under
-   *  OVERDRIVE, any shortfall books as DEBT (reservation). */
-  payCost(cost: { mana: number; life: number }): void {
+  /** Pay a cost: optional Ward/ES first share (Untouched Might), then mana,
+   *  then energy shield (Thought Siphon — only the esToMana FRACTION of the
+   *  pool is usable), then life — and, under OVERDRIVE, any shortfall books
+   *  as DEBT (reservation). */
+  payCost(cost: { mana: number; life: number; esShare?: number }): void {
     let due = cost.mana;
+    if (cost.esShare && due > 0) {
+      let shieldWant = due * cost.esShare;
+      if (this.ward > 0 && shieldWant > 0) {
+        const fromWard = Math.min(this.ward, shieldWant);
+        this.ward -= fromWard;
+        shieldWant -= fromWard;
+        due -= fromWard;
+      }
+      if (this.es > 0 && shieldWant > 0) {
+        const fromShieldEs = Math.min(this.es, shieldWant);
+        this.es -= fromShieldEs;
+        due -= fromShieldEs;
+      }
+    }
     const fromMana = Math.min(this.mana, due);
     this.mana -= fromMana;
     due -= fromMana;
@@ -5199,6 +5437,7 @@ export class Actor {
       }
     }
     this.sampleTidalMana();
+    this.refreshConditions();
   }
 
   /** The lane's repayment delay (spec base, investable). */
@@ -5346,7 +5585,9 @@ export class Actor {
    *  (public: the trigger artery consults it without the canUse casting
    *  gate — a Silenced hero's Cast-on-Crit stays silenced too). */
   tagsForbidden(inst: SkillInstance): boolean {
+    const isLeap = inst.def.delivery.type === 'leap';
     for (const s of this.statuses) {
+      if (isLeap && s.id === 'pin_wing' && s.stacks > 0) return true;
       const forbids = STATUS_DEFS[s.id]?.forbidsTags;
       if (!forbids) continue;
       for (const t of forbids) if (skillContextTags(inst).has(t)) return true;

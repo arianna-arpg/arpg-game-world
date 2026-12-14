@@ -55,7 +55,7 @@ export class SaddleInscriptions {
     const count = Math.max(1, 1 + Math.round(caster.sheet.get('projectileCount', tags, extra))
       + (extraChance > 0 && chance(extraChance) ? 1 : 0));
     this.world.fireProjectilePattern(caster, shot, from, aim, angleTo(from, aim), count,
-      { tier: caster.tier, mult: 1, flat: { physical: SADDLE_INK.boltDamage(gem.level) }, depth: 1, aimBearer: owner });
+      { tier: caster.tier, mult: 1, flat: { physical: SADDLE_INK.boltDamage(gem.level, owner.level) }, depth: 1, aimBearer: owner });
     noteSupportFired(source, [gem.def.id], this.world.time);
   }
 
@@ -131,7 +131,7 @@ export class SaddleInscriptions {
         const foe = this.world.enemiesOf(s.owner, s.tier).find(f => !f.untargetable && !f.invulnerable && !f.downed
           && dist(s.pos, f.pos) <= f.radius + 6 && this.world.hostileTo(s.owner, f, s.tier));
         if (!foe) continue;
-        this.world.compassHit(foe, s.owner, SADDLE_INK.caltropDamage(s.level), 'physical', 'Caltrop');
+        this.world.compassHit(foe, s.owner, SADDLE_INK.caltropDamage(s.level, s.owner.level), 'physical', 'Caltrop');
         if (!foe.dead) foe.addBuff({ type: 'buff', id: 'caltrop_snare', duration: .9, mods: [mod('moveSpeed', 'more', -.25)] });
       }
       s.visual.life = 0;

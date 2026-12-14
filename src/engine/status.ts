@@ -625,6 +625,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  never a lockout. The swoon pall (renderer) keys on this. */
   swoon: {
     label: 'Swooning', color: '#e8e0ec', duration: 2.2,
+    dotType: 'physical',
     mods: [
       mod('moveSpeed', 'more', -0.26),
       mod('attackSpeed', 'more', -0.18),
@@ -971,12 +972,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // unmaking TRAVELS. Caps into UNMADE.
   unravelling: {
     ruptureFx: mechanicBurst('releaseUnravel'),
-    label: 'Unravelling', color: '#7de84a', duration: 6,
+    label: 'Unravelling', color: '#7de84a', duration: 5,
     element: 'chaos', dotType: 'chaos',
     stacking: true, maxStacks: 5, buildup: { into: 'unmade' },
-    dpsCurve: 'ramp',
+    dpsCurve: 'taper',
     hitMagnitude: 0.4, baseline: { dps: 3, perLevel: 1.1 },
-    mods: [mod('chaosRes', 'flat', -0.04)],
+    mods: [mod('chaosRes', 'flat', -0.03)],
     modsPerStack: true,
     propagateOnDeath: true,
   },
@@ -1052,6 +1053,77 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     label: 'Bolted', color: '#d8b84a', duration: 2.4,
     panic: true,
     mods: [mod('evasion', 'more', -0.2)],
+  },
+  scouring_grit_debuff: {
+    label: 'Scoured', color: '#d49a68', duration: 0.85,
+    description: 'Scoured by abrasive ground: reduced Armor and Elemental/Chaos Resistances while standing inside.',
+    mods: [
+      mod('armor', 'more', -0.12),
+      mod('fireRes', 'flat', -0.08),
+      mod('coldRes', 'flat', -0.08),
+      mod('lightningRes', 'flat', -0.08),
+      mod('chaosRes', 'flat', -0.08),
+    ],
+  },
+  uprooted_rot: {
+    label: 'Uprooted', color: '#8fbf6a', duration: 2.2,
+    description: 'Torn from native terrain: suffers continuous Chaos damage over time while displaced off its claimed ground.',
+    element: 'chaos',
+    dotType: 'chaos',
+  },
+  pin_wing: {
+    label: 'Pin-Wing', color: '#a8d080', duration: 4.0,
+    description: 'Grounded and flight-locked: cannot go airborne or perform aerial leaps.',
+    powerInert: true,
+  },
+  aggravated: {
+    label: 'Aggravated', color: '#d83838', duration: 4.0,
+    element: 'physical',
+    description: 'Wounds torn open: active Bleeds tick 50% faster even while stationary.',
+    powerInert: true,
+  },
+  venom_coat: {
+    ruptureFx: mechanicBurst('releaseVenom'),
+    bodyCue: AILMENT_BODY.poison,
+    label: 'Venom Coat', color: '#64d860', duration: 6.0,
+    element: 'chaos',
+    dotType: 'chaos',
+    description: 'Coated in banked venom dealing Chaos damage over time.',
+  },
+  off_balance: {
+    label: 'Off-Balance', color: '#d8b468', duration: 4.0,
+    stacking: true, maxStacks: 2,
+    description: 'Footing broken: effective Weight reduced by 30% per stack (up to ~50% at 2 stacks).',
+  },
+  hallowed_flame: {
+    bodyCue: AILMENT_BODY.burn,
+    label: 'Hallowed Flame', color: '#ffbe68', duration: 4.0,
+    element: 'fire',
+    dotType: 'fire',
+    description: 'Branded with sanctified flame dealing Physical and Fire damage over time; consumed by Fire Spells for a Chaos burst.',
+  },
+  aureate_judgment: {
+    label: 'Aureate Judgment', color: '#f0d068', duration: 3.0,
+    description: 'Judged: suffers heavy damage when this mark expires cleanly, but dissipates harmlessly if the bearer touches another creature first.',
+    powerInert: true,
+  },
+  scent_drawn: {
+    label: 'Scent-Drawn', color: '#e8a4c8', duration: 5.0,
+    refreshCaster: true,
+    description: 'Drawn by an alluring scent: periodically walks voluntarily toward the source of the scent.',
+    powerInert: true,
+  },
+  hastened_unwinding: {
+    label: 'Hastened Unwinding', color: '#8ee8e0', duration: 2.0,
+    description: 'Affliction clocks, damage over time, and fuse expirations accelerate while this mark holds.',
+    powerInert: true,
+  },
+  winded_airborne: {
+    label: 'Airborne', color: '#dceeff', duration: 0.55,
+    hardCC: true,
+    bodyCue: { lean: -0.35 },
+    description: 'Knocked briefly into the air and unable to act.',
+    powerInert: true,
   },
   // EXPOSED (#12): a weak spot painted on the health bar just below the
   // wound — hit them INTO the window for 40% more; punch through it and
@@ -1334,11 +1406,11 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // for a heartbeat. A brief heaviness, never a spiral (the fall itself cost
   // whatever the shelf's CollapseSpec priced it at).
   winded: {
-    label: 'Winded', color: '#c8d4ea', duration: 1.4,
+    label: 'Winded', color: '#c8d4ea', duration: 3.0,
     voice: false,
     bodyCue: { lean: 0.55, parts: [{ kind: 'breathPuff', x: 0.45, y: 0.05,
       scale: 1.15, alpha: 0.9, params: { period: 1.4, duty: 0.85, opacity: 0.8 } }] },
-    mods: [mod('moveSpeed', 'increased', -0.15)],
+    mods: [mod('moveSpeed', 'more', -0.12)],
   },
   // CLOUDFORM — the body condenses into stabilized cloud-stuff and FLOATS:
   // while it rides, every vertical fabric reads the bearer as levitating
@@ -2150,8 +2222,26 @@ export interface ActiveStatus {
   /** BROOD clause riding this affliction (BroodSpec, stamped from the
    *  applying skill's graft) + the tick-damage accumulated toward the
    *  next hatch roll (fed by Actor.updateTimers, spent by the world). */
-  brood?: { monsterId: string; perDamage: number; duration: number; max: number };
+  brood?: {
+    monsterId: string; perDamage: number; duration: number; max: number;
+    ppm?: number; expiryChance?: number; lastAt?: number; dryTicks?: number;
+  };
   broodAcc?: number;
+  /** Carry-forward DoT DPS for buildup transitions (Pallid Touch faintness -> swoon). */
+  buildupDps?: number;
+  /** Tormentor's Glee stochastic back-load multiplier & 0.5s beat accumulator. */
+  tormentBackload?: number;
+  tormentAcc?: number;
+  /** Final Bloom DoT-kill corpse detonation chance & base flat Fire damage. */
+  finalBloomChance?: number;
+  finalBloomFlat?: number;
+  /** Hallowed Flames stored Chaos burst on Fire-Spell consumption. */
+  hallowedBurst?: number;
+  /** Candied Scent voluntary walk-toward check & lure timers. */
+  scentCheckAt?: number;
+  scentLureUntil?: number;
+  /** True when applied by a curse-tagged Art (so Grim Sentence & Witchfire Leash recognize all Curse statuses). */
+  fromCurse?: boolean;
   /** DOT LEECH fraction stamped at application (the applier's
    *  dotLeech_<id> stat) + ticks banked toward the applier's healing. */
   leech?: number;

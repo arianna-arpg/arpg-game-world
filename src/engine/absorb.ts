@@ -32,5 +32,7 @@ export function tickAbsorbLayers(target: Actor, dt: number): void {
 /** Resolve explicit absorb effects through their source skill. Payment wards,
  * overheal and other earned pools retain their own bounded reward formulas. */
 export function skillAbsorbAmount(caster: Actor, inst: SkillInstance, base: number): number {
-  return Math.max(0, base * caster.sheet.get('absorbPower', skillContextTags(inst), instanceMods(inst)));
+  const tags = skillContextTags(inst);
+  const extra = instanceMods(inst);
+  return Math.max(0, base * caster.sheet.get('absorbPower', tags, extra) * caster.sheet.get('artPotency', tags, extra));
 }

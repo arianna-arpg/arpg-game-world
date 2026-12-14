@@ -171,6 +171,11 @@ export interface GripHold {
   bearing: number;
   /** Victim untargetable flag before the swallow (restored on release). */
   wasUntargetable?: boolean;
+  /** Crushing Hold escalating 0.5s Bleed timer & step counter. */
+  bleedTimer?: number;
+  bleedStep?: number;
+  /** Living Missile 1.0s periodic radial shrapnel ring timer. */
+  missileTimer?: number;
 }
 
 /** THE GRAB FABRIC's modular thresholds — tune HERE, never inline. */
