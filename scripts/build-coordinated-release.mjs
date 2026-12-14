@@ -33,10 +33,16 @@ for (const entry of previous?.entries ?? []) {
   if (!response.ok) throw new Error('Cannot retain previous game: HTTP ' + response.status);
   restorePair(site, entry, Buffer.from(await response.arrayBuffer()));
 }
+// Verify every branch's forward-progress invariant upfront before synchronous
+// compilation blocks the event loop past GitHub's idle keep-alive timeout.
+const api = githubApi(plan.repository);
+for (const row of plan.entries) {
+  const old = previous?.entries.find(e => e.identity.branch === row.ref);
+  await requireForwardRelease(api, old?.identity.commit, row.commit, row.ref);
+}
 const entries = [];
 for (const row of plan.entries) {
   const old = previous?.entries.find(e => e.identity.branch === row.ref);
-  await requireForwardRelease(githubApi(plan.repository), old?.identity.commit, row.commit, row.ref);
   if (old?.identity.commit === row.commit && old.identity.toolingCommit === plan.toolingCommit
       && old.identity.storageScope === row.storageScope && old.identity.worldmass === row.worldmass) {
     entries.push(old); continue;

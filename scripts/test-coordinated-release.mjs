@@ -6,7 +6,7 @@ import path from 'node:path';
 import branches from '../launcher/branches.cjs';
 import releases from '../launcher/releases.cjs';
 import { identityFor, makeEntry, assertPair, writeCatalog, restorePair } from './release-artifacts.mjs';
-import { successfulSourceRuns, verifiedBranch, makePlan, requireForwardRelease } from './plan-coordinated-release.mjs';
+import { successfulSourceRuns, verifiedBranch, makePlan, requireForwardRelease, githubApi } from './plan-coordinated-release.mjs';
 const repository='owner/repo', first='1'.repeat(40), second='2'.repeat(40), tool='a'.repeat(40);
 const verified={runId:7,url:'https://github.com/owner/repo/actions/runs/7'};
 function fixture(t, branch='main', commit=first, builtAt='2026-10-26T00:00:00Z') {
@@ -169,4 +169,16 @@ test('desktop preview namespaces retain the prior branch-specific keys',t=>{
   const f=fixture(t,'preview');
   assert.equal(f.identity.storageScope,'preview:test');
   assert.equal(f.identity.desktopStorageScope,'desktop:'+branches.key('preview'));
+});
+
+test('githubApi closes idle keep-alive sockets and retries once after a stale EPIPE',async()=>{
+  let calls=0;
+  const api=githubApi(repository,async(_url,init)=>{
+    calls++;
+    assert.equal(init.headers.connection,'close');
+    if(calls===1) throw Object.assign(new TypeError('fetch failed'),{cause:Object.assign(new Error('write EPIPE'),{code:'EPIPE'})});
+    return {ok:true,json:async()=>({status:'ahead'})};
+  });
+  assert.deepEqual(await api('compare/a...b'),{status:'ahead'});
+  assert.equal(calls,2);
 });
