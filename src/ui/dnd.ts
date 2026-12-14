@@ -152,9 +152,6 @@ let cursorEl: Element | null = null;
 let lastRawHit: Element | null | undefined = undefined;
 let pointerX = 0, pointerY = 0;
 let scrollHoverRaf = 0;
-let dragMoveRaf = 0;
-let dragMovePending = false;
-let dragMoveX = 0, dragMoveY = 0;
 let lastMark = 0;
 let domDirty = true;
 const markedCan = new Set<HTMLElement>();
@@ -403,8 +400,6 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   carriedPointerId = null;
   dndObserver?.disconnect();
   if (scrollHoverRaf) { cancelAnimationFrame(scrollHoverRaf); scrollHoverRaf = 0; }
-  if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
-  dragMovePending = false;
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = false;
@@ -515,15 +510,6 @@ function install(): void {
     hover(x, y);
     moveGhost(x, y);
   };
-  const flushCarriedMove = (): void => {
-    if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
-    if (dragMovePending && carried) {
-      dragMovePending = false;
-      applyCarriedMove(dragMoveX, dragMoveY);
-    } else {
-      dragMovePending = false;
-    }
-  };
 
   document.addEventListener('pointermove', (e) => {
     if (armed && !carried && e.pointerId === armed.pointerId) {
@@ -537,22 +523,7 @@ function install(): void {
       }
     }
     if (carried && (carriedPointerId === null || e.pointerId === carriedPointerId)) {
-      if (!dragMoveRaf && typeof requestAnimationFrame === 'function') {
-        applyCarriedMove(e.clientX, e.clientY);
-        dragMoveRaf = requestAnimationFrame(() => {
-          dragMoveRaf = 0;
-          if (dragMovePending && carried) {
-            dragMovePending = false;
-            applyCarriedMove(dragMoveX, dragMoveY);
-          }
-        });
-      } else if (typeof requestAnimationFrame === 'function') {
-        dragMoveX = e.clientX;
-        dragMoveY = e.clientY;
-        dragMovePending = true;
-      } else {
-        applyCarriedMove(e.clientX, e.clientY);
-      }
+      applyCarriedMove(e.clientX, e.clientY);
     }
   }, true);
 
@@ -560,7 +531,6 @@ function install(): void {
     if (armed && e.pointerId === armed.pointerId) armed = null;
     if (!carried || mode !== 'drag') return;
     if (carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
-    flushCarriedMove();
     // The browser's follow-up click must not re-fire source verbs — but it
     // arrives within the same input burst or not at all (release off-window,
     // synthetic ups), so the swallow DECAYS rather than lying in wait for

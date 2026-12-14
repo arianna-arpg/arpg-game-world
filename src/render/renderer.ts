@@ -1680,6 +1680,7 @@ export class Renderer {
     // before deliberate full-screen covers. Reduced render scale uses native
     // crest pixels and the same shaken camera as the world beneath it.
     if (!this.directorClean) this.onCrest(crest, () => {
+      if (this.castBars.active) this.castBarContrast.capture(ctx.canvas, crest ? this.overlay : undefined, performance.now());
       const cc = this.ctx;
       cc.save(); cc.scale(wordZ, wordZ);
       cc.translate(-this.cam.x + shx, -this.cam.y + shy);
@@ -1699,12 +1700,6 @@ export class Renderer {
       this.drawModeFade(world);     // a survived death's crossing — DEAD LAST (covers the HUD too)
       if (world.deathPresentation) drawPlayerDeathScreenFlash(this.ctx, this.canvas.width, this.canvas.height, world.deathPresentation);
     });
-    // Capture the tiny 192×height GPU downscale snapshot AFTER all drawing has
-    // queued for this frame (`outline()` reads the prior async worker reply),
-    // avoiding a mid-pass Skia flush/readback barrier.
-    if (!this.directorClean && this.castBars.active) {
-      this.castBarContrast.capture(ctx.canvas, crest ? this.overlay : undefined, performance.now());
-    }
     if (slabOn) {
       const now = performance.now();
       perfSlabsAddRen(REN_SLAB_IDX.wordsHud, now - slabT);

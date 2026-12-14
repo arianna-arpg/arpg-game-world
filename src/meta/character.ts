@@ -35,10 +35,10 @@ import type { Attributes } from '../engine/stats';
 import { emptyAbilityEssences, emptyEssences, MAX_LEARNED_SKILLS, type PlayerMeta, type Seat, type World } from '../engine/world';
 import type { ExpeditionManifest } from '../packages/manifest';
 import {
-  diskBeacon, diskGet, diskPut, idbGetRaw,
+  diskBeacon, diskGet, diskPut, hasAuthoritativeDiskEndpoint, idbGetRaw,
   readBrowserStorage, removeBrowserStorage,
   saveAccount, saveAccountDurable, saveRefused, saveSuppressed,
-  writeBrowserStorage,
+  storageWriteGeneration, writeBrowserStorage,
 } from './persistence';
 import { DEATH_SCHEMA, MAX_DEATH_RECORDS, type DeathRecord } from './death';
 import { DEFAULT_MODE_ID, mintCharId, modeById, ROSTER_SLOT_BASE, type RosterEntry } from './modes';
@@ -615,16 +615,18 @@ export function loadCharacter(): CharacterSave | null {
  *  or incompatible save must never resurrect a newer-looking cached mirror. */
 async function loadCharacterSlot(slot: number): Promise<CharacterSave | null> {
   const key = charKeyFor(slot);
+  const gen0 = storageWriteGeneration(key);
   const disk = await diskGet<CharacterSave>(slot);
   let data = disk !== null ? disk : cachedCharacter(slot);
-  if (disk === null && data === null) {
+  if (disk === null && data === null && !hasAuthoritativeDiskEndpoint()) {
     const raw = await idbGetRaw(key);
     if (raw !== null) {
       try { data = JSON.parse(raw) as CharacterSave | null; } catch { data = null; }
     }
   }
+  if (storageWriteGeneration(key) !== gen0) return cachedCharacter(slot);
   if (isCurrentCharacterSave(data)) {
-    writeBrowserStorage(key, JSON.stringify(data), false);
+    writeBrowserStorage(key, JSON.stringify(data), false, true);
     return data;
   }
   if (data && typeof data.schemaVersion === 'number') {
@@ -633,7 +635,7 @@ async function loadCharacterSlot(slot: number): Promise<CharacterSave | null> {
     // must not schedule a wipe against an unseen save on that endpoint.
     if (disk !== null) diskPut(slot, '{}');
   }
-  removeBrowserStorage(key);
+  removeBrowserStorage(key, true);
   return null;
 }
 export const loadCharacterAsync = (): Promise<CharacterSave | null> => loadCharacterSlot(CHAR_SLOT);
