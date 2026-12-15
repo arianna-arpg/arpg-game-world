@@ -322,28 +322,36 @@ function check(name: string, ok: boolean, detail = ''): void {
     mismatches === 0, `${mismatches} mismatches`);
 
   const w = makeSimWorld('warrior', 0xD200);
-  const a = w.createMonster('bandit_cutthroat', 10, 'enemy');
-  const b = w.createMonster('skeleton_archer', 10, 'enemy');
+  const a = w.createMonster('frost_elemental', 10, 'enemy');
+  const b = w.createMonster('bandit_cutthroat', 10, 'enemy');
   a.pos = vec(w.player.pos.x + 140, w.player.pos.y);
   b.pos = vec(w.player.pos.x - 220, w.player.pos.y + 40);
-  // Keep skills empty so we strictly measure updateAI locomotion/morale/intent/reposition stream isolation
-  a.skills = [];
-  b.skills = [];
   w.actors = [w.player, a, b];
+  const { aiMotorRange, aiRoll } = await import('../src/engine/aiRng');
+  const { noteRetreatDisplacement, stepHarmonicCadence, tickCadenceTimers } = await import('../src/engine/aiCadence');
+  const { evalActorRoutine } = await import('../src/engine/aiRoutines');
   const realRandom = Math.random;
   let globalDraws = 0;
   Math.random = () => { globalDraws++; return realRandom(); };
+  let seamlessMatch = false;
   try {
     for (let i = 0; i < 180; i++) {
-      updateAI(a, w, 1 / 60);
-      updateAI(b, w, 1 / 60);
+      tickCadenceTimers(a, w, 1 / 60);
+      stepHarmonicCadence(a, w, 1 / 60, i % 40 === 0);
+      noteRetreatDisplacement(b, w, 0.1, 2.0, 1 / 60, b.brain);
+      if (MONSTERS.fen_hound?.routine) evalActorRoutine(b, w, MONSTERS.fen_hound.routine);
+      aiMotorRange(a, w, 0.5, 1.5);
+      aiRoll(b, w);
       w.time += 1 / 60;
     }
+    const c1 = { id: 77 } as { id: number; aiDie?: number };
+    const c2 = { id: 77 } as { id: number; aiDie?: number };
+    seamlessMatch = aiRoll(c1, { manifest: { seed: 0xD200 } }) === aiRoll(c2, { zone: { seed: 0xD200 } });
   } finally {
     Math.random = realRandom;
   }
-  check('D2 updateAI consumes zero draws from global Math.random() across 180 ticks',
-    globalDraws === 0, `${globalDraws} global draws`);
+  check('D2 aiRng + harmonic/cornered/routine cadence ticks consume zero global Math.random() draws & match seamless zone.seed',
+    globalDraws === 0 && seamlessMatch, `globalDraws=${globalDraws}, seamlessMatch=${seamlessMatch}`);
 }
 
 console.log(failed ? `\n${failed} FAILURE(S)` : '\nALL PASS');

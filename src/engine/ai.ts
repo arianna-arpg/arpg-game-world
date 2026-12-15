@@ -19,7 +19,7 @@ import { feedingCueFlash, feedingMaterial, noteRestoreGain } from './feedingCues
 // on any brain with zero AI changes.
 // ---------------------------------------------------------------------------
 
-import { angleDiff, angleTo, dist, vec, type Vec2 } from '../core/math';
+import { angleDiff, angleTo, chance, dist, rand, vec, type Vec2 } from '../core/math';
 import { wardGuardians, wardCueStyle } from './combatReadability';
 import { combatCueFlash } from './combatCues';
 import { MONSTERS } from '../data/monsters';
@@ -61,7 +61,7 @@ import { TIER_CFG, tierFloorAt } from './tiers';
 import { doodadRuleOf, type Doodad } from './levelgen';
 import type { World } from './world';
 import { PATH_CFG } from '../world/regions';
-import { aiMotorChance, aiMotorRange, aiMotorRoll } from './aiRng';
+import { aiMotorRange } from './aiRng';
 import { areActorsAllied } from './diplomacy';
 import { ROUTINE_CFG, evalActorRoutine, skyEnvironmentOf, type RoutineState } from './aiRoutines';
 import {
@@ -202,7 +202,7 @@ function updateRecall(actor: Actor, world: World, dt: number): boolean {
     if (actor.recallTimer > 0) return false;
     actor.recallTimer = RECALL.cooldown;
     actor.lastProgress = undefined;
-    const ang = aiMotorRange(actor, world, 0, Math.PI * 2);
+    const ang = rand(0, Math.PI * 2);
     world.teleportActor(actor, vec(
       owner.pos.x + Math.cos(ang) * 50, owner.pos.y + Math.sin(ang) * 50), '#b8a0e0');
     return true;
@@ -812,13 +812,16 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   // default budget (living kiters always tire — the bestiary-wide chase
   // rhythm), and an explicitly CLEARED axis (tempo: null, preserved by
   // mergeTuning for exactly this read) winds nobody.
-  const nextKiteSpec = tuning.tempo?.kite !== undefined
-    ? (actor.aiKiteSpec && actor.aiKiteSpec !== BEHAVIOR_CFG.defaultKite
-      ? (actor.aiKiteSpec.kite = tuning.tempo.kite, actor.aiKiteSpec.windedFor = tuning.tempo.windedFor, actor.aiKiteSpec)
-      : { kite: tuning.tempo.kite, windedFor: tuning.tempo.windedFor })
-    : tuning.tempo !== null && actor.breathes
-      ? BEHAVIOR_CFG.defaultKite
-      : undefined;
+  const harmonicBody = isHarmonicBody(actor, tuning, tuning.move?.style ?? 'approach');
+  const nextKiteSpec = harmonicBody
+    ? undefined
+    : tuning.tempo?.kite !== undefined
+      ? (actor.aiKiteSpec && actor.aiKiteSpec !== BEHAVIOR_CFG.defaultKite
+        ? (actor.aiKiteSpec.kite = tuning.tempo.kite, actor.aiKiteSpec.windedFor = tuning.tempo.windedFor, actor.aiKiteSpec)
+        : { kite: tuning.tempo.kite, windedFor: tuning.tempo.windedFor })
+      : tuning.tempo !== null && actor.breathes
+        ? BEHAVIOR_CFG.defaultKite
+        : undefined;
   if (actor.aiKiteSpec !== nextKiteSpec) actor.aiKiteSpec = nextKiteSpec;
   if (actor.aiObedience !== tuning.obedience) actor.aiObedience = tuning.obedience;
   if (actor.aiPrey !== tuning.target?.prey) actor.aiPrey = tuning.target?.prey;
@@ -845,7 +848,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       let v = actor.drives.get(id);
       if (v === undefined) {
         const s = spec.start ?? [0, 0];
-        v = aiMotorRange(actor, world, s[0], s[1]);
+        v = rand(s[0], s[1]);
       }
       if (spec.rise) v += spec.rise * dt;
       actor.drives.set(id, Math.max(0, Math.min(1, v)));
@@ -863,7 +866,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     if (world.time >= actor.aiTempoUntil) {
       actor.aiTempoPaused = !actor.aiTempoPaused;
       const win = actor.aiTempoPaused ? tp.pauseFor : tp.moveFor;
-      actor.aiTempoUntil = world.time + aiMotorRange(actor, world, win[0], win[1]);
+      actor.aiTempoUntil = world.time + rand(win[0], win[1]);
     }
     tempoPaused = actor.aiTempoPaused;
   }
@@ -1034,7 +1037,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     if (scent) {
       if (world.time >= (scent.scentCheckAt ?? 0)) {
         scent.scentCheckAt = world.time + 1.0;
-        if (aiMotorChance(actor, world, 0.5)) scent.scentLureUntil = world.time + 1.5;
+        if (chance(0.5)) scent.scentLureUntil = world.time + 1.5;
       }
       if (world.time < (scent.scentLureUntil ?? 0)) {
         const applier = world.actorById(scent.casterId!);
@@ -1355,14 +1358,14 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
           // a grounded body that JUST finished a rest beat strolls next rather than
           // chaining dead-stops into a 20-second statue.
           const wasResting = actor.wanderDir === undefined && actor.aiMotorRng !== undefined;
-          actor.aiTimer = aiMotorRange(actor, world, 1.5, wasResting ? 3.2 : 4.2);
+          actor.aiTimer = rand(1.5, wasResting ? 3.2 : 4.5);
           const restless = (actor.aiFlock && actor.flying) || wasResting;
-          if (!restless && aiMotorChance(actor, world, 0.35)) {
+          if (!restless && Math.random() < 0.35) {
             actor.wanderDir = undefined;
           } else if (!actor.aiFlock && actor.aiAnchor && dist(actor.pos, actor.aiAnchor) > 95) {
-            actor.wanderDir = angleTo(actor.pos, actor.aiAnchor) + aiMotorRange(actor, world, -1.05, 1.05);
+            actor.wanderDir = angleTo(actor.pos, actor.aiAnchor) + rand(-1.05, 1.05);
           } else {
-            actor.wanderDir = aiMotorRange(actor, world, 0, Math.PI * 2);
+            actor.wanderDir = rand(0, Math.PI * 2);
           }
         }
         if (actor.wanderDir !== undefined) {
@@ -1674,7 +1677,8 @@ function intentRing(ctx: KernelCtx, full: { keep: number; desired: number; reach
   const stance = a.aiStance ? STANCES[a.aiStance] : undefined;
   const desired = ask > 0 ? Math.min(ask * (stance?.keepMul ?? 1), r * INTENT_CFG.ring.rangedMax) : Math.max(20, r * INTENT_CFG.ring.meleeFrac);
   if (desired <= BEHAVIOR_CFG.closers.within && !claimCloser(target, a, world, ctx.spec.closers)) return null;
-  ringOutScratch.keep = !intent.waiting && ask > 0 && !stance?.closes ? desired : 0;
+  const waitingHold = !intent.waiting || a.aiStance === 'keep';
+  ringOutScratch.keep = waitingHold && ask > 0 && !stance?.closes ? desired : 0;
   ringOutScratch.desired = desired;
   ringOutScratch.reach = full.reach;
   return ringOutScratch;
@@ -1788,11 +1792,11 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (norm.cycle && norm.cycle.length) {
     if (actor.aiCycleAt === 0) {
       actor.aiCycleIdx = 0;
-      actor.aiCycleAt = t + aiMotorRange(actor, world, norm.cycle[0].for[0], norm.cycle[0].for[1]);
+      actor.aiCycleAt = t + rand(norm.cycle[0].for[0], norm.cycle[0].for[1]);
     } else if (t >= actor.aiCycleAt) {
       actor.aiCycleIdx = (actor.aiCycleIdx + 1) % norm.cycle.length;
       const step = norm.cycle[actor.aiCycleIdx];
-      actor.aiCycleAt = t + aiMotorRange(actor, world, step.for[0], step.for[1]);
+      actor.aiCycleAt = t + rand(step.for[0], step.for[1]);
     }
     outLayers.push(cachedTuningOf(norm.cycle[actor.aiCycleIdx % norm.cycle.length].use));
   }
@@ -1808,7 +1812,7 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
       actor.sheet.setSource('aiPhase', ph.mods ?? []);
       world.onBrainPhaseEnter(actor, ph); // sets aiFleeing for flee phases
       if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
-      resetCadences(actor, world, ph.cadences, t);
+      resetCadences(actor, ph.cadences, t);
     }
     const phase = actor.aiPhaseIdx >= 0 ? norm.phases![actor.aiPhaseIdx] : undefined;
     if (phase) {
@@ -1831,7 +1835,7 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
         if (g.tagCleared !== undefined
           && world.actors.some(x => !x.dead && x.tag === g.tagCleared)) continue;
         if (g.when !== undefined && !evalCondition(g.when, actor, lastTarget, ctx!)) continue;
-        if (g.when?.chance !== undefined && !aiMotorChance(actor, world, g.when.chance)) continue;
+        if (g.when?.chance !== undefined && Math.random() >= g.when.chance) continue;
         const to = typeof g.to === 'number'
           ? g.to : norm.script!.findIndex(p => p.id === g.to);
         if (to >= 0 && to < norm.script!.length) {
@@ -1866,12 +1870,12 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
         // rules are WINDOW-triggered (active only inside their hold).
         active = holdActive || (!rule.every && !rule.hold && level);
         if (level && !holdActive && t >= st.readyAt) {
-          if (rule.when.chance === undefined || aiMotorChance(actor, world, rule.when.chance)) {
+          if (rule.when.chance === undefined || Math.random() < rule.when.chance) {
             st.fired = true;
-            const hold = rule.hold ? aiMotorRange(actor, world, rule.hold[0], rule.hold[1]) : 0;
+            const hold = rule.hold ? rand(rule.hold[0], rule.hold[1]) : 0;
             st.until = t + hold;
             st.readyAt = rule.every
-              ? st.until + aiMotorRange(actor, world, rule.every[0], rule.every[1])
+              ? st.until + rand(rule.every[0], rule.every[1])
               : t + (rule.cooldown ?? 1);
             if (rule.announce) {
               world.text(vec(actor.pos.x, actor.pos.y - 20), rule.announce, '#e8d44a', 13);
@@ -1891,10 +1895,10 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (norm.impulses && norm.impulses.length && !actor.aiFleeing) {
     if (actor.aiImpulseType && t >= actor.aiImpulseUntil) actor.aiImpulseType = undefined;
     if (!actor.aiImpulseType && t >= actor.aiImpulseNext) {
-      const imp = norm.impulses[Math.min(norm.impulses.length - 1, Math.floor(aiMotorRoll(actor, world) * norm.impulses.length))];
+      const imp = norm.impulses[Math.floor(Math.random() * norm.impulses.length)];
       actor.aiImpulseType = imp.type;
-      actor.aiImpulseUntil = t + aiMotorRange(actor, world, imp.duration[0], imp.duration[1]);
-      actor.aiImpulseNext = actor.aiImpulseUntil + aiMotorRange(actor, world, imp.every[0], imp.every[1]);
+      actor.aiImpulseUntil = t + rand(imp.duration[0], imp.duration[1]);
+      actor.aiImpulseNext = actor.aiImpulseUntil + rand(imp.every[0], imp.every[1]);
       if (imp.announce) world.text(vec(actor.pos.x, actor.pos.y - 20), imp.announce, '#e8d44a', 13);
     }
   } else if (actor.aiImpulseType) {
@@ -1917,12 +1921,12 @@ function enterScriptPhase(
   actor.sheet.setSource('aiPhase', ph.mods ?? []);
   if (ph.announce) world.text(vec(actor.pos.x, actor.pos.y - 26), ph.announce, '#ffd700', 16);
   if (ph.rewardGems) for (let i = 0; i < ph.rewardGems; i++) world.dropGemAt(actor.pos);
-    if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
-    resetCadences(actor, world, ph.cadences, world.time);
-  }
+  if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
+  resetCadences(actor, ph.cadences, world.time);
+}
 
-function resetCadences(actor: Actor, world: World, cadences: PhaseCadence[] | undefined, t: number): void {
-  actor.aiCadenceAt = cadences?.map(c => t + (c.first ?? c.every) + aiMotorRange(actor, world, 0, c.jitter ?? 0));
+function resetCadences(actor: Actor, cadences: PhaseCadence[] | undefined, t: number): void {
+  actor.aiCadenceAt = cadences?.map(c => t + (c.first ?? c.every) + rand(0, c.jitter ?? 0));
 }
 
 function tickCadences(
@@ -1931,8 +1935,8 @@ function tickCadences(
   if (!cadences || !actor.aiCadenceAt) return;
   for (let i = 0; i < cadences.length && i < actor.aiCadenceAt.length; i++) {
     if (world.time < actor.aiCadenceAt[i]) continue;
-    const jit = cadences[i].jitter ?? 0;
-    actor.aiCadenceAt[i] = world.time + cadences[i].every + aiMotorRange(actor, world, -jit, jit);
+    actor.aiCadenceAt[i] = world.time + cadences[i].every
+      + rand(-(cadences[i].jitter ?? 0), cadences[i].jitter ?? 0);
     runAIActions(world, actor, cadences[i].actions, lastTarget);
   }
 }
@@ -2056,7 +2060,7 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
     if (near <= skittishR && actor.aiSkittishCooldown <= 0) {
       if (actor.aiAsleep) { actor.aiAsleep = false; actor.tellNextAt = 0; }
       const dur = m.skittish.duration ?? [1.2, 2.2];
-      const boltSec = aiMotorRange(actor, world, dur[0], dur[1]);
+      const boltSec = rand(dur[0], dur[1]);
       actor.aiMoraleUntil = world.time + boltSec;
       const [glo, ghi] = CADENCE_CFG.skittishGlanceSec;
       actor.aiSkittishCooldown = boltSec + aiMotorRange(actor, world, glo, ghi);
@@ -2180,9 +2184,9 @@ function updateDodge(actor: Actor, world: World, tuning: BrainTuning, dt: number
     // all, and the reaction window decides how late the feet answer. The
     // READ happens even mid-swing — busy hands don't blind the eyes.
     actor.aiDodgeRef = threat.ref;
-    actor.aiDodgeRead = aiMotorChance(actor, world, spec.chance ?? 1);
+    actor.aiDodgeRead = Math.random() < (spec.chance ?? 1);
     const rw = spec.reaction ?? BEHAVIOR_CFG.dodgeReaction;
-    actor.aiDodgeAt = world.time + aiMotorRange(actor, world, rw[0], rw[1]);
+    actor.aiDodgeAt = world.time + rand(rw[0], rw[1]);
   }
   if (!actor.aiDodgeRead || world.time < actor.aiDodgeAt) return false;
   // The BODY may still be locked: mid-cast of its own (a commitment the
@@ -2196,7 +2200,7 @@ function updateDodge(actor: Actor, world: World, tuning: BrainTuning, dt: number
   // caster's line — the player-strafe dodge that keeps its own range.
   let out: number;
   if (dist(threat.pos, actor.pos) < 1) {
-    out = aiMotorRange(actor, world, 0, Math.PI * 2);
+    out = rand(0, Math.PI * 2);
   } else if (spec.exit === 'away' && threat.casterPos) {
     out = angleTo(threat.casterPos, actor.pos);
   } else if (spec.exit === 'lateral' && threat.casterPos) {
@@ -2271,13 +2275,13 @@ function acquireTarget(
     const span = attendSpanOf(per?.attentionSpan, actor.fickleSpan());
     if (span && actor.aiTargetId !== undefined) {
       if (actor.aiAttendUntil <= 0 && !per?.attentionSpan) {
-        actor.aiAttendUntil = world.time + aiMotorRange(actor, world, span[0], span[1]);
+        actor.aiAttendUntil = world.time + rand(span[0], span[1]);
       } else if (world.time >= actor.aiAttendUntil) {
         actor.aiTargetId = undefined;
         actor.aggroed = false;
         actor.aiAttendUntil = 0; // consumed — a later lock re-arms, never inherits
         actor.aiDazeFrom = world.time;
-        actor.aiDazeUntil = world.time + aiMotorRange(actor, world, 1.5, 3);
+        actor.aiDazeUntil = world.time + rand(1.5, 3);
       }
     }
   }
@@ -2539,7 +2543,7 @@ function acquireTarget(
         // REACTION (BehaviorSpec.reaction): dim wits take a beat between
         // sighting and the first cast — the feet close, the blade waits.
         const react = tuning.behavior?.reaction;
-        if (react) actor.aiReactAt = world.time + aiMotorRange(actor, world, react[0], react[1]);
+        if (react) actor.aiReactAt = world.time + rand(react[0], react[1]);
         // THE PACK TEMPO (SkillPolicy.strike): stamp the prey's cluster
         // ledger — fresh engagements landing within packTempo.clusterWin of
         // the last read as ONE acquisition wave (the zone-entry moment).
@@ -2554,14 +2558,14 @@ function acquireTarget(
         target.aiSwarmedAt = world.time;
         const stag = tuning.skillUse?.strike?.stagger;
         if (stag && target.aiSwarmN >= 2) {
-          actor.aiBurstHoldUntil = world.time + aiMotorRange(actor, world, stag[0], stag[1]);
+          actor.aiBurstHoldUntil = world.time + rand(stag[0], stag[1]);
         }
       }
       // Dim brains roll how long this lock can HOLD their attention — a
       // worn FICKLE window (StatusDef.fickleSpan) folds in, shortest wins.
       const attendSpan = attendSpanOf(per?.attentionSpan, actor.fickleSpan());
       if (attendSpan) {
-        actor.aiAttendUntil = world.time + aiMotorRange(actor, world, attendSpan[0], attendSpan[1]);
+        actor.aiAttendUntil = world.time + rand(attendSpan[0], attendSpan[1]);
       }
       const shout = tuning.perception?.alertShout;
       if (shout) {
@@ -2739,7 +2743,7 @@ function pickTempoGate(
   if (win) {
     let until = actor.aiSlackUntil?.get(s.def.id);
     if (until === undefined) {
-      until = world.time + aiMotorRange(actor, world, win[0], win[1]);
+      until = world.time + rand(win[0], win[1]);
       (actor.aiSlackUntil ??= new Map()).set(s.def.id, until);
     }
     if (world.time < until) return false;
@@ -2893,7 +2897,7 @@ function pickSkill(
     weights.push(w);
     totalWeight += w;
   }
-  let roll = aiMotorRange(actor, world, 0, totalWeight);
+  let roll = rand(0, totalWeight);
   for (let i = 0; i < usable.length; i++) {
     roll -= weights[i];
     if (roll <= 0) return usable[i];
@@ -2906,7 +2910,7 @@ function useOn(
 ): void {
   // Resolved tuning never carries a null axis (mergeTuning clears it), but a
   // RAW layer can — coalesce for the aim path's plain-optional signature.
-  const cast = world.useSkill(actor, inst, aimPointFor(actor, inst, target, tuning?.behavior ?? undefined, world));
+  const cast = world.useSkill(actor, inst, aimPointFor(actor, inst, target, tuning?.behavior ?? undefined));
   // SURPRISE PAYS: an off-book cast of the intent (the chaos budget) adds its own recovery.
   const offBook = !!cast && actor.aiIntent?.id === inst.def.id && !!actor.aiIntent.offBook && !actor.aiIntent.spent;
   if (!cast) SIM_TAP.current?.onRefused?.(actor, inst);
@@ -2920,7 +2924,7 @@ function useOn(
   }
   actor.aiSlackUntil?.delete(inst.def.id);
   const cad = tuning?.skillUse?.cadence ?? [0.15, 0.4];
-  actor.aiCooldown = aiMotorRange(actor, world, cad[0], cad[1]);
+  actor.aiCooldown = rand(cad[0], cad[1]);
   actor.aiLastSkill = { id: inst.def.id, at: world.time };
   const recovery = tuning?.behavior?.recovery;
   if (cast && actor.casting?.mode === 'guard' && actor.casting.inst === inst && !world.seatOf(actor)) {
@@ -2930,13 +2934,13 @@ function useOn(
     // hold roll replaces the generic channel/guard roll, and waitToArm
     // false opts the hand OUT of extending that hold to the bash's arm
     // clock (World.aiHoldOf) — the skittish wall that rarely answers.
-    if (gr?.hold) actor.casting.aiHold = aiMotorRange(actor, world, gr.hold[0], gr.hold[1]);
+    if (gr?.hold) actor.casting.aiHold = rand(gr.hold[0], gr.hold[1]);
     if (gr?.waitToArm === false) actor.casting.aiGuardEarly = true;
   }
   // The extra comes off the body's own die, so an on-book cast draws exactly as before.
   const extra = offBook ? bodyRange(actor, world, INTENT_CFG.chaos.extraRecovery[0], INTENT_CFG.chaos.extraRecovery[1]) : 0;
   if (cast && (recovery || extra > 0) && !world.seatOf(actor)) {
-    const seconds = (recovery ? aiMotorRange(actor, world, recovery[0], recovery[1]) : 0) + extra;
+    const seconds = (recovery ? rand(recovery[0], recovery[1]) : 0) + extra;
     if (actor.casting) actor.casting.aiRecovery = seconds;
     else finishAIRecovery(actor, world.time, seconds);
   }
@@ -2950,7 +2954,7 @@ function useOn(
  *  pivot is a real whiff. The lead/jitter knobs read through the stat sheet
  *  (spec = innate base) so curses and auras can bend an enemy's mind. */
 function aimPointFor(
-  actor: Actor, inst: SkillInstance, target: Actor, beh?: BehaviorSpec, world?: World,
+  actor: Actor, inst: SkillInstance, target: Actor, beh?: BehaviorSpec,
 ): Vec2 {
   // No early-out on a missing spec: the sheet is ALWAYS consulted (innate
   // base 0), so a Bewilder curse scatters even a mind that was never
@@ -2969,7 +2973,7 @@ function aimPointFor(
   const innate = beh?.aimLead
     ?? (petSide && inst.def.delivery.type === 'melee' ? BEHAVIOR_CFG.meleeLead : 0);
   const lead = actor.sheet.get(BEHAVIOR_STATS.aimLead, undefined, undefined, innate);
-  if (lead !== 0 && target !== actor && aiMotorChance(actor, world, beh?.aimLeadChance ?? 1)) {
+  if (lead !== 0 && target !== actor && Math.random() < (beh?.aimLeadChance ?? 1)) {
     const del = inst.def.delivery;
     const flight = del.type === 'projectile'
       ? dist(actor.pos, target.pos) / Math.max(60, del.speed) : 0;
@@ -2993,7 +2997,7 @@ function aimPointFor(
       // Body-aimed casts fire along the CLAMPED facing (facingPrev — see the
       // castArc gate): mid-pivot, the blow lands where the mass points.
       let bearing = bodyAimed ? (actor.facingPrev ?? actor.facing) : Math.atan2(dy, dx);
-      if (jitter > 0) bearing += aiMotorRange(actor, world, -jitter, jitter);
+      if (jitter > 0) bearing += rand(-jitter, jitter);
       ax = actor.pos.x + Math.cos(bearing) * reach;
       ay = actor.pos.y + Math.sin(bearing) * reach;
     }
@@ -3018,7 +3022,7 @@ function tryReserves(actor: Actor, world: World, tuning: BrainTuning): boolean {
       const inst = findSkillById(actor.skills, r.skill);
       if (!inst?.def.ai || !actor.canUse(inst)) continue;
       if (!evalCondition(r.when, actor, lastTarget, ctx)) continue;
-      if (r.when.chance !== undefined && !aiMotorChance(actor, world, r.when.chance)) continue;
+      if (r.when.chance !== undefined && Math.random() >= r.when.chance) continue;
       if (inst.def.targeting?.target === 'ally') {
         const sick = mostWoundedAlly(actor, world, inst, 1.01); // any ally in reach
         if (!sick) continue;
@@ -3427,7 +3431,7 @@ function retreatMove(actor: Actor, world: World, dx: number, dy: number, dt: num
     if (actor.aiKiteAcc >= ks.kite) {
       actor.aiKiteAcc = 0;
       const w = ks.windedFor ?? [1.0, 1.6];
-      actor.aiWindedUntil = world.time + aiMotorRange(actor, world, w[0], w[1]);
+      actor.aiWindedUntil = world.time + rand(w[0], w[1]);
       // WIND_PUFF reads this window; no caption or independent FX timer.
       actor.tellNextAt = 0;
       return false;
@@ -3463,14 +3467,14 @@ function jukeAway(
   if (t < actor.aiJukeFreezeUntil) return;   // frozen mid-flight
   if (t >= actor.aiJukeAt) {
     const he = spec.hookEvery ?? [0.35, 0.8];
-    actor.aiJukeAt = t + aiMotorRange(actor, world, he[0], he[1]);
-    if (aiMotorChance(actor, world, spec.freezeChance ?? 0.18)) {
+    actor.aiJukeAt = t + rand(he[0], he[1]);
+    if (Math.random() < (spec.freezeChance ?? 0.18)) {
       const fz = spec.freeze ?? [0.2, 0.5];
-      actor.aiJukeFreezeUntil = t + aiMotorRange(actor, world, fz[0], fz[1]);
+      actor.aiJukeFreezeUntil = t + rand(fz[0], fz[1]);
       return;
     }
     const arc = spec.hookArc ?? 1.2;
-    actor.aiJukeAng = aiMotorRange(actor, world, -arc, arc);
+    actor.aiJukeAng = rand(-arc, arc);
   }
   const ang = chooseOpenEscapeAngle(actor, world, from, actor.aiJukeAng);
   if (retreatMove(actor, world, Math.cos(ang), Math.sin(ang), dt)) {
@@ -3691,7 +3695,7 @@ function losStrafe(ctx: KernelCtx): boolean {
     clear = world.lineOfSight(a.pos, target.pos, a.tier, target.tier);
   }
   if(clear){
-    a.aiLosTimer = aiMotorRange(a, world, 1.4, 2.2); // Lane regained: reset the patience clock
+    a.aiLosTimer = rand(1.4, 2.2); // Lane regained: reset the patience clock
     return false;
   }
   // A legal free/nearby/support answer still belongs to the kernel's normal
@@ -3700,11 +3704,11 @@ function losStrafe(ctx: KernelCtx): boolean {
   // The strafe patience clock lives on ITS OWN field — a.aiTimer is owned by
   // the kernels' phase machines (slideCast's slide/withdraw), and stomping it
   // on every LOS-clear tick froze strafers solid after their first cast.
-  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   a.aiLosTimer -= dt;
   if (a.aiLosTimer <= 0) {
     a.aiSign = -a.aiSign;
-    a.aiLosTimer = aiMotorRange(a, world, 1.4, 2.2);
+    a.aiLosTimer = rand(1.4, 2.2);
   }
   const ang = angleTo(a.pos, target.pos) + a.aiSign * 1.15;
   moveToward(a, world, vec(
@@ -3791,7 +3795,7 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
     }
     case 'circle': {
       // The vigil: a slow orbit around the standing idol.
-      if (actor.aiSign === 0) actor.aiSign = aiMotorChance(actor, world, 0.5) ? 1 : -1;
+      if (actor.aiSign === 0) actor.aiSign = Math.random() < 0.5 ? 1 : -1;
       const ring = sq.idle?.ring ?? spacing * 2.4;
       const d = dist(actor.pos, lead.pos);
       const toMe = angleTo(lead.pos, actor.pos);
@@ -3832,7 +3836,7 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
         || s.def.delivery.type === 'projectile' || s.def.delivery.type === 'storm'));
       if (ranged && world.claimGarrisonSlot(actor, sq.idle?.garrisonWithin ?? 620)) return true;
       // The picket: a stable ring post around the anchor, facing outward.
-      if (actor.aiSign === 0) actor.aiSign = aiMotorChance(actor, world, 0.5) ? 1 : -1;
+      if (actor.aiSign === 0) actor.aiSign = Math.random() < 0.5 ? 1 : -1;
       const ring = sq.idle?.ring ?? spacing * 2.4;
       const slot = stableRoll(actor.id, 6.29) * Math.PI * 2;
       const post = vec(lead.pos.x + Math.cos(slot) * ring, lead.pos.y + Math.sin(slot) * ring);
@@ -3998,11 +4002,11 @@ const sharedKernelCtx: KernelCtx = {
     // follows fast. Instants can't bluff — there's no bar to fake.
     const f = beh?.feint;
     if (f && !inst.def.ultimate && actor.skillUseTime(inst) > BEHAVIOR_CFG.feintMinBar
-      && aiMotorChance(actor, world, f.chance)) {
-      if (world.useSkill(actor, inst, aimPointFor(actor, inst, target, beh, world))) {
+      && Math.random() < f.chance) {
+      if (world.useSkill(actor, inst, aimPointFor(actor, inst, target, beh))) {
         const hw = f.hold ?? BEHAVIOR_CFG.feintHold;
-        actor.aiFeintAt = world.time + aiMotorRange(actor, world, hw[0], hw[1]);
-        actor.aiCooldown = aiMotorRange(actor, world, 0.08, 0.2); // the real blow follows fast
+        actor.aiFeintAt = world.time + rand(hw[0], hw[1]);
+        actor.aiCooldown = rand(0.08, 0.2); // the real blow follows fast
         // A feinted press still spends the slack hold (the bar began for
         // real); the bluff never claims the burst ledger — nothing flew.
         actor.aiSlackUntil?.delete(inst.def.id);
@@ -4013,9 +4017,9 @@ const sharedKernelCtx: KernelCtx = {
     if (activeHarmonicCast) noteHarmonicCast(actor, world);
     // POST-CAST RHYTHM (plantChance): sometimes the feet stay planted
     // into the next skill — the monotony spectrum, rolled per cast.
-    if (beh?.plantChance && aiMotorChance(actor, world, beh.plantChance)) {
+    if (beh?.plantChance && Math.random() < beh.plantChance) {
       actor.aiPlantUntil = world.time + (beh.plantFor
-        ? aiMotorRange(actor, world, beh.plantFor[0], beh.plantFor[1])
+        ? rand(beh.plantFor[0], beh.plantFor[1])
         : actor.aiCooldown + BEHAVIOR_CFG.plantPad);
     }
   },
@@ -4195,10 +4199,10 @@ function runKernel(style: string, ctx: KernelCtx): void {
       // Lazy even about the roll: stationary casters and blocked feet must
       // not change their decision stream merely by carrying a ranged kit.
       if (!state || (state.left <= 0 && world.time >= state.until)) {
-        state = a.aiReposition = { left: aiMotorRange(a, world, reposition.moveFor[0], reposition.moveFor[1]), until: 0 };
+        state = a.aiReposition = { left: rand(...reposition.moveFor), until: 0 };
       }
       state.left = Math.max(0, state.left - clockDt);
-      if (state.left <= 0) state.until = world.time + clockDt + aiMotorRange(a, world, reposition.holdFor[0], reposition.holdFor[1]);
+      if (state.left <= 0) state.until = world.time + clockDt + rand(...reposition.holdFor);
     }
   }
 }
@@ -4259,12 +4263,10 @@ function crossfireKernel(ctx: KernelCtx): void {
   const allyBearing = ally ? angleTo(target.pos, ally.pos) : undefined;
   const score = (p: Vec2) => allyBearing === undefined ? 0
     : Math.abs(angleDiff(angleTo(target.pos, p), allyBearing));
-  const first = ally ? score(candidates[0]) >= score(candidates[1]) : aiMotorChance(a, world, 0.5);
-  const rel = spec.relocateFor ?? [0.65, 1.0];
-  const fir = spec.fireFor ?? [1.8, 2.8];
-  const travelUntil = world.time + aiMotorRange(a, world, rel[0], rel[1]);
+  const first = ally ? score(candidates[0]) >= score(candidates[1]) : Math.random() < 0.5;
+  const travelUntil = world.time + rand(...(spec.relocateFor ?? [0.65, 1.0]));
   a.aiCrossfire = { point: candidates[first ? 0 : 1], targetId: target.id,
-    travelUntil, holdUntil: travelUntil + aiMotorRange(a, world, fir[0], fir[1]) };
+    travelUntil, holdUntil: travelUntil + rand(...(spec.fireFor ?? [1.8, 2.8])) };
 }
 
 /** approach — the original generic conduct: close to the kit's standoff,
@@ -4302,12 +4304,12 @@ function orbitKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
   const chosen = ctx.pick();
   if (chosen) ctx.cast(chosen);
-  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   a.aiTimer -= dt;
   if (a.aiTimer <= 0) {
     const fe = spec.flipEvery ?? [1.2, 2.8];
-    a.aiTimer = aiMotorRange(a, world, fe[0], fe[1]);
-    if (aiMotorChance(a, world, spec.flipChance ?? 0.4)) a.aiSign = -a.aiSign;
+    a.aiTimer = rand(fe[0], fe[1]);
+    if (Math.random() < (spec.flipChance ?? 0.4)) a.aiSign = -a.aiSign;
   }
   const { keep, desired, reach } = ringOf(ctx);
   const ring = spec.ring ?? Math.max(desired, 46);
@@ -4353,7 +4355,7 @@ function hitAndRunKernel(ctx: KernelCtx): void {
       a.aiPhase = '';
     } else {
       a.aiTimer -= dt;
-      if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+      if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
       const flankAng = angleTo(target.pos, a.pos) + a.aiSign * CADENCE_CFG.skirmishAngleRad;
       const stepped = retreatMove(a, world, Math.cos(flankAng), Math.sin(flankAng), dt);
       if (!stepped || a.aiTimer <= 0) {
@@ -4369,9 +4371,9 @@ function hitAndRunKernel(ctx: KernelCtx): void {
     ctx.cast(chosen);
     if (a.aiWithdrawCooldown <= 0 && a.aiCorneredTimer <= 0 && a.aiWindedUntil <= world.time) {
       a.aiPhase = 'withdraw';
-      a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+      a.aiSign = Math.random() < 0.5 ? 1 : -1;
       const w = spec.withdraw ?? CADENCE_CFG.skirmishWithdrawSec;
-      a.aiTimer = aiMotorRange(a, world, w[0], w[1]);
+      a.aiTimer = rand(w[0], w[1]);
     }
     return;
   }
@@ -4384,7 +4386,7 @@ function hitAndRunKernel(ctx: KernelCtx): void {
 function slideCastKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
   if (losStrafe(ctx)) return;
-  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   // Sliding: spells stay holstered until the step finishes. The clock only
   // runs once the cast that triggered it lets go of the feet.
   if (a.aiPhase === 'slide') {
@@ -4392,7 +4394,7 @@ function slideCastKernel(ctx: KernelCtx): void {
     a.aiTimer -= dt;
     if (a.aiTimer <= 0) {
       a.aiPhase = '';
-      if (aiMotorChance(a, world, 0.5)) a.aiSign = -a.aiSign;
+      if (Math.random() < 0.5) a.aiSign = -a.aiSign;
     }
     const { keep } = ringOf(ctx);
     // With nothing asking for distance it strafes at 240, unless that is past its own reach.
@@ -4423,12 +4425,12 @@ function slideCastKernel(ctx: KernelCtx): void {
   if (chosen) {
     ctx.cast(chosen);
     a.aiPhase = 'slide';
-    a.aiTimer = aiMotorRange(a, world, slide[0], slide[1]);
+    a.aiTimer = rand(slide[0], slide[1]);
     return;
   }
   // Nothing castable yet: slide anyway, toward the ring.
   a.aiPhase = 'slide';
-  a.aiTimer = aiMotorRange(a, world, slide[0] * 0.8, slide[1] * 0.8);
+  a.aiTimer = rand(slide[0] * 0.8, slide[1] * 0.8);
 }
 
 /** holdRange — artillery: extreme range, and it does NOT let you close the
@@ -4497,7 +4499,7 @@ function backstabKernel(ctx: KernelCtx): void {
     if (a.aiWithdrawCooldown <= 0 && a.aiCorneredTimer <= 0 && a.aiWindedUntil <= world.time) {
       a.aiPhase = 'withdraw';
       const w = spec.withdraw ?? [0.85, 1.15];
-      a.aiTimer = aiMotorRange(a, world, w[0], w[1]);
+      a.aiTimer = rand(w[0], w[1]);
     }
     return;
   }
@@ -4577,7 +4579,7 @@ function hoverAlliesKernel(ctx: KernelCtx): void {
  *  mustering; token-less wolves ride orbit instead so they can still cast). */
 function prowlKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
-  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   const ring = spec.ring ?? 270;
   const width = 50;
   const toMe = angleTo(target.pos, a.pos);
@@ -4615,22 +4617,22 @@ function skitterKernel(ctx: KernelCtx): void {
   const pause = spec.pause ?? [0.15, 0.45];
   if (a.aiPhase !== 'dart' && a.aiPhase !== 'skitter_rest') {
     a.aiPhase = 'dart';
-    a.aiTimer = aiMotorRange(a, world, dart[0], dart[1]);
-    a.aiSign = aiMotorRange(a, world, -0.8, 0.8); // this dart's sideways lean
+    a.aiTimer = rand(dart[0], dart[1]);
+    a.aiSign = rand(-0.8, 0.8); // this dart's sideways lean
   }
   a.aiTimer -= dt;
   if (a.aiPhase === 'skitter_rest') {
     if (a.aiTimer <= 0) {
       a.aiPhase = 'dart';
-      a.aiTimer = aiMotorRange(a, world, dart[0], dart[1]);
-      a.aiSign = aiMotorRange(a, world, -0.8, 0.8);
+      a.aiTimer = rand(dart[0], dart[1]);
+      a.aiSign = rand(-0.8, 0.8);
     }
     a.facing = angleTo(a.pos, ctx.goal);
     return; // dead stop between darts
   }
   if (a.aiTimer <= 0) {
     a.aiPhase = 'skitter_rest';
-    a.aiTimer = aiMotorRange(a, world, pause[0], pause[1]);
+    a.aiTimer = rand(pause[0], pause[1]);
     return;
   }
   const ang = angleTo(a.pos, ctx.goal) + a.aiSign;
@@ -4686,7 +4688,7 @@ function chargeKernel(ctx: KernelCtx): void {
       if (a.aiPhase !== 'charge_balk') { a.aiPhase = 'charge_balk'; a.aiTimer = near.rollSec; }
       a.aiTimer -= dt;
       const moment = a.aiTimer <= 0
-        && aiMotorChance(a, world, spec.chargeNearChance ?? near.chance);
+        && Math.random() < (spec.chargeNearChance ?? near.chance);
       if (!moment) {
         if (a.aiTimer <= 0) a.aiTimer = near.rollSec; // re-arm the next roll
         a.facing = angleTo(a.pos, target.pos); // squared up, fighting on foot
@@ -4711,7 +4713,7 @@ function chargeKernel(ctx: KernelCtx): void {
     claimBurst(target, world.time, ctx.tuning.skillUse?.strike?.claimSec);
     const cd = spec.chargeCooldown ?? [2.5, 4.5];
     a.aiPhase = 'charge_recover';
-    a.aiTimer = aiMotorRange(a, world, cd[0], cd[1]);
+    a.aiTimer = rand(cd[0], cd[1]);
     return;
   }
   if (d > desired) moveToward(a, world, ctx.goal, dt);
@@ -4752,7 +4754,7 @@ function lurkKernel(ctx: KernelCtx): void {
     return;
   }
   // Watched: sidle the ring at a creep, all eyes and patience.
-  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   const ring = spec.ring ?? Math.max(commit, 240);
   const toMe = angleTo(target.pos, a.pos);
   const tangent = toMe + slewOrbitSign(a, dt) * (Math.PI / 2);

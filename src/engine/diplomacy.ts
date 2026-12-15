@@ -85,9 +85,10 @@ function deriveOntologyDisposition(fa: string, fb: string, a?: FactionOntology, 
     if (allowAutoAlly && !a.predator && !b.predator && (!a.pole || !b.pole || a.pole === b.pole)) return DISP_ALLY;
   }
 
-  // 2. Mindless / Risen Undead vs All Living & Custodial Orders (symmetric: the living defend themselves)
-  if ((a.undeadUniversal && (b.living || b.sacredOrder || b.elemental))
-    || (b.undeadUniversal && (a.living || a.sacredOrder || a.elemental))) {
+  // 2. Mindless / Risen Undead vs All Living & Custodial Orders (symmetric: the living defend themselves;
+  //    inert elemental/construct matter is non-living and remains neutral unless explicit RELATIONS override)
+  if ((a.undeadUniversal && (b.living || b.sacredOrder))
+    || (b.undeadUniversal && (a.living || a.sacredOrder))) {
     return DISP_HOSTILE;
   }
 

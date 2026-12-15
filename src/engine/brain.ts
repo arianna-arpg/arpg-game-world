@@ -1343,9 +1343,10 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
     move: { style: 'hitAndRun', withdraw: [0.55, 0.8] },
   },
   caster: {
-    // Breathing mages inherit BEHAVIOR_CFG.defaultKite automatically via actor.breathes;
-    // non-breathing elementals & liches run harmonic/reposition cadence without breath puffs.
     move: { style: 'approach', losSeek: true },
+    // Kiting has a WIND: ~3s of backpedal, then it must plant and fight.
+    // (Non-breathing harmonic elementals suppress aiKiteSpec in ai.ts in favor of stepHarmonicCadence.)
+    tempo: { kite: 2.8, windedFor: [0.9, 1.4] },
   },
   bomber: {
     move: { style: 'weave' },
@@ -1360,12 +1361,16 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
   commander: {
     move: { style: 'hoverAllies' },
     skillUse: { supportRange: 620 },
+    // The commander repositions in composed steps, not a perpetual backpedal.
+    tempo: { kite: 2.2, windedFor: [1.0, 1.6] },
   },
   flanker: {
     move: { style: 'orbit' },
   },
   strafer: {
+    // The slide cycle is already pausy; the budget only bites its retreats.
     move: { style: 'slideCast', losSeek: true },
+    tempo: { kite: 3.2, windedFor: [0.8, 1.2] },
   },
   pack: {
     // The COMMITTED hunt (swarm-hungry): the muster gate forces the waiting
@@ -1381,6 +1386,9 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
   },
   artillery: {
     move: { style: 'holdRange' },
+    // Even the long gun runs out of legs: ~2.4s of retreat, then WINDED —
+    // it plants and fires (still deadly), and you get your window.
+    tempo: { kite: 2.4, windedFor: [1.1, 1.7] },
   },
   protector: {
     move: { style: 'interpose' },

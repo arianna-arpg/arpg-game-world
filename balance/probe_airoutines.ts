@@ -270,8 +270,8 @@ function tick(w: SimWorld, sec: number): void {
   check('F4 backing off lets territorial warning decay peacefully without combat',
     !ram.aiTerritorialWarn && !ram.aggroed && watchValueOf(ram, ram.watch!, w.time) === 0);
 
-  // Ignore the warning: player lingers close -> meter fills to 1.0, ram locks & charges, and minion defense unlocks!
-  w.player.pos = vec(810, 600);
+  // Ignore the warning: player lingers close in front -> meter fills to 1.0, ram locks & charges, and minion defense unlocks!
+  w.player.pos = vec(ram.pos.x + Math.cos(ram.facing) * 110, ram.pos.y + Math.sin(ram.facing) * 110);
   w.player.sheet.setBase('detectability', 1);
   tick(w, 2.6);
   check('F5 ignoring territorial warning triggers full lock + charge and opens minion engagement',

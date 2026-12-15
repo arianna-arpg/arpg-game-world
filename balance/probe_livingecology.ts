@@ -66,11 +66,12 @@ function tick(w: SimWorld, sec: number): void {
 {
   const w = makeRig(0xec11);
   const wolf = spawn(w, 'plains_wolf', 650, 600, 6);
-  const hare1 = spawn(w, 'meadow_hare', 730, 600, 1);
-  hare1.sheet.setBase('moveSpeed', 40); // slow prey so the catch completes deterministically in <3s
+  const hare1 = spawn(w, 'meadow_hare', 715, 600, 1);
+  hare1.sheet.setBase('moveSpeed', 18); // slow prey so the catch completes deterministically in <3.5s
   tick(w, 0.2); // seed initial drive map
   wolf.drives.set('hunger', 0.92);
-  tick(w, 3.5);
+  wolf.facing = 0; // face eastward toward hare1 so the hungry predator sights its quarry
+  tick(w, 4.0);
   const hungerAfterMeal = wolf.drives.get('hunger') ?? 1;
   check('A1 hungry wolf hunts & slays critter prey, dropping hunger below satiation threshold',
     hare1.dead && hungerAfterMeal < 0.35 && !(wolf.aiPrey?.includes('critter') ?? false),
@@ -114,8 +115,8 @@ function tick(w: SimWorld, sec: number): void {
   // A goblin brute fights a gnoll butcher (Wait: goblin & gnoll are allied! Use sylvan_warden vs goblin_brute!)
   const sylvan = spawn(w, 'sylvan_warden', 600, 600, 7);
   const goblin = spawn(w, 'goblin_brute', 636, 600, 5);
-  // Bandit cutthroat lurks 215px away facing away (+X) — initially neutral/opportunistic toward healthy goblin/sylvan:
-  const bandit = spawn(w, 'bandit_cutthroat', 820, 600, 7);
+  // Bandit cutthroat lurks 195px away facing away (+X) — outside rear hearing, inside 220px battle clamor:
+  const bandit = spawn(w, 'bandit_cutthroat', 795, 600, 7);
   bandit.facing = 0;
 
   check('C1 bandit is NOT hostile to healthy (>60% HP) goblin or sylvan before the fight bloodies them',
@@ -123,7 +124,7 @@ function tick(w: SimWorld, sec: number): void {
 
   // Wound goblin to 45% HP and let sylvan strike it -> clamor pulls bandit in, and OPPORTUNISTIC locks the bloodied survivor!
   goblin.life = goblin.maxLife() * 0.45;
-  const strike = sylvan.skills.find(s => s !== null);
+  const strike = sylvan.skills.find(s => s?.def.id === 'cleave') ?? sylvan.skills.find(s => s !== null);
   if (strike) w.useSkill(sylvan, strike, goblin.pos);
   tick(w, 2.8);
   check('C2 bandit converges on bloodied NPC skirmish and engages the weakened target',

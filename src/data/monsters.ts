@@ -2638,7 +2638,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 20,
     faction: 'undead',
     wardPriority: 2,
-    brain: { type: 'commander', skillUse: { supportRange: 560 } },
+    brain: { type: 'caster', move: { style: 'hoverAllies' }, skillUse: { supportRange: 560 } },
   },
 
   // (Broodclutch's hatchlings reuse the bestiary's existing `broodling` —

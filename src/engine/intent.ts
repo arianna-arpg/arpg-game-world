@@ -416,7 +416,6 @@ function waitFor(a: Actor, world: World, host: IntentHost): StandingIntent | nul
       }
     }
     const eta = Math.max(cd, manaWait);
-    if (eta <= 0) continue;
     if (eta < left) { left = eta; soonest = inst; }
   }
   if (!soonest) return null;

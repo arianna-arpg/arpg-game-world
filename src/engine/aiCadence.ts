@@ -94,10 +94,23 @@ export const CORNERED_TELLS: TellSpec[] = [
   { source: 'cornered', steps: 1, portrait: 0, channel: { kind: 'tint', color: '#e8b86a', max: 0.24 } },
 ];
 
+const NON_HARMONIC_TYPES = new Set<string>([
+  'juggernaut', 'swarm', 'guardian', 'bomber', 'protector', 'flee',
+]);
+
+const NON_HARMONIC_STYLES = new Set<string>([
+  'direct', 'charge', 'skitter', 'hold', 'turtle', 'weave', 'interpose', 'retreat', 'juke',
+]);
+
 /** Structural check on a `MonsterDef`: is this a non-breathing elemental/astral kiter or circler? */
 export function isHarmonicDef(def: Partial<MonsterDef> | undefined): boolean {
   if (!def || defBreathes(def as MonsterDef)) return false;
-  if (def.brain?.tempo === null || def.brain?.tempo?.kite !== undefined) return false;
+  if (def.boss || def.tags?.includes('boss') || def.tags?.includes('construct')) return false;
+  if (def.brain?.script || def.brain?.tempo === null || def.brain?.tempo?.kite !== undefined) return false;
+  if ((def.skills ?? []).some(id => !!SKILLS[id]?.ultimate)) return false;
+  const bType = def.brain?.type;
+  const style = def.brain?.move?.style;
+  if ((bType && NON_HARMONIC_TYPES.has(bType)) || (style && NON_HARMONIC_STYLES.has(style))) return false;
   const inFaction = !!def.faction && HARMONIC_FACTIONS.has(def.faction);
   const isTrueElemental = def.faction === 'elemental' || !!def.tags?.includes('elemental');
   if (!inFaction && !isTrueElemental) return false;
@@ -107,8 +120,6 @@ export function isHarmonicDef(def: Partial<MonsterDef> | undefined): boolean {
     );
     if (!hasRangedKit) return false;
   }
-  const bType = def.brain?.type;
-  const style = def.brain?.move?.style;
   if (style && HARMONIC_STYLES.has(style)) return true;
   if (bType === 'flanker' || bType === 'strafer' || bType === 'artillery' || bType === 'caster') return true;
   return (def.skills ?? []).some(id => (SKILLS[id]?.ai?.keepDistance ?? 0) > 0);
@@ -140,9 +151,15 @@ registerExtraDefTells(def => canDefEnterCorneredStance(def as Partial<MonsterDef
 /** Runtime check: should this live enemy actor run Cast-Coupled Harmonic Cadence instead of random `aiReposition`? */
 export function isHarmonicBody(actor: Actor, tuning: BrainTuning, style: string): boolean {
   if (actor.team !== 'enemy' || actor.breathes) return false;
-  if (tuning.tempo === null || tuning.tempo?.reposition === false || tuning.tempo?.kite !== undefined) return false;
-  const inFaction = !!actor.faction && HARMONIC_FACTIONS.has(actor.faction);
+  if (tuning.tempo === null || tuning.tempo?.reposition === false) return false;
   const def = actor.defId ? MONSTERS[actor.defId] : undefined;
+  if (def?.boss || def?.tags?.includes('boss') || def?.tags?.includes('construct')) return false;
+  if (def?.brain?.script || def?.brain?.tempo?.kite !== undefined) return false;
+  if (actor.brain?.tempo?.kite !== undefined) return false;
+  if (actor.skills.some(s => !!s?.def.ultimate)) return false;
+  const bType = tuning.type ?? def?.brain?.type;
+  if ((bType && NON_HARMONIC_TYPES.has(bType)) || NON_HARMONIC_STYLES.has(style)) return false;
+  const inFaction = !!actor.faction && HARMONIC_FACTIONS.has(actor.faction);
   const isTrueElemental = actor.faction === 'elemental' || !!def?.tags?.includes('elemental');
   if (!inFaction && !isTrueElemental) return false;
   if (!isTrueElemental) {
@@ -152,6 +169,7 @@ export function isHarmonicBody(actor: Actor, tuning: BrainTuning, style: string)
     if (!hasRangedKit) return false;
   }
   if (HARMONIC_STYLES.has(style)) return true;
+  if (bType === 'flanker' || bType === 'strafer' || bType === 'artillery' || bType === 'caster') return true;
   return actor.skills.some(s => (s?.def.ai?.keepDistance ?? 0) > 0);
 }
 
