@@ -1677,8 +1677,9 @@ function intentRing(ctx: KernelCtx, full: { keep: number; desired: number; reach
   const stance = a.aiStance ? STANCES[a.aiStance] : undefined;
   const desired = ask > 0 ? Math.min(ask * (stance?.keepMul ?? 1), r * INTENT_CFG.ring.rangedMax) : Math.max(20, r * INTENT_CFG.ring.meleeFrac);
   if (desired <= BEHAVIOR_CFG.closers.within && !claimCloser(target, a, world, ctx.spec.closers)) return null;
-  const waitingHold = !intent.waiting || a.aiStance === 'keep';
-  ringOutScratch.keep = waitingHold && ask > 0 && !stance?.closes ? desired : 0;
+  const longDisarmed = !!intent.waiting && a.aiStance !== 'keep'
+    && ((a.cooldowns.get(inst.def.id) ?? 0) > 6 || (!a.canAfford(a.skillCost(inst)) && a.sheet.get('manaRegen') <= 0));
+  ringOutScratch.keep = !longDisarmed && ask > 0 && !stance?.closes ? desired : 0;
   ringOutScratch.desired = desired;
   ringOutScratch.reach = full.reach;
   return ringOutScratch;
@@ -4319,7 +4320,7 @@ function orbitKernel(ctx: KernelCtx): void {
   const outer = spec.ring === undefined && keep <= 0 ? Math.min(ring * 1.15, reach * 0.95) : ring * 1.15;
   const toMe = angleTo(target.pos, a.pos);
   const bankSign = slewOrbitSign(a, dt);
-  const tangent = toMe + bankSign * (Math.PI / 2);
+  const perp = toMe + Math.PI / 2;
   let radial = d > outer ? -1 : d < ring * 0.8 ? 1 : 0;
   if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
     radial = 0;
@@ -4327,8 +4328,8 @@ function orbitKernel(ctx: KernelCtx): void {
   const bx = a.pos.x, by = a.pos.y;
   const expected = radial > 0 ? a.sheet.get('moveSpeed') * dt * minionCommandSpeed(a, world.time) : 0;
   steerMove(a, world,
-    Math.cos(tangent) + Math.cos(toMe) * radial * 0.9,
-    Math.sin(tangent) + Math.sin(toMe) * radial * 0.9, dt);
+    Math.cos(perp) * bankSign + Math.cos(toMe) * radial * 0.9,
+    Math.sin(perp) * bankSign + Math.sin(toMe) * radial * 0.9, dt);
   if (radial > 0 && expected > 0) {
     noteRetreatDisplacement(a, world, Math.hypot(a.pos.x - bx, a.pos.y - by), expected, dt, ctx.tuning);
   }
@@ -4404,7 +4405,7 @@ function slideCastKernel(ctx: KernelCtx): void {
     const outer = spec.ring === undefined && keep <= 0 && reach > 0 ? Math.min(ring * 1.2, reach * 0.95) : ring * 1.2;
     const toMe = angleTo(target.pos, a.pos);
     const bankSign = slewOrbitSign(a, dt);
-    const tangent = toMe + bankSign * (Math.PI / 2);
+    const perp = toMe + Math.PI / 2;
     let radial = d > outer ? -1 : d < ring * 0.7 ? 1 : 0;
     if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
       radial = 0;
@@ -4412,8 +4413,8 @@ function slideCastKernel(ctx: KernelCtx): void {
     const bx = a.pos.x, by = a.pos.y;
     const expected = radial > 0 ? a.sheet.get('moveSpeed') * dt * minionCommandSpeed(a, world.time) : 0;
     steerMove(a, world,
-      Math.cos(tangent) + Math.cos(toMe) * radial,
-      Math.sin(tangent) + Math.sin(toMe) * radial, dt);
+      Math.cos(perp) * bankSign + Math.cos(toMe) * radial,
+      Math.sin(perp) * bankSign + Math.sin(toMe) * radial, dt);
     if (radial > 0 && expected > 0) {
       noteRetreatDisplacement(a, world, Math.hypot(a.pos.x - bx, a.pos.y - by), expected, dt, ctx.tuning);
     }
@@ -4757,14 +4758,15 @@ function lurkKernel(ctx: KernelCtx): void {
   if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
   const ring = spec.ring ?? Math.max(commit, 240);
   const toMe = angleTo(target.pos, a.pos);
-  const tangent = toMe + slewOrbitSign(a, dt) * (Math.PI / 2);
+  const bankSign = slewOrbitSign(a, dt);
+  const perp = toMe + Math.PI / 2;
   let radial = d > ring * 1.2 ? -0.8 : d < ring * 0.85 ? 0.8 : 0;
   if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
     radial = 0;
   }
   steerMove(a, world,
-    Math.cos(tangent) + Math.cos(toMe) * radial,
-    Math.sin(tangent) + Math.sin(toMe) * radial, dt * 0.4);
+    Math.cos(perp) * bankSign + Math.cos(toMe) * radial,
+    Math.sin(perp) * bankSign + Math.sin(toMe) * radial, dt * 0.4);
   a.facing = angleTo(a.pos, target.pos);
 }
 
