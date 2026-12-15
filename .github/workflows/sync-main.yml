@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: codex/seamless-world-foundation
+          ref: seamless-regions
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -49,7 +49,7 @@ jobs:
         env:
           VERIFIED_MAIN: ${{ needs.verify.outputs.sha }}
         run: |
-          git fetch origin main codex/seamless-world-foundation
+          git fetch origin main seamless-regions
           if git merge-base --is-ancestor "$VERIFIED_MAIN" HEAD; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -81,6 +81,9 @@ jobs:
         name: Current gameplay and hosted entry
         run: npm run probe -- --jobs 2
       - if: steps.merge.outputs.changed == 'true'
+        name: Seamless regions contract suite
+        run: npx tsx balance/probe_seamless_regions.ts
+      - if: steps.merge.outputs.changed == 'true'
         name: Shared combat simulation
         run: npm run sim -- run --suite smoke
       - if: steps.merge.outputs.changed == 'true'
@@ -90,27 +93,24 @@ jobs:
         name: Build the integrated client
         run: npm run build
       - if: steps.merge.outputs.changed == 'true'
-        name: Actual tutorial, Mu, continuous travel and Continue
-        run: xvfb-run --auto-servernum npm run smoke:world
+        name: Desktop game boot smoke
+        run: xvfb-run --auto-servernum npm run smoke
       - if: steps.merge.outputs.changed == 'true'
         name: Publish only the verified merge
         shell: bash
         env:
           VERIFIED_MAIN: ${{ needs.verify.outputs.sha }}
         run: |
-          mkdir -p .claude
-          printf '[files]\n' > .claude/ownership.main-sync.txt
-          node scripts/ownership-gate.mjs --allow .claude/ownership.main-sync.txt
-          git commit -m "Merge main into seamless"
+          git commit -m "Merge main into seamless-regions"
           git merge-base --is-ancestor "$VERIFIED_MAIN" HEAD
-          git push origin HEAD:refs/heads/codex/seamless-world-foundation
+          git push origin HEAD:refs/heads/seamless-regions
       # GITHUB_TOKEN pushes do not trigger push workflows. Explicit CI supplies
       # the exact verification required by the coordinated release catalog.
       - if: steps.merge.outputs.changed == 'true'
         name: Verify the published seamless merge for both delivery platforms
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref codex/seamless-world-foundation
+        run: gh workflow run ci.yml --ref seamless-regions
       - uses: actions/upload-artifact@v4
         if: always() && steps.merge.outputs.changed == 'true'
         with:

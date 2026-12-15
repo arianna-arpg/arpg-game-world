@@ -24,9 +24,10 @@
 import { clamp } from '../../core/math';
 import { Rng } from '../../core/rng';
 import type { PackTableEntry, ZoneDef } from '../../data/zones';
-import { FACTIONS, factionStance } from '../../data/monsters';
+import { FACTIONS, RESERVED_KIN, factionStance } from '../../data/monsters';
 import type { World } from '../../engine/world';
 import { registerBulletinSource } from '../../world/bulletins';
+import { factionAllowsContext } from '../../world/traits';
 import { registerZoneInfoSource, type ZoneInfoEntry } from '../../world/zoneInfo';
 import { NO_BIAS, type MapLayer, type OverlayView, type SpawnBias, type WorldOverlay } from '../../world/overlay';
 import { eventTargetable } from '../../world/zonePolicy';
@@ -255,7 +256,8 @@ export class VendettaField implements WorldOverlay {
       color: this.colorOf(w.faction),
     });
     // The strongest HOSTILE rival of the poster pays tribute for the insult.
-    const rival = Object.keys(FACTIONS).find(o => o !== w.faction && factionStance(w.faction, o) === 'hostile') ?? null;
+    const rival = Object.keys(FACTIONS).find(o => o !== w.faction && !RESERVED_KIN[o]
+      && factionAllowsContext(o, 'baseline') && factionStance(w.faction, o) === 'hostile') ?? null;
     return { faction: w.faction, tier: w.tierIdx + 1, rewardMul: tier.rewardMul, rivalPaid: rival };
   }
 
@@ -387,7 +389,8 @@ export class VendettaField implements WorldOverlay {
     if (!tier.alliesJoin) return [...own];
     const out = [...own];
     for (const other of Object.keys(FACTIONS)) {
-      if (other === faction || factionStance(faction, other) !== 'ally') continue;
+      if (other === faction || RESERVED_KIN[other] || !factionAllowsContext(other, 'baseline')
+        || factionStance(faction, other) !== 'ally') continue;
       const t = this.cfg.hunterRosters?.[other] ?? FACTIONS[other]?.table ?? [];
       // Allies ride lighter — half weight, so the writ keeps its poster's face.
       for (const e of t) out.push({ ...e, weight: Math.max(1, Math.round(e.weight / 2)) });

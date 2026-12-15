@@ -196,6 +196,10 @@ export interface WatchSpec {
    *  overrides this either way; unlike cone:false this is a posture, not
    *  a structural silence. */
   fan?: WatchFanMode;
+  /** Attention disposition below lock: 'hostile' (default) walks out to
+   *  investigate at search; 'territorial' plants its feet, faces the
+   *  intruder, and flares a warning stance until locked or struck. */
+  posture?: 'hostile' | 'territorial';
 }
 
 // --- fan visibility (the drawn read's lever) ---------------------------------

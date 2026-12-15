@@ -505,6 +505,9 @@ import {
 } from './mounts';
 import { resolveTell, TELL_CFG } from './tells';
 import { bodyTellSpecs } from './intent';
+import { aiMotorChance, aiMotorRange, aiMotorRoll } from './aiRng';
+import { ALPHA_SUCCESSION_BUFF } from '../data/factionDoctrines';
+import { areActorsAllied, areEnemyFactionsHostile, GRUDGE_CFG, noteCrossFactionGrudge } from './diplomacy';
 import { reserveStageCue } from './reserveCues';
 import { caromCapacity, payloadTransition } from './payloadCues';
 import { buffProcCue, noteProcCue, procCueStyle } from './procCues';
@@ -16678,7 +16681,7 @@ export class World {
         this.eliteEffects = stepEliteAffixes(pool, dt, {
         time: this.time,
         actorById: id => this.actorById(id),
-        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed) || a.aiAsleep
           || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
           || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
         elapsed: (a, d) => d * this.timeflow.actorScale(a),
@@ -16818,7 +16821,7 @@ export class World {
     try {
       this.magicPackEffects = stepMagicPackMechanics(pool, dt, {
         actorById: id => this.actorById(id),
-        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed) || a.aiAsleep
           || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
           || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
         elapsed: (a, d) => d * this.timeflow.actorScale(a),
@@ -16911,6 +16914,8 @@ export class World {
    *  pruned every frame, so slots free themselves the moment a wolf dies,
    *  retargets, or breaks off. */
   private engageTokens = new Map<string, number[]>();
+  /** Squads that have already spent their 1-capped Alpha Succession (`onLeaderDeath: 'succeed'`). */
+  private squadSuccessions = new Set<number>();
   /** Squad identity ticker (stamped by group spawners: packs, camps, garrisons). */
   private squadSeq = 1;
   /** This zone's migrant-herd squad (minted lazily by spawnMigrant). */
@@ -16923,9 +16928,28 @@ export class World {
     const key = `${actor.squadId}:${targetId}`;
     let held = this.engageTokens.get(key);
     if (!held) { held = []; this.engageTokens.set(key, held); }
+    const cap = Math.max(1, max);
     if (!held.includes(actor.id)) {
-      if (held.length >= Math.max(1, max)) return false;
-      held.push(actor.id);
+      if (held.length >= cap) {
+        // Anti-backoff token preemption: if the player directly closed onto or struck `actor`,
+        // evict the farthest un-struck distant holder so the approached enemy never backs away.
+        const target = this.actorById(targetId);
+        const myDist = target ? dist(actor.pos, target.pos) : Infinity;
+        const recentlyStruck = actor.aiHitAt >= 0 && this.time - actor.aiHitAt < 4;
+        if (!target || (!recentlyStruck && myDist > 145)) return false;
+        let worstIdx = -1, worstDist = myDist + 25;
+        for (let i = 0; i < held.length; i++) {
+          const h = this.actorById(held[i]);
+          if (!h || h.dead) { worstIdx = i; break; }
+          const hStruck = h.aiHitAt >= 0 && this.time - h.aiHitAt < 2;
+          const hd = dist(h.pos, target.pos);
+          if (!hStruck && hd > worstDist) { worstDist = hd; worstIdx = i; }
+        }
+        if (worstIdx < 0) return false;
+        held[worstIdx] = actor.id;
+      } else {
+        held.push(actor.id);
+      }
     }
     actor.aiTokenKey = key;
     actor.aiTokenAt = this.time;
@@ -17284,6 +17308,10 @@ export class World {
    *  actual body close the lock). Any system may ring it: the Din support
    *  grafts it onto strikes, and skills or doodads may carry it natively.
    *  Feed falls off linearly to the radius edge. */
+  private noiseNearScratch: Actor[] = [];
+  private grudgeNearScratch: Actor[] = [];
+  private lastClamorAt = -99;
+
   noiseAt(pos: Vec2, radius: number, source?: Actor, tier = source?.tier ?? this.spoilStoryAt(pos)): void {
     // `tier`: the story the noise rang on (the investigation-crosses law) —
     // sound CROSSES stories, but the investigator on another story walks
@@ -17291,19 +17319,39 @@ export class World {
     // the floor's word.
     if (radius <= 0) return;
     const t = this.time;
-    for (const a of this.actors) {
-      const w = a.watch;
-      if (!w || a.dead || a.aggroed || a.aiTargetId !== undefined) continue;
+    const cands = this.actorsNear(pos.x, pos.y, radius, this.noiseNearScratch);
+    for (let ni = 0; ni < cands.length; ni++) {
+      const a = cands[ni];
+      if (a.dead || a.aggroed || a.aiTargetId !== undefined) continue;
       if (source && !this.hostileTo(a, source)) continue;
       const d = dist(a.pos, pos);
       if (d > radius) continue;
+      const w = a.watch;
+      if (!w) {
+        // CAUSAL CLAMOR: loud bangs wake circadian sleepers and draw nearby
+        // mindless Undead shamblers & non-dormant opportunistic Bandits.
+        if (a.passive || a.construct || a.isMinion() || isDormant(a)
+          || (a.solemnMarch && !a.aiAwakened && a.aiHitAt < 0)) continue;
+        const isShambler = a.faction === 'undead'
+          && (a.aiPathing === 'none' || (a.defId ? MONSTERS[a.defId]?.brain?.move?.pathing === 'none' : false));
+        const isBandit = a.faction === 'bandit';
+        if (a.aiAsleep || isShambler || isBandit) {
+          if (a.aiAsleep) { a.aiAsleep = false; a.tellNextAt = 0; }
+          const scale = isShambler ? Math.max(0.8, alertScale(a)) : alertScale(a);
+          a.alertUntil = Math.max(a.alertUntil, t + 4.5 * scale);
+          if (a.alertFrom) { a.alertFrom.x = pos.x; a.alertFrom.y = pos.y; }
+          else a.alertFrom = vec(pos.x, pos.y);
+          a.alertTier = tier;
+        }
+        continue;
+      }
       const before = watchValueOf(a, w, t);
       const v = feedWatch(a, w, t,
         WATCH_CFG.noise.feed * (1 - 0.6 * (d / radius)), WATCH_CFG.rungs.search);
       if (a.watchAt) { a.watchAt.x = pos.x; a.watchAt.y = pos.y; }
       else a.watchAt = vec(pos.x, pos.y);
       const rung = watchRungOf(v);
-      if (rung >= WATCH_RUNG.search) {
+      if (rung >= WATCH_RUNG.search && w.posture !== 'territorial') {
         if (watchRungOf(before) < WATCH_RUNG.search) {
           a.alertUntil = Math.max(a.alertUntil,
             t + (w.searchSec ?? WATCH_CFG.searchSec) * alertScale(a));
@@ -17317,6 +17365,41 @@ export class World {
       }
       a.watchTier = tier;
       a.watchRung = Math.max(a.watchRung, rung);
+    }
+  }
+
+  /** Throttled living-world battle clamor: steel on bone draws nearby mindless
+   *  Undead shamblers and pulls opportunistic Bandits toward bloodied NPC fights
+   *  without touching watcher ladders (preserving the Din support gem's role). */
+  private combatClamorAt(pos: Vec2, caster: Actor, target: Actor): void {
+    const t = this.time;
+    if (t - this.lastClamorAt < 0.45) return;
+    this.lastClamorAt = t;
+    const radius = 250;
+    const tier = target.tier ?? caster.tier ?? this.spoilStoryAt(pos);
+    const npcBloodied = target.kind !== 'player' && target.team !== 'player'
+      && target.faction !== 'bandit' && (target.life / Math.max(1, target.maxLife())) < 0.6;
+    const cands = this.actorsNear(pos.x, pos.y, radius, this.noiseNearScratch);
+    for (let i = 0; i < cands.length; i++) {
+      const a = cands[i];
+      if (a === caster || a === target || a.watch || a.dead || a.passive || a.construct
+        || a.isMinion() || a.aggroed || a.aiTargetId !== undefined || isDormant(a)
+        || (a.solemnMarch && !a.aiAwakened && a.aiHitAt < 0)) continue;
+      const d = dist(a.pos, pos);
+      if (d > radius) continue;
+      const isShambler = a.faction === 'undead'
+        && (a.aiPathing === 'none' || (a.defId ? MONSTERS[a.defId]?.brain?.move?.pathing === 'none' : false))
+        && (this.hostileTo(a, caster) || this.hostileTo(a, target));
+      const isBanditVulture = npcBloodied && a.faction === 'bandit' && d <= 240;
+      const closeSleepWake = a.aiAsleep && d <= 140
+        && (this.hostileTo(a, caster) || this.hostileTo(a, target));
+      if (!isShambler && !isBanditVulture && !closeSleepWake) continue;
+      if (a.aiAsleep) { a.aiAsleep = false; a.tellNextAt = 0; }
+      const scale = isShambler ? Math.max(0.8, alertScale(a)) : alertScale(a);
+      a.alertUntil = Math.max(a.alertUntil, t + (closeSleepWake ? 3.2 : 5.0) * scale);
+      if (a.alertFrom) { a.alertFrom.x = pos.x; a.alertFrom.y = pos.y; }
+      else a.alertFrom = vec(pos.x, pos.y);
+      a.alertTier = tier;
     }
   }
 
@@ -17821,12 +17904,39 @@ export class World {
   }
 
   /** A death ripples through nearby conduct: the fallen LEADER's band
-   *  scatters or frenzies per its SquadSpec; morale-brittle allies who
-   *  watched may panic (MoraleSpec.panicOnAllyDeath). Data decides. */
+   *  scatters, frenzies, dazes, or promotes at most 1 Alpha Successor per its
+   *  SquadSpec; morale-brittle allies who watched may panic (MoraleSpec.panicOnAllyDeath). */
   private onSquadDeath(actor: Actor): void {
     // SOVEREIGNTY: census — squad bookkeeping (the derived census, probe_tiers RIG T).
+    let promoted: Actor | null = null;
+    if (actor.squadLeader && actor.squadId !== undefined && !this.squadSuccessions.has(actor.squadId)) {
+      let bestScore = -Infinity;
+      for (const c of this.actors) {
+        if (c.dead || c === actor || c.squadId !== actor.squadId || !this.alliedTo(actor, c) || !c.brain) continue;
+        const d = dist(c.pos, actor.pos);
+        if (d > COMMAND_CFG.earshot * 1.25) continue;
+        const cSpec = normalizeBrain(c.brain).base;
+        if (cSpec.squad?.onLeaderDeath !== 'succeed') continue;
+        const score = c.maxLife() * 4 - d;
+        if (score > bestScore) {
+          bestScore = score;
+          promoted = c;
+        }
+      }
+      if (promoted) {
+        if (this.squadSuccessions.size >= 512) {
+          const oldest = this.squadSuccessions.values().next().value;
+          if (oldest !== undefined) this.squadSuccessions.delete(oldest);
+        }
+        this.squadSuccessions.add(actor.squadId);
+        promoted.squadLeader = true;
+        promoted.addBuff(ALPHA_SUCCESSION_BUFF);
+        promoted.tellNextAt = 0;
+      }
+    }
+
     for (const a of this.actors) {
-      if (a.dead || a === actor || a.team !== actor.team || !a.brain) continue;
+      if (a.dead || a === actor || !this.alliedTo(actor, a) || !a.brain) continue;
       // THE FEAR THAT SPREADS (DriveSpec.onAllyDeath): a squadmate falling
       // in earshot jumps the witnesses' meters — dread down a goblin line.
       if (actor.squadId !== undefined && a.squadId === actor.squadId
@@ -17837,7 +17947,16 @@ export class World {
       if (actor.squadLeader && actor.squadId !== undefined && a.squadId === actor.squadId) {
         const react = spec.squad?.onLeaderDeath;
         if (react === 'scatter') {
-          this.breakMorale(a, rand(3, 5));
+          if (!promoted) this.breakMorale(a, aiMotorRange(a, this, 1.1, 1.6));
+        } else if (react === 'succeed') {
+          // Once the 1-capped Alpha Successor also falls (`!promoted`), remaining enforcers break!
+          if (!promoted) this.breakMorale(a, aiMotorRange(a, this, 1.1, 1.6));
+        } else if (react === 'daze') {
+          a.aiTargetId = undefined;
+          a.aggroed = false;
+          if (a.casting && a.casting.mode !== 'guard') a.casting = null;
+          a.aiDazeFrom = this.time;
+          a.aiDazeUntil = Math.max(a.aiDazeUntil, this.time + aiMotorRange(a, this, 1.4, 2.2));
         } else if (react === 'frenzy') {
           a.addBuff({
             type: 'buff', id: 'leader_frenzy', duration: 8,
@@ -17850,8 +17969,8 @@ export class World {
         }
       }
       const p = spec.morale?.panicOnAllyDeath;
-      if (p && dist(a.pos, actor.pos) <= p.radius && Math.random() < (p.chance ?? 1)) {
-        this.breakMorale(a, p.duration);
+      if (p && dist(a.pos, actor.pos) <= p.radius && aiMotorChance(a, this, p.chance ?? 1)) {
+        this.breakMorale(a, Math.min(p.duration, 1.8));
       }
     }
   }
@@ -37270,7 +37389,7 @@ export class World {
     const pool = t.target === 'enemy' ? this.enemiesOf(caster)
       : t.target === 'minion'
         ? this.actors.filter(a => a.owner === caster && !a.dead && !a.construct)
-        : this.actors.filter(a => a.team === caster.team && !a.dead && a !== caster);
+        : this.actors.filter(a => this.alliedTo(caster, a) && !a.dead && a !== caster);
     const reqs = statusReqs(t.requiresStatus);
     // FIRING LINE gate (occlusion): HOSTILE targeting refuses victims the
     // caster has no line of fire to — you cannot Ignite through masonry.
@@ -37370,7 +37489,7 @@ export class World {
       } else if (t.target === 'minion') {
         if (a.owner !== caster || a.dead || a.construct) continue;
       } else {
-        if (a.team !== caster.team || a.dead || a === caster) continue;
+        if (!this.alliedTo(caster, a) || a.dead || a === caster) continue;
       }
       if (reqs && !a.statuses.some(s => reqs.includes(s.id))) continue;
       if (t.requiresMonsterTags) {
@@ -37397,14 +37516,22 @@ export class World {
     return !!socketSpec(inst, 'curseOnHit') && caster.hexToggles.has(inst.def.id);
   }
 
-  /** Are two actors on opposing sides — counting faction diplomacy? */
+  /** Are two actors genuine comrades — counting faction diplomacy & ownership? */
+  alliedTo(a: Actor, b: Actor): boolean {
+    return areActorsAllied(a, b);
+  }
+
+  /** Are two actors on opposing sides — counting faction diplomacy, opportunism, predation & grudges? */
   hostileTo(a: Actor, b: Actor, sourceTier = a.tier ?? 0): boolean {
     if (!this.canInteractAcrossStories(a.pos, sourceTier, b.pos, b.tier ?? 0)) return false;
+    let twilight = false;
+    if (a.team === 'enemy' && b.team === 'enemy' && skyOf(this.zone) === 'open') {
+      const ph = dayCycle(this.time).phase;
+      twilight = ph === 'dawn' || ph === 'dusk';
+    }
     const rawHostile = a.team !== b.team
       || this.isPrey(a, b)
-      || (a.team === 'enemy' && a.faction !== b.faction
-        && !!a.faction && !!b.faction
-        && factionStance(a.faction, b.faction) === 'hostile');
+      || areEnemyFactionsHostile(a, b, twilight);
     if (!rawHostile) return false;
     if (throngTravelProtected(b)) return false;
     if (b.possession?.guiseFaction && !b.possession.guiseBroken
@@ -37498,6 +37625,7 @@ export class World {
         if ((d.tier ??= this.spoilStoryAt(d.pos)) !== a.tier) continue; // its own story's shinies only
         if (dist(a.pos, d.pos) > reach) continue;
         (a.lootSack ??= []).push(d.item);
+        a.tellNextAt = 0; // immediately reflect bulging LOOT_POUCH_TELLS (`DRAWN == TESTED`)
         this.drops.splice(i, 1);
         void rand(-10, 10);
         this.flashes.push({
@@ -45485,7 +45613,7 @@ export class World {
             ? awake.filter(a => !a.dead && !a.untargetable
                 && !(this.seamlessSurfaceActive && caster.team === 'enemy' && a.team === 'player' && this.seamlessIsSanctuaryAt(a.pos.x, a.pos.y)))
             : d.affects === 'allies'
-              ? awake.filter(a => !a.dead && a.team === caster.team)
+              ? awake.filter(a => !a.dead && this.alliedTo(caster, a))
               : this.enemiesOf(caster, effectTier);
           // The author is not the audience (NovaDelivery.spareCaster): a burst
           // wearing the spare never strikes its own caster — nor the caster's
@@ -55174,14 +55302,14 @@ export class World {
     // tag-filtered sympathy links can hear it — the flask bond drinks only
     // what carries 'flask'.
     if (fx.affects === 'target' || fx.bond) {
-      if (!recipient || recipient.dead || recipient.downed || recipient.team !== caster.team
+      if (!recipient || recipient.dead || recipient.downed || !this.alliedTo(caster, recipient)
         || !sameStory(caster, recipient) || (fx.bond && recipient === caster)) return;
       this.grantTreeBuff(caster, recipient, inst, scaled, durScale);
       if (fx.bond) caster.bond = { targetId: recipient.id, buffId: fx.id };
     } else if (fx.affects === 'allies') {
       const buffRadius = (fx.radius ?? 0) * caster.sheet.get('aoeRadius', skillContextTags(inst), instanceMods(inst));
       for (const ally of this.actors) {
-        if (ally.team === caster.team && !ally.dead && !ally.downed && !ally.construct
+        if (this.alliedTo(caster, ally) && !ally.dead && !ally.downed && !ally.construct
           && ally.tier === caster.tier && dist(ally.pos, caster.pos) <= buffRadius + ally.radius) {
           this.grantTreeBuff(caster, ally, inst, scaled, durScale);
         }
@@ -55334,6 +55462,9 @@ export class World {
         this.noiseAt(target.pos, din, caster);
         this.applyRingingReport(target.pos, din, caster, inst, dinTags, extra, target.tier);
         noteSupportStat(caster, inst, 'noiseOnHit', this.time, undefined, target);
+      }
+      if (caster !== target && !target.passive && !target.construct) {
+        this.combatClamorAt(target.pos, caster, target);
       }
     }
     const hitPoiseReap = instancePoiseReap(inst);
@@ -55954,6 +56085,10 @@ export class World {
       // acquireTarget.
       target.aiHitAt = this.time;
       target.aiHitById = caster.id;
+      if (target.team === 'enemy' && caster.team === 'enemy') {
+        noteCrossFactionGrudge(target, caster,
+          this.actorsNear(target.pos.x, target.pos.y, GRUDGE_CFG.squadShareRadius, this.grudgeNearScratch));
+      }
       // Pain gives every mind a place to investigate, even without a watch
       // ladder. It never assigns the attacker as a live combat target.
       const evidence = hitOrigin ?? (depth > 0 ? target.pos : caster.pos);
@@ -61634,6 +61769,7 @@ export class World {
       // A dead looter's sack SPILLS in full — nothing it snatched is ever
       // lost; the chase always pays out (grief-proof by construction).
       if (actor.lootSack?.length) {
+        const snatchedCount = actor.lootSack.length;
         for (const item of actor.lootSack) {
           this.drops.push({
             pos: this.clampPos(vec(actor.pos.x + rand(-26, 26), actor.pos.y + rand(-26, 26)), 10, undefined, { tier: actor.tier }),
@@ -61641,6 +61777,10 @@ export class World {
           });
         }
         actor.lootSack = undefined;
+        // Highwayman bounty: felling a looter carrying snatched spoils bursts an extra essence purse!
+        if (snatchedCount > 0 && !this.spoilsSealed()) {
+          this.dropEssenceAt(actor.pos, rollSpillPacket(actor.level, { mul: 1.25 }, () => aiMotorRoll(actor, this)));
+        }
       }
       // The ephemeral remnant of their passing — briefly usable (corpses
       // drop regardless of who did the killing; necromancy isn't picky —
@@ -69966,7 +70106,7 @@ export class World {
           if (st.castInst.def.targeting?.target === 'ally') {
             let sick: Actor | null = null; let worst = 0.92;
             for (const a of this.actors) {
-              if (a.dead || a.construct || a.untargetable || a.team !== c.team || !sameStory(a, c)) continue; // (the sovereignty gate)
+              if (a.dead || a.construct || a.untargetable || !this.alliedTo(c, a) || !sameStory(a, c)) continue; // (the sovereignty gate)
               if (dist(c.pos, a.pos) > st.range) continue;
               const frac = a.life / Math.max(1, a.maxLife());
               if (frac < worst) { worst = frac; sick = a; }

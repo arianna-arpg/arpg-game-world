@@ -10,6 +10,7 @@ import { angleTo, clamp, dist, rand, randInt, vec, type Vec2 } from '../core/mat
 import { withSeededRandom } from '../core/rng';
 import { holdClassOf } from '../data/harborholds';
 import { FACTIONS, factionStance, MONSTERS } from '../data/monsters';
+import { isProtectedDormantActor } from './diplomacy';
 import { sidezoneOf, type SidezoneDef } from '../data/sidezones';
 import { objectiveSeals, START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
 import { siteZoneExits } from './exitSiting';
@@ -6134,11 +6135,12 @@ export class SeamlessCoordinator {
       // Check for nearby rival-faction adversary on this adjacent stratum:
       let rival: Actor | null = null;
       let rivalD2 = 380 * 380;
-      if (a.faction) {
+      if (a.faction && !isProtectedDormantActor(a)) {
         for (let j = 0; j < actors.length; j++) {
           if (j === i) continue;
           const b = actors[j];
           if (b.dead || b.passive || b.team !== 'enemy' || !b.faction || b.faction === a.faction) continue;
+          if (isProtectedDormantActor(b)) continue;
           const bdx = b.pos.x - a.pos.x, bdy = b.pos.y - a.pos.y;
           const bd2 = bdx * bdx + bdy * bdy;
           if (bd2 >= rivalD2) continue;
@@ -6153,33 +6155,63 @@ export class SeamlessCoordinator {
         if (hd2 < nearbyClashDist2) nearbyClashDist2 = hd2;
         if (rDist > a.radius + rival.radius + 26) {
           const step = Math.min(rDist - (a.radius + rival.radius + 18), spd * 0.72 * stepDt);
-          const ux = (rival.pos.x - a.pos.x) / Math.max(1, rDist);
-          const uy = (rival.pos.y - a.pos.y) / Math.max(1, rDist);
-          const nx = a.pos.x + ux * step, ny = a.pos.y + uy * step;
+          const rawDir = plane.walk.pathStep(a.pos, rival.pos);
+          const dir = (rawDir && (rawDir.x !== 0 || rawDir.y !== 0))
+            ? rawDir
+            : vec((rival.pos.x - a.pos.x) / Math.max(1, rDist), (rival.pos.y - a.pos.y) / Math.max(1, rDist));
+          const nx = a.pos.x + dir.x * step, ny = a.pos.y + dir.y * step;
           if (plane.walk.isWalkable(nx, ny)) {
             a.pos.x = nx;
             a.pos.y = ny;
-            a.facing = Math.atan2(uy, ux);
+            a.facing = Math.atan2(dir.y, dir.x);
+            continue;
           }
-        } else if (a.aiCooldown <= 0) {
-          a.aiCooldown = 1.15;
+          if (plane.walk.isWalkable(nx, a.pos.y)) {
+            a.pos.x = nx;
+            a.facing = dir.x >= 0 ? 0 : Math.PI;
+            continue;
+          }
+          if (plane.walk.isWalkable(a.pos.x, ny)) {
+            a.pos.y = ny;
+            a.facing = dir.y >= 0 ? Math.PI / 2 : -Math.PI / 2;
+            continue;
+          }
+          // Completely walled off from rival: fall through to natural ambient patrol!
+        } else {
+          // Active melee skirmish footwork around rival so engaged combatants circle rather than freezing:
+          const baseAng = angleTo(rival.pos, a.pos);
+          const side = (a.id & 1) ? 1 : -1;
+          const skirmStep = spd * 0.34 * stepDt;
+          for (const sgn of [side, -side]) {
+            const tang = baseAng + sgn * (Math.PI / 2);
+            const nx = a.pos.x + Math.cos(tang) * skirmStep;
+            const ny = a.pos.y + Math.sin(tang) * skirmStep;
+            if (plane.walk.isWalkable(nx, ny)) {
+              a.pos.x = nx;
+              a.pos.y = ny;
+              break;
+            }
+          }
           a.facing = angleTo(a.pos, rival.pos);
-          const rivalRt = rival.homeRegionId ? plane.mounted.get(rival.homeRegionId) : undefined;
-          const dmg = Math.max(2, (4 + a.level * 1.8) * (a.rarity && a.rarity !== 'normal' ? 1.45 : 1));
-          const floorHp = this.isObjectiveProtectedFromBackgroundKill(rival, rivalRt)
-            ? rival.maxLife() * 0.25
-            : 0;
-          rival.life = Math.max(floorHp, rival.life - dmg);
-          if (rival.homeRegionId && plane.mounted.has(rival.homeRegionId)) {
-            plane.mounted.get(rival.homeRegionId)!.dirty = true;
+          if (a.aiCooldown <= 0) {
+            a.aiCooldown = 1.15;
+            const rivalRt = rival.homeRegionId ? plane.mounted.get(rival.homeRegionId) : undefined;
+            const dmg = Math.max(2, (4 + a.level * 1.8) * (a.rarity && a.rarity !== 'normal' ? 1.45 : 1));
+            const floorHp = this.isObjectiveProtectedFromBackgroundKill(rival, rivalRt)
+              ? rival.maxLife() * 0.25
+              : 0;
+            rival.life = Math.max(floorHp, rival.life - dmg);
+            if (rival.homeRegionId && plane.mounted.has(rival.homeRegionId)) {
+              plane.mounted.get(rival.homeRegionId)!.dirty = true;
+            }
+            if (rival.life <= 0 && floorHp <= 0) {
+              rival.dead = true;
+              hadKilledFodder = true;
+              this.creditCrossRegionKill(rival);
+            }
           }
-          if (rival.life <= 0 && floorHp <= 0) {
-            rival.dead = true;
-            hadKilledFodder = true;
-            this.creditCrossRegionKill(rival);
-          }
+          continue;
         }
-        continue;
       }
 
       // Natural ambient patrol around home anchor:
@@ -6206,6 +6238,14 @@ export class SeamlessCoordinator {
           a.pos.x = nx;
           a.pos.y = ny;
           a.facing = Math.atan2(gdy, gdx);
+        } else if (plane.walk.isWalkable(nx, a.pos.y)) {
+          a.pos.x = nx;
+          a.facing = gdx >= 0 ? 0 : Math.PI;
+        } else if (plane.walk.isWalkable(a.pos.x, ny)) {
+          a.pos.y = ny;
+          a.facing = gdy >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          this.offPlaneWanderPhase.set(a, phase + 1.57);
         }
       }
     }

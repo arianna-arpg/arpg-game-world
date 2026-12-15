@@ -171,7 +171,10 @@ export function updateEncounterCombat(w: World): void {
       if(w.time<s.until) continue;
       if(s.phase==='commit') { recovery(w,s); continue; }
       s.phase='commit'; s.until=w.time+s.plan.duration;
-      for(const a of s.participants) if(a.encounterOrder) a.encounterOrder={...a.encounterOrder,phase:'commit',until:s.until};
+      for(const a of s.participants) if(a.encounterOrder) {
+        a.encounterOrder={...a.encounterOrder,phase:'commit',until:s.until};
+        a.alertUntil=Math.max(a.alertUntil,s.until);
+      }
       continue;
     }
     if(!o || o.leader.level<(spec.minLevel ?? 1)) continue;
