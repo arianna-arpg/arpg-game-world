@@ -8595,6 +8595,18 @@ export class World {
     this.caveReturn = r;
   }
 
+  setSeamlessCaveLadder(rungs: NonNullable<World['caveReturn']>[]): void {
+    this.caveReturn = null;
+    this.caveStack.length = 0;
+    for (let i = 0; i < rungs.length; i++) {
+      this.pushSeamlessCaveRung(rungs[i]);
+    }
+  }
+
+  bumpSeamlessLedger(key: string): void {
+    bumpLedger(this.ledger, key);
+  }
+
   pickMonsterFromTableForSeamless(table: PackTableEntry[], level: number): string | null {
     return table.length ? this.weightedPick(table, level) : null;
   }
@@ -12424,7 +12436,7 @@ export class World {
       return;
     }
     const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : this.zone.id;
-    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    const ownerDef = this.zoneMap[ownerId] ?? this.caveMap[ownerId] ?? this.zone;
     const facId = e.def.factions[0] ?? '';
     const table = [
       ...(FACTIONS[facId]?.table ?? []),
@@ -67131,42 +67143,81 @@ export class World {
     const anyTransitHeroAlive = transitSeats.some(s => !s.actor.dead && !s.actor.downed);
     if (anyTransitHeroAlive && !this.traversal) {
       const hasRoofedMouth = this.caveEntrances.some(c => c.roof !== undefined && c.roof !== null);
-      const seatOnMouth = (seat: Seat, cm: { pos: Vec2; kind: string; roof?: PlacedStructure | null; mouthTier?: number }): boolean => {
+      const isSeamlessLayerMouth = (cm: { pos: Vec2; seed: number; kind: string; underSpan?: string }): boolean => {
+        if (!this.seamless?.active) return false;
+        const sz = sidezoneOf(cm.kind);
+        if (!sz || sz.traversal || (sz.spanMouth && !cm.underSpan)) return false;
+        const parentId = this.seamless.ownerOfObject(cm, cm.pos);
+        const parentZone = this.zoneMap[parentId] ?? this.caveMap[parentId] ?? this.zone;
+        const localPos = this.seamless.toLocal(parentId, cm.pos);
+        const id = this.sidezoneIdFor(parentZone.id, cm.kind, cm.seed, cm.underSpan);
+        const dest = this.caveMap[id] ?? withSeededRandom(((cm.seed ^ 0xca7e5eed) >>> 0), () =>
+          this.mintSidezone(cm, { zone: parentZone, localPos }));
+        return !!dest && this.seamless.canMountLayeredZone(dest, sz);
+      };
+      const seatOnMouth = (
+        seat: Seat,
+        cm: { pos: Vec2; kind: string; roof?: PlacedStructure | null; mouthTier?: number },
+        extraRadius = 0,
+      ): boolean => {
         const hero = seat.actor;
         if (hero.dead || hero.downed) return false;
         const heroRoof = hasRoofedMouth ? this.roofedStructureAt(hero.pos) : null;
         const foot = this.steeredCaparisonSteed(hero) ?? hero;
-        return this.footprintEdgeDist(hero, cm.pos) <= transitRadius(`sidezone:${cm.kind}`, 28)
+        const sz = sidezoneOf(cm.kind);
+        return this.footprintEdgeDist(hero, cm.pos) <= transitRadius(`sidezone:${cm.kind}`, 28) + extraRadius
           && (cm.mouthTier ?? 0) === (hero.tier ?? 0)
-          && (!sidezoneOf(cm.kind)?.indoorsOnly || (!!cm.roof && cm.roof === heroRoof))
-          && (!sidezoneOf(cm.kind)?.when || this.radianceCondHeld(sidezoneOf(cm.kind)!.when!.cond))
+          && (!sz?.indoorsOnly || (!!cm.roof && cm.roof === heroRoof))
+          && (!sz?.when || this.mouthRadianceCondHeld(cm, sz.when.cond))
           && !this.sidezoneSealHolds(cm.kind, cm)
           && (this.dwellReachable(hero.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(hero, { tier: cm.mouthTier }))
             || (foot !== hero && this.dwellReachable(foot.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(hero, { tier: cm.mouthTier }))));
       };
       if (this.caveExitGrace) {
-        const stillOnAny = this.caveEntrances.some(cm => transitSeats.some(s => seatOnMouth(s, cm)));
+        const stillOnAny = this.caveEntrances.some(cm => transitSeats.some(s => seatOnMouth(s, cm, 12)));
         if (!stillOnAny) this.caveExitGrace = false;
         this.caveDwellIdx = -1;
         this.caveDwellMouth = null;
       } else {
         let mouthIdx = -1;
-        let mouthIdle = false;
+        let mouthReady = false;
+        let mouthInstantLayer = false;
         for (const s of transitSeats) {
           const hero = s.actor;
           if (hero.dead || hero.downed) continue;
+          const heroIdle = this.seatIdle(s);
           for (let i = 0; i < this.caveEntrances.length; i++) {
-            if (seatOnMouth(s, this.caveEntrances[i])) {
-              mouthIdx = i;
-              if (this.seatIdle(s) && !hero.push) { mouthIdle = true; break; }
+            const cm = this.caveEntrances[i];
+            if (!seatOnMouth(s, cm)) continue;
+            mouthIdx = i;
+            if (hero.push) continue;
+            if (isSeamlessLayerMouth(cm)) {
+              if (hero.dash) continue;
+              const r = transitRadius(`sidezone:${cm.kind}`, 28);
+              const edgeD = this.footprintEdgeDist(hero, cm.pos);
+              const centerD = dist(hero.pos, cm.pos);
+              const toX = cm.pos.x - hero.pos.x;
+              const toY = cm.pos.y - hero.pos.y;
+              const movingIn = !heroIdle
+                && (edgeD <= Math.max(14, r * 0.68) || centerD <= 20)
+                && (toX * hero.vel.x + toY * hero.vel.y >= -4 || centerD <= 18);
+              if (heroIdle || movingIn) {
+                mouthReady = true;
+                mouthInstantLayer = true;
+                break;
+              }
+            } else if (heroIdle) {
+              mouthReady = true;
+              mouthInstantLayer = false;
+              break;
             }
           }
-          if (mouthIdle) break;
+          if (mouthReady) break;
         }
         if (mouthIdx < 0 && this.time - this.doorRefusalAt > 2.5) {
           for (const cm of this.caveEntrances) {
             const sz = sidezoneOf(cm.kind);
-            const condShut = !!sz?.when && !this.radianceCondHeld(sz.when.cond);
+            const condShut = !!sz?.when && !this.mouthRadianceCondHeld(cm, sz.when.cond);
             const sealShut = !condShut && this.sidezoneSealHolds(cm.kind, cm);
             if (!condShut && !sealShut) continue;
             const r = transitRadius(`sidezone:${cm.kind}`, 28);
@@ -67198,14 +67249,15 @@ export class World {
             break;
           }
         }
-        if (mouthIdx >= 0 && mouthIdle) {
+        if (mouthIdx >= 0 && mouthReady) {
           const cm = this.caveEntrances[mouthIdx];
           if (this.caveDwellMouth !== cm || this.caveDwellIdx !== mouthIdx) {
             this.caveDwellMouth = cm;
             this.caveDwellIdx = mouthIdx;
             this.caveDwellStart = this.time;
           }
-          const gather = evaluatePartyGather(this.seats, cm.pos, dwellOf(cm.kind));
+          const baseDwell = mouthInstantLayer ? 0 : dwellOf(cm.kind);
+          const gather = evaluatePartyGather(this.seats, cm.pos, baseDwell);
           if (this.time - this.caveDwellStart >= gather.requiredSec) {
             this.caveDwellIdx = -1;
             this.caveDwellMouth = null;
@@ -67552,7 +67604,14 @@ export class World {
     // never punish you). Sealed exits still nag; the minions follow on travel.
     if (anyTransitHeroAlive) {
       let onExit: ZoneExit | null = null, bestD = Infinity;
+      let onExitInstantLayer = false;
+      let anyNearExitForGrace = false;
       let lockedExit: ZoneExit | null = null, lockedD = Infinity;
+      const isLayerWalkOutExit = (e: ZoneExit): boolean =>
+        !!this.seamless?.active
+        && this.seamless.activeZ !== 0
+        && !(this.descentRun && this.zone.id === this.descentRun.caveId)
+        && this.seamless.isLayeredVerticalExit(e);
       for (const s of transitSeats) {
         const hero = s.actor;
         if (hero.dead || hero.downed) continue;
@@ -67560,18 +67619,35 @@ export class World {
         for (const e of this.exits) {
           const foot = this.steeredCaparisonSteed(hero) ?? hero;
           const d = Math.min(dist(hero.pos, e.pos), foot !== hero ? dist(foot.pos, e.pos) : Infinity);
+          if (d <= e.radius + 10) anyNearExitForGrace = true;
           if (d > e.radius) continue;
           const reach = transitReach(e.boundary ? `zone_exit:${e.boundary}` : 'zone_exit');
           if (!this.dwellReachable(hero.pos, e.pos, reach, this.storyPair(hero))
             && (foot === hero || !this.dwellReachable(foot.pos, e.pos, reach, this.storyPair(hero)))) continue;
           if (this.isExitLocked(e)) { if (d < lockedD) { lockedD = d; lockedExit = e; } continue; }
-          if (heroIdle && d < bestD) { bestD = d; onExit = e; }
+          if (isLayerWalkOutExit(e)) {
+            if (hero.push || hero.dash) continue;
+            const toX = e.pos.x - hero.pos.x;
+            const toY = e.pos.y - hero.pos.y;
+            const movingIn = !heroIdle
+              && d <= Math.max(22, e.radius * 0.72)
+              && (toX * hero.vel.x + toY * hero.vel.y >= -4 || d <= 18);
+            if ((heroIdle || movingIn) && d < bestD) {
+              bestD = d;
+              onExit = e;
+              onExitInstantLayer = true;
+            }
+          } else if (heroIdle && d < bestD) {
+            bestD = d;
+            onExit = e;
+            onExitInstantLayer = false;
+          }
         }
       }
       if (!onExit && lockedExit && this.lockHint <= 0) {
         this.lockHint = 1.5;
         const lockOwnerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(lockedExit, lockedExit.pos) : this.zone.id;
-        const lockOwnerDef = this.zoneMap[lockOwnerId] ?? this.zone;
+        const lockOwnerDef = this.zoneMap[lockOwnerId] ?? this.caveMap[lockOwnerId] ?? this.zone;
         const led = lockOwnerDef.exits[lockedExit.defIndex];
         const gdef = led?.lock && this.holdfastSite ? this.sim.holdfastField?.def(this.holdfastSite.defId) : null;
         const eb = led && led.to !== '?' ? edgeBlockAt(this, lockOwnerDef.id, led.to) : null;
@@ -67606,7 +67682,7 @@ export class World {
           break;
         }
       }
-      if (!onExit && !lockedExit) {
+      if (!anyNearExitForGrace && !onExit && !lockedExit) {
         this.seamlessExitGrace = false;
       }
       if (onExit && !this.seamlessExitGrace && !this.traversal) {
@@ -67616,7 +67692,8 @@ export class World {
           this.exitDwellStart = this.time;
         }
         const kind = onExit.boundary ? `zone_exit:${onExit.boundary}` : 'zone_exit';
-        const gather = evaluatePartyGather(this.seats, onExit.pos, transitDwell(kind));
+        const baseDwell = onExitInstantLayer ? 0 : transitDwell(kind);
+        const gather = evaluatePartyGather(this.seats, onExit.pos, baseDwell);
         if (this.time - this.exitDwellStart >= gather.requiredSec) {
           this.travelThrough(onExit);
           return; // everything else this frame belongs to the old zone
@@ -67673,6 +67750,15 @@ export class World {
     return !!run && !run.done;
   }
 
+  private mouthRadianceCondHeld(cm: { pos: Vec2 } | undefined, cond: Parameters<World['radianceCondHeld']>[0]): boolean {
+    if (cm && this.seamlessSurfaceActive) {
+      const ownerId = this.seamless!.ownerOfObject(cm, cm.pos);
+      const ownerDef = this.zoneMap[ownerId] ?? this.caveMap[ownerId];
+      if (ownerDef) return this.radianceCondHeldForZone(ownerDef, cond);
+    }
+    return this.radianceCondHeld(cond);
+  }
+
   /** Live visual seal state for a sidezone mouth (`'hour'` while its radiance
    *  schedule holds it shut, `'seal'` while its gating puzzle is unsolved, or
    *  `null` when open). Co-op guests read `netMouthSeals` when synced. */
@@ -67680,7 +67766,7 @@ export class World {
     if (this.netMouthSeals !== null) return this.netMouthSeals[kind] ?? null;
     const sz = sidezoneOf(kind);
     if (!sz) return null;
-    if (sz.when && !this.radianceCondHeld(sz.when.cond)) return 'hour';
+    if (sz.when && !this.mouthRadianceCondHeld(cm, sz.when.cond)) return 'hour';
     if (this.sidezoneSealHolds(kind, cm)) return 'seal';
     return null;
   }
@@ -68692,7 +68778,7 @@ export class World {
     // of the zone objective (checked BEFORE the objectiveDone early-out, so clearing the
     // zone never opens the gate). Resolved against the durable HoldfastField lock state.
     const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : this.zone.id;
-    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    const ownerDef = this.zoneMap[ownerId] ?? this.caveMap[ownerId] ?? this.zone;
     const ed = ownerDef.exits[e.defIndex];
     // THE HARBORHOLD GATE (the harbor pair's causeway): an exit locked with
     // the one word `'harborhold'` answers to ITS OWN zone's hold state —
@@ -68863,6 +68949,17 @@ export class World {
     if (this.caveReturn) this.caveStack.push(this.caveReturn);
     this.caveReturn = { zoneId: parentZone.id, pos: localPos, entryFrom: this.entryFrom, kind: cm.kind, seed: cm.seed, ...(cm.underSpan ? { underSpan: cm.underSpan } : {}), ...(this.player.tier ? { tier: this.player.tier } : {}) };
     if (this.seamless?.active && this.seamless.canMountLayeredZone(dest, sz)) {
+      const stepZ = UPWARD_SIDEZONE_KINDS.has(cm.kind) ? 1 : -1;
+      this.seamless.registerLayeredParentLink(dest.id, this.seamless.activeZ + stepZ, {
+        parentZoneId: parentZone.id,
+        parentZ: this.seamless.activeZ,
+        localPos: vec(localPos.x, localPos.y),
+        kind: cm.kind,
+        seed: cm.seed,
+        ...(cm.underSpan ? { underSpan: cm.underSpan } : {}),
+        ...(this.player.tier ? { tier: this.player.tier } : {}),
+        entryFrom: this.entryFrom,
+      });
       this.seamless.enterLayeredZone(dest, parentZone, cm, sz);
       this.caveExitGrace = true;
       return;
@@ -69457,6 +69554,14 @@ export class World {
         this.caveReturn = { zoneId: parent.id, pos: rim, entryFrom: entryWas, kind: 'pitfall' };
         const pitDef = this.caveMap[id];
         if (this.seamless?.active && this.seamless.canMountLayeredZone(pitDef)) {
+          this.seamless.registerLayeredParentLink(pitDef.id, this.seamless.activeZ - 1, {
+            parentZoneId: parent.id,
+            parentZ: this.seamless.activeZ,
+            localPos: vec(rim.x, rim.y),
+            kind: 'pitfall',
+            seed,
+            entryFrom: entryWas,
+          });
           const mouthWorld = this.seamless.enterPitfallZone(pitDef, parent, fallWorld);
           if (drop.arrival === 'scatter') this.scatterPitArrival(mouthWorld);
           this.caveExitGrace = true;
@@ -69551,16 +69656,22 @@ export class World {
 
   /** Step through a portal — generating the zone behind a frontier first. */
   private travelThrough(e: ZoneExit): void {
+    // DESCENT: the abyss's shaft is the voluntary climb-out — bank the FULL haul
+    // and restore the surface return (resurfaceFromDescent), not the plain exit.
+    if (this.inCave && this.descentRun && this.zone.id === this.descentRun.caveId && e.to === this.caveReturn?.zoneId) {
+      this.resurfaceFromDescent('climb');
+      return;
+    }
+    // Seamless Multi-Z-Level vertical traversal (supports non-LIFO lateral cavern
+    // networks across surface region borders, multi-depth nested strata, and `underSpan` galleries!).
+    if (this.seamless?.active && this.seamless.activeZ !== 0 && this.seamless.tryTraverseLayeredExit(e)) {
+      this.caveExitGrace = true;
+      return;
+    }
     // Climbing back out of a cave: drop onto the surface at the same mouth. The
     // parent carries a fixed seed, so its layout (and that mouth) regenerates
     // identically and the entrance is right where we left it.
     if (this.inCave && this.caveReturn && e.to === this.caveReturn.zoneId) {
-      // DESCENT: the abyss's shaft is the voluntary climb-out — bank the FULL haul
-      // and restore the surface return (resurfaceFromDescent), not the plain exit.
-      if (this.descentRun && this.zone.id === this.descentRun.caveId) {
-        this.resurfaceFromDescent('climb');
-        return;
-      }
       const ret = this.caveReturn;
       // Climbing ONE rung: pop the outer level's way home off the ladder stack
       // (null when this was the top rung — a plain surface climb-out, exactly
@@ -73946,7 +74057,7 @@ export class World {
             // It was never a chest.
             const ownerId = this.seamless?.ownerOfObject(c, c.pos);
             if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(ownerId);
-            const mimicLvl = Math.max(1, (ownerId ? this.zoneMap[ownerId]?.level : undefined) ?? this.zone.level);
+            const mimicLvl = Math.max(1, (ownerId ? (this.zoneMap[ownerId]?.level ?? this.caveMap[ownerId]?.level) : undefined) ?? this.zone.level);
             const m = this.createMonster(FIXTURE_IDS.mimic, mimicLvl, 'enemy');
             m.fromZoneGen = true; // a revealed chest cannot respawn on a return trip
             m.homeRegionId = ownerId;

@@ -8,13 +8,14 @@
 
 ## 1. Core Doctrine: "Effectively No Zones, Mechanically Regions"
 
-Moment-to-moment exploration, pathfinding, line-of-sight, lighting, and combat take place on **one continuous 2D surface coordinate space** (`Bounds.boundless = true`) with **zero loading screens** and **zero origin rebasing**.
+Moment-to-moment exploration, pathfinding, line-of-sight, lighting, and combat take place on **continuous world-space 2D coordinate planes across integer Z-strata (`z ∈ ℤ`)** (`Bounds.boundless = true`) with **zero loading screens** and **zero origin rebasing**.
 
-At the same time, every region remains a genuine `ZoneDef` built by `main`'s unchanged `generateLayout` pipeline (`layoutRecipes`, stamps, landmarks, adventure complexes, stories, hollows, annexes, and objectives):
-- **Moment-to-moment gameplay** sees one unbroken walk grid (`TiledWalkField`), spatial doodad/actor indices, sight veil, light sightlines, and ground/canopy chunk caches.
+At the same time, every region remains a genuine `ZoneDef` built by `main`'s unchanged `generateLayout` / `mintCave` pipeline (`layoutRecipes`, stamps, landmarks, adventure complexes, stories, hollows, annexes, and objectives):
+- **Moment-to-moment gameplay** sees unbroken walk grids (`TiledWalkField` per `SeamlessPlaneState`), spatial doodad/actor indices, sight veil, light sightlines, and per-plane ground/canopy chunk caches.
 - **Mechanical systems** (`WorldSim`, `FactionField`, `LevelField`, region objectives, quests, bounties, and `ZoneMemory`) read each region's `ZoneDef` as a spatial bounding domain (`RegionSeatRect`).
+- **Physical Seamless Multi-Z-Level Strata (`z = ... -2, -1, 0, +1, +2 ...`)**: Subterranean caverns, sunken ruins, buried vaults, multi-mouth `underSpan` rootways/lychways, chasm pitfalls, and upper building floors mount onto independent `SeamlessPlaneState`s aligned 1:1 in world `(wx, wy)` with `plane(0)`, crossed in-stride via walk-in / walk-out vertical thresholds (`0s` dwell, with tangential graze & arrival hysteresis protection), stitched laterally underground across surface region borders, and simulated live within `|z - activeZ| <= 1` (including cross-Z doorway enemy pursuit) while `|z - activeZ| >= 2` planes hibernate.
 
-Discrete `loadZone` remains intact for off-surface pockets: subterranean caves (`caveDepth` / sidezones), special boss stages, Mu/prologue scenes, and other dimensions (`hell`, `aetherial`), as well as `?discrete` fallback and headless discrete micro-probes.
+Discrete `loadZone` remains intact for special boss stages (`special = true`), boundless Descent shafts, Mu/prologue scenes, and alternate dimensions (`hell`, `aetherial`), as well as `?discrete` fallback and headless discrete micro-probes.
 
 ---
 
@@ -68,8 +69,9 @@ Adjacent surface regions are joined by `SeamlessAtlasLayout` (`src/world/seamles
   - When a wounded Great Hunt Beast reaches a border seam mouth (`onBeastEscape`), `SeamlessCoordinator.ensureMounted(dest)` streams the destination region in place and re-homes the live `huntBeast` (`homeRegionId = dest`, `roamsCrossRegion = true`) to march across the border without despawning.
 - **Dynamic `LitePool` Spatial Hashing & Background-Mount Isolation**:
   - `LitePool` (`lite.ts`) computes a dynamic `(boxX, boxY)` spatial-hash origin across live motes (`(0, 0)` in discrete mode) so Swarmlord throngs and ambient critters hash in `O(1)` at negative and far-positive world coordinates, and `buildRegionSliceForSeamless` preserves live `LitePool` motes, Tracker traces, transient weather/ground layers, and open NPC dialogues across background region mounts.
-- **Off-Graph Sub-Zones & Seamless Corpse Runs**:
-  - Cave mouths, chasm pitfalls (`beginPitDescent`), and pocket realms (`enterRealmArena`) convert `caveReturn.pos` via `seamless.toLocal(...)` so climbing back out resumes the continuous surface at the exact world-space coordinate without double-offsetting `originPx`.
+- **Multi-Z Subterranean Layers, Cross-Layer Pursuit & Seamless Corpse Runs**:
+  - Natural subterranean caverns on `z < 0` (`z = -1, -2, -3...`) seat at 1:1 world `(wx, wy)` under their parent mouths, stitch Gabriel-filtered subterranean rock galleries (`ensureSubterraneanSeam`) across surface region boundaries, stream approached neighbor caverns across 3 micro-stages, and dynamically derive non-LIFO upward provenance (`LayeredRegionProvenance`) so players can descend in Region A, traverse laterally underground across multiple Z-strata, save/Town-Portal mid-cavern, and emerge through a different mouth in Region B.
+  - Adjacent Z-strata (`|z - activeZ| === 1`) run a bounded zero-allocation living ecosystem tick (patrols, regeneration, rival-faction clashes with objective-boss HP floors, tactile subterranean tremors, and staggered cross-Z doorway enemy pursuit with home-region kill attribution), while strata `|z - activeZ| >= 2` hibernate.
   - `recordDeath` / `recordSeatDeath` persist region-local `DeathRecord.pos` (cross-compatible with discrete mode) while `SeamlessCoordinator` shifts and tracks `playerCorpses` in world space across mounted regions.
 - **Desktop Launcher Branch Testing**:
   - In Developer mode (`"developer": true` in `launcher.config.local.json`), the Desktop Launcher discovers `seamless-regions` from GitHub branches and downloads its prebuilt `game-<branchHash>-<commit>.json.gz` bundle from the `launcher-builds` prerelease tag (built with `scripts/build-launcher-branch.mjs` and verified with `scripts/smoke-launcher-branch.cjs`).

@@ -11,7 +11,7 @@ import { withSeededRandom } from '../core/rng';
 import { holdClassOf } from '../data/harborholds';
 import { FACTIONS, factionStance, MONSTERS } from '../data/monsters';
 import { sidezoneOf, type SidezoneDef } from '../data/sidezones';
-import { START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
+import { objectiveSeals, START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
 import { siteZoneExits } from './exitSiting';
 import { instanceArmature } from './skills';
 import { PORTAL_EDGE_INSET } from './worldgen';
@@ -198,6 +198,7 @@ export interface MountedRegionRuntime {
   enteredRuntimes: boolean;
   snowCover: number;
   dirty: boolean;
+  playerVisited?: boolean;
   lastMemoDigest?: number;
 }
 
@@ -315,6 +316,36 @@ interface PrewarmedUnderpassSurfaceSlice {
   stage: 0 | 1 | 2;
 }
 
+export interface LayeredParentLink {
+  parentZoneId: string;
+  parentZ: number;
+  localPos: Vec2;
+  kind: string;
+  seed: number;
+  underSpan?: string;
+  tier?: number;
+  entryFrom?: string | null;
+}
+
+export interface LayeredRegionProvenance {
+  zoneId: string;
+  z: number;
+  primaryParentId: string;
+  linksByParent: Map<string, LayeredParentLink>;
+}
+
+export interface LayerPursuitTicket {
+  actor: Actor;
+  fromZ: number;
+  toZ: number;
+  linkFromPos: Vec2;
+  linkToPos: Vec2;
+  toRegionId: string;
+  toTier: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export class SeamlessPlaneState {
   readonly z: number;
   readonly atlas: SeamlessAtlasLayout;
@@ -332,6 +363,8 @@ export class SeamlessPlaneState {
   readonly partyReachableRegions = new Set<string>();
   readonly lockedDirectPairs = new Set<string>();
   readonly liteRegistrations = new Map<string, { def: ZoneDef; seed: number; pois: Vec2[]; geysers: GeyserField | null }>();
+  readonly subterraneanAdj = new Map<string, Set<string>>();
+  readonly carvedSeamKeys = new Set<string>();
   groundCacheToken: object = {};
   liveStash: SeamlessPlaneLiveStash | null = null;
 
@@ -355,6 +388,8 @@ export class SeamlessPlaneState {
     this.partyReachableRegions.clear();
     this.lockedDirectPairs.clear();
     this.liteRegistrations.clear();
+    this.subterraneanAdj.clear();
+    this.carvedSeamKeys.clear();
     this.walk.clear();
     if (reseed !== undefined) {
       this.atlas.reset(((reseed >>> 0) ^ Math.imul(this.z, 0x9e3779b1)) >>> 0);
@@ -396,6 +431,15 @@ export class SeamlessCoordinator {
   private readonly liveMapMemoOut = { x: 0, y: 0 };
   private readonly prewarmedLayered = new Map<string, PrewarmedLayeredSlice>();
   private readonly prewarmedUnderpassSurface = new Map<string, PrewarmedUnderpassSurfaceSlice>();
+  private readonly layeredProvenance = new Map<string, LayeredRegionProvenance>();
+  private readonly layerPursuitTickets: LayerPursuitTicket[] = [];
+  private readonly crossLayerOriginRegionId = new WeakMap<Actor, string>();
+  private readonly offPlaneHomeAnchors = new WeakMap<Actor, Vec2>();
+  private readonly offPlaneWanderPhase = new WeakMap<Actor, number>();
+  private lastPursuitCandidates: Actor[] = [];
+  private adjSimAccum = 0;
+  private lastPursuitTransferAt = -999;
+  private lastLivingEarthCueAt = -999;
 
   constructor(private readonly world: World) {
     const p0 = new SeamlessPlaneState(0, world.manifest.seed);
@@ -1111,6 +1155,12 @@ export class SeamlessCoordinator {
     if (!this.active) {
       for (const p of this.planes.values()) p.clear(this.world.manifest.seed);
       for (const z of [...this.planes.keys()]) if (z !== 0) this.planes.delete(z);
+      this.layeredProvenance.clear();
+      this.layerPursuitTickets.length = 0;
+      this.lastPursuitCandidates.length = 0;
+      this.adjSimAccum = 0;
+      this.lastPursuitTransferAt = -999;
+      this.lastLivingEarthCueAt = -999;
       this.activeZ = 0;
       this.currentPlane = this.planes.get(0)!;
       this.world.clearWorldEntitiesForSeamlessTransition();
@@ -1285,6 +1335,12 @@ export class SeamlessCoordinator {
     this.snapshotMountedRegionsToMemory(true);
     this.prewarmedLayered.clear();
     this.prewarmedUnderpassSurface.clear();
+    this.layeredProvenance.clear();
+    this.layerPursuitTickets.length = 0;
+    this.lastPursuitCandidates.length = 0;
+    this.adjSimAccum = 0;
+    this.lastPursuitTransferAt = -999;
+    this.lastLivingEarthCueAt = -999;
     this.world.settleSeamlessHarvestForRegion();
     for (const p of this.planes.values()) p.clear();
     for (const z of [...this.planes.keys()]) if (z !== 0) this.planes.delete(z);
@@ -1379,7 +1435,7 @@ export class SeamlessCoordinator {
 
     // 3b. Advance at most ONE staged background mount micro-step per frame so
     //     layout generation, walk-grid copy, and border stitching never stack!
-    if (this.activeZ === 0 && !ranStageThisFrame && this.pendingMounts.size > 0) {
+    if (this.activeZ <= 0 && !ranStageThisFrame && this.pendingMounts.size > 0) {
       const job = this.pendingMounts.values().next().value as PendingRegionMount;
       const seat = this.atlas.seats.get(job.zoneId);
       const d = seat ? this.approachDistanceTo(job.zoneId, seat) : 0;
@@ -1403,20 +1459,25 @@ export class SeamlessCoordinator {
 
     // 3c. Enqueue an approached neighbor into the 3-stage pipeline immediately
     //     (scanning the ~4 frontier exits costs <0.01ms, avoiding 4-frame sprint delays).
-    if (this.activeZ === 0 && !ranStageThisFrame && this.pendingMounts.size === 0) {
+    if (this.activeZ <= 0 && !ranStageThisFrame && this.pendingMounts.size === 0) {
       if (this.enqueueApproachedNeighbor()) {
         ranStageThisFrame = true;
       }
     }
 
-    // 3d. When surface frontier streaming is idle, progressively pre-warm approached
-    //     Z-layer mouths (caves, stairs, underSpans) or approached underSpan surface exits
+    // 3d. When frontier streaming is idle, progressively pre-warm approached
+    //     Z-layer mouths (caves, stairs, underSpans) or approached off-surface exits
     //     off-stream (`withSeededRandom`) so Z-plane entry/emergence is sub-2ms!
     if (!ranStageThisFrame && this.pendingMounts.size === 0) {
       if (this.stepApproachLayeredPrewarm()) {
         ranStageThisFrame = true;
       }
     }
+
+    // 3e. Simulate living ecosystems, faction clashes, and cross-Z doorway pursuit strictly
+    //     within +/- 1 Z-stratum of the player (`|z - activeZ| === 1`), while planes >= 2
+    //     strata away hibernate at zero CPU cost!
+    this.stepAdjacentStrataLivingSim(dt);
 
     // 4. Synchronize border seam locks in both directions (unsealing Holdfast/boss/passage
     //    gates AND sealing live World Serpent road blockades) over mounted regions only!
@@ -1440,15 +1501,21 @@ export class SeamlessCoordinator {
     }
 
     // 5. Reconcile late-arriving overlay sites (e.g. diverted Fractures completing map travel
-    //    into an already-mounted region), stage cross-region faction border raids (~1Hz),
-    //    and gently trim stashed inactive subterranean planes far behind the party (~0.5Hz).
-    if (this.activeZ === 0 && this.streamTick % 60 === 0) {
-      for (const [zid, mRt] of this.mounted) {
-        if (!mRt.fractureRun && this.world.sim.fractureField?.fractureIn(zid)) {
-          this.reconcileRegion(zid);
+    //    into an already-mounted region), refresh subterranean cavern lateral frontiers,
+    //    stage cross-region faction border raids (~1Hz), and trim distant inactive planes (~0.5Hz).
+    if (this.streamTick % 60 === 0) {
+      if (this.activeZ === 0) {
+        for (const [zid, mRt] of this.mounted) {
+          if (!mRt.fractureRun && this.world.sim.fractureField?.fractureIn(zid)) {
+            this.reconcileRegion(zid);
+          }
         }
+      } else if (this.activeZ < 0) {
+        this.discoverSubterraneanLayerFrontier(this.activeZ);
       }
-      this.updateCrossBorderSkirmishes(dt);
+      if (this.atlas.seams.size > 0) {
+        this.updateCrossBorderSkirmishes(dt);
+      }
     }
     if (this.streamTick % 120 === 0 && this.planes.size > 1) {
       this.trimDistantInactivePlanes();
@@ -1616,14 +1683,58 @@ export class SeamlessCoordinator {
       }
     }
     const hid = victim.homeRegionId;
-    if (!hid) return;
-    if (victim.team === 'enemy') this.markRegionDirty(hid);
-    if (victim.faction) {
+    const crossOriginId = this.crossLayerOriginRegionId.get(victim);
+    if (hid) this.creditRegionKillForId(victim, hid);
+    if (crossOriginId && crossOriginId !== hid) {
+      this.creditRegionKillForId(victim, crossOriginId);
+    }
+  }
+
+  private findMountedRuntimeAcrossPlanes(zoneId: string): { plane: SeamlessPlaneState; rt: MountedRegionRuntime } | null {
+    const cur = this.mounted.get(zoneId);
+    if (cur) return { plane: this.currentPlane, rt: cur };
+    for (const plane of this.planes.values()) {
+      if (plane === this.currentPlane) continue;
+      const rt = plane.mounted.get(zoneId);
+      if (rt) return { plane, rt };
+    }
+    return null;
+  }
+
+  private hasLivingActorMatchingForHome(
+    homeId: string,
+    exclude: Actor,
+    pred: (a: Actor) => boolean,
+  ): boolean {
+    const matchesHome = (a: Actor): boolean =>
+      a.homeRegionId === homeId || this.crossLayerOriginRegionId.get(a) === homeId;
+    for (let i = 0; i < this.world.actors.length; i++) {
+      const a = this.world.actors[i];
+      if (!a.dead && a !== exclude && matchesHome(a) && pred(a)) return true;
+    }
+    for (const plane of this.planes.values()) {
+      if (plane === this.currentPlane || !plane.liveStash) continue;
+      const list = plane.liveStash.actors;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!a.dead && a !== exclude && matchesHome(a) && pred(a)) return true;
+      }
+    }
+    return false;
+  }
+
+  private creditRegionKillForId(victim: Actor, hid: string): void {
+    if (victim.team === 'enemy') {
+      const hit = this.findMountedRuntimeAcrossPlanes(hid);
+      if (hit) hit.rt.dirty = true;
+    }
+    if (victim.faction && this.world.zoneMap[hid]) {
       this.world.sim.faction.bleed(hid, victim.faction, 0.55);
     }
     // Active region's own objective watch runs in World.updateObjective / worldKillRules.
     if (hid === this.world.zone.id) return;
-    const rt = this.mounted.get(hid);
+    const found = this.findMountedRuntimeAcrossPlanes(hid);
+    const rt = found?.rt;
     if (!rt || rt.objectiveDone) return;
     const o = rt.def.objective;
     if (o.kind === 'clear') {
@@ -1631,8 +1742,8 @@ export class SeamlessCoordinator {
         rt.cull.kills = Math.min(rt.cull.need, rt.cull.kills + 1);
       }
       const cullMet = !!rt.cull && rt.cull.kills >= rt.cull.need;
-      const floorEmpty = !this.world.actors.some(a =>
-        !a.dead && a !== victim && a.homeRegionId === hid && this.world.isSeamlessObjectiveCountable(a));
+      const floorEmpty = !this.hasLivingActorMatchingForHome(hid, victim, a =>
+        this.world.isSeamlessObjectiveCountable(a));
       if (cullMet || floorEmpty) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def);
@@ -1640,28 +1751,28 @@ export class SeamlessCoordinator {
       return;
     }
     if (o.kind === 'boss' && victim.defId === o.id) {
-      if (!this.world.actors.some(a => !a.dead && a !== victim && a.homeRegionId === hid && a.defId === o.id)) {
+      if (!this.hasLivingActorMatchingForHome(hid, victim, a => a.defId === o.id)) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def, `${MONSTERS[o.id]?.name ?? rt.def.name} slain!`);
       }
       return;
     }
     if (o.kind === 'bounty' && victim.tag === 'bounty_mark') {
-      if (!this.world.actors.some(a => !a.dead && a !== victim && a.homeRegionId === hid && a.tag === 'bounty_mark')) {
+      if (!this.hasLivingActorMatchingForHome(hid, victim, a => a.tag === 'bounty_mark')) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def, 'Every writ is claimed!');
       }
       return;
     }
     if (o.kind === 'leyline' && victim.tag === 'ley_siphon') {
-      if (!this.world.actors.some(a => !a.dead && a !== victim && a.homeRegionId === hid && a.tag === 'ley_siphon')) {
+      if (!this.hasLivingActorMatchingForHome(hid, victim, a => a.tag === 'ley_siphon')) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def, 'The siphon is broken — the waypoint is freed!');
       }
       return;
     }
     if (o.kind === 'spawners' && victim.defId && MONSTERS[victim.defId]?.spawner) {
-      if (!this.world.actors.some(a => !a.dead && a !== victim && a.homeRegionId === hid && !!a.defId && !!MONSTERS[a.defId]?.spawner)) {
+      if (!this.hasLivingActorMatchingForHome(hid, victim, a => !!a.defId && !!MONSTERS[a.defId]?.spawner)) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def, 'Spawners destroyed!');
       }
@@ -1669,7 +1780,7 @@ export class SeamlessCoordinator {
     }
     if (o.kind === 'lair' && !o.mouthKind && victim.defId && (o.kin ?? []).includes(victim.defId)) {
       const kinSet = new Set(o.kin ?? []);
-      if (!this.world.actors.some(a => !a.dead && a !== victim && a.team === 'enemy' && a.homeRegionId === hid && !!a.defId && kinSet.has(a.defId))) {
+      if (!this.hasLivingActorMatchingForHome(hid, victim, a => a.team === 'enemy' && !!a.defId && kinSet.has(a.defId))) {
         rt.objectiveDone = true;
         this.world.completeMountedRegionObjective(rt.def, 'The lair is broken!');
       }
@@ -1738,7 +1849,7 @@ export class SeamlessCoordinator {
       const z = rt.def;
       const memoEligible = !z.boundless
         && !(z.objective.kind === 'safe' && !ZONE_MEMORY_CFG.rememberSafeZones)
-        && (this.world.visited.has(zoneId) || z.caveDepth != null || rt.dirty);
+        && (this.world.visited.has(zoneId) || rt.playerVisited || rt.dirty);
       if (memoEligible) {
         if (!grouped) {
           grouped = {
@@ -2069,6 +2180,10 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    rt.playerVisited = true;
+    if (this.activeZ !== 0) {
+      this.syncWorldCaveLadderForRegion(zoneId);
+    }
     this.world.reconcileSeamlessMountedRegion(rt);
     this.syncUntaggedEntities();
   }
@@ -2493,6 +2608,44 @@ export class SeamlessCoordinator {
   }
 
   private collectApproachedCandidates(bootNeighbors = false, preStageBonus = 0): { id: string; d: number }[] {
+    if (this.activeZ < 0) {
+      const frontier = new Set<string>();
+      const occupiedDirect = new Set<string>();
+      const curAdj = this.currentPlane.subterraneanAdj.get(this.world.zone.id);
+      if (curAdj) for (const nb of curAdj) occupiedDirect.add(nb);
+      for (const s of this.world.seats) {
+        if (s.merc || s.actor.dead) continue;
+        const rid = this.regionIdAt(s.actor.pos.x, s.actor.pos.y);
+        const rAdj = rid ? this.currentPlane.subterraneanAdj.get(rid) : undefined;
+        if (rAdj) for (const nb of rAdj) occupiedDirect.add(nb);
+      }
+      for (const rt of this.mounted.values()) {
+        const adj = this.currentPlane.subterraneanAdj.get(rt.zoneId);
+        if (!adj) continue;
+        for (const nb of adj) {
+          if (this.mounted.has(nb) || this.pendingMounts.has(nb)) continue;
+          frontier.add(nb);
+        }
+      }
+      const candidates: { id: string; d: number }[] = [];
+      const safeMountCeil = SEAMLESS_CFG.ringOutPx - 350;
+      const reach = Math.min(safeMountCeil, SEAMLESS_CFG.ringInPx + preStageBonus);
+      const atCap = !bootNeighbors && (this.mounted.size + this.pendingMounts.size >= SEAMLESS_CFG.maxMountedRegions);
+      for (const id of frontier) {
+        const def = this.world.caveMap[id];
+        const seat = this.atlas.seats.get(id);
+        if (!def || !seat) continue;
+        const isDirect = occupiedDirect.has(id);
+        if (atCap && !isDirect) continue;
+        const d = this.approachDistanceTo(id, seat);
+        if (d <= reach || (bootNeighbors && isDirect && d <= safeMountCeil)) {
+          candidates.push({ id, d });
+        }
+      }
+      candidates.sort((a, b) => a.d - b.d);
+      return candidates;
+    }
+
     let zCount = 0;
     for (const _ in this.world.zoneMap) zCount++;
     if (zCount !== this.lastSyncedZoneCount) {
@@ -2571,6 +2724,57 @@ export class SeamlessCoordinator {
       this.pendingMounts.delete(job.zoneId);
       return true;
     }
+    if (this.activeZ < 0) {
+      const caveDef = this.world.caveMap[job.zoneId];
+      const seat = this.atlas.seats.get(job.zoneId);
+      if (!caveDef || !seat) {
+        this.pendingMounts.delete(job.zoneId);
+        return true;
+      }
+      const prov = this.layeredProvenance.get(job.zoneId);
+      const parentId = prov?.primaryParentId ?? job.fromZoneId ?? this.world.zone.id;
+      if (job.stage === 0) {
+        job.stage = 1;
+        return false;
+      }
+      if (job.stage === 1) {
+        const prewarmed = this.prewarmedLayered.get(job.zoneId);
+        if (prewarmed && prewarmed.targetZ === this.activeZ && prewarmed.slice
+          && prewarmed.seat.originPx.x === seat.originPx.x && prewarmed.seat.originPx.y === seat.originPx.y
+          && !this.world.getZoneMemoryForSeamless(job.zoneId)) {
+          this.prewarmedLayered.delete(job.zoneId);
+          job.slice = prewarmed.slice;
+          job.stage = prewarmed.stage >= 2 ? 3 : 2;
+          return false;
+        }
+        const localExits = caveDef.exits.map(() => undefined);
+        const localReturn = this.computeLocalExitAnchor(caveDef, seat.w, seat.h, parentId);
+        const center = vec(seat.w * 0.5, seat.h * 0.5);
+        const ang = angleTo(localReturn, center);
+        const entryLocal = vec(
+          clamp(localReturn.x + Math.cos(ang) * 105, 90, Math.max(90, seat.w - 90)),
+          clamp(localReturn.y + Math.sin(ang) * 105, 90, Math.max(90, seat.h - 90)),
+        );
+        const seed = ((caveDef.seed ?? this.world.manifest.seed) ^ 0x5eedcafe) >>> 0;
+        job.slice = withSeededRandom(seed, () =>
+          this.world.buildRegionSliceForSeamless(caveDef, seat, localExits, entryLocal, [], parentId));
+        job.stage = 2;
+        return false;
+      }
+      if (job.stage === 2) {
+        this.translateSliceToWorld(job.zoneId, caveDef.theme, seat.originPx.x, seat.originPx.y, job.slice!);
+        job.stage = 3;
+        return false;
+      }
+      this.commitPreparedSlice(job.zoneId, caveDef, seat, job.slice!);
+      this.finalizeSubterraneanMount(caveDef, seat, parentId);
+      this.pendingMounts.delete(job.zoneId);
+      if (this.mounted.size > SEAMLESS_CFG.maxMountedRegions) {
+        this.pendingCapSweep = true;
+      }
+      this.world.syncSeamlessActiveOfferingIdx();
+      return true;
+    }
     const def = this.world.zoneMap[job.zoneId];
     if (!def) {
       this.pendingMounts.delete(job.zoneId);
@@ -2620,10 +2824,12 @@ export class SeamlessCoordinator {
   private enforceMountedCap(): void {
     while (this.mounted.size > SEAMLESS_CFG.maxMountedRegions) {
       const activeId = this.world.zone.id;
+      const directAdj = this.activeZ < 0 ? this.currentPlane.subterraneanAdj.get(activeId) : null;
       let victimId: string | null = null;
       let worstD = -1;
       for (const [id, rt] of this.mounted) {
-        if (id === activeId) continue;
+        if (id === activeId || this.isRegionPinnedByTownPortal(id)) continue;
+        if (directAdj?.has(id)) continue;
         if (this.world.zone.exits.some(e => e.to === id && !e.crossDim)) continue;
         const d = this.approachDistanceTo(id, rt.seat);
         if (d > worstD) { worstD = d; victimId = id; }
@@ -2641,6 +2847,11 @@ export class SeamlessCoordinator {
     let count = 0;
     for (const c of candidates) {
       if (count >= budget) break;
+      if (this.activeZ < 0) {
+        this.mountRegion(c.id, this.world.zone.id);
+        count++;
+        continue;
+      }
       const def = this.world.zoneMap[c.id];
       if (!def) continue;
       this.world.prepareSeamlessZoneGraph(def);
@@ -2655,7 +2866,7 @@ export class SeamlessCoordinator {
     const activeId = this.world.zone.id;
     let distant: { id: string; d: number }[] | null = null;
     for (const [id, rt] of this.mounted) {
-      if (id === activeId) continue;
+      if (id === activeId || this.isRegionPinnedByTownPortal(id)) continue;
       const d = this.approachDistanceTo(id, rt.seat);
       if (d <= SEAMLESS_CFG.ringOutPx) continue;
       (distant ??= []).push({ id, d });
@@ -2696,6 +2907,26 @@ export class SeamlessCoordinator {
       return;
     }
     if (this.mounted.has(zoneId)) return;
+    if (this.activeZ < 0) {
+      const caveDef = this.world.caveMap[zoneId];
+      const seat = this.atlas.seats.get(zoneId);
+      if (!caveDef || !seat) return;
+      const prov = this.layeredProvenance.get(zoneId);
+      const parentId = prov?.primaryParentId ?? fromZoneId ?? this.world.zone.id;
+      const localExits = caveDef.exits.map(() => undefined);
+      const localReturn = this.computeLocalExitAnchor(caveDef, seat.w, seat.h, parentId);
+      const center = vec(seat.w * 0.5, seat.h * 0.5);
+      const ang = angleTo(localReturn, center);
+      const entryLocal = vec(
+        clamp(localReturn.x + Math.cos(ang) * 105, 90, Math.max(90, seat.w - 90)),
+        clamp(localReturn.y + Math.sin(ang) * 105, 90, Math.max(90, seat.h - 90)),
+      );
+      const slice = this.world.buildRegionSliceForSeamless(caveDef, seat, localExits, entryLocal, [], parentId);
+      this.translateSliceToWorld(zoneId, caveDef.theme, seat.originPx.x, seat.originPx.y, slice);
+      this.commitPreparedSlice(zoneId, caveDef, seat, slice);
+      this.finalizeSubterraneanMount(caveDef, seat, parentId);
+      return;
+    }
     const def = this.world.zoneMap[zoneId];
     const seat = this.atlas.seats.get(zoneId);
     if (!def || !seat) return;
@@ -2842,6 +3073,7 @@ export class SeamlessCoordinator {
         enteredRuntimes: false,
         snowCover: slice.snowCover ?? 0,
         dirty: slice.hadMemory,
+        playerVisited: slice.hadMemory || willActivateImmediately,
       };
       this.mounted.set(zoneId, rt);
       this.mountedTopologyRev++;
@@ -3196,6 +3428,10 @@ export class SeamlessCoordinator {
   private unmountRegion(zoneId: string, skipMemory = false): void {
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    rt.playerVisited = true;
+    if (this.activeZ !== 0) {
+      this.syncWorldCaveLadderForRegion(zoneId);
+    }
 
     this.syncUntaggedEntities();
     // Eject any seat whose embodied hero husk (`s.home`) stands inside the unmounting
@@ -3399,43 +3635,49 @@ export class SeamlessCoordinator {
     this.walk.beginDirtyBatch();
     try {
       this.walk.unmountRegion(zoneId, minX, minY, maxX - minX, maxY - minY);
-      const partnerRestitchJobs: { otherId: string; otherSide: Dir; otherRt: MountedRegionRuntime }[] = [];
-      const stripTargets = new Map<string, Set<Dir> | null>();
-      for (const seam of this.atlas.seamsFor(zoneId)) {
-        if (seam.corridorBlocked) continue;
-        const isA = seam.aId === zoneId;
-        const otherId = isA ? seam.bId : seam.aId;
-        const otherSide = isA ? seam.sideOnB : seam.sideOnA;
-        const otherRt = this.mounted.get(otherId);
-        if (!otherRt) continue;
-        const os = otherRt.seat;
-        const mouth = isA ? seam.mouthB : seam.mouthA;
-        // Heal any interior cells of `otherRt` around `mouth` that `zoneId`'s seam carve had claimed:
-        const rx0 = Math.max(os.originPx.x + 60, mouth.x - 240);
-        const rx1 = Math.min(os.originPx.x + os.w - 60, mouth.x + 240);
-        const ry0 = Math.max(os.originPx.y + 60, mouth.y - 240);
-        const ry1 = Math.min(os.originPx.y + os.h - 60, mouth.y + 240);
-        if (rx1 >= rx0 && ry1 >= ry0) {
-          this.walk.healUnclaimedVergeRect(rx0, ry0, rx1, ry1, otherId);
+      if (this.activeZ !== 0) {
+        for (const seam of this.atlas.seamsFor(zoneId)) {
+          this.currentPlane.carvedSeamKeys.delete(seam.key);
         }
-        const sideKey = `${otherId}:${otherSide}`;
-        if (!restitchedPartnerSides.has(sideKey)) {
-          restitchedPartnerSides.add(sideKey);
-          restitchedNeighbors.add(otherId);
-          partnerRestitchJobs.push({ otherId, otherSide, otherRt });
-          let sideSet = stripTargets.get(otherId);
-          if (!sideSet) { sideSet = new Set<Dir>(); stripTargets.set(otherId, sideSet); }
-          sideSet.add(otherSide);
+      } else {
+        const partnerRestitchJobs: { otherId: string; otherSide: Dir; otherRt: MountedRegionRuntime }[] = [];
+        const stripTargets = new Map<string, Set<Dir> | null>();
+        for (const seam of this.atlas.seamsFor(zoneId)) {
+          if (seam.corridorBlocked) continue;
+          const isA = seam.aId === zoneId;
+          const otherId = isA ? seam.bId : seam.aId;
+          const otherSide = isA ? seam.sideOnB : seam.sideOnA;
+          const otherRt = this.mounted.get(otherId);
+          if (!otherRt) continue;
+          const os = otherRt.seat;
+          const mouth = isA ? seam.mouthB : seam.mouthA;
+          // Heal any interior cells of `otherRt` around `mouth` that `zoneId`'s seam carve had claimed:
+          const rx0 = Math.max(os.originPx.x + 60, mouth.x - 240);
+          const rx1 = Math.min(os.originPx.x + os.w - 60, mouth.x + 240);
+          const ry0 = Math.max(os.originPx.y + 60, mouth.y - 240);
+          const ry1 = Math.min(os.originPx.y + os.h - 60, mouth.y + 240);
+          if (rx1 >= rx0 && ry1 >= ry0) {
+            this.walk.healUnclaimedVergeRect(rx0, ry0, rx1, ry1, otherId);
+          }
+          const sideKey = `${otherId}:${otherSide}`;
+          if (!restitchedPartnerSides.has(sideKey)) {
+            restitchedPartnerSides.add(sideKey);
+            restitchedNeighbors.add(otherId);
+            partnerRestitchJobs.push({ otherId, otherSide, otherRt });
+            let sideSet = stripTargets.get(otherId);
+            if (!sideSet) { sideSet = new Set<Dir>(); stripTargets.set(otherId, sideSet); }
+            sideSet.add(otherSide);
+          }
         }
-      }
-      this.stripBorderDoodadsBatch(stripTargets);
-      for (let pi = 0; pi < partnerRestitchJobs.length; pi++) {
-        const { otherId, otherSide, otherRt } = partnerRestitchJobs[pi];
-        const partnerBorder = this.atlas.composeRegionBorders(
-          otherRt.def, otherRt.seat, this.walk, mountedAfterUnmount, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
-        for (const bd of partnerBorder) this.borderDoodads.add(bd);
-        this.world.doodads.push(...partnerBorder);
-        this.recarveOpenedSecrets(otherRt);
+        this.stripBorderDoodadsBatch(stripTargets);
+        for (let pi = 0; pi < partnerRestitchJobs.length; pi++) {
+          const { otherId, otherSide, otherRt } = partnerRestitchJobs[pi];
+          const partnerBorder = this.atlas.composeRegionBorders(
+            otherRt.def, otherRt.seat, this.walk, mountedAfterUnmount, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
+          for (const bd of partnerBorder) this.borderDoodads.add(bd);
+          this.world.doodads.push(...partnerBorder);
+          this.recarveOpenedSecrets(otherRt);
+        }
       }
       for (const [otherId, otherRt] of this.mounted) {
         if (restitchedNeighbors.has(otherId)) continue;
@@ -3762,7 +4004,7 @@ export class SeamlessCoordinator {
         const z = prevRt.def;
         const memoEligible = !z.boundless
           && !(z.objective.kind === 'safe' && !ZONE_MEMORY_CFG.rememberSafeZones)
-          && (this.world.visited.has(prevId) || z.caveDepth != null || prevRt.dirty);
+          && (this.world.visited.has(prevId) || prevRt.playerVisited || prevRt.dirty);
         if (memoEligible) {
           const digest = this.computeRegionMemoDigest(prevRt);
           const existing = this.world.getZoneMemoryForSeamless(prevId);
@@ -3781,6 +4023,10 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    rt.playerVisited = true;
+    if (this.activeZ !== 0) {
+      this.syncWorldCaveLadderForRegion(zoneId);
+    }
 
     const firstVisit = !this.world.visited.has(zoneId);
     const altarIdx = rt.offering?.altarObj ? this.world.altars.indexOf(rt.offering.altarObj) : -1;
@@ -4033,8 +4279,10 @@ export class SeamlessCoordinator {
         const nextOk = this.skirmishCooldown.get(seam.key) ?? 0;
         if (this.world.time < nextOk) continue;
 
-        const ownA = this.world.sim.faction.owner(seam.aId);
-      const ownB = this.world.sim.faction.owner(seam.bId);
+        const hostA = this.world.zoneMap[seam.aId] ? seam.aId : (this.surfaceHostZoneIdForLayered(seam.aId) ?? seam.aId);
+        const hostB = this.world.zoneMap[seam.bId] ? seam.bId : (this.surfaceHostZoneIdForLayered(seam.bId) ?? seam.bId);
+        const ownA = this.world.sim.faction.owner(hostA);
+      const ownB = this.world.sim.faction.owner(hostB);
       let raiderFaction: string | null = null;
       let fromRt: MountedRegionRuntime = rtA;
       let toRt: MountedRegionRuntime = rtB;
@@ -4050,7 +4298,7 @@ export class SeamlessCoordinator {
           entryMouth = seam.mouthB; targetMouth = seam.mouthA;
         }
       } else {
-        const rivalsA = this.world.sim.faction.contestants(seam.aId);
+        const rivalsA = this.world.sim.faction.contestants(hostA);
         if (rivalsA.length >= 2) raiderFaction = rivalsA[0];
       }
 
@@ -4162,17 +4410,23 @@ export class SeamlessCoordinator {
 
     const carriedActors: Actor[] = [];
     const residentActors: Actor[] = [];
+    this.lastPursuitCandidates.length = 0;
     for (let i = 0; i < this.world.actors.length; i++) {
       const a = this.world.actors[i];
       if (isCarried(a)) {
         carriedActors.push(a);
       } else if (!a.dead) {
+        let chasingParty = a.team === 'enemy' && a.aggroed;
         if (a.aiTargetId !== undefined) {
           const tgt = this.world.actorById(a.aiTargetId);
           if (tgt && isCarried(tgt)) {
+            chasingParty = true;
             a.aiTargetId = undefined;
             a.aggroed = false;
           }
+        }
+        if (chasingParty && a.team === 'enemy' && !a.passive) {
+          this.lastPursuitCandidates.push(a);
         }
         residentActors.push(a);
       }
@@ -4428,31 +4682,64 @@ export class SeamlessCoordinator {
       }
     }
 
-    // 3. While traversing an `underSpan` tunnel on `z = -1`, pre-build approached far surface
-    //    emergence regions (<= 1500px) without unveiling `farDef` early!
-    if (this.activeZ === -1 && this.world.zone.underSpan) {
+    // 3. While exploring any off-surface stratum (`activeZ !== 0`), pre-build approached
+    //    upward/downward exits (`<= ringInPx`) — both `z = 0` surface emergence regions
+    //    (without unveiling `farDef` early) AND intermediate `z !== 0` caverns!
+    if (this.activeZ !== 0) {
       const surf = this.surfacePlane();
+      const stepBack = this.activeZ < 0 ? 1 : -1;
+      const upZ = this.activeZ + stepBack;
       for (let i = 0; i < this.world.exits.length; i++) {
         const ex = this.world.exits[i];
-        if (this.itemRegion.get(ex) !== this.world.zone.id) continue;
-        const farDef = this.world.zoneMap[ex.to];
-        if (!farDef || !isSeamlessSurfaceZone(farDef)) continue;
-        if (surf.mounted.has(farDef.id) || this.prewarmedUnderpassSurface.has(farDef.id)) continue;
-        if (this.world.getZoneMemoryForSeamless(farDef.id)) continue;
         const dx = ex.pos.x - hero.x, dy = ex.pos.y - hero.y;
         if (dx * dx + dy * dy > SEAMLESS_CFG.ringInPx * SEAMLESS_CFG.ringInPx) continue;
-        const farSeat = this.ensureSurfaceSeatForDef(farDef);
-        if (!farSeat) continue;
-        if (this.prewarmedUnderpassSurface.size >= 2) {
-          this.prewarmedUnderpassSurface.delete(this.prewarmedUnderpassSurface.keys().next().value!);
+        const farDef = this.world.zoneMap[ex.to];
+        if (farDef && isSeamlessSurfaceZone(farDef)) {
+          if (surf.mounted.has(farDef.id) || this.prewarmedUnderpassSurface.has(farDef.id)) continue;
+          if (this.world.getZoneMemoryForSeamless(farDef.id)) continue;
+          const farSeat = this.ensureSurfaceSeatForDef(farDef);
+          if (!farSeat) continue;
+          if (this.prewarmedUnderpassSurface.size >= 2) {
+            this.prewarmedUnderpassSurface.delete(this.prewarmedUnderpassSurface.keys().next().value!);
+          }
+          this.prewarmedUnderpassSurface.set(farDef.id, {
+            zoneId: farDef.id,
+            def: farDef,
+            seat: farSeat,
+            stage: 0,
+          });
+          return true;
         }
-        this.prewarmedUnderpassSurface.set(farDef.id, {
-          zoneId: farDef.id,
-          def: farDef,
-          seat: farSeat,
-          stage: 0,
-        });
-        return true;
+        const parentCave = this.world.caveMap[ex.to];
+        if (parentCave && upZ !== 0 && !this.planes.get(upZ)?.mounted.has(parentCave.id)
+          && !this.prewarmedLayered.has(parentCave.id)
+          && !this.world.getZoneMemoryForSeamless(parentCave.id)) {
+          const pProv = this.layeredProvenance.get(parentCave.id);
+          const grandLink = pProv ? pProv.linksByParent.get(pProv.primaryParentId) : undefined;
+          if (!pProv || !grandLink) continue;
+          const grandPlane = this.getOrCreatePlane(grandLink.parentZ);
+          const grandSeat = grandPlane.atlas.seats.get(grandLink.parentZoneId);
+          const anchorWorld = grandSeat
+            ? vec(grandSeat.originPx.x + grandLink.localPos.x, grandSeat.originPx.y + grandLink.localPos.y)
+            : vec(ex.pos.x, ex.pos.y);
+          const upPlane = this.getOrCreatePlane(upZ);
+          const { seat, nudged, localReturn } = this.resolveLayeredSeatOnPlane(upPlane, parentCave, grandLink.parentZoneId, anchorWorld, false);
+          if (this.prewarmedLayered.size >= 3) {
+            this.prewarmedLayered.delete(this.prewarmedLayered.keys().next().value!);
+          }
+          this.prewarmedLayered.set(parentCave.id, {
+            destId: parentCave.id,
+            dest: parentCave,
+            parentId: grandLink.parentZoneId,
+            targetZ: upZ,
+            seat,
+            nudged,
+            localReturn,
+            playerLevel: this.world.player.level,
+            stage: 0,
+          });
+          return true;
+        }
       }
     }
     return false;
@@ -4572,17 +4859,16 @@ export class SeamlessCoordinator {
       // Multi-mouth spanning underpasses (`underSpan`, e.g. `rootway_gate` & `lychway_gate`):
       // extend subterranean gallery tunnels out toward each partner surface region's world-space
       // territory (passing freely beneath `plane(0)`'s 60px region border walls and cliffs!).
-      if (dest.underSpan && this.activeZ === -1) {
-        this.carveUnderpassGalleries(dest, seat, parentZoneId);
-      }
+      this.finalizeSubterraneanMount(dest, seat, parentZoneId);
 
-      // Enforce soft cap of 3 mounted regions on off-surface Z-planes so regional cave
-      // clusters never accumulate unbounded live caverns on `plane(-1)`.
-      while (this.mounted.size > 3) {
+      // Enforce soft cap of `maxMountedRegions` (6) on active layered Z-planes so connected
+      // subterranean cavern networks stream smoothly without unbounded memory growth.
+      while (this.mounted.size > SEAMLESS_CFG.maxMountedRegions) {
         let victimId: string | null = null;
         let worstD = -1;
+        const adj = this.currentPlane.subterraneanAdj.get(dest.id);
         for (const [id, mRt] of this.mounted) {
-          if (id === dest.id || this.isRegionPinnedByTownPortal(id)) continue;
+          if (id === dest.id || adj?.has(id) || this.isRegionPinnedByTownPortal(id)) continue;
           const d = pointRectDist(anchorWorldPos, mRt.seat);
           if (d > worstD) { worstD = d; victimId = id; }
         }
@@ -4673,9 +4959,10 @@ export class SeamlessCoordinator {
     mouth: { pos: Vec2; kind: string },
     _sz?: SidezoneDef,
   ): void {
+    const fromZ = this.activeZ;
     const mouthWorld = vec(mouth.pos.x, mouth.pos.y);
     const stepZ = UPWARD_SIDEZONE_KINDS.has(mouth.kind) ? 1 : -1;
-    const targetZ = this.activeZ + stepZ;
+    const targetZ = fromZ + stepZ;
 
     this.switchActivePlane(targetZ);
     const { rt, returnExitWorld } = this.seatAndMountLayeredRegion(dest, parentZone.id, mouthWorld, false, true);
@@ -4689,6 +4976,7 @@ export class SeamlessCoordinator {
     ));
     this.world.landPartyAtSeamless(stepIn, 0);
     this.world.armSeamlessExitGrace();
+    this.armCrossLayerPursuit(fromZ, targetZ, mouthWorld, stepIn, dest.id, 0);
     this.world.syncSeamlessActiveOfferingIdx();
     this.world.refreshSeamlessAwakeActorsNow();
   }
@@ -4698,10 +4986,12 @@ export class SeamlessCoordinator {
   enterPitfallZone(dest: ZoneDef, parentZone: ZoneDef, fallWorldPos: Vec2): Vec2 {
     const targetZ = this.activeZ - 1;
     this.switchActivePlane(targetZ);
+    this.lastPursuitCandidates.length = 0;
     const { returnExitWorld } = this.seatAndMountLayeredRegion(dest, parentZone.id, fallWorldPos, true, true);
     this.activateRegion(dest.id, parentZone.id, false);
     const landed = this.walk.snapToWalkable(returnExitWorld);
     this.world.landPartyAtSeamless(landed, 0);
+    this.world.armSeamlessExitGrace();
     this.world.syncSeamlessActiveOfferingIdx();
     this.world.refreshSeamlessAwakeActorsNow();
     return returnExitWorld;
@@ -4713,6 +5003,11 @@ export class SeamlessCoordinator {
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
       if (c.d > maxDistPx) break;
+      if (this.activeZ < 0) {
+        this.mountRegion(c.id, this.world.zone.id);
+        mountedAny = true;
+        continue;
+      }
       const def = this.world.zoneMap[c.id];
       if (!def) continue;
       this.world.prepareSeamlessZoneGraph(def);
@@ -4728,34 +5023,64 @@ export class SeamlessCoordinator {
   climbToParentPlane(
     targetZ: number,
     ret: { zoneId: string; pos: Vec2; entryFrom: string | null; kind?: string; tier?: number },
+    exitWorldPos?: Vec2,
   ): Vec2 {
+    const fromZ = this.activeZ;
+    const fromExitPos = exitWorldPos ? vec(exitWorldPos.x, exitWorldPos.y) : vec(this.world.player.pos.x, this.world.player.pos.y);
     this.switchActivePlane(targetZ);
     const parentDef = this.world.zoneMap[ret.zoneId] ?? this.world.caveMap[ret.zoneId];
     let mountedChanged = false;
-    if (targetZ === 0 && parentDef && isSeamlessSurfaceZone(parentDef) && !this.mounted.has(ret.zoneId)) {
-      this.world.prepareSeamlessZoneGraph(parentDef, { fullHorizon: true });
-      this.syncAtlasSeats();
-      if (!this.atlas.seats.has(ret.zoneId)) {
-        this.seatDisconnectedSurfaceZone(parentDef);
+    if (targetZ === 0 && parentDef && isSeamlessSurfaceZone(parentDef)) {
+      const prewarmed = this.prewarmedUnderpassSurface.get(ret.zoneId);
+      if (prewarmed) this.prewarmedUnderpassSurface.delete(ret.zoneId);
+      if (parentDef.veiled) parentDef.veiled = false;
+      if (parentDef.concealed) parentDef.concealed = false;
+      if (!this.mounted.has(ret.zoneId)) {
+        this.world.prepareSeamlessZoneGraph(parentDef, { fullHorizon: true });
         this.syncAtlasSeats();
+        if (!this.atlas.seats.has(ret.zoneId)) {
+          this.seatDisconnectedSurfaceZone(parentDef);
+          this.syncAtlasSeats();
+        }
+        const seat = this.atlas.seats.get(ret.zoneId);
+        if (seat && prewarmed?.slice
+          && prewarmed.seat.originPx.x === seat.originPx.x
+          && prewarmed.seat.originPx.y === seat.originPx.y
+          && !this.world.getZoneMemoryForSeamless(ret.zoneId)) {
+          if (prewarmed.stage < 2) {
+            this.translateSliceToWorld(ret.zoneId, parentDef.theme, seat.originPx.x, seat.originPx.y, prewarmed.slice);
+          }
+          this.commitPreparedSlice(ret.zoneId, parentDef, seat, prewarmed.slice, true);
+        } else {
+          this.mountRegion(ret.zoneId, ret.entryFrom ?? undefined);
+        }
+        mountedChanged = true;
       }
-      this.mountRegion(ret.zoneId, ret.entryFrom ?? undefined);
-      mountedChanged = true;
+    } else if (targetZ !== 0 && parentDef && !this.mounted.has(ret.zoneId)) {
+      if (this.ensureIntermediateLayeredRegionMounted(parentDef)) {
+        mountedChanged = true;
+      }
     }
     if (this.mounted.has(ret.zoneId)) {
       this.activateRegion(ret.zoneId, ret.entryFrom ?? undefined, false);
+    }
+    if (targetZ === 0) {
+      this.world.clearSeamlessCaveLadder();
     }
     const indoors = !!(ret.kind && sidezoneOf(ret.kind)?.indoorsOnly);
     const sunken = (ret.tier ?? 0) >= 1;
     const stepY = indoors || sunken ? 0 : 40;
     const localMouth = vec(ret.pos.x, ret.pos.y + stepY);
-    const mouthWorld = this.walk.snapToWalkable(this.toWorld(ret.zoneId, localMouth));
+    const rawWorld = this.toWorld(ret.zoneId, localMouth);
+    const mouthWorld = sunken ? rawWorld : this.walk.snapToWalkable(rawWorld);
     this.world.player.pos = vec(mouthWorld.x, mouthWorld.y);
-    if (targetZ === 0) {
+    if (targetZ <= 0) {
       if (this.mountImmediateBorderNeighbors(280)) mountedChanged = true;
       if (this.demoteDistantRegions(2)) mountedChanged = true;
     }
     this.world.landPartyAtSeamless(mouthWorld, ret.tier ?? 0);
+    this.world.armSeamlessExitGrace();
+    this.armCrossLayerPursuit(fromZ, targetZ, fromExitPos, mouthWorld, ret.zoneId, ret.tier ?? 0);
     if (mountedChanged) this.refreshWorldDerivedLists();
     else this.world.syncSeamlessActiveOfferingIdx();
     this.world.refreshSeamlessAwakeActorsNow();
@@ -4764,7 +5089,9 @@ export class SeamlessCoordinator {
 
   /** Emerge onto `z = 0` at a far `underSpan` partner region's mouth (unveiling sealed
    *  `rootheld`/`barrowheld` sanctuaries and mounting their surrounding Seamless surface!). */
-  surfaceAtFarUnderpassMouth(farZoneId: string, underSpan: string): Vec2 {
+  surfaceAtFarUnderpassMouth(farZoneId: string, underSpan: string, exitWorldPos?: Vec2): Vec2 {
+    const fromZ = this.activeZ;
+    const fromExitPos = exitWorldPos ? vec(exitWorldPos.x, exitWorldPos.y) : vec(this.world.player.pos.x, this.world.player.pos.y);
     this.switchActivePlane(0);
     const farDef = this.world.zoneMap[farZoneId];
     if (!farDef) return vec(this.world.player.pos.x, this.world.player.pos.y);
@@ -4795,6 +5122,7 @@ export class SeamlessCoordinator {
       mountedChanged = true;
     }
     this.activateRegion(farZoneId, undefined, false);
+    this.world.clearSeamlessCaveLadder();
     const mouths = this.world.getSeamlessCaveEntrances();
     const mouth = mouths.find(en => en.underSpan === underSpan && this.ownerOfObject(en, en.pos) === farZoneId);
     const rt = this.mounted.get(farZoneId)!;
@@ -4807,6 +5135,8 @@ export class SeamlessCoordinator {
     if (this.mountImmediateBorderNeighbors(280)) mountedChanged = true;
     if (this.demoteDistantRegions(2)) mountedChanged = true;
     this.world.landPartyAtSeamless(dest, mTier);
+    this.world.armSeamlessExitGrace();
+    this.armCrossLayerPursuit(fromZ, 0, fromExitPos, dest, farZoneId, mTier);
     if (mountedChanged) this.refreshWorldDerivedLists();
     else this.world.syncSeamlessActiveOfferingIdx();
     this.world.refreshSeamlessAwakeActorsNow();
@@ -4864,7 +5194,18 @@ export class SeamlessCoordinator {
       if (!dest || !this.canMountLayeredZone(dest, sz)) return false;
       const expectId = i + 1 < cave.rungs.length ? cave.rungs[i + 1].zoneId : cave.zoneId;
       if (dest.id !== expectId) return false;
+      const prevZ = curZ;
       curZ += UPWARD_SIDEZONE_KINDS.has(r.kind) ? 1 : -1;
+      this.registerLayeredParentLink(dest.id, curZ, {
+        parentZoneId: parent.id,
+        parentZ: prevZ,
+        localPos: vec(r.x, r.y),
+        kind: r.kind,
+        seed: r.seed,
+        ...(r.underSpan ? { underSpan: r.underSpan } : {}),
+        ...(r.tier ? { tier: r.tier } : {}),
+        entryFrom: r.entryFrom ?? null,
+      }, true);
       ladderDefs.push({ dest, parent, rung: r, sz, targetZ: curZ });
     }
 
@@ -4943,8 +5284,11 @@ export class SeamlessCoordinator {
     if (!rt) return;
     plane.mounted.delete(zoneId);
     plane.liteRegistrations.delete(zoneId);
+    for (const seam of plane.atlas.seamsFor(zoneId)) {
+      plane.carvedSeamKeys.delete(seam.key);
+    }
     const s = rt.seat;
-    plane.walk.unmountRegion(zoneId, s.originPx.x - 160, s.originPx.y - 160, s.originPx.x + s.w + 160, s.originPx.y + s.h + 160);
+    plane.walk.unmountRegion(zoneId, s.originPx.x - 160, s.originPx.y - 160, s.w + 320, s.h + 320);
     const stash = plane.liveStash;
     if (stash) {
       const notReg = (obj: object): boolean => this.itemRegion.get(obj) !== zoneId;
@@ -5010,6 +5354,905 @@ export class SeamlessCoordinator {
           const rt = plane.mounted.get(zid);
           if (rt) this.world.runSeamlessRegionLeaveHooks(zid, rt.ritualSite);
           this.evictRegionFromInactivePlane(plane, zid);
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // MULTI-Z PROVENANCE, LATERAL SUBTERRANEAN LAYER STITCHING, CROSS-Z PURSUIT
+  // & +/- 1 Z-LEVEL LIVING WORLD SIMULATION
+  // ---------------------------------------------------------------------------
+
+  registerLayeredParentLink(
+    zoneId: string,
+    z: number,
+    link: LayeredParentLink,
+    makePrimary = false,
+  ): void {
+    let prov = this.layeredProvenance.get(zoneId);
+    if (!prov) {
+      prov = {
+        zoneId,
+        z,
+        primaryParentId: link.parentZoneId,
+        linksByParent: new Map([[link.parentZoneId, link]]),
+      };
+      this.layeredProvenance.set(zoneId, prov);
+      return;
+    }
+    prov.z = z;
+    const prev = prov.linksByParent.get(link.parentZoneId);
+    prov.linksByParent.set(link.parentZoneId, {
+      ...prev,
+      ...link,
+      entryFrom: link.entryFrom !== undefined ? link.entryFrom : prev?.entryFrom,
+      tier: link.tier !== undefined ? link.tier : prev?.tier,
+    });
+    if (makePrimary || !prov.linksByParent.has(prov.primaryParentId)) {
+      prov.primaryParentId = link.parentZoneId;
+    }
+  }
+
+  surfaceHostZoneIdForLayered(zoneId: string): string | null {
+    if (this.world.zoneMap[zoneId]) return zoneId;
+    let cur = zoneId;
+    for (let depth = 0; depth < 12; depth++) {
+      const prov = this.layeredProvenance.get(cur);
+      if (!prov) break;
+      const pid = prov.primaryParentId;
+      if (this.world.zoneMap[pid]) return pid;
+      cur = pid;
+    }
+    return this.world.surfaceAnchorZoneId();
+  }
+
+  private buildCaveLadderRungsForLayered(zoneId: string): NonNullable<World['caveReturn']>[] {
+    const rev: NonNullable<World['caveReturn']>[] = [];
+    let cur = zoneId;
+    const seen = new Set<string>();
+    for (let depth = 0; depth < 12; depth++) {
+      if (seen.has(cur)) break;
+      seen.add(cur);
+      const prov = this.layeredProvenance.get(cur);
+      if (!prov) break;
+      const link = prov.linksByParent.get(prov.primaryParentId)
+        ?? prov.linksByParent.values().next().value;
+      if (!link) break;
+      rev.push({
+        zoneId: link.parentZoneId,
+        pos: vec(link.localPos.x, link.localPos.y),
+        entryFrom: link.entryFrom ?? null,
+        kind: link.kind,
+        seed: link.seed,
+        ...(link.underSpan ? { underSpan: link.underSpan } : {}),
+        ...(link.tier ? { tier: link.tier } : {}),
+      });
+      if (link.parentZ === 0 || this.world.zoneMap[link.parentZoneId]) {
+        rev.reverse();
+        return rev;
+      }
+      cur = link.parentZoneId;
+    }
+    return [];
+  }
+
+  private syncWorldCaveLadderForRegion(zoneId: string): void {
+    if (this.activeZ === 0) {
+      this.world.clearSeamlessCaveLadder();
+      return;
+    }
+    if (this.world.caveReturn) {
+      const curTop = this.world.caveReturn;
+      const curDef = this.world.caveMap[zoneId];
+      if (curDef?.exits.some(ex => ex.to === curTop.zoneId)) {
+        return;
+      }
+    }
+    const rungs = this.buildCaveLadderRungsForLayered(zoneId);
+    if (rungs.length > 0) {
+      this.world.setSeamlessCaveLadder(rungs);
+    }
+  }
+
+  isLayeredVerticalExit(e: ZoneExit): boolean {
+    if (!this.active || this.activeZ === 0) return false;
+    const ownerId = this.ownerOfObject(e, e.pos);
+    const ownerDef = this.world.caveMap[ownerId] ?? this.world.zone;
+    if (ownerDef?.underSpan && this.world.zoneMap[e.to]) return true;
+    if (this.world.caveReturn && e.to === this.world.caveReturn.zoneId) return true;
+    const prov = this.layeredProvenance.get(ownerId);
+    if (prov?.linksByParent.has(e.to)) return true;
+    return !!(this.world.zoneMap[e.to] || this.world.caveMap[e.to]);
+  }
+
+  tryTraverseLayeredExit(e: ZoneExit): boolean {
+    if (!this.active || this.activeZ === 0) return false;
+    const ownerId = this.ownerOfObject(e, e.pos);
+    const ownerDef = this.world.caveMap[ownerId] ?? this.world.zone;
+    const ret = this.world.caveReturn;
+
+    // 1. Direct climb-back along the active rung (including `underSpan` return to the entry surface mouth):
+    if (ret && e.to === ret.zoneId) {
+      const prov = this.layeredProvenance.get(ownerId);
+      const pLink = prov?.linksByParent.get(e.to);
+      const stepBack = UPWARD_SIDEZONE_KINDS.has(ret.kind ?? pLink?.kind ?? '') ? -1 : 1;
+      const targetZ = pLink ? pLink.parentZ : (this.world.zoneMap[e.to] ? 0 : this.activeZ + stepBack);
+      const nextRungs = targetZ === 0 ? [] : this.buildCaveLadderRungsForLayered(e.to);
+      if (targetZ !== 0 && nextRungs.length > 0) {
+        this.world.setSeamlessCaveLadder(nextRungs);
+      }
+      this.climbToParentPlane(targetZ, ret, e.pos);
+      return true;
+    }
+
+    // 2. Multi-mouth `underSpan` far surface emergence:
+    if (ownerDef?.underSpan && this.world.zoneMap[e.to]) {
+      this.world.bumpSeamlessLedger('rootspan_crossed');
+      this.world.clearSeamlessCaveLadder();
+      this.surfaceAtFarUnderpassMouth(e.to, ownerDef.underSpan, e.pos);
+      return true;
+    }
+
+    // 3. Non-LIFO lateral subterranean / multi-depth climb-out (`CaveB2 -> CaveB1 -> Region2`):
+    const prov = this.layeredProvenance.get(ownerId);
+    const link = prov?.linksByParent.get(e.to);
+    if (link) {
+      if (link.parentZ !== 0) {
+        const nextRungs = this.buildCaveLadderRungsForLayered(link.parentZoneId);
+        if (nextRungs.length > 0) this.world.setSeamlessCaveLadder(nextRungs);
+      } else {
+        this.world.clearSeamlessCaveLadder();
+      }
+      this.climbToParentPlane(link.parentZ, {
+        zoneId: link.parentZoneId,
+        pos: vec(link.localPos.x, link.localPos.y),
+        entryFrom: link.entryFrom ?? null,
+        kind: link.kind,
+        tier: link.tier,
+      }, e.pos);
+      return true;
+    }
+
+    // 4. Fallback when `e.to` names a surface zone or known cave without explicit provenance:
+    if (this.world.zoneMap[e.to]) {
+      this.world.clearSeamlessCaveLadder();
+      const surf = this.surfacePlane();
+      const mouths = surf.liveStash?.caveEntrances ?? [];
+      const match = mouths.find(cm =>
+        this.itemRegion.get(cm) === e.to
+        && this.world.sidezoneIdFor(e.to, cm.kind, cm.seed, cm.underSpan) === ownerId);
+      const localPos = match ? this.toLocal(e.to, match.pos) : vec(this.world.zoneMap[e.to].size.w * 0.5, this.world.zoneMap[e.to].size.h * 0.5);
+      this.climbToParentPlane(0, {
+        zoneId: e.to,
+        pos: localPos,
+        entryFrom: null,
+        kind: match?.kind,
+        tier: match?.mouthTier,
+      }, e.pos);
+      return true;
+    }
+    return false;
+  }
+
+  private ensureIntermediateLayeredRegionMounted(def: ZoneDef): boolean {
+    if (this.mounted.has(def.id)) return false;
+    const prov = this.layeredProvenance.get(def.id);
+    const link = prov ? (prov.linksByParent.get(prov.primaryParentId) ?? prov.linksByParent.values().next().value) : undefined;
+    const parentId = link?.parentZoneId ?? def.exits[0]?.to ?? START_ZONE;
+    let anchorWorld = vec(this.world.player.pos.x, this.world.player.pos.y);
+    if (link) {
+      if (link.parentZ === 0 && this.world.zoneMap[link.parentZoneId]) {
+        const surfSeat = this.ensureSurfaceSeatForDef(this.world.zoneMap[link.parentZoneId]);
+        if (surfSeat) {
+          anchorWorld = vec(surfSeat.originPx.x + link.localPos.x, surfSeat.originPx.y + link.localPos.y);
+        }
+      } else {
+        const upPlane = this.getOrCreatePlane(link.parentZ);
+        const upSeat = upPlane.atlas.seats.get(link.parentZoneId);
+        if (upSeat) {
+          anchorWorld = vec(upSeat.originPx.x + link.localPos.x, upSeat.originPx.y + link.localPos.y);
+        }
+      }
+    }
+    this.seatAndMountLayeredRegion(def, parentId, anchorWorld, false, true);
+    return true;
+  }
+
+  private finalizeSubterraneanMount(def: ZoneDef, seat: RegionSeatRect, parentZoneId: string): void {
+    if (this.activeZ >= 0) return;
+    if (def.underSpan && this.activeZ === -1) {
+      this.carveUnderpassGalleries(def, seat, parentZoneId);
+    }
+    this.discoverSubterraneanLayerFrontier(this.activeZ);
+    this.carveMountedSubterraneanSeams(this.currentPlane, def.id);
+    // Also register deeper mouths inside this newly mounted cavern onto `activeZ - 1`!
+    this.discoverSubterraneanLayerFrontier(this.activeZ - 1);
+  }
+
+  private isLinkableSubterraneanCavern(zoneId: string, def: ZoneDef): boolean {
+    if (def.special || def.boundless || def.objective.kind === 'safe' || objectiveSeals(def.objective)) {
+      return false;
+    }
+    const prov = this.layeredProvenance.get(zoneId);
+    if (prov) {
+      const link = prov.linksByParent.get(prov.primaryParentId) ?? prov.linksByParent.values().next().value;
+      if (link) {
+        if (link.kind === 'pit_entrance' || UPWARD_SIDEZONE_KINDS.has(link.kind)) return false;
+        const sz = sidezoneOf(link.kind);
+        if (sz && (sz.indoorsOnly || sz.when || sz.sealedBy || sz.traversal || sz.levelWith === 'character')) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private discoverSubterraneanLayerFrontier(targetZ: number): void {
+    if (targetZ >= 0 || targetZ < -6) return;
+    const parentZ = targetZ + 1;
+    const parentPlane = this.planes.get(parentZ);
+    if (!parentPlane) return;
+    const mouths = this.activeZ === parentZ
+      ? this.world.getSeamlessCaveEntrances()
+      : (parentPlane.liveStash?.caveEntrances ?? []);
+    if (!mouths.length && (!this.planes.has(targetZ) || this.planes.get(targetZ)!.atlas.seats.size < 2)) {
+      return;
+    }
+    const hero = this.world.player.pos;
+    const maxR2 = 3800 * 3800;
+    const targetPlane = this.getOrCreatePlane(targetZ);
+    let addedSeat = false;
+    for (let i = 0; i < mouths.length; i++) {
+      const cm = mouths[i];
+      const dx = cm.pos.x - hero.x, dy = cm.pos.y - hero.y;
+      if (dx * dx + dy * dy > maxR2) continue;
+      if (UPWARD_SIDEZONE_KINDS.has(cm.kind)) continue;
+      const sz = sidezoneOf(cm.kind);
+      if (!sz || (sz.spanMouth && !cm.underSpan)) continue;
+      const parentId = this.itemRegion.get(cm)
+        ?? parentPlane.walk.ownerAt(cm.pos.x, cm.pos.y)
+        ?? (this.activeZ === parentZ ? this.world.zone.id : '');
+      if (!parentId) continue;
+      const parentDef = this.world.zoneMap[parentId] ?? this.world.caveMap[parentId];
+      const parentSeat = parentPlane.atlas.seats.get(parentId);
+      if (!parentDef || !parentSeat) continue;
+      const localPos = vec(cm.pos.x - parentSeat.originPx.x, cm.pos.y - parentSeat.originPx.y);
+      const destId = this.world.sidezoneIdFor(parentDef.id, cm.kind, cm.seed, cm.underSpan);
+      const dest = this.world.caveMap[destId] ?? withSeededRandom(((cm.seed ^ 0xca7e5eed) >>> 0), () =>
+        this.world.mintSidezoneForSeamless(cm, parentDef, localPos, sz));
+      if (!dest || !this.canMountLayeredZone(dest, sz)) continue;
+      this.registerLayeredParentLink(dest.id, targetZ, {
+        parentZoneId: parentDef.id,
+        parentZ,
+        localPos,
+        kind: cm.kind,
+        seed: cm.seed,
+        ...(cm.underSpan ? { underSpan: cm.underSpan } : {}),
+        ...(cm.mouthTier ? { tier: cm.mouthTier } : {}),
+      });
+      if (!targetPlane.atlas.seats.has(dest.id)) {
+        this.resolveLayeredSeatOnPlane(targetPlane, dest, parentDef.id, cm.pos, false);
+        addedSeat = true;
+      }
+    }
+    if (addedSeat || targetPlane.subterraneanAdj.size === 0) {
+      this.syncSubterraneanSeamsOnPlane(targetPlane);
+    }
+  }
+
+  private syncSubterraneanSeamsOnPlane(plane: SeamlessPlaneState): void {
+    if (plane.z >= 0) return;
+    const eligible: { id: string; def: ZoneDef; seat: RegionSeatRect; cx: number; cy: number }[] = [];
+    for (const seat of plane.atlas.seatList) {
+      const def = this.world.caveMap[seat.zoneId];
+      if (!def || !this.isLinkableSubterraneanCavern(seat.zoneId, def)) continue;
+      eligible.push({
+        id: seat.zoneId,
+        def,
+        seat,
+        cx: seat.originPx.x + seat.w * 0.5,
+        cy: seat.originPx.y + seat.h * 0.5,
+      });
+    }
+    if (eligible.length < 2) return;
+
+    const pairs: { aIdx: number; bIdx: number; gap: number; cDist2: number }[] = [];
+    for (let i = 0; i < eligible.length; i++) {
+      const a = eligible[i];
+      const ax0 = a.seat.originPx.x, ay0 = a.seat.originPx.y;
+      const ax1 = ax0 + a.seat.w, ay1 = ay0 + a.seat.h;
+      for (let j = i + 1; j < eligible.length; j++) {
+        const b = eligible[j];
+        const bx0 = b.seat.originPx.x, by0 = b.seat.originPx.y;
+        const bx1 = bx0 + b.seat.w, by1 = by0 + b.seat.h;
+        const gx = ax1 < bx0 ? bx0 - ax1 : bx1 < ax0 ? ax0 - bx1 : 0;
+        const gy = ay1 < by0 ? by0 - ay1 : by1 < ay0 ? ay0 - by1 : 0;
+        const gap = Math.hypot(gx, gy);
+        if (gap > 2400) continue;
+        const cdx = b.cx - a.cx, cdy = b.cy - a.cy;
+        const cDist2 = cdx * cdx + cdy * cdy;
+        // Gabriel-graph filter: skip direct chord if an intermediate cavern sits inside the diameter circle.
+        let witnessedMid = false;
+        for (let k = 0; k < eligible.length; k++) {
+          if (k === i || k === j) continue;
+          const c = eligible[k];
+          const dAC2 = (c.cx - a.cx) * (c.cx - a.cx) + (c.cy - a.cy) * (c.cy - a.cy);
+          const dBC2 = (c.cx - b.cx) * (c.cx - b.cx) + (c.cy - b.cy) * (c.cy - b.cy);
+          if (dAC2 + dBC2 < cDist2 * 0.90) {
+            witnessedMid = true;
+            break;
+          }
+        }
+        if (!witnessedMid) {
+          pairs.push({ aIdx: i, bIdx: j, gap, cDist2 });
+        }
+      }
+    }
+    pairs.sort((p, q) => p.gap - q.gap || p.cDist2 - q.cDist2);
+
+    const degree = new Map<string, number>();
+    for (const [id, set] of plane.subterraneanAdj) degree.set(id, set.size);
+
+    for (let pi = 0; pi < pairs.length; pi++) {
+      const a = eligible[pairs[pi].aIdx];
+      const b = eligible[pairs[pi].bIdx];
+      if (plane.subterraneanAdj.get(a.id)?.has(b.id)) continue;
+      const degA = degree.get(a.id) ?? 0;
+      const degB = degree.get(b.id) ?? 0;
+      if (degA >= 3 || degB >= 3) continue;
+      const seam = plane.atlas.ensureSubterraneanSeam(a.def, a.seat, b.def, b.seat);
+      if (seam.corridorBlocked) continue;
+      let setA = plane.subterraneanAdj.get(a.id);
+      if (!setA) { setA = new Set(); plane.subterraneanAdj.set(a.id, setA); }
+      setA.add(b.id);
+      let setB = plane.subterraneanAdj.get(b.id);
+      if (!setB) { setB = new Set(); plane.subterraneanAdj.set(b.id, setB); }
+      setB.add(a.id);
+      degree.set(a.id, degA + 1);
+      degree.set(b.id, degB + 1);
+    }
+  }
+
+  private findSubterraneanInteriorFloor(
+    walk: TiledWalkField,
+    rt: MountedRegionRuntime,
+    mouthWorld: Vec2,
+  ): Vec2 {
+    const s = rt.seat;
+    const ix0 = s.originPx.x + 90;
+    const iy0 = s.originPx.y + 90;
+    const ix1 = Math.max(ix0, s.originPx.x + s.w - 90);
+    const iy1 = Math.max(iy0, s.originPx.y + s.h - 90);
+    const inUnopenedSecret = (wx: number, wy: number): boolean => {
+      for (let i = 0; i < rt.zoneHollows.length; i++) {
+        const h = rt.zoneHollows[i];
+        if (rt.openedHollows.has(h.id)) continue;
+        const r = h.rect;
+        if (wx >= r.x - 45 && wx <= r.x + r.w + 45 && wy >= r.y - 45 && wy <= r.y + r.h + 45) return true;
+      }
+      for (let i = 0; i < rt.zoneAnnexSpecs.length; i++) {
+        const an = rt.zoneAnnexSpecs[i];
+        if (rt.annexOpen.has(an.piece)) continue;
+        if (an.carve?.length) {
+          for (let ci = 0; ci < an.carve.length; ci++) {
+            const r = an.carve[ci];
+            if (wx >= r.x - 45 && wx <= r.x + r.w + 45 && wy >= r.y - 45 && wy <= r.y + r.h + 45) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const cx = clamp(mouthWorld.x, ix0, ix1);
+    const cy = clamp(mouthWorld.y, iy0, iy1);
+    if (walk.isWalkable(cx, cy) && walk.ownerAt(cx, cy) === rt.zoneId && !inUnopenedSecret(cx, cy)) {
+      return vec(cx, cy);
+    }
+    const maxR = Math.max(s.w, s.h);
+    for (let r = 60; r <= maxR; r += 60) {
+      let best: Vec2 | null = null;
+      let bestD2 = Infinity;
+      for (let off = -r; off <= r; off += 60) {
+        const cands: [number, number][] = [
+          [cx + off, cy - r],
+          [cx + off, cy + r],
+          [cx - r, cy + off],
+          [cx + r, cy + off],
+        ];
+        for (let ci = 0; ci < 4; ci++) {
+          const px = cands[ci][0], py = cands[ci][1];
+          if (px < ix0 || px > ix1 || py < iy0 || py > iy1) continue;
+          if (!walk.isWalkable(px, py) || walk.ownerAt(px, py) !== rt.zoneId) continue;
+          if (inUnopenedSecret(px, py)) continue;
+          const dx = px - mouthWorld.x, dy = py - mouthWorld.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; best = vec(px, py); }
+        }
+      }
+      if (best) return best;
+    }
+    return vec(s.originPx.x + s.w * 0.5, s.originPx.y + s.h * 0.5);
+  }
+
+  private carveUnwalkableWallShell(
+    walk: TiledWalkField,
+    pts: readonly Vec2[],
+    halfW: number,
+    aId: string,
+    bId: string,
+  ): void {
+    if (pts.length < 2) return;
+    let totalLen = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      totalLen += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    }
+    const halfArc = totalLen * 0.5;
+    let accum = 0;
+    const cell = DEFAULT_CELL;
+    for (let si = 0; si < pts.length - 1; si++) {
+      const p0 = pts[si], p1 = pts[si + 1];
+      const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const steps = Math.max(1, Math.ceil(segLen / (cell * 0.75)));
+      for (let st = 0; st <= steps; st++) {
+        const t = st / steps;
+        const wx = p0.x + (p1.x - p0.x) * t;
+        const wy = p0.y + (p1.y - p0.y) * t;
+        const owner = accum + segLen * t <= halfArc ? aId : bId;
+        const x0 = Math.floor((wx - halfW) / cell) * cell;
+        const x1 = Math.ceil((wx + halfW) / cell) * cell;
+        const y0 = Math.floor((wy - halfW) / cell) * cell;
+        const y1 = Math.ceil((wy + halfW) / cell) * cell;
+        for (let cy = y0; cy <= y1; cy += cell) {
+          for (let cx = x0; cx <= x1; cx += cell) {
+            const dx = cx + cell * 0.5 - wx;
+            const dy = cy + cell * 0.5 - wy;
+            if (dx * dx + dy * dy > halfW * halfW) continue;
+            if (!walk.isWalkable(cx + cell * 0.5, cy + cell * 0.5)) {
+              walk.fillRegion(cx, cy, cx + cell - 1, cy + cell - 1, 'wall', false, owner, true);
+            }
+          }
+        }
+      }
+      accum += segLen;
+    }
+  }
+
+  private carveMountedSubterraneanSeams(plane: SeamlessPlaneState, zoneId: string): void {
+    if (plane.z >= 0) return;
+    const seams = plane.atlas.seamsFor(zoneId);
+    if (!seams.length) return;
+    const doodads = plane === this.currentPlane ? this.world.doodads : (plane.liveStash?.doodads ?? []);
+    let carvedAny = false;
+    for (let si = 0; si < seams.length; si++) {
+      const seam = seams[si];
+      if (seam.corridorBlocked || plane.carvedSeamKeys.has(seam.key)) continue;
+      const rtA = plane.mounted.get(seam.aId);
+      const rtB = plane.mounted.get(seam.bId);
+      if (!rtA || !rtB) continue;
+      const anchorA = this.findSubterraneanInteriorFloor(plane.walk, rtA, seam.mouthA);
+      const anchorB = this.findSubterraneanInteriorFloor(plane.walk, rtB, seam.mouthB);
+      const pts: Vec2[] = [anchorA, ...seam.waypoints, anchorB];
+      plane.walk.beginDirtyBatch();
+      try {
+        this.carveUnwalkableWallShell(plane.walk, pts, 144, seam.aId, seam.bId);
+        plane.walk.carvePolyline(pts, 90, 'ground', seam.aId, seam.bId, true);
+        plane.walk.fillRegion(anchorA.x - 75, anchorA.y - 75, anchorA.x + 75, anchorA.y + 75, 'ground', true, seam.aId, true);
+        plane.walk.fillRegion(anchorB.x - 75, anchorB.y - 75, anchorB.x + 75, anchorB.y + 75, 'ground', true, seam.bId, true);
+      } finally {
+        plane.walk.endDirtyBatch();
+      }
+      if (doodads.length > 0) {
+        const clearHalf = 64;
+        compactInPlace(doodads, d => {
+          if (d.keep || d.door || d.anchor || d.hollow || d.annex || d.well
+            || d.curioNetId || d.curioCoverId || d.curioStrikeId
+            || (d.tier ?? 0) > 0 || sidezoneOf(d.kind)) return true;
+          const px = d.pos.x, py = d.pos.y;
+          const lim = clearHalf + d.radius * 0.5;
+          const lim2 = lim * lim;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const vx = p1.x - p0.x, vy = p1.y - p0.y;
+            const l2 = vx * vx + vy * vy || 1;
+            const u = clamp(((px - p0.x) * vx + (py - p0.y) * vy) / l2, 0, 1);
+            const dx = px - (p0.x + vx * u), dy = py - (p0.y + vy * u);
+            if (dx * dx + dy * dy < lim2) {
+              d.gone = true;
+              return false;
+            }
+          }
+          return true;
+        });
+      }
+      plane.carvedSeamKeys.add(seam.key);
+      carvedAny = true;
+    }
+    if (carvedAny) {
+      this.mountedTopologyRev++;
+      if (plane === this.currentPlane) {
+        this.world.markDoodadsChanged();
+      } else if (plane.liveStash) {
+        plane.liveStash.derived.doodadsRev++;
+      }
+    }
+  }
+
+  private isObjectiveProtectedFromBackgroundKill(a: Actor, rt: MountedRegionRuntime | undefined): boolean {
+    if (a.rarity === 'crowned') return true;
+    if (a.tag === 'bounty_mark' || a.tag === 'ley_siphon' || a.tag === 'titan' || a.tag === 'world_boss') return true;
+    if (a.defId && (MONSTERS[a.defId]?.spawner || MONSTERS[a.defId]?.boss)) return true;
+    if (rt && rt.huntBeast === a) return true;
+    if (rt?.def.objective.kind === 'boss' && a.defId === rt.def.objective.id) return true;
+    return false;
+  }
+
+  private canActorPursueAcrossVerticalLink(
+    a: Actor,
+    fromPlane: SeamlessPlaneState,
+    linkFromPos: Vec2,
+    toDef: ZoneDef | undefined,
+  ): boolean {
+    if (!toDef || toDef.objective.kind === 'safe') return false;
+    if (a.dead || a.team !== 'enemy' || a.passive || a.anchoredImmobile || a.partLink) return false;
+    if (a.elitePropOwnerId !== undefined || a.magicPropPackId !== undefined) return false;
+    if (a.sheet.get('moveSpeed') <= 25) return false;
+    const dx = a.pos.x - linkFromPos.x, dy = a.pos.y - linkFromPos.y;
+    if (dx * dx + dy * dy > 380 * 380) return false;
+    const homeRt = a.homeRegionId ? fromPlane.mounted.get(a.homeRegionId) : undefined;
+    if (this.isObjectiveProtectedFromBackgroundKill(a, homeRt)) return false;
+    if (fromPlane.hasMountedLockedGateOrPocket && a.homeRegionId && !fromPlane.partyReachableRegions.has(a.homeRegionId)) {
+      return false;
+    }
+    return true;
+  }
+
+  private armCrossLayerPursuit(
+    fromZ: number,
+    toZ: number,
+    linkFromPos: Vec2,
+    linkToPos: Vec2,
+    toRegionId: string,
+    toTier: number,
+  ): void {
+    const cands = this.lastPursuitCandidates;
+    if (!cands.length || Math.abs(toZ - fromZ) !== 1) {
+      cands.length = 0;
+      return;
+    }
+    const fromPlane = this.planes.get(fromZ);
+    const toDef = this.world.zoneMap[toRegionId] ?? this.world.caveMap[toRegionId];
+    if (!fromPlane || !fromPlane.liveStash || !toDef || toDef.objective.kind === 'safe') {
+      cands.length = 0;
+      return;
+    }
+    const eligible: { a: Actor; d2: number }[] = [];
+    for (let i = 0; i < cands.length; i++) {
+      const a = cands[i];
+      if (!this.canActorPursueAcrossVerticalLink(a, fromPlane, linkFromPos, toDef)) continue;
+      const dx = a.pos.x - linkFromPos.x, dy = a.pos.y - linkFromPos.y;
+      eligible.push({ a, d2: dx * dx + dy * dy });
+    }
+    cands.length = 0;
+    if (!eligible.length) return;
+    eligible.sort((p, q) => p.d2 - q.d2);
+    const limit = Math.min(5, eligible.length);
+    for (let i = 0; i < limit; i++) {
+      const actor = eligible[i].a;
+      actor.aggroed = true;
+      // Replace any older ticket on the same actor:
+      for (let ti = this.layerPursuitTickets.length - 1; ti >= 0; ti--) {
+        if (this.layerPursuitTickets[ti].actor === actor) {
+          this.layerPursuitTickets.splice(ti, 1);
+        }
+      }
+      this.layerPursuitTickets.push({
+        actor,
+        fromZ,
+        toZ,
+        linkFromPos: vec(linkFromPos.x, linkFromPos.y),
+        linkToPos: vec(linkToPos.x, linkToPos.y),
+        toRegionId,
+        toTier,
+        createdAt: this.world.time,
+        expiresAt: this.world.time + 8.5,
+      });
+    }
+  }
+
+  /** Simulate living caverns & upper storeys strictly within `|z - activeZ| === 1`,
+   *  driving patrols, inter-faction underground skirmishes, subtle subterranean
+   *  earth-tremor occurrences, and cross-Z doorway pursuit while hibernating `|z - activeZ| >= 2`! */
+  private stepAdjacentStrataLivingSim(dt: number): void {
+    if (dt <= 0) return;
+    this.adjSimAccum += dt;
+    const cadence = this.layerPursuitTickets.length > 0 ? 0.10 : 0.20;
+    if (this.adjSimAccum < cadence) return;
+    const stepDt = Math.min(0.35, this.adjSimAccum);
+    this.adjSimAccum = 0;
+
+    // Prune expired or out-of-band pursuit tickets (`|fromZ - activeZ| > 1` or `toZ !== activeZ`):
+    for (let i = this.layerPursuitTickets.length - 1; i >= 0; i--) {
+      const tk = this.layerPursuitTickets[i];
+      if (tk.actor.dead
+        || this.world.time >= tk.expiresAt
+        || tk.toZ !== this.activeZ
+        || Math.abs(tk.fromZ - this.activeZ) !== 1) {
+        this.layerPursuitTickets.splice(i, 1);
+      }
+    }
+
+    // 1. Tick mounted adjacent planes (`activeZ - 1` and `activeZ + 1` ONLY; `|z - activeZ| >= 2` hibernate!):
+    for (const [z, plane] of this.planes) {
+      if (z === this.activeZ) continue;
+      if (Math.abs(z - this.activeZ) !== 1) continue;
+      if (!plane.liveStash) continue;
+      this.tickAdjacentPlaneEcosystem(plane, stepDt);
+    }
+
+    // 2. Tick Stage-2 prewarmed unentered adjacent slices (`|targetZ - activeZ| === 1`) so
+    //    unvisited caves directly below your boots already patrol & skirmish before entry!
+    for (const job of this.prewarmedLayered.values()) {
+      if (job.stage < 2 || !job.slice) continue;
+      if (Math.abs(job.targetZ - this.activeZ) !== 1) continue;
+      if (this.planes.get(job.targetZ)?.mounted.has(job.destId)) continue;
+      this.tickPrewarmedSliceEcosystem(job, stepDt);
+    }
+  }
+
+  private findClearLayerArrivalPos(base: Vec2, radius: number, tier: number): Vec2 {
+    if (tier === 0 && this.walk.isWalkable(base.x, base.y)) {
+      let crowded = false;
+      for (let i = 0; i < this.world.actors.length; i++) {
+        const o = this.world.actors[i];
+        if (o.dead) continue;
+        const dx = o.pos.x - base.x, dy = o.pos.y - base.y;
+        const minD = (o.radius + radius) * 0.8;
+        if (dx * dx + dy * dy < minD * minD) { crowded = true; break; }
+      }
+      if (!crowded) return vec(base.x, base.y);
+    }
+    for (let ring = 26; ring <= 84; ring += 28) {
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2 + ring * 0.13;
+        const cx = base.x + Math.cos(ang) * ring;
+        const cy = base.y + Math.sin(ang) * ring;
+        if (tier === 0 && !this.walk.isWalkable(cx, cy)) continue;
+        let blocked = false;
+        for (let i = 0; i < this.world.actors.length; i++) {
+          const o = this.world.actors[i];
+          if (o.dead) continue;
+          const dx = o.pos.x - cx, dy = o.pos.y - cy;
+          const minD = (o.radius + radius) * 0.75;
+          if (dx * dx + dy * dy < minD * minD) { blocked = true; break; }
+        }
+        if (!blocked) return vec(cx, cy);
+      }
+    }
+    return tier >= 1 ? vec(base.x, base.y) : this.walk.snapToWalkable(base);
+  }
+
+  private tickAdjacentPlaneEcosystem(plane: SeamlessPlaneState, stepDt: number): void {
+    const stash = plane.liveStash;
+    if (!stash) return;
+    const actors = stash.actors;
+    if (!actors.length) return;
+    plane.walk.beginFrame();
+    const heroPos = this.world.player.pos;
+    const liveR2 = 2400 * 2400;
+
+    // A. Advance cross-Z doorway pursuers on `plane` -> `this.currentPlane`:
+    if (this.layerPursuitTickets.length > 0) {
+      for (let ti = this.layerPursuitTickets.length - 1; ti >= 0; ti--) {
+        const tk = this.layerPursuitTickets[ti];
+        if (tk.fromZ !== plane.z || tk.toZ !== this.activeZ) continue;
+        const a = tk.actor;
+        const idx = actors.indexOf(a);
+        if (idx < 0 || a.dead) {
+          this.layerPursuitTickets.splice(ti, 1);
+          continue;
+        }
+        const dx = tk.linkFromPos.x - a.pos.x;
+        const dy = tk.linkFromPos.y - a.pos.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= 38) {
+          if (this.world.time - this.lastPursuitTransferAt < 0.28) continue;
+          if (!this.mounted.has(tk.toRegionId) || this.world.zone.objective.kind === 'safe') {
+            this.layerPursuitTickets.splice(ti, 1);
+            continue;
+          }
+          // Transfer pursuer across the vertical threshold onto `activeZ`!
+          actors.splice(idx, 1);
+          this.layerPursuitTickets.splice(ti, 1);
+          if (a.homeRegionId && !this.crossLayerOriginRegionId.has(a)) {
+            this.crossLayerOriginRegionId.set(a, a.homeRegionId);
+          }
+          a.homeRegionId = tk.toRegionId;
+          this.itemRegion.set(a, tk.toRegionId);
+          a.pos = this.findClearLayerArrivalPos(tk.linkToPos, a.radius, tk.toTier);
+          a.tier = tk.toTier;
+          a.seamlessSleep = false;
+          a.aggroed = true;
+          a.aiTargetId = this.world.player.id;
+          a.facing = angleTo(a.pos, heroPos);
+          this.world.actors.push(a);
+          this.world.wakeSeamlessActor(a);
+          this.markRegionDirty(tk.toRegionId);
+          this.lastPursuitTransferAt = this.world.time;
+          continue;
+        }
+        const spd = Math.max(95, a.sheet.get('moveSpeed'));
+        const step = Math.min(d, spd * stepDt);
+        const dir = plane.walk.pathStep(a.pos, tk.linkFromPos) ?? vec(dx / d, dy / d);
+        const nx = a.pos.x + dir.x * step;
+        const ny = a.pos.y + dir.y * step;
+        if (plane.walk.isWalkable(nx, ny)) {
+          a.pos.x = nx;
+          a.pos.y = ny;
+          a.facing = Math.atan2(dir.y, dir.x);
+        } else {
+          const sx = a.pos.x + (dx / d) * step;
+          const sy = a.pos.y + (dy / d) * step;
+          if (plane.walk.isWalkable(sx, sy)) {
+            a.pos.x = sx;
+            a.pos.y = sy;
+            a.facing = Math.atan2(dy, dx);
+          }
+        }
+      }
+    }
+
+    // B. Living background patrols, regeneration, and rival-faction clashes within 2,400px:
+    let hadKilledFodder = false;
+    let nearbyClashDist2 = Infinity;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      if (a.dead || a.passive || a.anchoredImmobile || a.partLink) continue;
+      if (a.elitePropOwnerId !== undefined || a.magicPropPackId !== undefined) continue;
+      const hdx = a.pos.x - heroPos.x, hdy = a.pos.y - heroPos.y;
+      const hd2 = hdx * hdx + hdy * hdy;
+      if (hd2 > liveR2) continue;
+      if (plane.hasMountedLockedGateOrPocket && a.homeRegionId && !plane.partyReachableRegions.has(a.homeRegionId)) {
+        continue;
+      }
+      // Skip actors actively running a doorway pursuit ticket (handled in Pass A):
+      let pursuingLink = false;
+      for (let ti = 0; ti < this.layerPursuitTickets.length; ti++) {
+        if (this.layerPursuitTickets[ti].actor === a) { pursuingLink = true; break; }
+      }
+      if (pursuingLink) continue;
+
+      if (a.aiCooldown > 0) a.aiCooldown = Math.max(0, a.aiCooldown - stepDt);
+      const maxHp = a.maxLife();
+      if (a.life > 0 && a.life < maxHp) {
+        const regen = a.sheet.get('lifeRegen');
+        if (regen > 0) a.life = Math.min(maxHp, a.life + regen * stepDt);
+      }
+
+      const spd = a.sheet.get('moveSpeed');
+      if (spd <= 20 || a.team !== 'enemy') continue;
+
+      // Check for nearby rival-faction adversary on this adjacent stratum:
+      let rival: Actor | null = null;
+      let rivalD2 = 380 * 380;
+      if (a.faction) {
+        for (let j = 0; j < actors.length; j++) {
+          if (j === i) continue;
+          const b = actors[j];
+          if (b.dead || b.passive || b.team !== 'enemy' || !b.faction || b.faction === a.faction) continue;
+          const bdx = b.pos.x - a.pos.x, bdy = b.pos.y - a.pos.y;
+          const bd2 = bdx * bdx + bdy * bdy;
+          if (bd2 >= rivalD2) continue;
+          if (factionStance(a.faction, b.faction) !== 'hostile') continue;
+          rivalD2 = bd2;
+          rival = b;
+        }
+      }
+
+      if (rival) {
+        const rDist = Math.sqrt(rivalD2);
+        if (hd2 < nearbyClashDist2) nearbyClashDist2 = hd2;
+        if (rDist > a.radius + rival.radius + 26) {
+          const step = Math.min(rDist - (a.radius + rival.radius + 18), spd * 0.72 * stepDt);
+          const ux = (rival.pos.x - a.pos.x) / Math.max(1, rDist);
+          const uy = (rival.pos.y - a.pos.y) / Math.max(1, rDist);
+          const nx = a.pos.x + ux * step, ny = a.pos.y + uy * step;
+          if (plane.walk.isWalkable(nx, ny)) {
+            a.pos.x = nx;
+            a.pos.y = ny;
+            a.facing = Math.atan2(uy, ux);
+          }
+        } else if (a.aiCooldown <= 0) {
+          a.aiCooldown = 1.15;
+          a.facing = angleTo(a.pos, rival.pos);
+          const rivalRt = rival.homeRegionId ? plane.mounted.get(rival.homeRegionId) : undefined;
+          const dmg = Math.max(2, (4 + a.level * 1.8) * (a.rarity && a.rarity !== 'normal' ? 1.45 : 1));
+          const floorHp = this.isObjectiveProtectedFromBackgroundKill(rival, rivalRt)
+            ? rival.maxLife() * 0.25
+            : 0;
+          rival.life = Math.max(floorHp, rival.life - dmg);
+          if (rival.homeRegionId && plane.mounted.has(rival.homeRegionId)) {
+            plane.mounted.get(rival.homeRegionId)!.dirty = true;
+          }
+          if (rival.life <= 0 && floorHp <= 0) {
+            rival.dead = true;
+            hadKilledFodder = true;
+            this.creditCrossRegionKill(rival);
+          }
+        }
+        continue;
+      }
+
+      // Natural ambient patrol around home anchor:
+      let home = this.offPlaneHomeAnchors.get(a);
+      if (!home) {
+        home = vec(a.pos.x, a.pos.y);
+        this.offPlaneHomeAnchors.set(a, home);
+      }
+      let phase = this.offPlaneWanderPhase.get(a);
+      if (phase === undefined) {
+        phase = ((a.id * 2654435761) >>> 0) % 628 / 100;
+      }
+      phase += stepDt * (0.45 + (a.id % 5) * 0.08);
+      this.offPlaneWanderPhase.set(a, phase);
+      const goalX = home.x + Math.cos(phase) * 72;
+      const goalY = home.y + Math.sin(phase * 0.83) * 72;
+      const gdx = goalX - a.pos.x, gdy = goalY - a.pos.y;
+      const gd = Math.hypot(gdx, gdy);
+      if (gd > 10) {
+        const step = Math.min(gd, spd * 0.36 * stepDt);
+        const nx = a.pos.x + (gdx / gd) * step;
+        const ny = a.pos.y + (gdy / gd) * step;
+        if (plane.walk.isWalkable(nx, ny)) {
+          a.pos.x = nx;
+          a.pos.y = ny;
+          a.facing = Math.atan2(gdy, gdx);
+        }
+      }
+    }
+
+    if (hadKilledFodder) {
+      compactInPlace(actors, a => !a.dead);
+    }
+
+    // Subtle tactile world occurrence when a clash rumbles on `activeZ - 1` directly below (or `activeZ + 1` above):
+    if (nearbyClashDist2 <= 320 * 320 && this.world.time - this.lastLivingEarthCueAt >= 14) {
+      this.lastLivingEarthCueAt = this.world.time;
+      this.world.shake = Math.max(this.world.shake, 0.42);
+    }
+  }
+
+  private tickPrewarmedSliceEcosystem(job: PrewarmedLayeredSlice, stepDt: number): void {
+    const slice = job.slice;
+    if (!slice || !slice.actors.length) return;
+    const ox = job.seat.originPx.x, oy = job.seat.originPx.y;
+    const heroPos = this.world.player.pos;
+    const liveR2 = 1800 * 1800;
+    for (let i = 0; i < slice.actors.length; i++) {
+      const a = slice.actors[i];
+      if (a.dead || a.passive || a.team !== 'enemy' || a.anchoredImmobile || a.partLink) continue;
+      const dx = a.pos.x - heroPos.x, dy = a.pos.y - heroPos.y;
+      if (dx * dx + dy * dy > liveR2) continue;
+      const spd = a.sheet.get('moveSpeed');
+      if (spd <= 20) continue;
+      let home = this.offPlaneHomeAnchors.get(a);
+      if (!home) {
+        home = vec(a.pos.x, a.pos.y);
+        this.offPlaneHomeAnchors.set(a, home);
+      }
+      let phase = (this.offPlaneWanderPhase.get(a) ?? (((a.id * 2654435761) >>> 0) % 628 / 100)) + stepDt * 0.42;
+      this.offPlaneWanderPhase.set(a, phase);
+      const goalX = home.x + Math.cos(phase) * 64;
+      const goalY = home.y + Math.sin(phase * 0.81) * 64;
+      const gdx = goalX - a.pos.x, gdy = goalY - a.pos.y;
+      const gd = Math.hypot(gdx, gdy);
+      if (gd > 10) {
+        const step = Math.min(gd, spd * 0.34 * stepDt);
+        const nx = a.pos.x + (gdx / gd) * step;
+        const ny = a.pos.y + (gdy / gd) * step;
+        if (slice.walk.isWalkable(nx - ox, ny - oy)) {
+          a.pos.x = nx;
+          a.pos.y = ny;
+          a.facing = Math.atan2(gdy, gdx);
         }
       }
     }

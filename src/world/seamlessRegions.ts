@@ -1119,6 +1119,42 @@ export class SeamlessAtlasLayout {
     }
   }
 
+  /** Register or fetch a natural subterranean rock gallery seam connecting two seated
+   *  caverns on the same `z < 0` Z-stratum, routing around any intervening caverns. */
+  ensureSubterraneanSeam(
+    aDef: ZoneDef,
+    aSeat: RegionSeatRect,
+    bDef: ZoneDef,
+    bSeat: RegionSeatRect,
+  ): SeamCrossing {
+    const pk = pairKey(aDef.id, bDef.id);
+    const existing = this.seams.get(pk);
+    if (existing) {
+      if (!existing.flush && existing.corridorBlocked) {
+        this.resolveSeamCorridorRoute(existing);
+      }
+      return existing;
+    }
+    const seam = this.buildSeam(aDef, aSeat, bDef, bSeat, undefined, false);
+    seam.style = 'chokepoint_pass';
+    seam.archetype = 'canyon_defile';
+    seam.extraGaps.length = 0;
+    seam.locked = false;
+    seam.gateKind = undefined;
+    if (!seam.flush) {
+      this.resolveSeamCorridorRoute(seam);
+    }
+    this.putSeam(pk, seam);
+    for (const other of this.seams.values()) {
+      if (other === seam || other.flush || other.corridorBlocked) continue;
+      if (polylineIntersectsRect(other.waypoints, aSeat.originPx.x, aSeat.originPx.y, aSeat.originPx.x + aSeat.w, aSeat.originPx.y + aSeat.h, 30)
+        || polylineIntersectsRect(other.waypoints, bSeat.originPx.x, bSeat.originPx.y, bSeat.originPx.x + bSeat.w, bSeat.originPx.y + bSeat.h, 30)) {
+        this.resolveSeamCorridorRoute(other);
+      }
+    }
+    return seam;
+  }
+
   private syncAllSeams(
     zoneMap: Record<string, ZoneDef>,
     isLinkLocked: ((from: ZoneDef, e: ZoneExitDef, idx: number) => boolean) | undefined,

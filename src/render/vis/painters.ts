@@ -3817,15 +3817,56 @@ const caveMouth: GroupPainter = (env, group, def) => {
       }
       ctx.globalAlpha = 1;
     }
+    const mouthSeal = env.world?.sidezoneMouthSeal?.(o.kind, o) ?? null;
+    const drawMouthSeal = (): void => {
+      if (mouthSeal === 'hour') {
+        // Shuttered slab across a time-gated mouth (e.g. barrow by day), bearing a crescent mark.
+        ctx.fillStyle = ramp.shadow;
+        ctx.beginPath(); ctx.ellipse(0, r * 0.04, r * 0.78, r * 0.68, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = ramp.base;
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = edgeCol;
+        ctx.lineWidth = Math.max(1.3, r * 0.07);
+        ctx.stroke();
+        const cr = r * 0.26;
+        ctx.fillStyle = withAlpha(glowCol, 0.78);
+        ctx.beginPath();
+        ctx.arc(0, 0, cr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ramp.base;
+        ctx.beginPath();
+        ctx.arc(cr * 0.48, -cr * 0.18, cr * 0.86, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mouthSeal === 'seal') {
+        // Warded lattice across a puzzle-sealed mouth until its stones are answered.
+        const wardAlpha = 0.68 + 0.18 * flick;
+        ctx.strokeStyle = withAlpha(glowCol, wardAlpha);
+        ctx.lineWidth = Math.max(1.5, r * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.66, 0); ctx.lineTo(r * 0.66, 0);
+        ctx.moveTo(0, -r * 0.58); ctx.lineTo(0, r * 0.58);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1.3, r * 0.07);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = withAlpha(glowCol, wardAlpha * 0.85);
+        const dr = r * 0.18;
+        ctx.beginPath();
+        ctx.moveTo(0, -dr); ctx.lineTo(dr, 0); ctx.lineTo(0, dr); ctx.lineTo(-dr, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
     if (p.rockFace) {
       paintRockFaceEntrance(ctx, r, seed, base, edgeCol, throatCol, glowCol, flick, p,
         resolveColorOpt(p.vines?.color, theme));
+      drawMouthSeal();
       if (p.label) env.labelSink?.(o, o.pos, o.pos.x, o.pos.y + r + 14,
         p.label, '#d8d4c8', { font: '11px Verdana' });
       ctx.restore();
       continue;
     }
-    const mouthSeal = env.world?.sidezoneMouthSeal?.(o.kind) ?? null;
     // A broken lip and exposed inner wall give the shaft depth. The near slope
     // stays open so it can also read as a descending passage.
     const mouth = () => {
@@ -3851,44 +3892,7 @@ const caveMouth: GroupPainter = (env, group, def) => {
     lamp.addColorStop(0,withAlpha(glowCol,.24*flick*(mouthSeal ? .28 : 1))); lamp.addColorStop(1,withAlpha(glowCol,0));
     ctx.fillStyle=lamp; ctx.fillRect(-r,-r,r*2,r*2); ctx.restore();
     ctx.lineWidth=Math.max(.6,r*.056); mouth(); ctx.strokeStyle=withAlpha(ramp.shadow,.74); ctx.stroke();
-    if (mouthSeal === 'hour') {
-      // Shuttered slab across a time-gated mouth (e.g. barrow by day), bearing a crescent mark.
-      ctx.fillStyle = ramp.shadow;
-      ctx.beginPath(); ctx.ellipse(0, r * 0.04, r * 0.78, r * 0.68, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ramp.base;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = edgeCol;
-      ctx.lineWidth = Math.max(1.3, r * 0.07);
-      ctx.stroke();
-      const cr = r * 0.26;
-      ctx.fillStyle = withAlpha(glowCol, 0.78);
-      ctx.beginPath();
-      ctx.arc(0, 0, cr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = ramp.base;
-      ctx.beginPath();
-      ctx.arc(cr * 0.48, -cr * 0.18, cr * 0.86, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (mouthSeal === 'seal') {
-      // Warded lattice across a puzzle-sealed mouth until its stones are answered.
-      const wardAlpha = 0.68 + 0.18 * flick;
-      ctx.strokeStyle = withAlpha(glowCol, wardAlpha);
-      ctx.lineWidth = Math.max(1.5, r * 0.09);
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.66, 0); ctx.lineTo(r * 0.66, 0);
-      ctx.moveTo(0, -r * 0.58); ctx.lineTo(0, r * 0.58);
-      ctx.stroke();
-      ctx.lineWidth = Math.max(1.3, r * 0.07);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = withAlpha(glowCol, wardAlpha * 0.85);
-      const dr = r * 0.18;
-      ctx.beginPath();
-      ctx.moveTo(0, -dr); ctx.lineTo(dr, 0); ctx.lineTo(0, dr); ctx.lineTo(-dr, 0);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawMouthSeal();
     // Stalactite fangs hanging into the opening.
     if (p.teeth && hash01(seed, 141) < 0.55) {
       const tc = p.teeth.color ? resolveColor(p.teeth.color, theme) : shade(base, -0.22);

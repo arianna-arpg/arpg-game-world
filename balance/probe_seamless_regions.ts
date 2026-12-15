@@ -3311,6 +3311,266 @@ try {
               atUpperZ && descendedFromUpper && tpArrivedTown && tpReturnedCave && resumedInSeamlessCave,
               `z+1=${atUpperZ}->0=${descendedFromUpper} tpTown=${tpArrivedTown}->cave=${tpReturnedCave} saveResume=${resumedInSeamlessCave}(z=${w23Reload.seamless?.activeZ},d=${Math.round(r23PosDist)},drop=${r23HasDrop},foe17=${r23HasFoe17})`);
           }
+
+          // -----------------------------------------------------------------
+          // R24. Seamless Walk-In/Out Vertical Thresholds, Lateral Subterranean
+          //      Cavern Stitching, Cross-Z Pursuit, & +/-1 Z-Level Living Sim
+          // -----------------------------------------------------------------
+          {
+            const w24 = makeSeamlessWorld(848586);
+            w24.loadZone(START_ZONE);
+            const sc24 = w24.seamless!;
+            sc24.travelOnSurfaceTo(HUB_ZONE);
+            const hubSeat24 = sc24.seatOf(HUB_ZONE)!;
+
+            // Find an unlocked neighbor surface region mounted next to `HUB_ZONE`:
+            let nbId24: string | null = null;
+            for (const seam of sc24.atlas.seamsFor(HUB_ZONE)) {
+              if (seam.locked || seam.corridorBlocked) continue;
+              const cand = seam.aId === HUB_ZONE ? seam.bId : seam.aId;
+              if (cand !== START_ZONE && sc24.mounted.has(cand)) {
+                nbId24 = cand;
+                break;
+              }
+            }
+            const seamAB = nbId24 ? sc24.atlas.seamsFor(HUB_ZONE).find(s =>
+              (s.aId === HUB_ZONE && s.bId === nbId24) || (s.bId === HUB_ZONE && s.aId === nbId24)) : undefined;
+            const mouthASurf = seamAB
+              ? w24.clampPos(vec(
+                (seamAB.aId === HUB_ZONE ? seamAB.mouthA.x : seamAB.mouthB.x) * 0.72 + (hubSeat24.originPx.x + hubSeat24.w * 0.5) * 0.28,
+                (seamAB.aId === HUB_ZONE ? seamAB.mouthA.y : seamAB.mouthB.y) * 0.72 + (hubSeat24.originPx.y + hubSeat24.h * 0.5) * 0.28,
+              ), 24)
+              : w24.clampPos(vec(hubSeat24.originPx.x + hubSeat24.w * 0.5, hubSeat24.originPx.y + hubSeat24.h * 0.5), 24);
+
+            const regAMouth = { pos: vec(mouthASurf.x, mouthASurf.y), seed: 4101, kind: 'cave_entrance' };
+            w24.pushSeamlessPrivateFixtures([regAMouth], [], [], obj => {
+              (sc24 as unknown as { itemRegion: WeakMap<object, string> }).itemRegion.set(obj, HUB_ZONE);
+            });
+
+            // R24.1: Grazing tangentially away at the outer lip must NOT yank mid-fight,
+            //        whereas walking deliberately INTO the throat transitions in-stride (0s dwell)!
+            w24.player.pos = vec(mouthASurf.x + 36, mouthASurf.y);
+            w24.player.vel = vec(150, 0); // moving AWAY from mouth at outer fringe
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+            const noOuterGrazeYank = sc24.activeZ === 0 && !w24.inCave;
+
+            // Now stride directly INTO the cave mouth without stopping idle:
+            w24.player.pos = vec(mouthASurf.x, mouthASurf.y + 14);
+            w24.player.vel = vec(0, -145);
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+            const walkInInstant = sc24.activeZ === -1 && w24.inCave;
+            const caveA1Id = w24.zone.id;
+
+            // Walk directly INTO the cave climb-out stair without stopping idle:
+            const exitUpA = w24.exits.find(e => e.to === HUB_ZONE)!;
+            w24.player.pos = vec(exitUpA.pos.x + 80, exitUpA.pos.y);
+            w24.update(0.04); // clear arrival grace outside exit radius
+            w24.player.pos = vec(exitUpA.pos.x + 12, exitUpA.pos.y);
+            w24.player.vel = vec(-145, 0);
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+            const walkOutInstant = sc24.activeZ === 0 && !w24.inCave && w24.zone.id === HUB_ZONE;
+
+            check('R24.1 Seamless vertical thresholds transition in-stride with zero dwell while rejecting outer-fringe tangential grazes',
+              noOuterGrazeYank && walkInInstant && walkOutInstant,
+              `noGraze=${noOuterGrazeYank} walkIn=${walkInInstant} walkOut=${walkOutInstant}`);
+
+            // R24.2: Lateral subterranean cavern stitching beneath surface region borders + non-LIFO climb-out!
+            let lateralGalleryReachable = false;
+            let nonLifoEmergedOnNeighbor = false;
+            let lateralSaveResumed = false;
+            if (nbId24 && seamAB) {
+              const nbSeat24 = sc24.seatOf(nbId24)!;
+              const mouthBSurf = w24.clampPos(vec(
+                (seamAB.aId === nbId24 ? seamAB.mouthA.x : seamAB.mouthB.x) * 0.72 + (nbSeat24.originPx.x + nbSeat24.w * 0.5) * 0.28,
+                (seamAB.aId === nbId24 ? seamAB.mouthA.y : seamAB.mouthB.y) * 0.72 + (nbSeat24.originPx.y + nbSeat24.h * 0.5) * 0.28,
+              ), 24);
+              const regBMouth = { pos: vec(mouthBSurf.x, mouthBSurf.y), seed: 4102, kind: 'cave_entrance' };
+              w24.pushSeamlessPrivateFixtures([regBMouth], [], [], obj => {
+                (sc24 as unknown as { itemRegion: WeakMap<object, string> }).itemRegion.set(obj, nbId24!);
+              });
+              const caveB1Id = w24.sidezoneIdFor(nbId24, 'cave_entrance', 4102);
+
+              // Clear arrival grace, then stride back into RegA's cave mouth onto `z = -1`:
+              w24.player.pos = vec(mouthASurf.x + 120, mouthASurf.y);
+              w24.update(0.04);
+              w24.player.pos = vec(mouthASurf.x, mouthASurf.y + 12);
+              w24.player.vel = vec(0, -145);
+              w24.localSeat.lastActedAt = w24.time;
+              w24.update(0.04);
+
+              // Stream approached subterranean neighbors on `z = -1`:
+              for (let f = 0; f < 16 && !sc24.mounted.has(caveB1Id); f++) {
+                const seatB = sc24.atlas.seats.get(caveB1Id);
+                if (seatB) {
+                  const towardB = vec(
+                    w24.player.pos.x * 0.5 + (seatB.originPx.x + seatB.w * 0.5) * 0.5,
+                    w24.player.pos.y * 0.5 + (seatB.originPx.y + seatB.h * 0.5) * 0.5,
+                  );
+                  if (sc24.walk.isWalkable(towardB.x, towardB.y)) w24.player.pos = towardB;
+                }
+                w24.update(0.05);
+              }
+              if (!sc24.mounted.has(caveB1Id) && sc24.atlas.seats.has(caveB1Id)) {
+                (sc24 as unknown as { mountRegion(id: string, from?: string): void }).mountRegion(caveB1Id, caveA1Id);
+              }
+
+              const rtB1 = sc24.mounted.get(caveB1Id);
+              const subSeam = sc24.atlas.seamsFor(caveA1Id).find(s => s.aId === caveB1Id || s.bId === caveB1Id);
+              if (rtB1 && subSeam && !subSeam.corridorBlocked) {
+                const startA = sc24.walk.snapToWalkable(w24.player.pos);
+                const destB = sc24.walk.snapToWalkable(vec(rtB1.seat.originPx.x + rtB1.seat.w * 0.5, rtB1.seat.originPx.y + rtB1.seat.h * 0.5));
+                lateralGalleryReachable = sc24.walk.reachable(startA, destB);
+
+                // Cross laterally underground into `caveB1Id` (beneath `nbId24`!):
+                w24.player.pos = vec(destB.x, destB.y);
+                stepWorld(w24, 0.25);
+                const crossedLaterally = w24.zone.id === caveB1Id && w24.caveReturn?.zoneId === nbId24;
+
+                // Save & reload inside laterally-reached `caveB1Id`:
+                const wsLat = JSON.parse(JSON.stringify(w24.serializeWorldState()));
+                const w24Reload = makeSeamlessWorld(848586);
+                const okAdopt = w24Reload.adoptWorldState(wsLat);
+                w24Reload.resumeSpawn('exact', wsLat.player);
+                lateralSaveResumed = okAdopt
+                  && w24Reload.seamlessSurfaceActive
+                  && w24Reload.seamless!.activeZ === -1
+                  && w24Reload.zone.id === caveB1Id;
+
+                // Walk up `caveB1Id`'s exit and emerge onto `nbId24` (`z = 0`) despite entering from `HUB_ZONE`!
+                const exitUpB = w24.exits.find(e => e.to === nbId24);
+                if (crossedLaterally && exitUpB) {
+                  w24.player.pos = vec(exitUpB.pos.x + 10, exitUpB.pos.y);
+                  w24.player.vel = vec(-140, 0);
+                  w24.localSeat.lastActedAt = w24.time;
+                  w24.update(0.04);
+                  nonLifoEmergedOnNeighbor = sc24.activeZ === 0 && !w24.inCave && w24.zone.id === nbId24;
+                }
+              }
+            }
+            check('R24.2 Subterranean caverns stitch lateral walkable galleries across surface borders, re-root non-LIFO provenance for saves, and emerge onto neighbor surface regions',
+              lateralGalleryReachable && lateralSaveResumed && nonLifoEmergedOnNeighbor,
+              `galleryReachable=${lateralGalleryReachable} latSave=${lateralSaveResumed} emergedNb=${nonLifoEmergedOnNeighbor}`);
+
+            // R24.3: Cross-Z enemy doorway pursuit (`z=0 -> z=-1`) + cross-layer home-region cull credit!
+            sc24.travelOnSurfaceTo(HUB_ZONE);
+            w24.player.pos = vec(mouthASurf.x + 120, mouthASurf.y);
+            w24.update(0.05);
+
+            const hubRt24 = sc24.mounted.get(HUB_ZONE)!;
+            hubRt24.objectiveDone = false;
+            hubRt24.cull = { need: 10, kills: 2 };
+            w24.completedObjectives.delete(HUB_ZONE);
+
+            const pursuer = w24.createMonster('zombie', Math.max(1, w24.zone.level), 'enemy');
+            pursuer.pos = sc24.walk.snapToWalkable(vec(mouthASurf.x + 95, mouthASurf.y));
+            pursuer.homeRegionId = HUB_ZONE;
+            pursuer.fromZoneGen = true;
+            pursuer.aggroed = true;
+            pursuer.aiTargetId = w24.player.id;
+            w24.actors.push(pursuer);
+
+            const crownedBoss = w24.createMonster('zombie', Math.max(1, w24.zone.level), 'enemy');
+            crownedBoss.pos = sc24.walk.snapToWalkable(vec(mouthASurf.x + 85, mouthASurf.y + 30));
+            crownedBoss.rarity = 'crowned';
+            crownedBoss.homeRegionId = HUB_ZONE;
+            crownedBoss.aggroed = true;
+            crownedBoss.aiTargetId = w24.player.id;
+            w24.actors.push(crownedBoss);
+            sc24.syncUntaggedEntities(true);
+
+            // Walk into `RegA` cave (`z = 0 -> z = -1`):
+            w24.player.pos = vec(mouthASurf.x, mouthASurf.y + 12);
+            w24.player.vel = vec(0, -145);
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+
+            // Step `z = -1` while `plane(0)` (`|0 - (-1)| === 1`) drives `pursuer` through the mouth:
+            for (let t = 0; t < 24 && !w24.actors.includes(pursuer); t++) {
+              w24.update(0.1);
+            }
+            const pursuerCrossedToCave = sc24.activeZ === -1
+              && w24.actors.includes(pursuer)
+              && !w24.actors.includes(crownedBoss);
+            const killsBefore = sc24.surfacePlane().mounted.get(HUB_ZONE)?.cull?.kills ?? 0;
+            if (pursuerCrossedToCave) {
+              pursuer.dead = true;
+              sc24.creditCrossRegionKill(pursuer);
+            }
+            const killsAfter = sc24.surfacePlane().mounted.get(HUB_ZONE)?.cull?.kills ?? 0;
+            const creditedSurfaceHome = killsAfter === killsBefore + 1;
+
+            check('R24.3 Aggroed regular enemies pursue across vertical cave thresholds (z=0 -> z=-1) while excluding crowned/bosses and preserving cross-layer home cull credit',
+              pursuerCrossedToCave && creditedSurfaceHome,
+              `crossed=${pursuerCrossedToCave} kills=${killsBefore}->${killsAfter}`);
+
+            // R24.4: Bounded `+/- 1` Z-level living simulation (`|z - activeZ| <= 1` active vs `|z - activeZ| >= 2` hibernated)!
+            const deepMouthPos = w24.clampPos(vec(w24.player.pos.x + 90, w24.player.pos.y + 70), 22);
+            const deepMouth = { pos: vec(deepMouthPos.x, deepMouthPos.y), seed: 4203, kind: 'crevice_shaft' };
+            w24.pushSeamlessPrivateFixtures([deepMouth], [], [], obj => {
+              (sc24 as unknown as { itemRegion: WeakMap<object, string> }).itemRegion.set(obj, w24.zone.id);
+            });
+
+            // Plant a fresh mobile patrol actor on `z = -1` right before descending to `z = -2`:
+            const z1Patrol = w24.createMonster('zombie', Math.max(1, w24.zone.level), 'enemy');
+            z1Patrol.pos = sc24.walk.snapToWalkable(vec(deepMouthPos.x - 120, deepMouthPos.y));
+            z1Patrol.homeRegionId = w24.zone.id;
+            w24.actors.push(z1Patrol);
+            sc24.syncUntaggedEntities(true);
+
+            // Also ensure a mobile actor exists on `plane(0)` within 1,200px horizontally:
+            const z0Actors = sc24.surfacePlane().liveStash?.actors ?? [];
+            let z0Watcher = z0Actors.find(a => !a.dead && a.team === 'enemy' && !a.passive && a.sheet.get('moveSpeed') > 30 && dist(a.pos, deepMouthPos) < 1200);
+            if (!z0Watcher) {
+              z0Watcher = w24.createMonster('zombie', 2, 'enemy');
+              z0Watcher.pos = sc24.surfacePlane().walk.snapToWalkable(vec(mouthASurf.x + 120, mouthASurf.y + 60));
+              z0Watcher.homeRegionId = HUB_ZONE;
+              z0Actors.push(z0Watcher);
+            }
+
+            // Stride down `crevice_shaft` onto `activeZ = -2`:
+            w24.player.pos = vec(deepMouthPos.x, deepMouthPos.y + 12);
+            w24.player.vel = vec(0, -145);
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+            const onZMinus2 = sc24.activeZ === -2;
+
+            const z0PosBefore = vec(z0Watcher.pos.x, z0Watcher.pos.y);
+            const z1PosBefore = vec(z1Patrol.pos.x, z1Patrol.pos.y);
+
+            // Step 1.8s while on `activeZ = -2`: `z = -1` (`|-1 - (-2)| = 1`) must live; `z = 0` (`|0 - (-2)| = 2`) must hibernate!
+            for (let t = 0; t < 18; t++) w24.update(0.1);
+            const z1MovedWhileAtMinus2 = dist(z1Patrol.pos, z1PosBefore) > 1.5;
+            const z0HibernatedWhileAtMinus2 = dist(z0Watcher.pos, z0PosBefore) === 0;
+
+            // Now climb one rung back to `activeZ = -1` and plant a mobile patrol on `z = -2` first:
+            const z2Patrol = w24.createMonster('zombie', Math.max(1, w24.zone.level), 'enemy');
+            z2Patrol.pos = sc24.walk.snapToWalkable(vec(w24.player.pos.x + 95, w24.player.pos.y));
+            z2Patrol.homeRegionId = w24.zone.id;
+            w24.actors.push(z2Patrol);
+            sc24.syncUntaggedEntities(true);
+
+            const exitToZMinus1 = w24.exits[0]!;
+            w24.player.pos = vec(exitToZMinus1.pos.x + 80, exitToZMinus1.pos.y);
+            w24.update(0.04);
+            w24.player.pos = vec(exitToZMinus1.pos.x + 10, exitToZMinus1.pos.y);
+            w24.player.vel = vec(-145, 0);
+            w24.localSeat.lastActedAt = w24.time;
+            w24.update(0.04);
+            const backOnZMinus1 = sc24.activeZ === -1;
+
+            const z0PosAtMinus1 = vec(z0Watcher.pos.x, z0Watcher.pos.y);
+            const z2PosAtMinus1 = vec(z2Patrol.pos.x, z2Patrol.pos.y);
+            for (let t = 0; t < 18; t++) w24.update(0.1);
+            const z0LivesFromMinus1 = dist(z0Watcher.pos, z0PosAtMinus1) > 1.5;
+            const z2LivesFromMinus1 = dist(z2Patrol.pos, z2PosAtMinus1) > 1.5;
+
+            check('R24.4 Adjacent Z-strata (|z - activeZ| === 1) actively simulate living patrols while strata >= 2 levels away strictly hibernate',
+              onZMinus2 && z1MovedWhileAtMinus2 && z0HibernatedWhileAtMinus2 && backOnZMinus1 && z0LivesFromMinus1 && z2LivesFromMinus1,
+              `atZ-2=${onZMinus2} z-1Moved=${z1MovedWhileAtMinus2} z0Hibernated=${z0HibernatedWhileAtMinus2} atZ-1=${backOnZMinus1} z0Lives=${z0LivesFromMinus1} z-2Lives=${z2LivesFromMinus1}`);
+          }
         }
       }
     }
