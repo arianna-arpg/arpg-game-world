@@ -46,6 +46,7 @@ import { VENT_GASP } from './exhaustionCues';
 export { WIND_PUFF } from './exhaustionCues';
 import type { BondLinkStyle } from '../engine/pack';
 import type { WatchSpec } from '../engine/watch';
+import type { RoutineId } from '../engine/aiRoutines';
 import type { PlySpec } from '../engine/plies';
 import type { ReserveSpec } from '../engine/reserves';
 import type { RootedSpec } from '../engine/rooted';
@@ -57,6 +58,11 @@ import type { PortraitTune } from '../render/vis/portrait';
 import type { SpeechStyle } from '../render/vis/speech';
 import type { PackTableEntry } from './zones';
 import type { EssenceSpillSpec } from './essences';
+import {
+  BLOODLUST_CREST_TELLS, CRUSADE_PHALANX_SQUAD, GNOLL_BLOOD_FRENZY_RULES,
+  GNOLL_BLOODLUST_DRIVE, GOBLIN_MOB_SURGE_RULE, PRODDER_BOND,
+  UNDEAD_SOLDIERY_SQUAD, UNDEAD_THRALL_SQUAD,
+} from './factionDoctrines';
 
 // The Legion's own tier band, shared by its elite defs and roster rows —
 // retune ONE envelope and the whole muster shifts (the named-band pattern;
@@ -1156,6 +1162,8 @@ export interface MonsterDef {
    *  The counterplay is the CLOCK: fight it in its off-hours. Edge-
    *  triggered at one world chokepoint, never re-folded per frame. */
   nocturne?: { phases: ('dawn' | 'day' | 'dusk' | 'night')[]; mods: Modifier[] };
+  /** CIRCADIAN ROUTINE (engine/aiRoutines.ts): daily sleep/wake/basking/watch habit. */
+  routine?: RoutineId;
   /** GROUND-WORN MODS — the conditional-mod family's THIRD axis, and the
    *  one it was missing. Bond asks WHO IS NEAR, nocturne asks WHAT HOUR
    *  IT IS; `rooted` asks WHERE THIS BODY STANDS. `mods` are worn while it
@@ -2205,7 +2213,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   zombie: {
     id: 'zombie', name: 'Shambling Zombie',
-    color: '#6a8858', shape: 'circle', radius: 14, look: 'zombie',
+    color: '#6a8858', shape: 'circle', radius: 14, breathes: false, look: 'zombie',
     turnSpeed: 2.6,
     base: { life: 36, moveSpeed: 95, accuracy: 60, mana: 0 },
     mods: [mod('chaosRes', 'flat', 0.3)],
@@ -2220,7 +2228,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // slow circles around a zombie and it will simply lose the thread.
     brain: {
       type: 'basic',
-      perception: { arcDeg: 110, rearMul: 0.2, attentionSpan: [4, 7], alertMul: 0.15 },
+      perception: { arcDeg: 110, rearMul: 0.55, attentionSpan: [4, 7], alertMul: 0.15 },
       // And slow to REACT (BehaviorSpec.reaction): a long dead-eyed beat
       // between noticing you and remembering what teeth are for.
       behavior: { reaction: [0.6, 1.3], castArc: 0.6 },
@@ -2230,6 +2238,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // burn uncaring — no ground is priced. The fall veto still holds
       // (mindless is not suicidal; only 'lemming' walks off the rim).
       move: { pathing: 'none', hazards: 'heedless' },
+      squad: UNDEAD_THRALL_SQUAD,
     },
   },
 
@@ -2262,7 +2271,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   zombie_crawler: {
     id: 'zombie_crawler', name: 'Crawling Zombie',
-    color: '#71824e', shape: 'circle', radius: 12, look: 'zombie_crawler',
+    color: '#71824e', shape: 'circle', radius: 12, breathes: false, look: 'zombie_crawler',
     turnSpeed: 1.8,
     base: { life: 26, moveSpeed: 68, accuracy: 60, mana: 0 },
     mods: [mod('chaosRes', 'flat', 0.3)],
@@ -2272,13 +2281,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     detection: 0.5, // it drags itself by smell more than sight
     brain: {
       type: 'basic',
-      perception: { arcDeg: 100, rearMul: 0.2, attentionSpan: [3, 6], alertMul: 0.15 },
+      perception: { arcDeg: 100, rearMul: 0.6, attentionSpan: [3, 6], alertMul: 0.15 },
       // Slower to remember violence than even the walking dead.
       behavior: { reaction: [0.9, 1.6], castArc: 0.7 },
       // Mindless feet: it drags itself straight at you (pathing 'none'),
       // through whatever ground is in the way (heedless — the dead don't
       // price pain; the fall veto still holds).
       move: { pathing: 'none', hazards: 'heedless' },
+      squad: UNDEAD_THRALL_SQUAD,
     },
   },
 
@@ -2292,9 +2302,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 9,
     faction: 'undead',
     detection: 0.85,
-    // Dead men idle like dead men (SquadSpec.idle 'mixed'): a stable split —
-    // half stand vacant where they stopped, half drift aimlessly.
-    brain: { type: 'basic', squad: { idle: { style: 'mixed' } },
+    // Dead men idle like dead men (SquadSpec.idle 'mixed'), hold a drilled
+    // battle-line under a binder, and lapse into a brief daze when their binder falls.
+    brain: { type: 'basic', squad: UNDEAD_SOLDIERY_SQUAD,
       behavior: { castArc: 0.7 } },
   },
 
@@ -2335,7 +2345,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // tomorrow (parts ARE monster defs: one entry, both uses).
   war_banner_mast: {
     id: 'war_banner_mast', name: 'War Banner',
-    color: '#a83a3a', shape: 'circle', radius: 9, look: 'device_war_banner',
+    color: '#a83a3a', shape: 'circle', radius: 9, material: 'wood', look: 'device_war_banner',
     noNemesis: true,
     base: { life: 60, moveSpeed: 0, mana: 120, manaRegen: 8, poise: 40 },
     remains: false, // organic dress, but an OBJECT — no corpse
@@ -2365,7 +2375,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // entity-creator composable tomorrow (parts ARE monster defs).
   soul_cistern: {
     id: 'soul_cistern', name: 'Soul Cistern',
-    color: '#8ad0c8', shape: 'circle', radius: 8, look: 'device_soul_cistern',
+    color: '#8ad0c8', shape: 'circle', radius: 8, material: 'stone', look: 'device_soul_cistern',
     noNemesis: true,
     base: { life: 55, moveSpeed: 0, poise: 30 },
     remains: false, // organic dress, but an OBJECT — no corpse
@@ -2627,7 +2637,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['shamans_call', 'venom_bolt'],
     xp: 20,
     faction: 'undead',
-    brain: { type: 'caster' },
+    wardPriority: 2,
+    brain: { type: 'commander', skillUse: { supportRange: 560 } },
   },
 
   // (Broodclutch's hatchlings reuse the bestiary's existing `broodling` —
@@ -2683,6 +2694,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     ],
     brain: {
       type: 'basic',
+      squad: UNDEAD_SOLDIERY_SQUAD,
       perception: { arcDeg: 120, rearMul: 0.25, alertShout: 380, memory: 5 },
       // An undead sentry follows its firing drill; it does not duel in circles.
       behavior: { reaction: [0.4, 0.7], recovery: [0.25, 0.4] },
@@ -2748,7 +2760,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  post is its heap: chase over, it walks back and settles dark again. */
   gorged_ghoul: {
     id: 'gorged_ghoul', name: 'Gorged Ghoul',
-    color: '#9aa47e', shape: 'circle', radius: 16, look: 'gorged_ghoul',
+    color: '#9aa47e', shape: 'circle', radius: 16, breathes: false, look: 'gorged_ghoul',
     base: { life: 150, moveSpeed: 125, accuracy: 100, mana: 20, manaRegen: 2 },
     // THE RETCH: the fat body's verb. It cannot chase, so it makes the
     // ground in front of it not worth standing on.
@@ -3658,7 +3670,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['shield_up', 'heavy_strike', 'cleave'],
     xp: 35,
     faction: 'undead',
-    brain: { type: 'basic', behavior: { castArc: 0.65, recovery: [0.35, 0.55] } },
+    brain: { type: 'protector', squad: UNDEAD_SOLDIERY_SQUAD, behavior: { castArc: 0.65, recovery: [0.35, 0.55] } },
   },
 
   cindermaw_toolthief: {
@@ -3746,7 +3758,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The bulk of the tide: cheap, numerous fodder that comes in a relentless swarm.
   deadwake_gravewretch: {
     id: 'deadwake_gravewretch', name: 'Gravewretch',
-    color: '#7c8a6a', shape: 'circle', radius: 11, look: 'zombie',
+    color: '#7c8a6a', shape: 'circle', radius: 11, breathes: false, look: 'zombie',
     base: { life: 22, moveSpeed: 120, accuracy: 70, mana: 40, manaRegen: 3 },
     mods: [mod('chaosRes', 'flat', 0.4)],
     skills: ['claw', 'grasping_chasm'],
@@ -3766,7 +3778,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // detonations, offerings and raisings don't get. Kill it hungry.
   charnel_ghoul: {
     id: 'charnel_ghoul', name: 'Charnel Ghoul',
-    color: '#8a9060', shape: 'star', radius: 12, look: 'ghoul',
+    color: '#8a9060', shape: 'star', radius: 12, breathes: false, look: 'ghoul',
     base: { life: 52, moveSpeed: 150, accuracy: 90, evasion: 35, mana: 40, manaRegen: 5 },
     mods: [mod('chaosRes', 'flat', 0.3)],
     skills: ['claw', 'gorge_carrion'],
@@ -3779,7 +3791,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   deadwake_ghoul: {
     id: 'deadwake_ghoul', name: 'Ravenous Ghoul',
-    color: '#9a7a5a', shape: 'star', radius: 13, look: 'ghoul',
+    color: '#9a7a5a', shape: 'star', radius: 13, breathes: false, look: 'ghoul',
     base: { life: 44, moveSpeed: 185, accuracy: 95, evasion: 40, mana: 45, manaRegen: 6 },
     mods: [mod('chaosRes', 'flat', 0.3)],
     skills: ['claw', 'frenzy'],
@@ -3793,7 +3805,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // A bloated carrier that BURSTS on death — each casualty still bites the line.
   deadwake_plague_bearer: {
     id: 'deadwake_plague_bearer', name: 'Plague Bearer',
-    color: '#8aa04a', shape: 'hexagon', radius: 17, look: 'plague_bearer',
+    color: '#8aa04a', shape: 'hexagon', radius: 17, breathes: false, look: 'plague_bearer',
     base: { life: 78, moveSpeed: 80, accuracy: 80, armor: 10, mana: 70, manaRegen: 5 },
     mods: [mod('chaosRes', 'flat', 0.7)],
     skills: ['claw', 'venom_bolt'],
@@ -3801,7 +3813,15 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // Coalesces into a roiling plague-mote before the chaos rupture.
     deathBurst: { impactFx: 'mechanic:releaseRot', mode: 'implode', damageFrac: 0.55, damageType: 'chaos', coalesce: 0.85 },
     faction: 'undead',
+    turnSpeed: 2.3,
     detection: 0.7,
+    brain: {
+      type: 'basic',
+      perception: { arcDeg: 105, rearMul: 0.55, attentionSpan: [5, 8], alertMul: 0.25 },
+      behavior: { reaction: [0.5, 1.0], castArc: 0.65 },
+      move: { pathing: 'none', hazards: 'heedless' },
+      squad: UNDEAD_THRALL_SQUAD,
+    },
   },
 
   // An armored wall that grinds the push down — a shield-bearing revenant.
@@ -3812,7 +3832,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     mods: [mod('blockChance', 'flat', 0.18), mod('coldRes', 'flat', 0.3)],
     skills: ['shield_up', 'heavy_strike', 'riposte'],
     xp: 30,
-    brain: { type: 'juggernaut' },
+    brain: { type: 'protector', squad: UNDEAD_SOLDIERY_SQUAD },
     faction: 'undead',
     detection: 0.8,
   },
@@ -3825,6 +3845,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     mods: [mod('chaosRes', 'flat', 0.4), mod('minionDamage', 'increased', 0.2)],
     skills: ['bone_arrow', 'raise_dead'],
     xp: 24,
+    wardPriority: 2,
     brain: { type: 'strafer' },
     faction: 'undead',
     detection: 1.1,
@@ -4240,12 +4261,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
   bandit_cutthroat: {
     id: 'bandit_cutthroat', name: 'Cutthroat',
     color: '#9a7a44', shape: 'trapezoid', radius: 12, look: 'bandit',
+    routine: 'camp_shift',
     base: { life: 46, moveSpeed: 168, accuracy: 104, mana: 20, manaRegen: 2, insight: 35 },
     mods: [mod('life', 'more', 0.5)],
     skills: ['claw', 'execution'],
     xp: 15, faction: 'bandit',
+    looter: { kinds: ['gear', 'essence'], reach: 38 },
     brain: {
-      type: 'basic', move: { style: 'direct' },
+      type: 'basic',
+      move: { style: 'lurk', commitRange: 210, unseenArc: 1.65 },
+      target: { prefer: 'lowestLife' },
       behavior: { encircle: { front: 1 }, reaction: [0.2, 0.4] },
       // Read a committed cast, take a short flank, then resume attacking.
       // The knife is holstered during the maneuver; it is not a free dodge.
@@ -4259,6 +4284,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   bandit_bruiser: {
     id: 'bandit_bruiser', name: 'Bandit Bruiser',
     color: '#7e6038', shape: 'octagon', radius: 17, look: 'bandit_bruiser',
+    routine: 'camp_shift',
     base: { life: 96, moveSpeed: 112, accuracy: 100, armor: 32, mana: 40, manaRegen: 4, poise: 40 },
     mods: [mod('life', 'more', 0.5)],
     // Swig: the pocket brew — the enemy's side of the flask rule (a REFLEX
@@ -4276,16 +4302,25 @@ export const MONSTERS: Record<string, MonsterDef> = {
   bandit_fusilier: {
     id: 'bandit_fusilier', name: 'Bandit Fusilier',
     color: '#b09468', shape: 'trapezoid', radius: 13, look: 'bandit_fusilier',
+    routine: 'camp_shift',
     base: { life: 52, moveSpeed: 128, accuracy: 108, mana: 0 },
     mods: [mod('life', 'more', 0.5)],
     skills: ['bolt_repeater'],
     xp: 20, faction: 'bandit',
-    brain: { type: 'strafer' }, // holds range, works the drum dry, racks
+    wardPriority: 1,
+    brain: {
+      type: 'strafer',
+      rules: [{
+        when: { minLevel: 6 },
+        use: { move: { style: 'crossfire', flankStep: 95, relocateFor: [0.6, 0.9], fireFor: [1.8, 2.6] } },
+      }],
+    }, // fans to a crossfire lane, works the drum dry, racks
     detection: 1.1,
   },
   bandit_grenadier: {
     id: 'bandit_grenadier', name: 'Bandit Grenadier',
     color: '#c07848', shape: 'octagon', radius: 15, look: 'bandit_grenadier',
+    routine: 'camp_shift',
     base: { life: 68, moveSpeed: 118, accuracy: 100, armor: 20, mana: 0 },
     mods: [mod('life', 'more', 0.5)],
     skills: ['grenado'],
@@ -4300,6 +4335,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     mods: [mod('life', 'more', 0.5)],
     skills: ['arquebus'],
     xp: 28, faction: 'bandit',
+    wardPriority: 1,
     brain: {
       type: 'caster',
       behavior: { reaction: [0.35, 0.6] },
@@ -4323,7 +4359,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     mods: [mod('life', 'more', 0.5)],
     skills: ['marching_bulwark', 'bastion_thrust', 'challenging_shout', 'cleave'],
     xp: 30, faction: 'bandit', adorn: 'horns',
-    brain: { type: 'juggernaut' },
+    brain: { type: 'protector', squad: { formation: 'line', spacing: 40 } },
     detection: 0.85,
   },
   // The GUARDED-CASTING demo in the wild: she raises a rune-lit ward and
@@ -4353,7 +4389,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     mods: [mod('life', 'more', 0.5)],
     skills: ['iai_strike', 'thousand_cuts'],
     xp: 30, faction: 'bandit',
-    brain: { type: 'skirmish', withdraw: 1.1, skillUse: { finesse: { chance: 0.7 } } },
+    brain: { type: 'skirmish', withdraw: 0.75, target: { prefer: 'lowestLife' }, skillUse: { finesse: { chance: 0.7 } } },
     detection: 1.1,
   },
   // --- THE CADENCED KIN: the measured school, and THE COMBO GRAMMAR's
@@ -4492,6 +4528,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['firebolt'],
     grants: [{ atLevel: 1, support: 'chambered_casting', on: 'firebolt' }],
     xp: 26, faction: 'bandit',
+    wardPriority: 1,
     brain: { type: 'strafer' },
     detection: 1.15,
   },
@@ -4511,7 +4548,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // with a poacher's dart to herd you across both.
     skills: ['caltrops', 'aftershock_snare', 'blowdart'],
     xp: 26, faction: 'bandit',
-    brain: { type: 'skirmish', withdraw: 1.5 },
+    brain: { type: 'skirmish', withdraw: 0.75 },
     detection: 1.1,
   },
   pit_champion: {
@@ -4535,7 +4572,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // grinds at you. Cut the singer and the camp loses its meter.
     skills: ['war_chant', 'dissonance'],
     xp: 26, faction: 'bandit',
-    brain: { type: 'skirmish', withdraw: 1.4 },
+    wardPriority: 2,
+    brain: { type: 'skirmish', withdraw: 0.75 },
     detection: 0.9,
   },
   camp_bannerman: {
@@ -4569,7 +4607,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // fence, let the pack herd you onto it.
     skills: ['skewer', 'pinning_spear'],
     xp: 27, faction: 'gnoll', adorn: 'ears',
-    brain: { type: 'skirmish', withdraw: 1.2 },
+    tells: BLOODLUST_CREST_TELLS,
+    brain: {
+      type: 'skirmish', withdraw: 0.75,
+      squad: { focusLeader: true, onLeaderDeath: 'succeed', formation: 'column', spacing: 42, idle: { style: 'drill' } },
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [...GNOLL_BLOOD_FRENZY_RULES],
+    },
     detection: 1.15,
   },
   abyssal_horologist: {
@@ -4992,35 +5036,28 @@ export const MONSTERS: Record<string, MonsterDef> = {
   goblin_skirmisher: {
     id: 'goblin_skirmisher', name: 'Goblin Skirmisher',
     color: '#7aa83e', shape: 'pentagon', radius: 10, look: 'goblin',
+    routine: 'camp_shift',
     base: { life: 22, moveSpeed: 175, accuracy: 85, evasion: 60, mana: 20, manaRegen: 2 },
     skills: ['claw', 'fan_of_blades'],
     xp: 8,
-    // THE COWARD (MoraleSpec showcase): breaks and routs when badly hurt,
-    // rallies after a breath — but holds firm near a leader (the shaman a
-    // pack promoted). Goblin courage is borrowed courage.
+    looter: { kinds: ['essence'], reach: 36 },
+    // THE COWARD & THE MOB: breaks and routs when badly hurt alone, holds firm
+    // near a leader, and surges ravenously forward when the horde outnumbers prey!
     brain: {
-      type: 'skirmish', withdraw: 1.2,
+      type: 'skirmish', withdraw: 0.7,
       morale: { breakAtLife: 0.35, rallyAfter: 2.5, boldNearLeader: 280 },
-      // FEAR is a METER, not a switch (drives): every wound stings it up,
-      // every squadmate falling in earshot jumps it hard, quiet cools it.
-      // Past the threshold the goblin fights WARY — longer withdrawals,
-      // breaks sooner — the graded band between brave and broken that the
-      // binary morale system can't say. Courage near a leader still holds
-      // the ROUT; fear just makes the skirmishing honest about its nerves.
       drives: { fear: { rise: -0.05, onHurt: 0.12, onAllyDeath: 0.28 } },
-      rules: [{
-        when: { drive: { id: 'fear', above: 0.6 } },
-        use: {
-          move: { style: 'hitAndRun', withdraw: [2.2, 2.8] },
-          morale: { breakAtLife: 0.5, rallyAfter: 2.5, boldNearLeader: 280 },
+      rules: [
+        GOBLIN_MOB_SURGE_RULE,
+        {
+          when: { drive: { id: 'fear', above: 0.6 } },
+          use: {
+            move: { style: 'hitAndRun', withdraw: [0.95, 1.25] },
+            morale: { breakAtLife: 0.5, rallyAfter: 2.5, boldNearLeader: 280 },
+          },
         },
-      }],
-      // Goblin marching order is a RABBLE: a loose amble around whoever
-      // leads, with stragglers who lag and jog to catch up — the exact
-      // opposite of the gnoll drill two ridges over.
-      squad: { idle: { style: 'loose', stragglerChance: 0.45 } },
-      // DIM (BehaviorSpec): a beat of gawping before the first swing, and
-      // sloppy hands ever after — goblin menace is numbers, not craft.
+      ],
+      squad: { onLeaderDeath: 'scatter', idle: { style: 'loose', stragglerChance: 0.45 } },
       behavior: { reaction: [0.35, 0.8], aimJitter: 0.16 },
     },
     faction: 'goblin',
@@ -5047,6 +5084,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   goblin_brute: {
     id: 'goblin_brute', name: 'Goblin Brute',
     color: '#6a9838', shape: 'hexagon', radius: 17, look: 'goblin_brute',
+    routine: 'camp_shift',
     base: { life: 110, moveSpeed: 110, accuracy: 95, armor: 30, mana: 60, manaRegen: 6 },
     skills: ['heavy_strike', 'sunder'],
     // Its kit EVOLVES with level (the demo of MonsterDef.grants): a veteran's
@@ -5062,7 +5100,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 24,
     // Dim AND heavy: a gawping beat before the first swing, and the cleave
     // waits for the shoulders — goblin muscle, goblin wits.
-    brain: { type: 'basic', behavior: { reaction: [0.4, 0.8], castArc: 0.6 } },
+    brain: {
+      type: 'basic',
+      squad: { onLeaderDeath: 'scatter', idle: { style: 'loose' } },
+      behavior: { reaction: [0.4, 0.8], castArc: 0.6 },
+      rules: [GOBLIN_MOB_SURGE_RULE],
+    },
     faction: 'goblin',
     adorn: 'ears',
   },
@@ -5154,6 +5197,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   gnoll_prowler: {
     id: 'gnoll_prowler', name: 'Gnoll Prowler',
     color: '#b08a48', shape: 'kite', radius: 13, material: 'fur', look: 'gnoll',
+    routine: 'camp_shift',
     base: { life: 38, moveSpeed: 170, accuracy: 95, evasion: 60, mana: 10, manaRegen: 2 },
     skills: ['claw', 'rend'],
     xp: 14,
@@ -5174,53 +5218,46 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // anywhere feeds the people's meter; while it runs high the
       // survivors' nerve thins — cull a warband and the stragglers break
       // easy. Quiet minutes cool it. Meter-driven conduct, no script.
-      rules: [{
-        when: { drive: { id: 'dread', above: 0.5, scope: 'faction' } },
-        use: { morale: { breakAtLife: 0.55, rallyAfter: 3 } },
-      }],
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [
+        {
+          when: { drive: { id: 'dread', above: 0.5, scope: 'faction' } },
+          use: { morale: { breakAtLife: 0.55, rallyAfter: 3 } },
+        },
+        ...GNOLL_BLOOD_FRENZY_RULES,
+      ],
       // UNRULY: the howler's Snarled Orders land on a prowler barely half
       // the time (the obedience dial — the drill line is for show).
       obedience: 0.55,
     },
     faction: 'gnoll',
     adorn: 'ears',
-    // THE PACK LAYER (engine/pack.ts): the prowler is where all three social
-    // reads meet, which is why it is the warband's teaching body.
-    //  · the MATRON'S rope, drawn — kill her and the whole line softens;
-    //  · the WARDED lift, so a prowler in her favor reads buffed even when
-    //    the share law has culled its own line;
-    //  · the CRAVEN COLLAPSE riding the faction DREAD rule above — that
-    //    meter has driven gnoll nerve since it was written and has never
-    //    been visible on a single body. Cull a warband and you can now WATCH
-    //    the survivors sag; press the sagging ones and they break. Nerve
-    //    reads 1 until the dread rule actually installs a morale spec, so
-    //    the tell is silent exactly while the pack has nothing to fear.
     bond: MATRON_BOND,
-    tells: [...WARDED_LIFT, ...CRAVEN_COLLAPSE],
+    tells: [...WARDED_LIFT, ...CRAVEN_COLLAPSE, ...BLOODLUST_CREST_TELLS],
   },
 
   gnoll_butcher: {
     id: 'gnoll_butcher', name: 'Gnoll Butcher',
     color: '#a87838', shape: 'trapezoid', radius: 15, material: 'fur', look: 'gnoll_butcher',
+    routine: 'camp_shift',
     base: { life: 75, moveSpeed: 150, accuracy: 100, armor: 15, mana: 40, manaRegen: 5, poise: 35 },
     // Veterans carry grog (swig: the reflex pocket brew) — a butcher who
     // drinks through his own cleave wind-up is the drill line's medic.
     skills: ['cleave', 'claw', 'swig'],
     xp: 22,
-    // Butchers AVENGE a fallen leader instead of mourning it — and march
-    // the drill line with the prowlers. Veterans: they heed the howler's
-    // orders more often than the rank-and-file.
+    // Butchers are the Enforcer rung: when the Matron or Howler falls, ONE
+    // surviving Butcher/Enforcer claims Alpha Succession (`onLeaderDeath: 'succeed'`).
     brain: {
       type: 'flanker',
-      squad: { focusLeader: true, onLeaderDeath: 'frenzy', formation: 'column', spacing: 42, idle: { style: 'drill' } },
+      squad: { focusLeader: true, onLeaderDeath: 'succeed', formation: 'column', spacing: 42, idle: { style: 'drill' } },
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [...GNOLL_BLOOD_FRENZY_RULES],
       obedience: 0.7,
     },
     faction: 'gnoll',
     adorn: 'ears',
-    // The veterans stand in the matron's favor too — and being veterans,
-    // they never sag: no collapse rows, because a butcher does not break.
     bond: MATRON_BOND,
-    tells: WARDED_LIFT,
+    tells: [...WARDED_LIFT, ...BLOODLUST_CREST_TELLS],
   },
 
   gnoll_longshot: {
@@ -5304,6 +5341,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   meadow_hare: {
     id: 'meadow_hare', name: 'Meadow Hare',
     color: '#c8b494', shape: 'oval', radius: 7, look: 'hare',
+    routine: 'diurnal_grazer',
     base: { life: 8, moveSpeed: 215, evasion: 80, mana: 0 },
     mods: [mod('detectability', 'more', -0.7)],
     skills: [],
@@ -5333,6 +5371,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   plains_wolf: {
     id: 'plains_wolf', name: 'Plains Wolf',
     color: '#9a9088', shape: 'kite', radius: 12, look: 'wolf_coursing',
+    routine: 'crepuscular_hunter',
     base: { life: 34, moveSpeed: 188, accuracy: 95, evasion: 40, mana: 0 },
     skills: ['claw'],
     xp: 12,
@@ -5562,7 +5601,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // teleport verb, both on rule clocks. Undead roster.
   gloam: {
     id: 'gloam', name: 'Gloam',
-    color: '#cfe86a', shape: 'star', radius: 10, look: 'wraith',
+    color: '#cfe86a', shape: 'star', radius: 10, material: 'ethereal', look: 'wraith',
     base: { life: 26, moveSpeed: 150, evasion: 90, mana: 140, manaRegen: 12 },
     mods: [mod('lightningRes', 'flat', 0.6), mod('chaosRes', 'flat', 0.3)],
     skills: ['spark'],
@@ -5595,7 +5634,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // work — and it smells a kill, quickening on wounded prey.
   oblivion_knight: {
     id: 'oblivion_knight', name: 'Oblivion Knight',
-    color: '#5a4a6a', shape: 'pentagon', radius: 16, look: 'dread_knight',
+    color: '#5a4a6a', shape: 'pentagon', radius: 16, breathes: false, look: 'dread_knight',
     base: { life: 120, moveSpeed: 140, accuracy: 115, armor: 45, mana: 120, manaRegen: 9, poise: 65 },
     mods: [mod('chaosRes', 'flat', 0.5), mod('coldRes', 'flat', 0.3)],
     skills: ['heavy_strike', 'cleave', 'despair'],
@@ -5717,7 +5756,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // grinding fields of frost CRAWL at you instead (creeping_ice's drift).
   glacial_horror: {
     id: 'glacial_horror', name: 'Glacial Horror',
-    color: '#8ac8e8', shape: 'octagon', radius: 18, look: 'glacial_horror',
+    color: '#8ac8e8', shape: 'octagon', radius: 18, material: 'ice', look: 'glacial_horror',
     base: { life: 150, moveSpeed: 55, accuracy: 105, armor: 40, mana: 180, manaRegen: 12 },
     mods: [mod('coldRes', 'flat', 0.75), mod('fireRes', 'flat', -0.3)],
     skills: ['creeping_ice', 'frostbolt'],
@@ -5929,7 +5968,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   ember_elemental: {
     id: 'ember_elemental', name: 'Ember Elemental',
-    color: '#ff9040', shape: 'rhombus', radius: 13, look: 'flame_elemental',
+    color: '#ff9040', shape: 'rhombus', radius: 13, material: 'ember', look: 'flame_elemental',
     base: { life: 48, moveSpeed: 150, mana: 140, manaRegen: 10 },
     mods: [mod('fireRes', 'flat', 0.75), mod('coldRes', 'flat', -0.3)],
     skills: ['firebolt', 'cinder_swarm'],
@@ -5940,7 +5979,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   gale_elemental: {
     id: 'gale_elemental', name: 'Gale Elemental',
-    color: '#b8e0d8', shape: 'oval', radius: 12, look: 'gale_elemental',
+    color: '#b8e0d8', shape: 'oval', radius: 12, material: 'ethereal', look: 'gale_elemental',
     base: { life: 40, moveSpeed: 195, accuracy: 100, evasion: 90, mana: 100, manaRegen: 9 },
     mods: [mod('lightningRes', 'flat', 0.5)],
     skills: ['thunderclap', 'claw'],
@@ -5966,7 +6005,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   frost_elemental: {
     id: 'frost_elemental', name: 'Frost Elemental',
-    color: '#8ad0e8', shape: 'rhombus', radius: 14, look: 'frost_elemental',
+    color: '#8ad0e8', shape: 'rhombus', radius: 14, material: 'ice', look: 'frost_elemental',
     base: { life: 56, moveSpeed: 115, mana: 160, manaRegen: 10 },
     mods: [mod('coldRes', 'flat', 0.75), mod('fireRes', 'flat', -0.3)],
     skills: ['ice_spear', 'frostbolt'],
@@ -5977,7 +6016,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   stone_sentinel: {
     id: 'stone_sentinel', name: 'Stone Sentinel',
-    color: '#9a988a', shape: 'rectangle', radius: 19, look: 'sentinel',
+    color: '#9a988a', shape: 'rectangle', radius: 19, material: 'stone', look: 'sentinel',
     turnSpeed: 1.7,
     base: { life: 180, moveSpeed: 90, accuracy: 95, armor: 70, mana: 60, manaRegen: 6, poise: 70 },
     mods: [mod('blockChance', 'flat', 0.2)],
@@ -6044,7 +6083,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // Voidrend and Null Lance are the knives it teaches you to carry.
   glassguard_sentinel: {
     id: 'glassguard_sentinel', name: 'Glassguard Sentinel',
-    color: '#a8d8e8', shape: 'rectangle', radius: 18, look: 'sentinel',
+    color: '#a8d8e8', shape: 'rectangle', radius: 18, material: 'crystal', look: 'sentinel',
     base: { life: 70, energyShield: 110, moveSpeed: 95, accuracy: 100, armor: 20, mana: 60, manaRegen: 6 },
     mods: [mod('esRechargeRate', 'increased', 0.5)],
     skills: ['frostbolt', 'heavy_strike'],
@@ -6062,7 +6101,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // a composite part today and an entity-creator composable tomorrow.
   aegis_crystal: {
     id: 'aegis_crystal', name: 'Aegis Crystal',
-    color: '#c8ecf8', shape: 'diamond', radius: 8, look: 'device_aegis_crystal',
+    color: '#c8ecf8', shape: 'diamond', radius: 8, material: 'crystal', look: 'device_aegis_crystal',
     noNemesis: true,
     base: { life: 45, energyShield: 20, moveSpeed: 0, mana: 60, manaRegen: 6 },
     remains: false, // organic dress, but an OBJECT — no corpse
@@ -6074,7 +6113,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // teach the shred lesson cheap.
   lumen_wisp: {
     id: 'lumen_wisp', name: 'Lumen Wisp',
-    color: '#bfe8ff', shape: 'oval', radius: 9, look: 'gale_elemental',
+    color: '#bfe8ff', shape: 'oval', radius: 9, material: 'ethereal', look: 'gale_elemental',
     base: { life: 14, energyShield: 30, moveSpeed: 168, mana: 60, manaRegen: 8 },
     skills: ['spark_bolt'],
     xp: 12, faction: 'elemental',
@@ -6107,6 +6146,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // not a schedule.
     brain: {
       type: 'protector',
+      target: { leash: { radius: 560, heal: true } },
       skillUse: { slack: { shield_up: [0.7, 2.2], cleave: [0.2, 0.9] } },
       behavior: { castArc: 0.6, reaction: [0.3, 0.55], recovery: [0.65, 0.9],
         guardRelease: { windup: 0.55 } },
@@ -6149,6 +6189,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 70, moveSpeed: 120, mana: 160, manaRegen: 11 },
     skills: ['rallying_howl', 'creeping_ice', 'despair'],
     xp: 30,
+    wardPriority: 2,
     // The grove's mind: its ice leads your line of retreat, and it drifts
     // out of wind-ups mid-verse — sylvan cunning at commander tier.
     brain: {
@@ -8036,6 +8077,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 78, moveSpeed: 120, accuracy: 100, armor: 35, mana: 40, manaRegen: 5 },
     mods: [mod('fireRes', 'flat', 0.25)],
     skills: ['heavy_strike', 'phalanx_thrust'], xp: 18, faction: 'crusade',
+    brain: { type: 'protector', squad: CRUSADE_PHALANX_SQUAD, behavior: { castArc: 0.65 } },
   },
   crusade_zealot: {
     id: 'crusade_zealot', name: 'Crusade Zealot',
@@ -8050,6 +8092,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 46, moveSpeed: 130, mana: 100, manaRegen: 8 },
     mods: [mod('fireRes', 'flat', 0.2)],
     skills: ['firebolt'], xp: 17, faction: 'crusade',
+    wardPriority: 1,
     detection: 1.25, brain: { type: 'strafer' },
   },
   crusade_standard_bearer: {
@@ -8058,6 +8101,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 120, moveSpeed: 115, accuracy: 105, armor: 30, mana: 110, manaRegen: 8, poise: 55 },
     mods: [mod('fireRes', 'flat', 0.3)],
     skills: ['rallying_howl', 'war_cry', 'heavy_strike'], xp: 40, faction: 'crusade',
+    wardPriority: 2,
     brain: { type: 'commander' },
   },
   crusade_templar: {
@@ -9312,6 +9356,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   gore_hawk: {
     id: 'gore_hawk', name: 'Gorehawk',
     color: '#8a3230', shape: 'kite', radius: 12, material: 'fur', look: 'bloodwing',
+    routine: 'crepuscular_hunter',
     base: { life: 44, moveSpeed: 195, accuracy: 105, evasion: 70, mana: 15, manaRegen: 3 },
     skills: ['talon_rake', 'take_wing'], xp: 16,
     tag: 'predator', faction: 'beast', tags: ['beast'],
@@ -9806,6 +9851,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   murk_prowler: {
     id: 'murk_prowler', name: 'Murk Prowler',
     color: '#4a4258', shape: 'pentagon', radius: 12, material: 'fur', look: 'murk_prowler',
+    routine: 'nocturnal_stalker',
     base: { life: 70, moveSpeed: 180, accuracy: 120, evasion: 95, mana: 20, manaRegen: 3 },
     mods: [mod('chaosRes', 'flat', 0.3), mod('fireRes', 'flat', -0.15)],
     skills: ['claw', 'gore_rend'], xp: 28, faction: 'gloamborn',
@@ -10248,8 +10294,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // distance — it takes yours away.
     skills: ['claw', 'grave_grasp'], xp: 32,
     faction: 'undead', tags: ['undead'],
+    turnSpeed: 2.0, detection: 0.65,
     colony: { monsterId: 'grave_mite', cap: 7, radius: 55, rate: 0.8 },
-    brain: { type: 'juggernaut' },
+    brain: {
+      type: 'juggernaut',
+      perception: { arcDeg: 100, rearMul: 0.6 },
+      move: { pathing: 'none', hazards: 'heedless' },
+      squad: UNDEAD_THRALL_SQUAD,
+    },
   },
   // THE EMBERLING — a crawling cinder (NOT a flier: wisps float, cinders
   // skitter). Stamp it out underfoot or let the crawl press its burn.
@@ -10768,6 +10820,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   feral_aurochs: {
     id: 'feral_aurochs', name: 'Feral Aurochs',
     color: '#8a6a4a', shape: 'rhombus', radius: 16, material: 'fur', look: 'feral_aurochs',
+    routine: 'diurnal_grazer',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.9, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 110, moveSpeed: 150, accuracy: 95, armor: 20, poise: 70, mana: 25, manaRegen: 4 },
     skills: ['gore_rend'],
     xp: 26,
@@ -10887,6 +10941,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   wool_sheep: {
     id: 'wool_sheep', name: 'Sheep',
     color: '#e6e0d0', shape: 'oval', radius: 11, material: 'fur', look: 'the_bellwether',
+    routine: 'diurnal_grazer',
     base: { life: 22, moveSpeed: 130, mana: 0 },
     mods: [mod('detectability', 'more', -0.3)],
     skills: [],
@@ -10915,6 +10970,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   plow_ox: {
     id: 'plow_ox', name: 'Plow Ox',
     color: '#a8845c', shape: 'rhombus', radius: 16, material: 'fur', look: 'feral_aurochs',
+    routine: 'diurnal_grazer',
     base: { life: 95, moveSpeed: 105, mana: 0 },
     skills: [],
     xp: 4,
@@ -10937,6 +10993,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   dooryard_hen: {
     id: 'dooryard_hen', name: 'Dooryard Hen',
     color: '#c89a6a', shape: 'circle', radius: 6, material: 'fur', look: 'feral_hen',
+    routine: 'diurnal_grazer',
     base: { life: 8, moveSpeed: 175, evasion: 60, mana: 0 },
     mods: [mod('detectability', 'more', -0.4)],
     skills: [],
@@ -10965,6 +11022,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   greylag_goose: {
     id: 'greylag_goose', name: 'Greylag Goose',
     color: '#d8d8cc', shape: 'circle', radius: 8, material: 'fur', look: 'feral_hen',
+    routine: 'diurnal_grazer',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.5, decaySec: 4.0, graceSec: 0.7 },
     base: { life: 14, moveSpeed: 150, evasion: 50, mana: 0 },
     skills: ['claw'],
     xp: 3,
@@ -10992,6 +11051,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   crofter: {
     id: 'crofter', name: 'Crofter',
     color: '#c8a86e', shape: 'circle', radius: 12, look: 'npc_trader',
+    routine: 'camp_shift',
     base: { life: 48, moveSpeed: 122, mana: 0 },
     skills: [],
     xp: 0,
@@ -11004,7 +11064,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'basic',
       move: { style: 'juke', hookEvery: [0.4, 0.8], hookArc: 1.0, freezeChance: 0.1 },
       tempo: { kite: 3.5, windedFor: [1.0, 1.6] },
-      morale: { breakAtLife: 0.999, panicOnAllyDeath: { radius: 300, duration: 3 }, rallyAfter: 5 },
+      morale: { breakAtLife: 0.999, panicOnAllyDeath: { radius: 300, duration: 3 }, rallyAfter: 5, wardTo: { kin: 'freehold', seek: 520 } },
     },
   },
   village_warden: {
@@ -11019,7 +11079,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     drops: 0,
     post: true, // the professional STANDS his watch
     noNemesis: true,
-    brain: { type: 'juggernaut', enrage: 0.5 },
+    brain: { type: 'protector', enrage: 0.5 },
   },
   // THE CROFT WARDEN — the settled belt's LIVING watch post (the watch_post
   // ring tenant's farmland debut: data/watchposts.ts 'croft_watch', seated in
@@ -11092,6 +11152,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sounder_boar: {
     id: 'sounder_boar', name: 'Sounder Boar',
     color: '#6e563e', shape: 'rhombus', radius: 14, material: 'fur', look: 'tusker',
+    routine: 'diurnal_grazer',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.8, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 78, moveSpeed: 155, accuracy: 96, armor: 12, poise: 55, mana: 20, manaRegen: 3 },
     skills: ['gore_rend'],
     xp: 20,
@@ -11151,7 +11213,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     detection: 1.2,
     looter: { kinds: ['gear', 'essence'], reach: 40 }, // it works the crowd — and the floor
     brain: {
-      type: 'skirmish', withdraw: 1.25,
+      type: 'skirmish', withdraw: 0.75,
+      target: { prefer: 'lowestLife' },
       move: { style: 'skitter', dart: [0.25, 0.5], pause: [0.08, 0.2] },
       behavior: { dodge: { chance: 0.45, reaction: [0.12, 0.3], exit: 'lateral' } },
     },
@@ -11679,6 +11742,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   dire_wolf: {
     id: 'dire_wolf', name: 'Dire Wolf',
     color: '#6a5a4a', shape: 'rhombus', radius: 15, material: 'fur', look: 'dire_wolf',
+    routine: 'crepuscular_hunter',
     base: { life: 85, moveSpeed: 190, accuracy: 110, evasion: 45, mana: 25, manaRegen: 4 },
     skills: ['gore_rend'], xp: 22, tag: 'predator', faction: 'beast', tags: ['beast'],
     detection: 1.6,
@@ -11696,6 +11760,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   moon_howler: {
     id: 'moon_howler', name: 'Moon Howler',
     color: '#9a8a78', shape: 'rhombus', radius: 14, material: 'fur', look: 'moon_howler',
+    routine: 'nocturnal_stalker',
     base: { life: 70, moveSpeed: 180, accuracy: 105, mana: 100, manaRegen: 8 },
     skills: ['rallying_howl', 'claw'], xp: 26, tag: 'predator', faction: 'beast', tags: ['beast'],
     detection: 1.5,
@@ -12534,6 +12599,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   squirrel: {
     id: 'squirrel', name: 'Squirrel',
     color: '#a8704a', shape: 'oval', radius: 6, material: 'fur', look: 'squirrel',
+    routine: 'diurnal_grazer',
     base: { life: 6, moveSpeed: 220, evasion: 85, mana: 0 },
     mods: [mod('detectability', 'more', -0.7)],
     skills: [], xp: 1, tag: 'critter', faction: 'beast', tags: ['beast'],
@@ -12551,6 +12617,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sand_scorpion: {
     id: 'sand_scorpion', name: 'Sand Scorpion',
     color: '#c8a86a', shape: 'oval', radius: 8, material: 'chitin', look: 'sand_scorpion',
+    routine: 'ectotherm_basker',
     base: { life: 14, moveSpeed: 135, evasion: 55, armor: 20, mana: 0 },
     // NAME-DEMAND, at critter scale: the sting is WEAKER than the claw and
     // the poison is the whole verb.
@@ -13371,6 +13438,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   basilisk: {
     id: 'basilisk', name: 'Basilisk',
     color: '#9a948a', shape: 'triangle', radius: 13, material: 'stone', look: 'basilisk',
+    routine: 'ectotherm_basker',
     base: { life: 70, moveSpeed: 122, accuracy: 108, armor: 10, evasion: 55, poise: 0, mana: 60, manaRegen: 6 },
     mods: [mod('lightningRes', 'flat', 0.4), mod('coldRes', 'flat', -0.25)],
     skills: ['petrifying_gaze', 'talon_rake'], xp: 30,
@@ -13449,6 +13517,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sarsen_ram: {
     id: 'sarsen_ram', name: 'Sarsen Ram',
     color: '#8f8874', shape: 'hexagon', radius: 22, material: 'stone', look: 'sarsen_ram',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 2.0, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 190, moveSpeed: 96, accuracy: 102, armor: 45, poise: 50, evasion: 0, mana: 30, manaRegen: 3 },
     mods: [
       mod('lightningRes', 'flat', 0.4), mod('coldRes', 'flat', -0.25),
@@ -13621,7 +13690,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['bone_arrow'], xp: 26, faction: 'gnoll', adorn: 'ears',
     detection: 1.2,
     brain: {
-      type: 'skirmish', withdraw: 1.6,
+      type: 'skirmish', withdraw: 0.8,
+      squad: { focusLeader: true, onLeaderDeath: 'scatter' },
       rules: [{
         when: {}, every: [10, 15], hold: [0.4, 0.6],
         actions: [{ do: 'summon', monster: 'jaw_snare', count: 1, ring: 70, lifespan: 45 }],
@@ -15732,6 +15802,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   marsh_adder: {
     id: 'marsh_adder', name: 'Marsh Adder',
     color: '#6a9a4a', shape: 'circle', radius: 9, material: 'scale', look: 'marsh_adder',
+    routine: 'ectotherm_basker',
     base: { life: 26, moveSpeed: 190, accuracy: 100, evasion: 50, mana: 0 },
     mods: [mod('ailmentResist', 'flat', 0.75, ['chaos']), mod('coldRes', 'flat', -0.25)],
     skills: ['fang_strike'], xp: 8,
@@ -16209,7 +16280,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 22,
     faction: 'goblin', adorn: 'ears',
     explodeOnDeath: 0.6,
-    brain: { type: 'skirmish', withdraw: 1.4 },
+    brain: { type: 'skirmish', withdraw: 0.75, squad: { onLeaderDeath: 'scatter' } },
   },
   // Warg cavalry — TRUE cavalry now (the mount fabric): the rider half of a
   // two-body pair. He arrives seated on a warg minted beneath him; kill the
@@ -16272,27 +16343,26 @@ export const MONSTERS: Record<string, MonsterDef> = {
   gnoll_bonepicker: {
     id: 'gnoll_bonepicker', name: 'Gnoll Bonepicker',
     color: '#b89868', shape: 'circle', radius: 11, material: 'fur', look: 'gnoll_bonepicker',
+    routine: 'camp_shift',
     base: { life: 48, moveSpeed: 165, accuracy: 104, evasion: 50, mana: 40, manaRegen: 5 },
     skills: ['hurl_debris'],
     xp: 18,
     faction: 'gnoll', adorn: 'ears',
+    carrion: { radius: 280, rate: 0.07, time: 2.0 },
     // Wounds can cause one brief rout; then this skirmisher resumes throwing.
     // Low nerve and surrounding bodies must not restart endless flight.
     brain: {
-      type: 'skirmish', withdraw: 1.5, obedience: 0.5,
+      type: 'skirmish', withdraw: 0.8, obedience: 0.5,
+      squad: { onLeaderDeath: 'scatter' },
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [...GNOLL_BLOOD_FRENZY_RULES],
       morale: {
         breakAtLife: 0.6,
         rallyAfter: 3.5,
-        // Courage is BORROWED: while its own squad leader stands close it
-        // cannot break, and the nerve tell pins bright to say so. Drop the
-        // leader and every bonepicker downstream starts visibly fraying —
-        // one kill, a whole flank's worth of read, no new machinery.
         boldNearLeader: 380,
       },
-      // Wounds trigger one bounded rout. Low nerve otherwise keeps the
-      // ordinary throwing cadence; being outnumbered must not restart flight.
     },
-    tells: CRAVEN_COLLAPSE,
+    tells: [...CRAVEN_COLLAPSE, ...BLOODLUST_CREST_TELLS],
   },
   // The pack burns its dead on ridge-pyres; the keeper carries the habit
   // to war — vents split the ground, firepots arc over the line.
@@ -16333,11 +16403,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['carve', 'deep_carve'],
     xp: 26,
     faction: 'gnoll', adorn: 'ears',
-    brain: { type: 'assassin', withdraw: 1.2 },
-    // The knives keep to the matron's favor too — and the ochre rope back
-    // to her is the one thing that gives a skinner away at range.
+    brain: {
+      type: 'assassin', withdraw: 0.85,
+      squad: { focusLeader: true, onLeaderDeath: 'scatter' },
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [...GNOLL_BLOOD_FRENZY_RULES],
+    },
     bond: MATRON_BOND,
-    tells: WARDED_LIFT,
+    tells: [...WARDED_LIFT, ...BLOODLUST_CREST_TELLS],
   },
 
   // --- THE CHATTEL gone wrong: the worked land's own trouble grows a
@@ -16348,6 +16421,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   bell_ram: {
     id: 'bell_ram', name: 'Bell Ram',
     color: '#c8b890', shape: 'hexagon', radius: 14, material: 'fur', look: 'bell_ram',
+    routine: 'diurnal_grazer',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.8, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 120, moveSpeed: 150, accuracy: 102, poise: 50, mana: 25, manaRegen: 3 },
     skills: ['heavy_strike', 'piledriver'],
     xp: 24,
@@ -17110,7 +17185,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The taper knight: the crown burns; the brand it leaves burns after.
   taper_knight: {
     id: 'taper_knight', name: 'Taper Knight',
-    color: '#d8c088', shape: 'trapezoid', radius: 13, look: 'taper_knight',
+    color: '#d8c088', shape: 'trapezoid', radius: 13, breathes: false, look: 'taper_knight',
     base: { life: 110, moveSpeed: 115, accuracy: 102, armor: 25, poise: 40, mana: 45, manaRegen: 4 },
     mods: [mod('fireRes', 'flat', 0.4)],
     skills: ['cleave', 'solar_brand'],
@@ -17134,7 +17209,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // heavy furniture, walking.
   candelabrum_hulk: {
     id: 'candelabrum_hulk', name: 'Candelabrum Hulk',
-    color: '#c8ac6e', shape: 'hexagon', radius: 19, look: 'candelabrum_hulk',
+    color: '#c8ac6e', shape: 'hexagon', radius: 19, breathes: false, look: 'candelabrum_hulk',
     base: { life: 260, moveSpeed: 78, accuracy: 96, armor: 30, poise: 65, mana: 40, manaRegen: 4 },
     mods: [mod('fireRes', 'flat', 0.5)],
     skills: ['ground_slam', 'heavy_strike'],
@@ -17680,7 +17755,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // brand from the wings.
   vigil_altarpiece: {
     id: 'vigil_altarpiece', name: 'Vigil Altarpiece',
-    color: '#c8ac6e', shape: 'trapezoid', radius: 19, look: 'vigil_altarpiece',
+    color: '#c8ac6e', shape: 'trapezoid', radius: 19, breathes: false, look: 'vigil_altarpiece',
     base: { life: 310, moveSpeed: 74, accuracy: 96, armor: 30, poise: 70, mana: 30, manaRegen: 3 },
     mods: [mod('fireRes', 'flat', 0.5)],
     skills: ['ground_slam'],
@@ -17817,7 +17892,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
     scaling: { life: { incPerLevel: 0.09 } },
     detection: 1.3,
     aggro: { fixation: 1.2, fury: 1.5, waver: 0.6 },
-    brain: { type: 'assassin', withdraw: 0.8, enrage: 0.5 },
+    tells: BLOODLUST_CREST_TELLS,
+    brain: {
+      type: 'assassin', withdraw: 0.8, enrage: 0.5,
+      squad: { focusLeader: true, onLeaderDeath: 'succeed' },
+      drives: { bloodlust: GNOLL_BLOODLUST_DRIVE },
+      rules: [...GNOLL_BLOOD_FRENZY_RULES],
+    },
   },
   // The barrow colossus: a hill's worth of the Host walking under one
   // will — the knell it rings is its own funeral, offered to you first.
@@ -18783,6 +18864,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 14,
     faction: 'goblin', tags: ['beast'],
     detection: 1.3,
+    bond: PRODDER_BOND,
+    tells: WARDED_LIFT,
     scaleVariance: [0.85, 1.25], scaleStats: true,
     packSize: [3, 5],
     aggro: { fixation: 1.3, fury: 1.4, waver: 0.5 },
@@ -18921,8 +19004,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: ['claw', 'goad_jab'],
     xp: 20,
     faction: 'goblin', adorn: 'ears',
+    tells: WARDEN_COURT,
     brain: {
-      type: 'skirmish', withdraw: 1.6,
+      type: 'skirmish', withdraw: 0.85,
       rules: [{
         when: {}, every: [12, 16], hold: [0.4, 0.6],
         announce: 'the prodder whistles, and the pen empties!',
@@ -18940,6 +19024,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   warg: {
     id: 'warg', name: 'Warg',
     color: '#6a5e52', shape: 'kite', radius: 14, material: 'fur', look: 'warg',
+    routine: 'crepuscular_hunter',
     base: { life: 90, moveSpeed: 200, accuracy: 106, evasion: 45, mana: 15, manaRegen: 2 },
     skills: ['gore_rend', 'claw'],
     xp: 22,
@@ -18977,6 +19062,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   snow_hare: {
     id: 'snow_hare', name: 'Snow Hare',
     color: '#e8ecf0', shape: 'oval', radius: 7, material: 'fur', look: 'snow_hare',
+    routine: 'diurnal_grazer',
     base: { life: 8, moveSpeed: 220, evasion: 80, mana: 0 },
     mods: [mod('detectability', 'more', -0.7)],
     skills: [],
@@ -18997,6 +19083,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   ptarmigan: {
     id: 'ptarmigan', name: 'Ptarmigan',
     color: '#dce4e8', shape: 'oval', radius: 6, material: 'fur', look: 'ptarmigan',
+    routine: 'diurnal_grazer',
     base: { life: 6, moveSpeed: 230, evasion: 85, mana: 0 },
     mods: [mod('detectability', 'more', -0.8)],
     skills: [],
@@ -19016,6 +19103,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   snow_owl: {
     id: 'snow_owl', name: 'Snow Owl',
     color: '#f0f2f4', shape: 'kite', radius: 9, material: 'fur', look: 'snow_owl',
+    routine: 'nocturnal_stalker',
     base: { life: 22, moveSpeed: 215, accuracy: 108, evasion: 55, mana: 30, manaRegen: 3 },
     skills: ['dash_strike', 'claw'],
     xp: 8, tag: 'predator',
@@ -19036,6 +19124,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   lynx: {
     id: 'lynx', name: 'Lynx',
     color: '#c8b088', shape: 'kite', radius: 11, material: 'fur', look: 'lynx',
+    routine: 'crepuscular_hunter',
     base: { life: 34, moveSpeed: 195, accuracy: 110, evasion: 55, mana: 30, manaRegen: 3 },
     skills: ['crushing_leap', 'claw'],
     xp: 10, tag: 'predator',
@@ -19085,6 +19174,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   roe_deer: {
     id: 'roe_deer', name: 'Roe Deer',
     color: '#b08a62', shape: 'oval', radius: 11, material: 'fur', look: 'roe_deer',
+    routine: 'diurnal_grazer',
     base: { life: 30, moveSpeed: 225, evasion: 70, mana: 0 },
     mods: [mod('detectability', 'more', -0.6)],
     skills: [],
@@ -19105,6 +19195,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   woodgrouse: {
     id: 'woodgrouse', name: 'Woodgrouse',
     color: '#7a5a44', shape: 'oval', radius: 7, material: 'fur', look: 'woodgrouse',
+    routine: 'diurnal_grazer',
     base: { life: 7, moveSpeed: 225, evasion: 80, mana: 0 },
     mods: [mod('detectability', 'more', -0.75)],
     skills: [],
@@ -19123,6 +19214,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   red_fox: {
     id: 'red_fox', name: 'Red Fox',
     color: '#c8622e', shape: 'kite', radius: 10, material: 'fur', look: 'red_fox',
+    routine: 'crepuscular_hunter',
     base: { life: 26, moveSpeed: 205, accuracy: 106, evasion: 60, mana: 15, manaRegen: 2 },
     skills: ['claw'],
     xp: 8, tag: 'predator',
@@ -19149,6 +19241,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   jerboa: {
     id: 'jerboa', name: 'Jerboa',
     color: '#d8b882', shape: 'oval', radius: 5, material: 'fur', look: 'jerboa',
+    routine: 'nocturnal_stalker',
     base: { life: 5, moveSpeed: 235, evasion: 90, mana: 0 },
     mods: [mod('detectability', 'more', -0.7)],
     skills: [],
@@ -19220,6 +19313,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   dust_quail: {
     id: 'dust_quail', name: 'Dust Quail',
     color: '#c0a878', shape: 'oval', radius: 6, material: 'fur', look: 'dust_quail',
+    routine: 'diurnal_grazer',
     base: { life: 6, moveSpeed: 225, evasion: 85, mana: 0 },
     mods: [mod('detectability', 'more', -0.75)],
     skills: [],
@@ -19237,6 +19331,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   horned_viper: {
     id: 'horned_viper', name: 'Horned Viper',
     color: '#b89a5e', shape: 'kite', radius: 8, look: 'horned_viper',
+    routine: 'ectotherm_basker',
     base: { life: 20, moveSpeed: 150, accuracy: 112, evasion: 50, mana: 15, manaRegen: 2 },
     // NAME-DEMAND: the fang IS the animal. Small wound, long consequence.
     skills: ['claw', 'fang_strike'],
@@ -19261,6 +19356,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   tomb_dove: {
     id: 'tomb_dove', name: 'Tomb Dove',
     color: '#d8cfc0', shape: 'oval', radius: 6, material: 'fur', look: 'tomb_dove',
+    routine: 'diurnal_grazer',
     base: { life: 5, moveSpeed: 235, evasion: 90, mana: 0 },
     mods: [mod('detectability', 'more', -0.75)],
     skills: [],
@@ -19283,6 +19379,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   salt_ibex: {
     id: 'salt_ibex', name: 'Salt Ibex',
     color: '#c8bca4', shape: 'oval', radius: 11, material: 'fur', look: 'salt_ibex',
+    routine: 'diurnal_grazer',
     base: { life: 32, moveSpeed: 200, evasion: 60, mana: 0 },
     mods: [mod('detectability', 'more', -0.5)],
     skills: [],
@@ -19323,6 +19420,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   snapping_terrapin: {
     id: 'snapping_terrapin', name: 'Snapping Terrapin',
     color: '#5a6a4a', shape: 'oval', radius: 10, look: 'snapping_terrapin',
+    routine: 'ectotherm_basker',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.9, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 45, moveSpeed: 90, accuracy: 106, armor: 20, poise: 35, mana: 15, manaRegen: 2 },
     skills: ['claw'],
     xp: 9, tag: 'predator',
@@ -19476,6 +19575,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   whistle_marmot: {
     id: 'whistle_marmot', name: 'Whistle Marmot',
     color: '#a89066', shape: 'oval', radius: 8, material: 'fur', look: 'whistle_marmot',
+    routine: 'diurnal_grazer',
     base: { life: 10, moveSpeed: 200, evasion: 75, mana: 0 },
     mods: [mod('detectability', 'more', -0.6)],
     skills: [], xp: 1, tag: 'critter', faction: 'beast', tags: ['beast'],
@@ -19514,6 +19614,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   heath_adder: {
     id: 'heath_adder', name: 'Heath Adder',
     color: '#8a7a56', shape: 'kite', radius: 8, look: 'heath_adder',
+    routine: 'ectotherm_basker',
     base: { life: 18, moveSpeed: 140, accuracy: 110, evasion: 50, mana: 15, manaRegen: 2 },
     skills: ['claw', 'fang_strike'],
     xp: 6, tag: 'predator',
@@ -19935,6 +20036,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   canopy_screecher: {
     id: 'canopy_screecher', name: 'Canopy Screecher',
     color: '#3a9a5e', shape: 'kite', radius: 8, material: 'fur', look: 'canopy_screecher',
+    routine: 'diurnal_grazer',
     base: { life: 9, moveSpeed: 215, evasion: 80, mana: 0 },
     mods: [mod('detectability', 'more', -0.4)],
     skills: [], xp: 1, tag: 'critter', faction: 'beast', tags: ['beast'],
@@ -19975,6 +20077,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   pale_hart: {
     id: 'pale_hart', name: 'Pale Hart',
     color: '#d8d4c8', shape: 'oval', radius: 11, material: 'fur', look: 'pale_hart',
+    routine: 'diurnal_grazer',
     base: { life: 28, moveSpeed: 190, evasion: 65, mana: 0 },
     mods: [mod('detectability', 'more', -0.5)],
     skills: [], xp: 2, tag: 'critter', faction: 'beast', tags: ['beast'],
@@ -21400,6 +21503,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   veld_oryx: {
     id: 'veld_oryx', name: 'Veld Oryx',
     color: '#b8a074', shape: 'oval', radius: 12, material: 'fur', look: 'veld_oryx',
+    routine: 'diurnal_grazer',
     base: { life: 30, moveSpeed: 205, evasion: 65, mana: 0 },
     mods: [mod('detectability', 'more', -0.5)],
     skills: [], xp: 2, tag: 'critter',
@@ -21421,6 +21525,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sun_hyrax: {
     id: 'sun_hyrax', name: 'Sun Hyrax',
     color: '#a08662', shape: 'oval', radius: 8, material: 'fur', look: 'sun_hyrax',
+    routine: 'ectotherm_basker',
     base: { life: 12, moveSpeed: 190, evasion: 70, mana: 0 },
     mods: [mod('detectability', 'more', -0.6)],
     skills: [], xp: 1, tag: 'critter',
@@ -21443,6 +21548,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   dust_pard: {
     id: 'dust_pard', name: 'Dust Pard',
     color: '#c8a25e', shape: 'kite', radius: 13, material: 'fur', look: 'dust_pard',
+    routine: 'crepuscular_hunter',
     base: { life: 85, moveSpeed: 215, accuracy: 112, evasion: 55, mana: 30, manaRegen: 3 },
     skills: ['crushing_leap', 'claw'],
     xp: 30, tag: 'predator',
@@ -21494,6 +21600,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   pan_jackal: {
     id: 'pan_jackal', name: 'Pan Jackal',
     color: '#a88a58', shape: 'kite', radius: 11, material: 'fur', look: 'pan_jackal',
+    routine: 'crepuscular_hunter',
     base: { life: 30, moveSpeed: 195, accuracy: 98, evasion: 50, mana: 10, manaRegen: 2 },
     skills: ['claw', 'rend'],
     xp: 12, tag: 'predator',
@@ -22004,6 +22111,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sod_boar: {
     id: 'sod_boar', name: 'Sod Boar',
     color: '#8a6a4e', shape: 'oval', radius: 13, material: 'fur', look: 'sod_boar',
+    routine: 'diurnal_grazer',
+    watch: { posture: 'territorial', fan: 'hide', riseSec: 1.8, decaySec: 4.5, graceSec: 0.8 },
     base: { life: 55, moveSpeed: 165, accuracy: 98, poise: 40, mana: 20, manaRegen: 3 },
     skills: ['gore_rend'], xp: 9, tag: 'critter', faction: 'beast', tags: ['beast'],
     detection: 0.3, drops: 0,
@@ -22019,6 +22128,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   steppe_harrier: {
     id: 'steppe_harrier', name: 'Steppe Harrier',
     color: '#b09a6a', shape: 'kite', radius: 11, material: 'fur', look: 'steppe_harrier',
+    routine: 'crepuscular_hunter',
     base: { life: 48, moveSpeed: 200, accuracy: 108, evasion: 75, mana: 15, manaRegen: 3 },
     skills: ['condor_stoop', 'talon_rake', 'take_wing'], xp: 18,
     tag: 'predator', faction: 'beast', tags: ['beast'],
@@ -22047,6 +22157,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   dust_lion: {
     id: 'dust_lion', name: 'Dust Lion',
     color: '#c8a05a', shape: 'kite', radius: 15, material: 'fur', look: 'dust_lion',
+    routine: 'crepuscular_hunter',
     presence: { from: 14, fadeIn: 6 },
     heft: 1.6,
     base: { life: 170, moveSpeed: 215, accuracy: 114, evasion: 55, mana: 30, manaRegen: 4 },
@@ -22075,6 +22186,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   crag_lynx: {
     id: 'crag_lynx', name: 'Crag Lynx',
     color: '#b8a284', shape: 'kite', radius: 13, material: 'fur', look: 'crag_lynx',
+    routine: 'crepuscular_hunter',
     base: { life: 95, moveSpeed: 220, accuracy: 112, evasion: 80, mana: 25, manaRegen: 4 },
     skills: ['crushing_leap', 'rend'], xp: 34,
     tag: 'predator', faction: 'beast', tags: ['beast'],
@@ -22127,6 +22239,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   white_hart: {
     id: 'white_hart', name: 'White Hart',
     color: '#e8e4dc', shape: 'hexagon', radius: 14, material: 'fur', look: 'white_hart',
+    routine: 'diurnal_grazer',
     presence: { from: 14, fadeIn: 5 },
     base: { life: 70, moveSpeed: 215, evasion: 90, mana: 25, manaRegen: 4 },
     mods: [mod('detectability', 'more', -0.5)],
@@ -23076,6 +23189,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
 // one day share rally cries and reinforcements.
 // ---------------------------------------------------------------------------
 
+import {
+  bindDiplomacyTables, compiledFactionStance, invalidateDiplomacyMatrix,
+} from '../engine/diplomacy';
+
 export type FactionStance = 'hostile' | 'neutral' | 'ally';
 
 const RELATIONS: Record<string, FactionStance> = {
@@ -23315,20 +23432,18 @@ export const HIGH_COURT: Record<string, {
  *  changes hands). Order-insensitive keys, same as RELATIONS. A layer is
  *  replaced wholesale by its owner each publish — no incremental drift. */
 const RUN_STANCE_LAYERS = new Map<string, Record<string, FactionStance>>();
+bindDiplomacyTables(RELATIONS, RUN_STANCE_LAYERS);
 
 export function setRunStances(namespace: string, pairs: Record<string, FactionStance>): void {
   RUN_STANCE_LAYERS.set(namespace, pairs);
+  invalidateDiplomacyMatrix();
 }
 
 /** Diplomatic stance between two factions (order-insensitive): run layers
- *  first (this run's rolled pacts + wars), the static table beneath. */
+ *  first (this run's rolled pacts + wars), explicit RELATIONS second, and
+ *  declarative faction-ontology ecology beneath, compiled in O(1). */
 export function factionStance(a: string, b: string): FactionStance {
-  if (a === b) return 'ally';
-  for (const layer of RUN_STANCE_LAYERS.values()) {
-    const hit = layer[`${a}|${b}`] ?? layer[`${b}|${a}`];
-    if (hit) return hit;
-  }
-  return RELATIONS[`${a}|${b}`] ?? RELATIONS[`${b}|${a}`] ?? 'neutral';
+  return compiledFactionStance(a, b);
 }
 
 /** Every hostile pair worldgen may stage — a zone's `factionWar` is picked
@@ -23368,6 +23483,7 @@ export const WAR_PAIRS: [string, string][] = Object.entries(RELATIONS)
 export function addRelation(a: string, b: string, stance: FactionStance, seedWar = true): void {
   if (RELATIONS[`${a}|${b}`] === undefined && RELATIONS[`${b}|${a}`] === undefined) {
     RELATIONS[`${a}|${b}`] = stance;
+    invalidateDiplomacyMatrix();
     // THE RESERVE GATE applies to grafted pairs too — one law for the static
     // table and the boot graft, so a reserved family can never reach the war
     // surface by either road.

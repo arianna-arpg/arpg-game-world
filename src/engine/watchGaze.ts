@@ -9,7 +9,8 @@ export function watchGazeActive(a: Actor, now: number): boolean {
     || a.postHoming || a.dash || a.leap || a.push || a.mountId !== undefined || !a.canAct()) return false;
   const rung = watchRungOf(watchValueOf(a, a.watch, now));
   return (rung === WATCH_RUNG.unaware && !!a.watch.sweep)
-    || (rung === WATCH_RUNG.stir && !!a.watchAt);
+    || (rung === WATCH_RUNG.stir && !!a.watchAt)
+    || (a.watch.posture === 'territorial' && rung === WATCH_RUNG.search && !!a.watchAt);
 }
 
 /** Advance the actual sensing/body direction every simulation frame. The

@@ -19,7 +19,7 @@ import { feedingCueFlash, feedingMaterial, noteRestoreGain } from './feedingCues
 // on any brain with zero AI changes.
 // ---------------------------------------------------------------------------
 
-import { angleDiff, angleTo, chance, dist, rand, vec, type Vec2 } from '../core/math';
+import { angleDiff, angleTo, dist, vec, type Vec2 } from '../core/math';
 import { wardGuardians, wardCueStyle } from './combatReadability';
 import { combatCueFlash } from './combatCues';
 import { MONSTERS } from '../data/monsters';
@@ -58,9 +58,17 @@ import {
   type IntentHost, type StandingIntent,
 } from './intent';
 import { TIER_CFG, tierFloorAt } from './tiers';
-import { doodadRuleOf } from './levelgen';
+import { doodadRuleOf, type Doodad } from './levelgen';
 import type { World } from './world';
 import { PATH_CFG } from '../world/regions';
+import { aiMotorChance, aiMotorRange, aiMotorRoll } from './aiRng';
+import { areActorsAllied } from './diplomacy';
+import { ROUTINE_CFG, evalActorRoutine, skyEnvironmentOf, type RoutineState } from './aiRoutines';
+import {
+  CADENCE_CFG, chooseOpenEscapeAngle, isArmedCombatant, isHarmonicBody,
+  noteHarmonicCast, noteRetreatDisplacement, slewOrbitSign, stepHarmonicCadence,
+  tickCadenceTimers,
+} from './aiCadence';
 
 /** Scratch for the throng heel-ring offset (single-threaded AI loop). */
 const THRONG_HEEL_OFF = { x: 0, y: 0 };
@@ -79,6 +87,9 @@ const aiMoraleScratch: Actor[] = [];
 const aiShoutScratch: Actor[] = [];
 const aiAllyScratch: Actor[] = [];
 const aiWardScratch: Actor[] = [];
+const hauntCandsScratch: Doodad[] = [];
+const musterNearScratch: Actor[] = [];
+const surroundNearScratch: Actor[] = [];
 const pickUsableScratch: SkillInstance[] = [];
 const pickWeightsScratch: number[] = [];
 const pickReservedScratch = new Set<string>();
@@ -128,11 +139,20 @@ function isWorldEnemyOf(world: World, actor: Actor, e: Actor, sourceTier: number
       && ((e.tier ?? 0) === sourceTier || !!world.zone.tiers?.rimDuels));
 }
 
-function findSquadLeader(actors: readonly Actor[], squadId: number): Actor | undefined {
+function resolveSquadLeader(actor: Actor, world: World): Actor | undefined {
+  const sid = actor.squadId;
+  if (sid === undefined) return undefined;
+  const cached = actor.aiSquadLeaderRef;
+  if (cached && !cached.dead && cached.squadId === sid && cached.squadLeader) return cached;
+  const actors = world.actors;
   for (let i = 0; i < actors.length; i++) {
     const x = actors[i];
-    if (!x.dead && x.squadId === squadId && x.squadLeader) return x;
+    if (!x.dead && x.squadId === sid && x.squadLeader) {
+      actor.aiSquadLeaderRef = x;
+      return x;
+    }
   }
+  actor.aiSquadLeaderRef = undefined;
   return undefined;
 }
 
@@ -182,7 +202,7 @@ function updateRecall(actor: Actor, world: World, dt: number): boolean {
     if (actor.recallTimer > 0) return false;
     actor.recallTimer = RECALL.cooldown;
     actor.lastProgress = undefined;
-    const ang = rand(0, Math.PI * 2);
+    const ang = aiMotorRange(actor, world, 0, Math.PI * 2);
     world.teleportActor(actor, vec(
       owner.pos.x + Math.cos(ang) * 50, owner.pos.y + Math.sin(ang) * 50), '#b8a0e0');
     return true;
@@ -440,9 +460,17 @@ function updateHaunt(actor: Actor, world: World, spec: HauntSpec, dt: number): b
   }
   const reach = spec.reach ?? HAUNT_CFG.reach;
   const last = seat;
-  const cands = world.doodadsNear(home.x, home.y, reach).filter(o =>
-    spec.kinds.includes(o.kind) && (o.tier ?? 0) === (actor.tier ?? 0)
-    && dist(o.pos, home) <= reach && !(last && Math.hypot(o.pos.x - last.fx, o.pos.y - last.fy) < 2));
+  const rawDoodads = world.doodadsNear(home.x, home.y, reach);
+  const cands = hauntCandsScratch;
+  cands.length = 0;
+  const actorTier = actor.tier ?? 0;
+  for (let i = 0; i < rawDoodads.length; i++) {
+    const o = rawDoodads[i];
+    if (!spec.kinds.includes(o.kind) || (o.tier ?? 0) !== actorTier) continue;
+    if (dist(o.pos, home) > reach) continue;
+    if (last && Math.hypot(o.pos.x - last.fx, o.pos.y - last.fy) < 2) continue;
+    cands.push(o);
+  }
   if (!cands.length) return false;
   const piece = cands[Math.min(cands.length - 1, Math.floor(hauntRoll(actor) * cands.length))];
   // The stand: beside a solid piece (on the side the body arrives from, a
@@ -452,12 +480,14 @@ function updateHaunt(actor: Actor, world: World, spec: HauntSpec, dt: number): b
   if (doodadRuleOf(piece.kind).blocksMove) {
     const ang = angleTo(piece.pos, actor.pos);
     const off = piece.radius + actor.radius + 4;
-    const floorAt = (x: number, y: number): boolean => !world.walk?.regionAt || tierFloorAt(world.walk.regionAt(x, y), actor.tier ?? 0);
-    const tries: [number, number][] = [[ang, off], [ang + Math.PI, off], [ang + Math.PI / 2, off], [ang - Math.PI / 2, off], [ang, off * 0.6]];
     let found = false;
-    for (const [a2, o2] of tries) {
+    for (let ti = 0; ti < 5; ti++) {
+      const a2 = ti === 0 ? ang : ti === 1 ? ang + Math.PI : ti === 2 ? ang + Math.PI / 2 : ti === 3 ? ang - Math.PI / 2 : ang;
+      const o2 = ti === 4 ? off * 0.6 : off;
       const tx = piece.pos.x + Math.cos(a2) * o2, ty = piece.pos.y + Math.sin(a2) * o2;
-      if (floorAt(tx, ty)) { sx = tx; sy = ty; found = true; break; }
+      if (!world.walk?.regionAt || tierFloorAt(world.walk.regionAt(tx, ty), actorTier)) {
+        sx = tx; sy = ty; found = true; break;
+      }
     }
     if (!found) return false; // no honest stand on this story — the seat is not for us
   }
@@ -572,7 +602,7 @@ registerCommandKind({
   step(actor, world, cmd, dt) {
     const pinned = cmd.targetId !== undefined ? world.actorById(cmd.targetId) : undefined;
     if (pinned && !pinned.dead && !pinned.downed && !pinned.untargetable
-      && pinned.team !== actor.team && perceiveTarget(actor, pinned, world, normalizeBrain(actor.brain ?? DEFAULT_BRAIN).base)) {
+      && world.hostileTo(actor, pinned) && perceiveTarget(actor, pinned, world, normalizeBrain(actor.brain ?? DEFAULT_BRAIN).base)) {
       return pinned;
     }
     const detRange = Math.max(120, actor.sheet.get('detectionRange'));
@@ -627,6 +657,9 @@ registerCommandKind({
 //  drawn cone and the probes read ONE source. Values unchanged.)
 /** Brainless actors run the plain approach-and-attack bundle. */
 const DEFAULT_BRAIN: BrainDef = {};
+let activeRetreatTuning: BrainTuning | undefined;
+let activeHarmonicCast = false;
+let activeRoutine: RoutineState | null = null;
 
 // === THE PIPELINE ==============================================================
 
@@ -744,6 +777,25 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   // all fire in here.
   const norm = normalizeBrain(actor.brain ?? DEFAULT_BRAIN);
   const tuning = resolveEffectiveTuning(actor, world, norm, encounterOrderTuning(actor, world));
+  activeRetreatTuning = tuning;
+  const defRoutine = actor.defId ? MONSTERS[actor.defId]?.routine : undefined;
+  if (defRoutine) {
+    activeRoutine = evalActorRoutine(actor, world, defRoutine);
+  } else {
+    activeRoutine = null;
+    if (actor.aiAsleep) { actor.aiAsleep = false; actor.tellNextAt = 0; }
+  }
+  const prevWarn = actor.aiTerritorialWarn;
+  const nextWarn = !!(actor.watch?.posture === 'territorial' && !actor.juvenile
+    && !actor.aggroed && actor.aiTargetId === undefined
+    && watchValueOf(actor, actor.watch, world.time) >= WATCH_CFG.rungs.stir);
+  if (nextWarn !== prevWarn) {
+    actor.aiTerritorialWarn = nextWarn;
+    actor.tellNextAt = 0;
+  }
+  if (actor.aiGrudgeTimer > 0) actor.aiGrudgeTimer = Math.max(0, actor.aiGrudgeTimer - dt);
+  tickCadenceTimers(actor, world, dt);
+  if (!actor.aiFleeing && tuning.type !== 'flee' && actor.aiFleeTimer > 0) actor.aiFleeTimer = 0;
 
   // Threat is a LEDGER, not a grudge: entries melt while unfed.
   if (actor.threat.size) {
@@ -793,7 +845,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       let v = actor.drives.get(id);
       if (v === undefined) {
         const s = spec.start ?? [0, 0];
-        v = rand(s[0], s[1]);
+        v = aiMotorRange(actor, world, s[0], s[1]);
       }
       if (spec.rise) v += spec.rise * dt;
       actor.drives.set(id, Math.max(0, Math.min(1, v)));
@@ -811,7 +863,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     if (world.time >= actor.aiTempoUntil) {
       actor.aiTempoPaused = !actor.aiTempoPaused;
       const win = actor.aiTempoPaused ? tp.pauseFor : tp.moveFor;
-      actor.aiTempoUntil = world.time + rand(win[0], win[1]);
+      actor.aiTempoUntil = world.time + aiMotorRange(actor, world, win[0], win[1]);
     }
     tempoPaused = actor.aiTempoPaused;
   }
@@ -982,7 +1034,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     if (scent) {
       if (world.time >= (scent.scentCheckAt ?? 0)) {
         scent.scentCheckAt = world.time + 1.0;
-        if (chance(0.5)) scent.scentLureUntil = world.time + 1.5;
+        if (aiMotorChance(actor, world, 0.5)) scent.scentLureUntil = world.time + 1.5;
       }
       if (world.time < (scent.scentLureUntil ?? 0)) {
         const applier = world.actorById(scent.casterId!);
@@ -1041,11 +1093,12 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   // tether they drop the lock and walk home (with hysteresis, so the edge
   // reads as straining at the chain, not flip-flop) — mending en route when
   // the data says so.
-  const leash = tuning.target?.leash;
+  const leash = tuning.target?.leash ?? actor.aiTerritory;
   if (leash && actor.aiAnchor && !actor.isMinion()) {
     const dHome = dist(actor.pos, actor.aiAnchor);
+    const returnR = (leash as { returnRadius?: number }).returnRadius ?? leash.radius * 0.55;
     if (actor.aiPhase === 'leash_home') {
-      if (dHome < leash.radius * 0.55) {
+      if (dHome < returnR) {
         actor.aiPhase = '';
       } else {
         if (leash.heal) actor.healBy(actor.maxLife() * dt * 0.25);
@@ -1141,6 +1194,9 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       moveToward(actor, world, heelGoal, dt);
     }
     if (!target) {
+      if (actor.aiPhase && actor.aiPhase !== 'leash_home' && actor.aiPhase !== 'idle' && actor.aiPhase !== 'wander') {
+        actor.aiPhase = '';
+      }
       // Idle stalkers fade back into their shroud.
       if (tuning.move?.shroud) setShroud(actor, true);
       // ALERTED but blind: stalk toward where the blow came from, searching.
@@ -1162,6 +1218,13 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
         return;
       }
       if (world.time >= actor.alertUntil) actor.alertFrom = null;
+      // TERRITORIAL WARNING STANCE: an unprovoked territorial watcher holds
+      // its ground facing the intruder (watchGaze turns it; TERRITORIAL_TELLS
+      // flares lowered horns + amber warning glow) instead of chasing across the pasture.
+      if (actor.aiTerritorialWarn && !actor.isMinion()) {
+        actor.wanderDir = undefined;
+        return;
+      }
       // PATROL: route-followers march their loop, camp to camp, until they
       // sight a foe (then they fall through to their brain and fight).
       if (actor.patrolRoute && actor.patrolRoute.length >= 2) {
@@ -1252,9 +1315,21 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
         // never "reached" flat — the seeker walks the crossing.)
         if (goal && (dist(actor.pos, goal) > 40 || (goal.tier !== undefined && goal.tier !== actor.tier))) {
           actor.facing = angleTo(actor.pos, goal);
-          moveToward(actor, world, goal, dt * (seek.pace ?? 0.55));
+          const rPace = activeRoutine && !activeRoutine.asleep ? activeRoutine.paceMul : 1;
+          moveToward(actor, world, goal, dt * (seek.pace ?? 0.55) * rPace);
           return;
         }
+      }
+      // CIRCADIAN SLUMBER: unalerted wildlife & off-shift camp hands settle near
+      // their home anchor and sleep (SLEEP_TELLS + collapsed sight cone).
+      if (actor.aiAsleep && !actor.isMinion()) {
+        if (actor.aiAnchor && dist(actor.pos, actor.aiAnchor) > ROUTINE_CFG.sleepHomeRadius) {
+          actor.facing = angleTo(actor.pos, actor.aiAnchor);
+          moveToward(actor, world, actor.aiAnchor, dt * 0.28);
+        } else {
+          actor.wanderDir = undefined;
+        }
+        return;
       }
       // Squad IDLE DEMEANOR: how the group carries itself with no foe in
       // sight — the militant drill, the lackadaisical amble with stragglers,
@@ -1276,18 +1351,25 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       if (!actor.isMinion()) {
         actor.aiTimer -= dt;
         if (actor.aiTimer <= 0) {
-          actor.aiTimer = rand(1.5, 4.5);
-          // An AIRBORNE FLOCK BODY never parks (a locust can't hover-stand):
-          // its idle always draws a bearing, so the fold's pull reaches it
-          // every tick and the murmuration reads as perpetual motion.
-          // Grounded and flockless idles keep their classic 35% dead stops.
-          const restless = actor.aiFlock && actor.flying;
-          actor.wanderDir = (!restless && Math.random() < 0.35) ? undefined : rand(0, Math.PI * 2);
+          // An AIRBORNE FLOCK BODY never parks (a locust can't hover-stand), and
+          // a grounded body that JUST finished a rest beat strolls next rather than
+          // chaining dead-stops into a 20-second statue.
+          const wasResting = actor.wanderDir === undefined && actor.aiMotorRng !== undefined;
+          actor.aiTimer = aiMotorRange(actor, world, 1.5, wasResting ? 3.2 : 4.2);
+          const restless = (actor.aiFlock && actor.flying) || wasResting;
+          if (!restless && aiMotorChance(actor, world, 0.35)) {
+            actor.wanderDir = undefined;
+          } else if (!actor.aiFlock && actor.aiAnchor && dist(actor.pos, actor.aiAnchor) > 95) {
+            actor.wanderDir = angleTo(actor.pos, actor.aiAnchor) + aiMotorRange(actor, world, -1.05, 1.05);
+          } else {
+            actor.wanderDir = aiMotorRange(actor, world, 0, Math.PI * 2);
+          }
         }
         if (actor.wanderDir !== undefined) {
           actor.facing = actor.wanderDir;
-          // a stroll, not a march
-          steerMove(actor, world, Math.cos(actor.wanderDir), Math.sin(actor.wanderDir), dt * 0.35);
+          // a stroll, not a march (modulated by circadian/basking pace)
+          const rPace = activeRoutine && !activeRoutine.asleep ? activeRoutine.paceMul : 1;
+          steerMove(actor, world, Math.cos(actor.wanderDir), Math.sin(actor.wanderDir), dt * 0.35 * rPace);
         }
       }
       return;
@@ -1355,9 +1437,9 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   if (squad && target) {
     // Focus fire: the rank-and-file adopt the leader's prey.
     if (squad.focusLeader && !actor.squadLeader && actor.squadId !== undefined) {
-      const lead = findSquadLeader(world.actors, actor.squadId);
+      const lead = resolveSquadLeader(actor, world);
       const lt = lead?.aiTargetId !== undefined ? world.actorById(lead.aiTargetId) : undefined;
-      if (lt && !lt.dead && !lt.passive && lt.team !== actor.team
+      if (lt && !lt.dead && !lt.passive && world.hostileTo(actor, lt)
         && minionPreyInReach(actor, lt)
         && (!incidentalMinionPrey(actor, lt) || incidentalMinionPrey(actor, target))
         && perceiveTarget(actor, lt, world, tuning)) {
@@ -1380,8 +1462,11 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       const m = squad.muster;
       let engaged = 0;
       let kin = 0;
-      for (const a of world.actors) {
-        if (a.dead || a.team !== actor.team) continue;
+      const scanR = Math.max(m.radius * 2.5, 900);
+      const pool = world.actorsNear(target.pos.x, target.pos.y, scanR, musterNearScratch);
+      for (let mi = 0; mi < pool.length; mi++) {
+        const a = pool[mi];
+        if (a.dead || !areActorsAllied(actor, a)) continue;
         if (actor.squadId !== undefined
           ? a.squadId !== actor.squadId
           : (a.faction !== actor.faction || a === actor)) continue;
@@ -1390,22 +1475,27 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       }
       if (actor.squadId === undefined) { kin++; engaged++; } // self, kin-counted implicitly above otherwise
       const bloodied = actor.life < actor.maxLife() * (m.bloodiedAt ?? 0.9);
+      const closePressed = best <= 135 || (actor.aiHitAt >= 0 && world.time - actor.aiHitAt < 4);
       const need = Math.min(m.count, Math.max(1, kin));
       const patienceSpent = m.patience !== undefined && actor.aiEngagedAt >= 0
         && world.time - actor.aiEngagedAt >= m.patience;
-      if (engaged < need && !bloodied && !patienceSpent) {
+      if (engaged < need && !bloodied && !closePressed && !patienceSpent) {
         // not yet: prowl a wide circle around the prey — and no casting;
         // a waiting wolf doesn't spend its teeth.
         runKernel('prowl', makeCtx(actor, world, target, best, dt, tuning, norm, true, tempoPaused));
         return;
       }
     }
-    // ENGAGE TOKENS: only so many blades in the target's face at once; the
-    // unlucky orbit the ring, casting what reaches, until a slot frees.
+    // ENGAGE TOKENS: only so many blades in the target's face at once; an
+    // approached or struck packmate engages immediately, and distant waiting
+    // packmates circle at their current distance without ever backing away.
+    const directEngage = best <= 140 || (actor.aiHitAt >= 0 && world.time - actor.aiHitAt < 4);
     if (squad.tokens && actor.squadId !== undefined
+      && !directEngage
       && !world.requestEngage(actor, target.id, squad.tokens)) {
       const ctx = makeCtx(actor, world, target, best, dt, tuning, norm, false, tempoPaused);
-      ctx.spec = { ...ctx.spec, style: 'orbit', ring: Math.max(190, ringOf(ctx).desired + 90) };
+      const waitRing = Math.min(Math.max(best, 140), Math.max(190, ringOf(ctx).desired + 90));
+      ctx.spec = { ...ctx.spec, style: 'orbit', ring: waitRing };
       runKernel('orbit', ctx);
       return;
     }
@@ -1439,7 +1529,7 @@ function intentSpecOf(a: Actor, tuning: BrainTuning): IntentSpec | undefined {
 
 /** A body a commander hangs back for: a living, acting ally inside its ward. */
 const isWardAlly = (a: Actor, x: Actor, ward: number): boolean =>
-  x !== a && !x.dead && x.team === a.team && !x.construct && !x.passive && dist(a.pos, x.pos) < ward;
+  x !== a && !x.dead && areActorsAllied(a, x) && !x.construct && !x.passive && dist(a.pos, x.pos) < ward;
 
 /** May this body's feet go where its intent works? Only if the kernel that will run
  *  follows: a mounted body holds, and a commander with nobody in its ward runs its
@@ -1563,7 +1653,8 @@ const ringOutScratch = { keep: 0, desired: 0, reach: 0 };
 function intentRing(ctx: KernelCtx, full: { keep: number; desired: number; reach: number }): { keep: number; desired: number; reach: number } | null {
   const { a, world, target } = ctx;
   const intent = a.aiIntent;
-  if (!intent || !intentSpecOf(a, ctx.tuning) || !followsIntent(ctx)) return null;
+  // While cornered in Counter-Stance, drop standoff rings and fight at melee reach.
+  if (!intent || a.aiCorneredTimer > 0 || !intentSpecOf(a, ctx.tuning) || !followsIntent(ctx)) return null;
   const inst = findSkillById(a.skills, intent.id);
   if (!inst?.def.ai || INTENT_CFG.placeless.includes(inst.def.delivery.type)) return null;
   const r = pickRange(a, inst, ctx.tuning.skillUse ?? EMPTY_SKILL_POLICY);
@@ -1578,13 +1669,12 @@ function intentRing(ctx: KernelCtx, full: { keep: number; desired: number; reach
   // it reaches.
   if (a.aiKiteKeep > 0 && (ask > 0 ? ask : r) < a.aiKiteKeep) return null;
   // Its stance says how much of that distance the feet keep: a pressing body shoots from
-  // close in (data/aiIntent.ts STANCES keepMul). A stance that closes never backs away to
-  // shoot: walking out after every blow and in again for the next flip-flopped a harrying
-  // knight between bands every 2 s.
+  // close in (data/aiIntent.ts STANCES keepMul). A stance that closes — or a waiting
+  // cooldown intent — NEVER backs away (`keep = 0`), while still stopping its approach at `desired`.
   const stance = a.aiStance ? STANCES[a.aiStance] : undefined;
   const desired = ask > 0 ? Math.min(ask * (stance?.keepMul ?? 1), r * INTENT_CFG.ring.rangedMax) : Math.max(20, r * INTENT_CFG.ring.meleeFrac);
   if (desired <= BEHAVIOR_CFG.closers.within && !claimCloser(target, a, world, ctx.spec.closers)) return null;
-  ringOutScratch.keep = ask > 0 && !stance?.closes ? desired : 0;
+  ringOutScratch.keep = !intent.waiting && ask > 0 && !stance?.closes ? desired : 0;
   ringOutScratch.desired = desired;
   ringOutScratch.reach = full.reach;
   return ringOutScratch;
@@ -1595,13 +1685,21 @@ function intentRing(ctx: KernelCtx, full: { keep: number; desired: number; reach
 // rules (condition→behavior), impulses (periodic sugar) — resolved into ONE
 // effective tuning per tick; scripted beats fire from in here.
 
+const sharedAICtxNearScratch: Actor[] = [];
 let cachedAICtxWorld: World | null = null;
 const sharedAICtx: AICtx = {
   time: 0,
   actors: [],
+  actorsNear: (x, y, r, out) => cachedAICtxWorld!.actorsNear(x, y, r, out ?? sharedAICtxNearScratch),
+  alliedTo: (a, b) => areActorsAllied(a, b),
+  hostileTo: (a, b) => cachedAICtxWorld!.hostileTo(a, b),
   lineOfSight: (a, b, aTier, bTier) =>
     cachedAICtxWorld!.lineOfSight(vec(a.x, a.y), vec(b.x, b.y), aTier, bTier),
   factionDrive: (id, faction) => cachedAICtxWorld!.sim.drives.get(id, faction),
+  dayPhase: () => skyEnvironmentOf(cachedAICtxWorld!).phase,
+  radiance: () => skyEnvironmentOf(cachedAICtxWorld!).radiance,
+  weather: () => skyEnvironmentOf(cachedAICtxWorld!).weatherKind,
+  sheltered: () => skyEnvironmentOf(cachedAICtxWorld!).sheltered,
 };
 
 function aiCtxOf(world: World): AICtx {
@@ -1626,9 +1724,18 @@ function resolvedBaseOf(norm: NormalizedBrain): BrainTuning {
 }
 
 function cachedTuningOf(layer: BrainTuning): BrainTuning {
+  if (!layer.type) return layer; // preserve explicit `null` axis tombstones for mergeTuning(...layers)
   let r = LAYER_TUNING_CACHE.get(layer);
   if (!r) {
-    r = tuningOf(layer);
+    const merged = tuningOf(layer);
+    if (layer.move === null) merged.move = null;
+    if (layer.target === null) merged.target = null;
+    if (layer.perception === null) merged.perception = null;
+    if (layer.skillUse === null) merged.skillUse = null;
+    if (layer.morale === null) merged.morale = null;
+    if (layer.squad === null) merged.squad = null;
+    if (layer.behavior === null) merged.behavior = null;
+    r = merged;
     LAYER_TUNING_CACHE.set(layer, r);
   }
   return r;
@@ -1681,11 +1788,11 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (norm.cycle && norm.cycle.length) {
     if (actor.aiCycleAt === 0) {
       actor.aiCycleIdx = 0;
-      actor.aiCycleAt = t + rand(norm.cycle[0].for[0], norm.cycle[0].for[1]);
+      actor.aiCycleAt = t + aiMotorRange(actor, world, norm.cycle[0].for[0], norm.cycle[0].for[1]);
     } else if (t >= actor.aiCycleAt) {
       actor.aiCycleIdx = (actor.aiCycleIdx + 1) % norm.cycle.length;
       const step = norm.cycle[actor.aiCycleIdx];
-      actor.aiCycleAt = t + rand(step.for[0], step.for[1]);
+      actor.aiCycleAt = t + aiMotorRange(actor, world, step.for[0], step.for[1]);
     }
     outLayers.push(cachedTuningOf(norm.cycle[actor.aiCycleIdx % norm.cycle.length].use));
   }
@@ -1701,7 +1808,7 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
       actor.sheet.setSource('aiPhase', ph.mods ?? []);
       world.onBrainPhaseEnter(actor, ph); // sets aiFleeing for flee phases
       if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
-      resetCadences(actor, ph.cadences, t);
+      resetCadences(actor, world, ph.cadences, t);
     }
     const phase = actor.aiPhaseIdx >= 0 ? norm.phases![actor.aiPhaseIdx] : undefined;
     if (phase) {
@@ -1724,7 +1831,7 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
         if (g.tagCleared !== undefined
           && world.actors.some(x => !x.dead && x.tag === g.tagCleared)) continue;
         if (g.when !== undefined && !evalCondition(g.when, actor, lastTarget, ctx!)) continue;
-        if (g.when?.chance !== undefined && Math.random() >= g.when.chance) continue;
+        if (g.when?.chance !== undefined && !aiMotorChance(actor, world, g.when.chance)) continue;
         const to = typeof g.to === 'number'
           ? g.to : norm.script!.findIndex(p => p.id === g.to);
         if (to >= 0 && to < norm.script!.length) {
@@ -1759,12 +1866,12 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
         // rules are WINDOW-triggered (active only inside their hold).
         active = holdActive || (!rule.every && !rule.hold && level);
         if (level && !holdActive && t >= st.readyAt) {
-          if (rule.when.chance === undefined || Math.random() < rule.when.chance) {
+          if (rule.when.chance === undefined || aiMotorChance(actor, world, rule.when.chance)) {
             st.fired = true;
-            const hold = rule.hold ? rand(rule.hold[0], rule.hold[1]) : 0;
+            const hold = rule.hold ? aiMotorRange(actor, world, rule.hold[0], rule.hold[1]) : 0;
             st.until = t + hold;
             st.readyAt = rule.every
-              ? st.until + rand(rule.every[0], rule.every[1])
+              ? st.until + aiMotorRange(actor, world, rule.every[0], rule.every[1])
               : t + (rule.cooldown ?? 1);
             if (rule.announce) {
               world.text(vec(actor.pos.x, actor.pos.y - 20), rule.announce, '#e8d44a', 13);
@@ -1784,10 +1891,10 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (norm.impulses && norm.impulses.length && !actor.aiFleeing) {
     if (actor.aiImpulseType && t >= actor.aiImpulseUntil) actor.aiImpulseType = undefined;
     if (!actor.aiImpulseType && t >= actor.aiImpulseNext) {
-      const imp = norm.impulses[Math.floor(Math.random() * norm.impulses.length)];
+      const imp = norm.impulses[Math.min(norm.impulses.length - 1, Math.floor(aiMotorRoll(actor, world) * norm.impulses.length))];
       actor.aiImpulseType = imp.type;
-      actor.aiImpulseUntil = t + rand(imp.duration[0], imp.duration[1]);
-      actor.aiImpulseNext = actor.aiImpulseUntil + rand(imp.every[0], imp.every[1]);
+      actor.aiImpulseUntil = t + aiMotorRange(actor, world, imp.duration[0], imp.duration[1]);
+      actor.aiImpulseNext = actor.aiImpulseUntil + aiMotorRange(actor, world, imp.every[0], imp.every[1]);
       if (imp.announce) world.text(vec(actor.pos.x, actor.pos.y - 20), imp.announce, '#e8d44a', 13);
     }
   } else if (actor.aiImpulseType) {
@@ -1810,12 +1917,12 @@ function enterScriptPhase(
   actor.sheet.setSource('aiPhase', ph.mods ?? []);
   if (ph.announce) world.text(vec(actor.pos.x, actor.pos.y - 26), ph.announce, '#ffd700', 16);
   if (ph.rewardGems) for (let i = 0; i < ph.rewardGems; i++) world.dropGemAt(actor.pos);
-  if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
-  resetCadences(actor, ph.cadences, world.time);
-}
+    if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
+    resetCadences(actor, world, ph.cadences, world.time);
+  }
 
-function resetCadences(actor: Actor, cadences: PhaseCadence[] | undefined, t: number): void {
-  actor.aiCadenceAt = cadences?.map(c => t + (c.first ?? c.every) + rand(0, c.jitter ?? 0));
+function resetCadences(actor: Actor, world: World, cadences: PhaseCadence[] | undefined, t: number): void {
+  actor.aiCadenceAt = cadences?.map(c => t + (c.first ?? c.every) + aiMotorRange(actor, world, 0, c.jitter ?? 0));
 }
 
 function tickCadences(
@@ -1824,8 +1931,8 @@ function tickCadences(
   if (!cadences || !actor.aiCadenceAt) return;
   for (let i = 0; i < cadences.length && i < actor.aiCadenceAt.length; i++) {
     if (world.time < actor.aiCadenceAt[i]) continue;
-    actor.aiCadenceAt[i] = world.time + cadences[i].every
-      + rand(-(cadences[i].jitter ?? 0), cadences[i].jitter ?? 0);
+    const jit = cadences[i].jitter ?? 0;
+    actor.aiCadenceAt[i] = world.time + cadences[i].every + aiMotorRange(actor, world, -jit, jit);
     runAIActions(world, actor, cadences[i].actions, lastTarget);
   }
 }
@@ -1837,33 +1944,41 @@ function tickCadences(
 function moraleNearestThreat(actor: Actor, world: World, skittish: boolean): Vec2 | null {
   let from: Vec2 | null = null;
   let bd = Infinity;
-  const roster = world.actors;
-  if (skittish) {
-    for (let i = 0; i < roster.length; i++) {
-      const a = roster[i];
-      if (a === actor || a.dead || a.passive || a.construct || a.untargetable) continue;
-      if (a.defId === actor.defId) continue; // kin don't spook kin
-      if (actor.squadId !== undefined && a.squadId === actor.squadId) continue;
-      if (Math.abs(actor.pos.x - a.pos.x) >= bd || Math.abs(actor.pos.y - a.pos.y) >= bd) continue;
-      if (a.sheet.get('invisible') > 0) continue;
-      const d = dist(actor.pos, a.pos);
-      if (d < bd) { bd = d; from = a.pos; }
+  const nearPool = world.actorsNear(actor.pos.x, actor.pos.y, 950, aiMoraleScratch);
+  const scan = (roster: readonly Actor[]): void => {
+    if (skittish) {
+      for (let i = 0; i < roster.length; i++) {
+        const a = roster[i];
+        if (a === actor || a.dead || a.passive || a.construct || a.untargetable) continue;
+        if (a.defId === actor.defId) continue; // kin don't spook kin
+        if (actor.squadId !== undefined && a.squadId === actor.squadId) continue;
+        if (Math.abs(actor.pos.x - a.pos.x) >= bd || Math.abs(actor.pos.y - a.pos.y) >= bd) continue;
+        if (a.sheet.get('invisible') > 0) continue;
+        const d = dist(actor.pos, a.pos);
+        if (d < bd) { bd = d; from = a.pos; }
+      }
+      return;
     }
-    return from ?? actor.aiLastSeen ?? null;
-  }
-  const sourceTier = actor.tier ?? 0;
-  for (let i = 0; i < roster.length; i++) {
-    const e = roster[i];
-    if (e.passive || !isWorldEnemyOf(world, actor, e, sourceTier)) continue;
-    if (Math.abs(actor.pos.x - e.pos.x) >= bd || Math.abs(actor.pos.y - e.pos.y) >= bd) continue;
-    if (e.sheet.get('invisible') > 0) continue;
-    const d = dist(actor.pos, e.pos);
-    if (d < bd) { bd = d; from = e.pos; }
-  }
+    const sourceTier = actor.tier ?? 0;
+    for (let i = 0; i < roster.length; i++) {
+      const e = roster[i];
+      if (e.passive || !isWorldEnemyOf(world, actor, e, sourceTier)) continue;
+      if (Math.abs(actor.pos.x - e.pos.x) >= bd || Math.abs(actor.pos.y - e.pos.y) >= bd) continue;
+      if (e.sheet.get('invisible') > 0) continue;
+      const d = dist(actor.pos, e.pos);
+      if (d < bd) { bd = d; from = e.pos; }
+    }
+  };
+  scan(nearPool);
+  if (!from && world.actors.length > nearPool.length) scan(world.actors);
   return from ?? actor.aiLastSeen ?? null;
 }
 
 function moraleRout(actor: Actor, world: World, tuning: BrainTuning, dt: number): boolean {
+  if (actor.aiCorneredTimer > 0 && !actor.isPanicked()) {
+    actor.aiMoraleUntil = 0;
+    return false;
+  }
   actor.aiNerve = PACK_CFG.nerve.routed;
   const m = tuning.morale;
   // THE WARD (MoraleSpec.wardTo — engine/pack.ts): safety is a BODY, not
@@ -1878,14 +1993,22 @@ function moraleRout(actor: Actor, world: World, tuning: BrainTuning, dt: number)
   if (actor.refuge && refugeStep(actor, world, dt)) return true;
   // Run from the nearest visible threat (memory of the last target serves
   // when nothing is in sight — panic doesn't reason). JUKE-movers flee in
-  // hooks and freezes (the hare's flight); everyone else runs straight.
+  // hooks and freezes (the hare's flight); skittish/unarmed prey use 8-ray
+  // open-ground escape so they curve out of corners instead of wedging.
   const from = moraleNearestThreat(actor, world, !!m?.skittish);
   if (from) {
     if (tuning.move?.style === 'juke') {
       jukeAway(actor, world, from, dt, tuning.move);
+    } else if (m?.skittish || !isArmedCombatant(actor, tuning)) {
+      const ang = chooseOpenEscapeAngle(actor, world, from);
+      actor.facing = ang;
+      retreatMove(actor, world, Math.cos(ang), Math.sin(ang), dt);
     } else {
       actor.facing = angleTo(actor.pos, from);
-      moveAway(actor, world, from, dt);
+      if (!moveAway(actor, world, from, dt) && actor.aiCorneredTimer > 0 && !actor.isPanicked()) {
+        actor.aiMoraleUntil = 0;
+        return false; // wall-pinned armed combatant turns and fights immediately!
+      }
     }
   }
   return true;
@@ -1917,7 +2040,8 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
   let skittishNerve = 1;
   if (m.skittish) {
     let near = Infinity;
-    const senseR = m.skittish.radius * Math.max(1, PACK_CFG.nerve.skittishReach);
+    const skittishR = m.skittish.radius * (activeRoutine ? activeRoutine.skittishMul : 1);
+    const senseR = skittishR * Math.max(1, PACK_CFG.nerve.skittishReach);
     const cands = world.actorsNear(actor.pos.x, actor.pos.y, senseR, aiMoraleScratch);
     for (let i = 0; i < cands.length; i++) {
       const a = cands[i];
@@ -1928,10 +2052,14 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
       const d = dist(actor.pos, a.pos);
       if (d < near) near = d;
     }
-    skittishNerve = nerveFromProximity(near, m.skittish.radius);
-    if (near <= m.skittish.radius) {
+    skittishNerve = nerveFromProximity(near, skittishR);
+    if (near <= skittishR && actor.aiSkittishCooldown <= 0) {
+      if (actor.aiAsleep) { actor.aiAsleep = false; actor.tellNextAt = 0; }
       const dur = m.skittish.duration ?? [1.2, 2.2];
-      actor.aiMoraleUntil = world.time + rand(dur[0], dur[1]);
+      const boltSec = aiMotorRange(actor, world, dur[0], dur[1]);
+      actor.aiMoraleUntil = world.time + boltSec;
+      const [glo, ghi] = CADENCE_CFG.skittishGlanceSec;
+      actor.aiSkittishCooldown = boltSec + aiMotorRange(actor, world, glo, ghi);
       return moraleRout(actor, world, tuning, dt);
     }
   }
@@ -1939,7 +2067,7 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
   // NERVE: a body emboldened by its captain reads bold, which is precisely
   // the information "kill the captain" is built on.
   if (m.boldNearLeader && actor.squadId !== undefined && !actor.squadLeader) {
-    const lead = findSquadLeader(world.actors, actor.squadId);
+    const lead = resolveSquadLeader(actor, world);
     if (lead && dist(actor.pos, lead.pos) <= m.boldNearLeader) {
       actor.aiNerve = 1;
       return false;
@@ -1947,12 +2075,12 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
   }
   let breaks = false;
   let nerve = skittishNerve;
+  const frac = actor.life / Math.max(1, actor.maxLife());
   if (m.breakAtLife !== undefined) {
-    const frac = actor.life / Math.max(1, actor.maxLife());
     nerve = Math.min(nerve, nerveFromLife(frac, m.breakAtLife));
-    if (frac >= m.breakAtLife) {
+    if (frac >= m.breakAtLife && !m.breakOutnumbered) {
       actor.aiMoraleBroke = false; // recovered above the line: courage re-arms
-    } else if (!actor.aiMoraleBroke) {
+    } else if (frac < m.breakAtLife && !actor.aiMoraleBroke) {
       // ONE rout per crossing — a coward that already ran and is still
       // cornered turns desperate rather than fleeing forever.
       actor.aiMoraleBroke = true;
@@ -1962,15 +2090,22 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
   if (m.breakOutnumbered) {
     const { deficit, radius } = m.breakOutnumbered;
     let foes = 0, friends = 0;
+    const sourceTier = actor.tier ?? 0;
     const cands = world.actorsNear(actor.pos.x, actor.pos.y, radius, aiMoraleScratch);
     for (let i = 0; i < cands.length; i++) {
       const a = cands[i];
       if (a.dead || a.passive || a.construct) continue;
       if (dist(a.pos, actor.pos) > radius) continue;
-      if (a.team === actor.team) friends++; else foes++;
+      if (areActorsAllied(actor, a)) friends++;
+      else if (isWorldEnemyOf(world, actor, a, sourceTier)) foes++;
     }
     nerve = Math.min(nerve, nerveFromOdds(foes, friends, deficit));
-    if (!breaks && foes - friends >= deficit) breaks = true;
+    if (foes - friends <= 0 && (m.breakAtLife === undefined || frac >= m.breakAtLife)) {
+      actor.aiMoraleBroke = false;
+    } else if (!breaks && !actor.aiMoraleBroke && foes - friends >= deficit) {
+      actor.aiMoraleBroke = true;
+      breaks = true;
+    }
   }
   if (!breaks) {
     actor.aiNerve = nerve;
@@ -1996,7 +2131,7 @@ function wardStep(
   const cands = world.actorsNear(actor.pos.x, actor.pos.y, reach, aiMoraleScratch);
   for (let i = 0; i < cands.length; i++) {
     const o = cands[i];
-    if (o === actor || o.dead || o.team !== actor.team) continue;
+    if (o === actor || o.dead || !areActorsAllied(actor, o)) continue;
     if (o.defId !== ward.kin && o.tag !== ward.kin && o.faction !== ward.kin) continue;
     const d = dist(actor.pos, o.pos);
     if (d < bd) { bd = d; best = o; }
@@ -2045,9 +2180,9 @@ function updateDodge(actor: Actor, world: World, tuning: BrainTuning, dt: number
     // all, and the reaction window decides how late the feet answer. The
     // READ happens even mid-swing — busy hands don't blind the eyes.
     actor.aiDodgeRef = threat.ref;
-    actor.aiDodgeRead = Math.random() < (spec.chance ?? 1);
+    actor.aiDodgeRead = aiMotorChance(actor, world, spec.chance ?? 1);
     const rw = spec.reaction ?? BEHAVIOR_CFG.dodgeReaction;
-    actor.aiDodgeAt = world.time + rand(rw[0], rw[1]);
+    actor.aiDodgeAt = world.time + aiMotorRange(actor, world, rw[0], rw[1]);
   }
   if (!actor.aiDodgeRead || world.time < actor.aiDodgeAt) return false;
   // The BODY may still be locked: mid-cast of its own (a commitment the
@@ -2061,7 +2196,7 @@ function updateDodge(actor: Actor, world: World, tuning: BrainTuning, dt: number
   // caster's line — the player-strafe dodge that keeps its own range.
   let out: number;
   if (dist(threat.pos, actor.pos) < 1) {
-    out = rand(0, Math.PI * 2);
+    out = aiMotorRange(actor, world, 0, Math.PI * 2);
   } else if (spec.exit === 'away' && threat.casterPos) {
     out = angleTo(threat.casterPos, actor.pos);
   } else if (spec.exit === 'lateral' && threat.casterPos) {
@@ -2136,13 +2271,13 @@ function acquireTarget(
     const span = attendSpanOf(per?.attentionSpan, actor.fickleSpan());
     if (span && actor.aiTargetId !== undefined) {
       if (actor.aiAttendUntil <= 0 && !per?.attentionSpan) {
-        actor.aiAttendUntil = world.time + rand(span[0], span[1]);
+        actor.aiAttendUntil = world.time + aiMotorRange(actor, world, span[0], span[1]);
       } else if (world.time >= actor.aiAttendUntil) {
         actor.aiTargetId = undefined;
         actor.aggroed = false;
         actor.aiAttendUntil = 0; // consumed — a later lock re-arms, never inherits
         actor.aiDazeFrom = world.time;
-        actor.aiDazeUntil = world.time + rand(1.5, 3);
+        actor.aiDazeUntil = world.time + aiMotorRange(actor, world, 1.5, 3);
       }
     }
   }
@@ -2150,19 +2285,22 @@ function acquireTarget(
     actor.aiDazeUntil = 0; // re-stimulated: the haze lifts
   }
   const dazed = actor.aiDazeUntil > world.time;
-  let detect = actor.sheet.get('detectionRange') * (tuning.target?.detectMul ?? 1);
+  let detect = actor.sheet.get('detectionRange') * (tuning.target?.detectMul ?? 1)
+    * (activeRoutine ? activeRoutine.detectMul : 1);
   if (tuning.target?.relentless && actor.aggroed) detect = Infinity;
   // The daze is a HARD lapse — the thread is gone even with the quarry at
   // arm's length; only pain (the re-stimulation above) or its passing
   // restores the eyes. Walk on; it has forgotten you.
   if (dazed) detect = 0;
   const vis = actor.defId ? MONSTERS[actor.defId]?.vision : undefined;
-  // THE WATCH FABRIC (engine/watch.ts): a sleeper below the stir rung has
-  // its eyes SHUT — the authored cone collapses to 0 and every approach is
-  // rear hearing (drawn as the ring). Watchless bodies pass through verbatim.
+  // THE WATCH FABRIC (engine/watch.ts) + CIRCADIAN SLUMBER: a sleeper below
+  // the stir rung (or circadian aiAsleep) has its eyes SHUT — the authored
+  // cone collapses to 0 and every approach is rear hearing.
   const watchV = actor.watch ? watchValueOf(actor, actor.watch, world.time) : 0;
-  const arcHalf = (watchArcDeg(actor.watch, watchV,
-    per?.arcDeg ?? vis?.arcDeg ?? SENSE_CFG.arcDeg) * Math.PI / 180) / 2;
+  const rawArcDeg = actor.aiAsleep
+    ? 0
+    : watchArcDeg(actor.watch, watchV, per?.arcDeg ?? vis?.arcDeg ?? SENSE_CFG.arcDeg);
+  const arcHalf = (rawArcDeg * Math.PI / 180) / 2;
   const rearMul = per?.rearMul ?? vis?.rearMul ?? SENSE_CFG.rearMul;
   const alerted = world.time < actor.alertUntil;
   // THE STAMPED SENSE (drawn == tested by construction): record the exact
@@ -2282,10 +2420,13 @@ function acquireTarget(
     const d = segsHittable(e)
       ? dist(actor.pos, nearestBody(e, actor.pos).pos)
       : dist(actor.pos, e.pos);
-    const reach = senseReach(detect, e.sheet.get('detectability'),
+    let reach = senseReach(detect, e.sheet.get('detectability'),
       concealmentActive(e, world.time), alerted,
       Math.abs(angleDiff(actor.facing, angleTo(actor.pos, e.pos))) < arcHalf,
       rearMul);
+    if (actor.aiAsleep && Math.hypot(e.vel.x, e.vel.y) < WATCH_CFG.sleep.stillSpeed) {
+      reach *= ROUTINE_CFG.sleepCreepReachMul;
+    }
     if (d > reach) continue;
     if (losGated && !world.losCached(actor, e)) continue;
     if (e.taunt && d < tauntBest) { tauntBest = d; tauntTarget = e; }
@@ -2321,9 +2462,11 @@ function acquireTarget(
   // or aggroed lock never re-gates. Back off mid-climb and the meter
   // decays — watchable, learnable, reversible below the lock.
   if (target && actor.watch && actor.aiTargetId === undefined && !actor.aggroed
+    && !(actor.watch.posture === 'territorial' && actor.juvenile)
     && !(tauntTarget && !tuning.target?.ignoreTaunt)
     && !(actor.aiHitAt >= 0 && world.time - actor.aiHitAt < WATCH_CFG.provokedSec)) {
     const w = actor.watch;
+    const isTerritorial = w.posture === 'territorial';
     // One rescan beat of exposure, bounded (the scan clock is staggered).
     const dtSee = Math.max(0, Math.min(world.time - actor.aiLastScanAt, rc.sec * 2));
     // This target's tested reach, re-folded through the SAME senseReach the
@@ -2335,17 +2478,18 @@ function acquireTarget(
       concealmentActive(target, world.time), alerted, inCone, rearMul);
     // Sleepers hear FOOTFALLS: a slow creep feeds at stillMul.
     const sl = w.sleep;
-    const asleep = !!sl && watchV < WATCH_CFG.rungs.stir;
+    const asleep = (!!sl && watchV < WATCH_CFG.rungs.stir) || actor.aiAsleep;
     const stillMul = asleep
       && Math.hypot(target.vel.x, target.vel.y) < WATCH_CFG.sleep.stillSpeed
       ? ((typeof sl === 'object' ? sl.stillMul : undefined) ?? WATCH_CFG.sleep.stillMul)
       : 1;
+    const broodMul = isTerritorial && (actor.broodNear ?? 0) > 0 ? 2.4 : 1;
     const v = feedWatch(actor, w, world.time, watchRiseAmount(
-      w, dtSee, reach > 0 ? Math.min(1, bestD / reach) : 1, alerted, stillMul));
+      w, dtSee, reach > 0 ? Math.min(1, bestD / reach) : 1, alerted, stillMul) * broodMul);
     if (actor.watchAt) { actor.watchAt.x = target.pos.x; actor.watchAt.y = target.pos.y; }
     else actor.watchAt = vec(target.pos.x, target.pos.y);
     const rung = watchRungOf(v);
-    if (rung >= WATCH_RUNG.search && watchRungOf(watchV) < WATCH_RUNG.search) {
+    if (!isTerritorial && rung >= WATCH_RUNG.search && watchRungOf(watchV) < WATCH_RUNG.search) {
       // THE SEARCH CROSSING: plant the standing investigation, once per
       // climb (alertMul scales it like every other alert duration).
       actor.alertUntil = Math.max(actor.alertUntil,
@@ -2356,10 +2500,23 @@ function acquireTarget(
     actor.watchRung = rung;
     if (v >= 1) {
       actor.aggroed = true; // the ladder's top — the alert tell pins
+      if (actor.aiTerritorialWarn) { actor.aiTerritorialWarn = false; actor.tellNextAt = 0; }
     } else {
+      if (isTerritorial && rung >= WATCH_RUNG.stir && !actor.aiTerritorialWarn) {
+        actor.aiTerritorialWarn = true;
+        actor.tellNextAt = 0;
+      }
       target = null; // the gate holds: no lock this beat
       bestD = Infinity;
     }
+  }
+  if (target && actor.aiAsleep) {
+    actor.aiAsleep = false;
+    actor.tellNextAt = 0;
+  }
+  if (target && actor.aiTerritorialWarn) {
+    actor.aiTerritorialWarn = false;
+    actor.tellNextAt = 0;
   }
   if (target && tuning.target?.relentless) actor.aggroed = true;
   // Fighting resets the leash-recall stuck window — a stationary brawl must
@@ -2382,7 +2539,7 @@ function acquireTarget(
         // REACTION (BehaviorSpec.reaction): dim wits take a beat between
         // sighting and the first cast — the feet close, the blade waits.
         const react = tuning.behavior?.reaction;
-        if (react) actor.aiReactAt = world.time + rand(react[0], react[1]);
+        if (react) actor.aiReactAt = world.time + aiMotorRange(actor, world, react[0], react[1]);
         // THE PACK TEMPO (SkillPolicy.strike): stamp the prey's cluster
         // ledger — fresh engagements landing within packTempo.clusterWin of
         // the last read as ONE acquisition wave (the zone-entry moment).
@@ -2397,21 +2554,21 @@ function acquireTarget(
         target.aiSwarmedAt = world.time;
         const stag = tuning.skillUse?.strike?.stagger;
         if (stag && target.aiSwarmN >= 2) {
-          actor.aiBurstHoldUntil = world.time + rand(stag[0], stag[1]);
+          actor.aiBurstHoldUntil = world.time + aiMotorRange(actor, world, stag[0], stag[1]);
         }
       }
       // Dim brains roll how long this lock can HOLD their attention — a
       // worn FICKLE window (StatusDef.fickleSpan) folds in, shortest wins.
       const attendSpan = attendSpanOf(per?.attentionSpan, actor.fickleSpan());
       if (attendSpan) {
-        actor.aiAttendUntil = world.time + rand(attendSpan[0], attendSpan[1]);
+        actor.aiAttendUntil = world.time + aiMotorRange(actor, world, attendSpan[0], attendSpan[1]);
       }
       const shout = tuning.perception?.alertShout;
       if (shout) {
         const shoutCands = world.actorsNear(actor.pos.x, actor.pos.y, shout, aiShoutScratch);
         for (let si = 0; si < shoutCands.length; si++) {
           const a = shoutCands[si];
-          if (a.dead || a === actor || a.team !== actor.team || a.passive || a.construct) continue;
+          if (a.dead || a === actor || !areActorsAllied(actor, a) || a.passive || a.construct) continue;
           if (dist(a.pos, actor.pos) > shout) continue;
           a.alertUntil = Math.max(a.alertUntil, world.time + 5 * alertScale(a));
           if (a.aiTargetId === undefined) { a.alertFrom = vec(target.pos.x, target.pos.y); a.alertTier = target.tier; }
@@ -2582,7 +2739,7 @@ function pickTempoGate(
   if (win) {
     let until = actor.aiSlackUntil?.get(s.def.id);
     if (until === undefined) {
-      until = world.time + rand(win[0], win[1]);
+      until = world.time + aiMotorRange(actor, world, win[0], win[1]);
       (actor.aiSlackUntil ??= new Map()).set(s.def.id, until);
     }
     if (world.time < until) return false;
@@ -2736,7 +2893,7 @@ function pickSkill(
     weights.push(w);
     totalWeight += w;
   }
-  let roll = rand(0, totalWeight);
+  let roll = aiMotorRange(actor, world, 0, totalWeight);
   for (let i = 0; i < usable.length; i++) {
     roll -= weights[i];
     if (roll <= 0) return usable[i];
@@ -2749,7 +2906,7 @@ function useOn(
 ): void {
   // Resolved tuning never carries a null axis (mergeTuning clears it), but a
   // RAW layer can — coalesce for the aim path's plain-optional signature.
-  const cast = world.useSkill(actor, inst, aimPointFor(actor, inst, target, tuning?.behavior ?? undefined));
+  const cast = world.useSkill(actor, inst, aimPointFor(actor, inst, target, tuning?.behavior ?? undefined, world));
   // SURPRISE PAYS: an off-book cast of the intent (the chaos budget) adds its own recovery.
   const offBook = !!cast && actor.aiIntent?.id === inst.def.id && !!actor.aiIntent.offBook && !actor.aiIntent.spent;
   if (!cast) SIM_TAP.current?.onRefused?.(actor, inst);
@@ -2763,7 +2920,7 @@ function useOn(
   }
   actor.aiSlackUntil?.delete(inst.def.id);
   const cad = tuning?.skillUse?.cadence ?? [0.15, 0.4];
-  actor.aiCooldown = rand(cad[0], cad[1]);
+  actor.aiCooldown = aiMotorRange(actor, world, cad[0], cad[1]);
   actor.aiLastSkill = { id: inst.def.id, at: world.time };
   const recovery = tuning?.behavior?.recovery;
   if (cast && actor.casting?.mode === 'guard' && actor.casting.inst === inst && !world.seatOf(actor)) {
@@ -2773,13 +2930,13 @@ function useOn(
     // hold roll replaces the generic channel/guard roll, and waitToArm
     // false opts the hand OUT of extending that hold to the bash's arm
     // clock (World.aiHoldOf) — the skittish wall that rarely answers.
-    if (gr?.hold) actor.casting.aiHold = rand(gr.hold[0], gr.hold[1]);
+    if (gr?.hold) actor.casting.aiHold = aiMotorRange(actor, world, gr.hold[0], gr.hold[1]);
     if (gr?.waitToArm === false) actor.casting.aiGuardEarly = true;
   }
   // The extra comes off the body's own die, so an on-book cast draws exactly as before.
   const extra = offBook ? bodyRange(actor, world, INTENT_CFG.chaos.extraRecovery[0], INTENT_CFG.chaos.extraRecovery[1]) : 0;
   if (cast && (recovery || extra > 0) && !world.seatOf(actor)) {
-    const seconds = (recovery ? rand(recovery[0], recovery[1]) : 0) + extra;
+    const seconds = (recovery ? aiMotorRange(actor, world, recovery[0], recovery[1]) : 0) + extra;
     if (actor.casting) actor.casting.aiRecovery = seconds;
     else finishAIRecovery(actor, world.time, seconds);
   }
@@ -2793,7 +2950,7 @@ function useOn(
  *  pivot is a real whiff. The lead/jitter knobs read through the stat sheet
  *  (spec = innate base) so curses and auras can bend an enemy's mind. */
 function aimPointFor(
-  actor: Actor, inst: SkillInstance, target: Actor, beh?: BehaviorSpec,
+  actor: Actor, inst: SkillInstance, target: Actor, beh?: BehaviorSpec, world?: World,
 ): Vec2 {
   // No early-out on a missing spec: the sheet is ALWAYS consulted (innate
   // base 0), so a Bewilder curse scatters even a mind that was never
@@ -2812,7 +2969,7 @@ function aimPointFor(
   const innate = beh?.aimLead
     ?? (petSide && inst.def.delivery.type === 'melee' ? BEHAVIOR_CFG.meleeLead : 0);
   const lead = actor.sheet.get(BEHAVIOR_STATS.aimLead, undefined, undefined, innate);
-  if (lead !== 0 && target !== actor && Math.random() < (beh?.aimLeadChance ?? 1)) {
+  if (lead !== 0 && target !== actor && aiMotorChance(actor, world, beh?.aimLeadChance ?? 1)) {
     const del = inst.def.delivery;
     const flight = del.type === 'projectile'
       ? dist(actor.pos, target.pos) / Math.max(60, del.speed) : 0;
@@ -2836,7 +2993,7 @@ function aimPointFor(
       // Body-aimed casts fire along the CLAMPED facing (facingPrev — see the
       // castArc gate): mid-pivot, the blow lands where the mass points.
       let bearing = bodyAimed ? (actor.facingPrev ?? actor.facing) : Math.atan2(dy, dx);
-      if (jitter > 0) bearing += rand(-jitter, jitter);
+      if (jitter > 0) bearing += aiMotorRange(actor, world, -jitter, jitter);
       ax = actor.pos.x + Math.cos(bearing) * reach;
       ay = actor.pos.y + Math.sin(bearing) * reach;
     }
@@ -2861,7 +3018,7 @@ function tryReserves(actor: Actor, world: World, tuning: BrainTuning): boolean {
       const inst = findSkillById(actor.skills, r.skill);
       if (!inst?.def.ai || !actor.canUse(inst)) continue;
       if (!evalCondition(r.when, actor, lastTarget, ctx)) continue;
-      if (r.when.chance !== undefined && Math.random() >= r.when.chance) continue;
+      if (r.when.chance !== undefined && !aiMotorChance(actor, world, r.when.chance)) continue;
       if (inst.def.targeting?.target === 'ally') {
         const sick = mostWoundedAlly(actor, world, inst, 1.01); // any ally in reach
         if (!sick) continue;
@@ -2905,7 +3062,7 @@ function mostWoundedAlly(
   const cands = world.actorsNear(actor.pos.x, actor.pos.y, reach, aiAllyScratch);
   for (let i = 0; i < cands.length; i++) {
     const a = cands[i];
-    if (a.dead || a.downed || a.tier !== actor.tier || a === actor || a.team !== actor.team
+    if (a.dead || a.downed || a.tier !== actor.tier || a === actor || !areActorsAllied(actor, a)
       || a.construct || a.untargetable) continue;
     if (dist(actor.pos, a.pos) > reach) continue;
     const frac = a.life / Math.max(1, a.maxLife());
@@ -3075,7 +3232,7 @@ function flockSteer(
   const kin = fl.kin ?? 'def';
   let n = 0, cx = 0, cy = 0, ax = 0, ay = 0, sx = 0, sy = 0;
   for (const b of world.actorsNear(actor.pos.x, actor.pos.y, R, flockScratch)) {
-    if (b === actor || b.dead || b.team !== actor.team || b.tier !== actor.tier || !b.aiFlock) continue; // (its own story's flock — the sovereignty gate)
+    if (b === actor || b.dead || !areActorsAllied(actor, b) || b.tier !== actor.tier || !b.aiFlock) continue; // (its own story's flock — the sovereignty gate)
     if (kin === 'def' ? b.defId !== actor.defId
       : kin === 'squad' ? (actor.squadId === undefined || b.squadId !== actor.squadId)
       : b.faction !== actor.faction) continue;
@@ -3213,7 +3370,7 @@ function moveToward(actor: Actor, world: World, to: { x: number; y: number; tier
     // Only packmates within `room` can matter — a spatial-grid query, not a
     // world sweep (every moving band member paid O(actors) here per frame).
     for (const b of world.actorsNear(actor.pos.x, actor.pos.y, room, spacingScratch)) {
-      if (b === actor || b.dead || b.team !== actor.team || b.tier !== actor.tier || b.passive || b.construct) continue; // (its own story's spacing — the sovereignty gate)
+      if (b === actor || b.dead || !areActorsAllied(actor, b) || b.tier !== actor.tier || b.passive || b.construct) continue; // (its own story's spacing — the sovereignty gate)
       const bd = dist(actor.pos, b.pos);
       if (bd < nd) { nd = bd; nx = actor.pos.x - b.pos.x; ny = actor.pos.y - b.pos.y; }
     }
@@ -3256,7 +3413,12 @@ function retreatMove(actor: Actor, world: World, dx: number, dy: number, dt: num
   // contagion's zombie lean): a pressed body never backs up and never tires
   // of it, so no winded theater either — it just keeps coming.
   if (actor.anchored || actor.partLink || actor.sheet.get('moveSpeed') <= 0
-    || actor.neverRetreats()) return false;
+    || actor.neverRetreats() || actor.aiCorneredTimer > 0) return false;
+  if (actor.dash || actor.leap || actor.caromRun || actor.isStunned()
+    || actor.heldBy !== undefined || actor.clingTo !== undefined
+    || (actor.casting !== null && actor.casting.mode !== 'guard' && (actor.casting.inst.def.castMove ?? 0) <= 0)) {
+    return false;
+  }
   if (actor.aiWindedUntil > world.time) return false; // the legs gave out
   const ks = actor.aiKiteSpec;
   if (ks && dt > 0) {
@@ -3265,13 +3427,19 @@ function retreatMove(actor: Actor, world: World, dx: number, dy: number, dt: num
     if (actor.aiKiteAcc >= ks.kite) {
       actor.aiKiteAcc = 0;
       const w = ks.windedFor ?? [1.0, 1.6];
-      actor.aiWindedUntil = world.time + rand(w[0], w[1]);
+      actor.aiWindedUntil = world.time + aiMotorRange(actor, world, w[0], w[1]);
       // WIND_PUFF reads this window; no caption or independent FX timer.
       actor.tellNextAt = 0;
       return false;
     }
   }
+  const bx = actor.pos.x, by = actor.pos.y;
+  const expected = actor.sheet.get('moveSpeed') * dt * minionCommandSpeed(actor, world.time);
   steerMove(actor, world, dx, dy, dt);
+  const moved = Math.hypot(actor.pos.x - bx, actor.pos.y - by);
+  if (noteRetreatDisplacement(actor, world, moved, expected, dt, activeRetreatTuning) === 'cornered') {
+    return false;
+  }
   return true;
 }
 
@@ -3295,16 +3463,16 @@ function jukeAway(
   if (t < actor.aiJukeFreezeUntil) return;   // frozen mid-flight
   if (t >= actor.aiJukeAt) {
     const he = spec.hookEvery ?? [0.35, 0.8];
-    actor.aiJukeAt = t + rand(he[0], he[1]);
-    if (Math.random() < (spec.freezeChance ?? 0.18)) {
+    actor.aiJukeAt = t + aiMotorRange(actor, world, he[0], he[1]);
+    if (aiMotorChance(actor, world, spec.freezeChance ?? 0.18)) {
       const fz = spec.freeze ?? [0.2, 0.5];
-      actor.aiJukeFreezeUntil = t + rand(fz[0], fz[1]);
+      actor.aiJukeFreezeUntil = t + aiMotorRange(actor, world, fz[0], fz[1]);
       return;
     }
     const arc = spec.hookArc ?? 1.2;
-    actor.aiJukeAng = rand(-arc, arc);
+    actor.aiJukeAng = aiMotorRange(actor, world, -arc, arc);
   }
-  const ang = angleTo(from, actor.pos) + actor.aiJukeAng;
+  const ang = chooseOpenEscapeAngle(actor, world, from, actor.aiJukeAng);
   if (retreatMove(actor, world, Math.cos(ang), Math.sin(ang), dt)) {
     actor.facing = ang; // it looks where it runs, not over its shoulder
   }
@@ -3347,6 +3515,12 @@ function ringOf(ctx: KernelCtx): { keep: number; desired: number; reach: number 
   const { a, world, target } = ctx;
   if (a.team !== 'enemy') return standoffInto(a, ringFullScratch);
   const full = standoffInto(a, ringFullScratch, world, target.pos);
+  if (a.aiCorneredTimer > 0) {
+    ringOutScratch.keep = 0;
+    ringOutScratch.desired = Math.max(20, full.reach * 0.8);
+    ringOutScratch.reach = full.reach;
+    return ringOutScratch;
+  }
   if (encounterOrderStands(a, world)) return full;
   const wanted = intentRing(ctx, full);
   if (wanted) return wanted;
@@ -3431,7 +3605,27 @@ function setShroud(actor: Actor, on: boolean): void {
  *  with its health preserved). */
 function fleeStep(actor: Actor, world: World, dt: number): void {
   const goal = actor.aiFleeGoal;
-  if (!goal) return; // the world assigns it when the flee phase opens
+  if (!goal) {
+    // Exitless zones (seamless MASS_ZONE, sealed arenas, open-sky grazers):
+    // steer onto open ground away from the nearest threat instead of freezing solid.
+    actor.aiFleeTimer += dt;
+    const from = moraleNearestThreat(actor, world, true);
+    if (from) {
+      const ang = chooseOpenEscapeAngle(actor, world, from);
+      actor.facing = ang;
+      retreatMove(actor, world, Math.cos(ang), Math.sin(ang), dt);
+    }
+    if (actor.aiFleeTimer >= CADENCE_CFG.exitlessFleeMaxSec) {
+      actor.aiFleeTimer = 0;
+      if (actor.tag === 'critter' || actor.noBounty || !actor.skills.length) {
+        world.onFleeArrive(actor);
+      } else {
+        actor.aiFleeing = false;
+      }
+    }
+    return;
+  }
+  actor.aiFleeTimer = 0;
   actor.facing = angleTo(actor.pos, goal);
   moveToward(actor, world, goal, dt);
   if (dist(actor.pos, goal) < 70) world.onFleeArrive(actor);
@@ -3497,7 +3691,7 @@ function losStrafe(ctx: KernelCtx): boolean {
     clear = world.lineOfSight(a.pos, target.pos, a.tier, target.tier);
   }
   if(clear){
-    a.aiLosTimer = rand(1.4, 2.2); // Lane regained: reset the patience clock
+    a.aiLosTimer = aiMotorRange(a, world, 1.4, 2.2); // Lane regained: reset the patience clock
     return false;
   }
   // A legal free/nearby/support answer still belongs to the kernel's normal
@@ -3506,11 +3700,11 @@ function losStrafe(ctx: KernelCtx): boolean {
   // The strafe patience clock lives on ITS OWN field — a.aiTimer is owned by
   // the kernels' phase machines (slideCast's slide/withdraw), and stomping it
   // on every LOS-clear tick froze strafers solid after their first cast.
-  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
   a.aiLosTimer -= dt;
   if (a.aiLosTimer <= 0) {
     a.aiSign = -a.aiSign;
-    a.aiLosTimer = rand(1.4, 2.2);
+    a.aiLosTimer = aiMotorRange(a, world, 1.4, 2.2);
   }
   const ang = angleTo(a.pos, target.pos) + a.aiSign * 1.15;
   moveToward(a, world, vec(
@@ -3524,7 +3718,7 @@ function losStrafe(ctx: KernelCtx): boolean {
  *  order, so the ring doesn't churn. */
 function surroundGoal(actor: Actor, world: World, target: Actor, ring: number): Vec2 {
   let count = 0, less = 0, foundSelf = false;
-  const roster = world.actors;
+  const roster = world.actorsNear(target.pos.x, target.pos.y, 1400, surroundNearScratch);
   for (let k = 0; k < roster.length; k++) {
     const a = roster[k];
     if (!a.dead && a.squadId === actor.squadId) {
@@ -3561,7 +3755,7 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
     // yard; drill/loose leaders wander normally and the band dresses on them.
     return style === 'circle' || style === 'siege';
   }
-  const lead = findSquadLeader(world.actors, actor.squadId);
+  const lead = resolveSquadLeader(actor, world);
   if (!lead) return false;
   switch (style) {
     case 'drill': {
@@ -3597,7 +3791,7 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
     }
     case 'circle': {
       // The vigil: a slow orbit around the standing idol.
-      if (actor.aiSign === 0) actor.aiSign = Math.random() < 0.5 ? 1 : -1;
+      if (actor.aiSign === 0) actor.aiSign = aiMotorChance(actor, world, 0.5) ? 1 : -1;
       const ring = sq.idle?.ring ?? spacing * 2.4;
       const d = dist(actor.pos, lead.pos);
       const toMe = angleTo(lead.pos, actor.pos);
@@ -3638,7 +3832,7 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
         || s.def.delivery.type === 'projectile' || s.def.delivery.type === 'storm'));
       if (ranged && world.claimGarrisonSlot(actor, sq.idle?.garrisonWithin ?? 620)) return true;
       // The picket: a stable ring post around the anchor, facing outward.
-      if (actor.aiSign === 0) actor.aiSign = Math.random() < 0.5 ? 1 : -1;
+      if (actor.aiSign === 0) actor.aiSign = aiMotorChance(actor, world, 0.5) ? 1 : -1;
       const ring = sq.idle?.ring ?? spacing * 2.4;
       const slot = stableRoll(actor.id, 6.29) * Math.PI * 2;
       const post = vec(lead.pos.x + Math.cos(slot) * ring, lead.pos.y + Math.sin(slot) * ring);
@@ -3804,11 +3998,11 @@ const sharedKernelCtx: KernelCtx = {
     // follows fast. Instants can't bluff — there's no bar to fake.
     const f = beh?.feint;
     if (f && !inst.def.ultimate && actor.skillUseTime(inst) > BEHAVIOR_CFG.feintMinBar
-      && Math.random() < f.chance) {
-      if (world.useSkill(actor, inst, aimPointFor(actor, inst, target, beh))) {
+      && aiMotorChance(actor, world, f.chance)) {
+      if (world.useSkill(actor, inst, aimPointFor(actor, inst, target, beh, world))) {
         const hw = f.hold ?? BEHAVIOR_CFG.feintHold;
-        actor.aiFeintAt = world.time + rand(hw[0], hw[1]);
-        actor.aiCooldown = rand(0.08, 0.2); // the real blow follows fast
+        actor.aiFeintAt = world.time + aiMotorRange(actor, world, hw[0], hw[1]);
+        actor.aiCooldown = aiMotorRange(actor, world, 0.08, 0.2); // the real blow follows fast
         // A feinted press still spends the slack hold (the bar began for
         // real); the bluff never claims the burst ledger — nothing flew.
         actor.aiSlackUntil?.delete(inst.def.id);
@@ -3816,11 +4010,12 @@ const sharedKernelCtx: KernelCtx = {
       return;
     }
     useOn(actor, world, inst, target, tuning);
+    if (activeHarmonicCast) noteHarmonicCast(actor, world);
     // POST-CAST RHYTHM (plantChance): sometimes the feet stay planted
     // into the next skill — the monotony spectrum, rolled per cast.
-    if (beh?.plantChance && Math.random() < beh.plantChance) {
+    if (beh?.plantChance && aiMotorChance(actor, world, beh.plantChance)) {
       actor.aiPlantUntil = world.time + (beh.plantFor
-        ? rand(beh.plantFor[0], beh.plantFor[1])
+        ? aiMotorRange(actor, world, beh.plantFor[0], beh.plantFor[1])
         : actor.aiCooldown + BEHAVIOR_CFG.plantPad);
     }
   },
@@ -3930,8 +4125,9 @@ export function severedBandGoal(ctx: KernelCtx, style: string): Vec2 | null {
 
 function runKernel(style: string, ctx: KernelCtx): void {
   const clockDt = ctx.dt;
-  const pace = ctx.spec.pace;
-  if (pace !== undefined && pace !== 1) {
+  const rPace = activeRoutine && !activeRoutine.asleep ? activeRoutine.paceMul : 1;
+  const pace = (ctx.spec.pace ?? 1) * rPace;
+  if (pace !== 1) {
     // Paced locomotion rides a scaled dt for MOVEMENT only (casting reads
     // the real clock elsewhere) — a stalking prowl at 0.6, a frenzy at 1.
     ctx.dt = ctx.dt * Math.max(0, pace);
@@ -3958,6 +4154,28 @@ function runKernel(style: string, ctx: KernelCtx): void {
   // budget. A spent bout gives a real planted window with hands still free.
   const { a, world } = ctx;
   const tp = ctx.tuning.tempo;
+  // ELEMENTAL HARMONIC CADENCE: non-breathing elemental circlers/kiters replace
+  // random mid-orbit `aiReposition` freezes with a cast-coupled Coalesce & Dimmed Ebb.
+  if (!ctx.noCast && !SEVERED_BAND_EXEMPT.has(style) && isHarmonicBody(a, ctx.tuning, style)) {
+    const canStartCast = !a.casting && a.useLock <= 0 && a.aiCooldown <= 0 && !!ctx.pick();
+    const h = stepHarmonicCadence(a, world, clockDt, canStartCast);
+    ctx.dt *= h.moveScale;
+    const prevNoCast = ctx.noCast;
+    if (h.holdCast) {
+      ctx.noCast = true;
+      if (ctx === sharedKernelCtx) sharedPicked = null;
+    } else if (a.aiHarmonicState === 'coalesce' && a.aiPhase === 'slide') {
+      a.aiPhase = '';
+    }
+    activeHarmonicCast = true;
+    try {
+      (MOVE_KERNELS[style] ?? MOVE_KERNELS.approach)(ctx);
+    } finally {
+      activeHarmonicCast = false;
+      ctx.noCast = prevNoCast;
+    }
+    return;
+  }
   const eligible = a.team === 'enemy' && !ctx.noCast && !SEVERED_BAND_EXEMPT.has(style)
     && (REPOSITION_STYLES.has(style) || hasPositiveKeep(a));
   const reposition = tp === null || tp?.reposition === false ? undefined
@@ -3977,10 +4195,10 @@ function runKernel(style: string, ctx: KernelCtx): void {
       // Lazy even about the roll: stationary casters and blocked feet must
       // not change their decision stream merely by carrying a ranged kit.
       if (!state || (state.left <= 0 && world.time >= state.until)) {
-        state = a.aiReposition = { left: rand(...reposition.moveFor), until: 0 };
+        state = a.aiReposition = { left: aiMotorRange(a, world, reposition.moveFor[0], reposition.moveFor[1]), until: 0 };
       }
       state.left = Math.max(0, state.left - clockDt);
-      if (state.left <= 0) state.until = world.time + clockDt + rand(...reposition.holdFor);
+      if (state.left <= 0) state.until = world.time + clockDt + aiMotorRange(a, world, reposition.holdFor[0], reposition.holdFor[1]);
     }
   }
 }
@@ -4032,19 +4250,21 @@ function crossfireKernel(ctx: KernelCtx): void {
   world.actorsNear(a.pos.x, a.pos.y, 520, crossfireNearScratch);
   for (let mi = 0; mi < crossfireNearScratch.length; mi++) {
     const mate = crossfireNearScratch[mi];
-    if (mate === a || mate === target || mate.dead || mate.downed || mate.passive || mate.team !== a.team
+    if (mate === a || mate === target || mate.dead || mate.downed || mate.passive || !areActorsAllied(a, mate)
       || mate.aiTargetId !== target.id
-      || mate.tier !== a.tier || mate.faction !== a.faction || !hasPositiveKeep(mate)) continue;
+      || mate.tier !== a.tier || !hasPositiveKeep(mate)) continue;
     const distance = dist(mate.pos, a.pos);
     if (distance < nearest) { nearest = distance; ally = mate; }
   }
   const allyBearing = ally ? angleTo(target.pos, ally.pos) : undefined;
   const score = (p: Vec2) => allyBearing === undefined ? 0
     : Math.abs(angleDiff(angleTo(target.pos, p), allyBearing));
-  const first = ally ? score(candidates[0]) >= score(candidates[1]) : Math.random() < 0.5;
-  const travelUntil = world.time + rand(...(spec.relocateFor ?? [0.65, 1.0]));
+  const first = ally ? score(candidates[0]) >= score(candidates[1]) : aiMotorChance(a, world, 0.5);
+  const rel = spec.relocateFor ?? [0.65, 1.0];
+  const fir = spec.fireFor ?? [1.8, 2.8];
+  const travelUntil = world.time + aiMotorRange(a, world, rel[0], rel[1]);
   a.aiCrossfire = { point: candidates[first ? 0 : 1], targetId: target.id,
-    travelUntil, holdUntil: travelUntil + rand(...(spec.fireFor ?? [1.8, 2.8])) };
+    travelUntil, holdUntil: travelUntil + aiMotorRange(a, world, fir[0], fir[1]) };
 }
 
 /** approach — the original generic conduct: close to the kit's standoff,
@@ -4082,12 +4302,12 @@ function orbitKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
   const chosen = ctx.pick();
   if (chosen) ctx.cast(chosen);
-  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
   a.aiTimer -= dt;
   if (a.aiTimer <= 0) {
     const fe = spec.flipEvery ?? [1.2, 2.8];
-    a.aiTimer = rand(fe[0], fe[1]);
-    if (Math.random() < (spec.flipChance ?? 0.4)) a.aiSign = -a.aiSign;
+    a.aiTimer = aiMotorRange(a, world, fe[0], fe[1]);
+    if (aiMotorChance(a, world, spec.flipChance ?? 0.4)) a.aiSign = -a.aiSign;
   }
   const { keep, desired, reach } = ringOf(ctx);
   const ring = spec.ring ?? Math.max(desired, 46);
@@ -4096,11 +4316,20 @@ function orbitKernel(ctx: KernelCtx): void {
   // really orbits. A body with nothing holding it off must orbit inside its own reach.
   const outer = spec.ring === undefined && keep <= 0 ? Math.min(ring * 1.15, reach * 0.95) : ring * 1.15;
   const toMe = angleTo(target.pos, a.pos);
-  const tangent = toMe + a.aiSign * (Math.PI / 2);
-  const radial = d > outer ? -1 : d < ring * 0.8 ? 1 : 0;
+  const bankSign = slewOrbitSign(a, dt);
+  const tangent = toMe + bankSign * (Math.PI / 2);
+  let radial = d > outer ? -1 : d < ring * 0.8 ? 1 : 0;
+  if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
+    radial = 0;
+  }
+  const bx = a.pos.x, by = a.pos.y;
+  const expected = radial > 0 ? a.sheet.get('moveSpeed') * dt * minionCommandSpeed(a, world.time) : 0;
   steerMove(a, world,
     Math.cos(tangent) + Math.cos(toMe) * radial * 0.9,
     Math.sin(tangent) + Math.sin(toMe) * radial * 0.9, dt);
+  if (radial > 0 && expected > 0) {
+    noteRetreatDisplacement(a, world, Math.hypot(a.pos.x - bx, a.pos.y - by), expected, dt, ctx.tuning);
+  }
   a.facing = angleTo(a.pos, target.pos);
 }
 
@@ -4115,24 +4344,39 @@ function weaveKernel(ctx: KernelCtx): void {
   steerMove(a, world, Math.cos(ang), Math.sin(ang), dt);
 }
 
-/** hitAndRun — one strike, then break away before the answer comes. */
+/** hitAndRun — tactical skirmisher: strike, take a bounded angled flank step,
+ *  then commit to fighting for `skirmishCommitSec` before darting out again. */
 function hitAndRunKernel(ctx: KernelCtx): void {
-  const { a, world, target, dt, spec } = ctx;
+  const { a, world, target, d, dt, spec } = ctx;
   if (a.aiPhase === 'withdraw') {
-    a.aiTimer -= dt;
-    moveAway(a, world, target.pos, dt);
-    if (a.aiTimer <= 0) a.aiPhase = '';
-    return;
+    if (a.aiCorneredTimer > 0 || a.aiWindedUntil > world.time) {
+      a.aiPhase = '';
+    } else {
+      a.aiTimer -= dt;
+      if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+      const flankAng = angleTo(target.pos, a.pos) + a.aiSign * CADENCE_CFG.skirmishAngleRad;
+      const stepped = retreatMove(a, world, Math.cos(flankAng), Math.sin(flankAng), dt);
+      if (!stepped || a.aiTimer <= 0) {
+        a.aiPhase = '';
+        const [clo, chi] = CADENCE_CFG.skirmishCommitSec;
+        a.aiWithdrawCooldown = Math.max(a.aiWithdrawCooldown, aiMotorRange(a, world, clo, chi));
+      }
+      return;
+    }
   }
   const chosen = ctx.pick();
   if (chosen) {
     ctx.cast(chosen);
-    a.aiPhase = 'withdraw';
-    const w = spec.withdraw ?? [1.6, 1.6];
-    a.aiTimer = rand(w[0], w[1]);
+    if (a.aiWithdrawCooldown <= 0 && a.aiCorneredTimer <= 0 && a.aiWindedUntil <= world.time) {
+      a.aiPhase = 'withdraw';
+      a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
+      const w = spec.withdraw ?? CADENCE_CFG.skirmishWithdrawSec;
+      a.aiTimer = aiMotorRange(a, world, w[0], w[1]);
+    }
     return;
   }
-  moveToward(a, world, ctx.goal, dt);
+  const { desired } = ringOf(ctx);
+  if (d > desired) moveToward(a, world, ctx.goal, dt);
 }
 
 /** slideCast — the strafer's fire-and-SLIDE cycle: casting roots the body,
@@ -4140,7 +4384,7 @@ function hitAndRunKernel(ctx: KernelCtx): void {
 function slideCastKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
   if (losStrafe(ctx)) return;
-  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
   // Sliding: spells stay holstered until the step finishes. The clock only
   // runs once the cast that triggered it lets go of the feet.
   if (a.aiPhase === 'slide') {
@@ -4148,7 +4392,7 @@ function slideCastKernel(ctx: KernelCtx): void {
     a.aiTimer -= dt;
     if (a.aiTimer <= 0) {
       a.aiPhase = '';
-      if (Math.random() < 0.5) a.aiSign = -a.aiSign;
+      if (aiMotorChance(a, world, 0.5)) a.aiSign = -a.aiSign;
     }
     const { keep } = ringOf(ctx);
     // With nothing asking for distance it strafes at 240, unless that is past its own reach.
@@ -4157,11 +4401,20 @@ function slideCastKernel(ctx: KernelCtx): void {
     // Strafing drifts a body out to the band's outer edge, so that edge must be in reach too.
     const outer = spec.ring === undefined && keep <= 0 && reach > 0 ? Math.min(ring * 1.2, reach * 0.95) : ring * 1.2;
     const toMe = angleTo(target.pos, a.pos);
-    const tangent = toMe + a.aiSign * (Math.PI / 2);
-    const radial = d > outer ? -1 : d < ring * 0.7 ? 1 : 0;
+    const bankSign = slewOrbitSign(a, dt);
+    const tangent = toMe + bankSign * (Math.PI / 2);
+    let radial = d > outer ? -1 : d < ring * 0.7 ? 1 : 0;
+    if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
+      radial = 0;
+    }
+    const bx = a.pos.x, by = a.pos.y;
+    const expected = radial > 0 ? a.sheet.get('moveSpeed') * dt * minionCommandSpeed(a, world.time) : 0;
     steerMove(a, world,
       Math.cos(tangent) + Math.cos(toMe) * radial,
       Math.sin(tangent) + Math.sin(toMe) * radial, dt);
+    if (radial > 0 && expected > 0) {
+      noteRetreatDisplacement(a, world, Math.hypot(a.pos.x - bx, a.pos.y - by), expected, dt, ctx.tuning);
+    }
     a.facing = angleTo(a.pos, target.pos);
     return;
   }
@@ -4170,12 +4423,12 @@ function slideCastKernel(ctx: KernelCtx): void {
   if (chosen) {
     ctx.cast(chosen);
     a.aiPhase = 'slide';
-    a.aiTimer = rand(slide[0], slide[1]);
+    a.aiTimer = aiMotorRange(a, world, slide[0], slide[1]);
     return;
   }
   // Nothing castable yet: slide anyway, toward the ring.
   a.aiPhase = 'slide';
-  a.aiTimer = rand(slide[0] * 0.8, slide[1] * 0.8);
+  a.aiTimer = aiMotorRange(a, world, slide[0] * 0.8, slide[1] * 0.8);
 }
 
 /** holdRange — artillery: extreme range, and it does NOT let you close the
@@ -4221,23 +4474,31 @@ function holdRangeKernel(ctx: KernelCtx): void {
 function backstabKernel(ctx: KernelCtx): void {
   const { a, world, target, dt, spec } = ctx;
   if (a.aiPhase === 'withdraw') {
-    a.aiTimer -= dt;
-    moveAway(a, world, target.pos, dt);
-    if (a.aiTimer <= 0) {
+    if (a.aiCorneredTimer > 0 || a.aiWindedUntil > world.time) {
       a.aiPhase = '';
-      if (spec.shroud) setShroud(a, true); // gone again
+    } else {
+      a.aiTimer -= dt;
+      const stepped = moveAway(a, world, target.pos, dt);
+      if (!stepped || a.aiTimer <= 0) {
+        a.aiPhase = '';
+        const [clo, chi] = CADENCE_CFG.backstabCommitSec;
+        a.aiWithdrawCooldown = Math.max(a.aiWithdrawCooldown, aiMotorRange(a, world, clo, chi));
+        if (stepped && spec.shroud) setShroud(a, true); // gone again when escape succeeded
+      }
+      return;
     }
-    return;
   }
-  // Stalking: shrouded, circling toward the victim's back.
-  if (spec.shroud) setShroud(a, true);
+  // Stalking: shrouded while approaching, unshrouded in close-quarters counter-fight.
+  if (spec.shroud && a.aiCorneredTimer <= 0 && a.aiWithdrawCooldown <= 0) setShroud(a, true);
   const chosen = ctx.pick();
   if (chosen) {
     if (spec.shroud) setShroud(a, false); // the strike reveals them
     ctx.cast(chosen);
-    a.aiPhase = 'withdraw';
-    const w = spec.withdraw ?? [1.5, 1.5];
-    a.aiTimer = rand(w[0], w[1]);
+    if (a.aiWithdrawCooldown <= 0 && a.aiCorneredTimer <= 0 && a.aiWindedUntil <= world.time) {
+      a.aiPhase = 'withdraw';
+      const w = spec.withdraw ?? [0.85, 1.15];
+      a.aiTimer = aiMotorRange(a, world, w[0], w[1]);
+    }
     return;
   }
   const behind = vec(
@@ -4251,9 +4512,9 @@ function interposeKernel(ctx: KernelCtx): void {
   const { a, world, target, dt } = ctx;
   const chosen = ctx.pick();
   if (chosen) return ctx.cast(chosen);
-  // The ward: nearest same-faction ally, weighted by how worth guarding it is —
+  // The ward: nearest allied combatant, weighted by how worth guarding it is —
   // MonsterDef.wardPriority when declared, else commanders rank above casters
-  // above the line troops. Data decides who gets a bodyguard.
+  // above the line troops (with a modest preference for same-faction charges).
   const encounterWard = encounterOrderWard(a, world);
   let ward: Actor | null = encounterWard ?? null;
   if (!encounterWard) {
@@ -4261,12 +4522,12 @@ function interposeKernel(ctx: KernelCtx): void {
     world.actorsNear(a.pos.x, a.pos.y, 1200, interposeNearScratch);
     for (let xi = 0; xi < interposeNearScratch.length; xi++) {
       const x = interposeNearScratch[xi];
-      if (x === a || x.dead || x.team !== a.team || x.construct || x.passive) continue;
-      if (a.faction && x.faction !== a.faction) continue;
+      if (x === a || x.dead || !areActorsAllied(a, x) || x.construct || x.passive) continue;
       const d = dist(a.pos, x.pos);
-      const worth = (x.defId ? MONSTERS[x.defId]?.wardPriority : undefined)
+      const baseWorth = (x.defId ? MONSTERS[x.defId]?.wardPriority : undefined)
         ?? (x.brain?.type === 'commander' ? 2 : x.brain?.type === 'caster' ? 1 : 0);
-      const priority = worth > 0 ? d * (1 - Math.min(0.5, worth * 0.25)) : d;
+      const worth = baseWorth + (a.faction && x.faction === a.faction ? 0.25 : 0);
+      const priority = worth > 0 ? d * (1 - Math.min(0.55, worth * 0.25)) : d;
       if (priority < bd) { bd = priority; ward = x; }
     }
   }
@@ -4316,7 +4577,7 @@ function hoverAlliesKernel(ctx: KernelCtx): void {
  *  mustering; token-less wolves ride orbit instead so they can still cast). */
 function prowlKernel(ctx: KernelCtx): void {
   const { a, world, target, d, dt, spec } = ctx;
-  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
   const ring = spec.ring ?? 270;
   const width = 50;
   const toMe = angleTo(target.pos, a.pos);
@@ -4335,11 +4596,13 @@ function holdKernel(ctx: KernelCtx): void {
   ctx.a.facing = angleTo(ctx.a.pos, ctx.target.pos);
 }
 
-/** retreat — run straight away (morale breaks, cowards, juveniles). */
+/** retreat — run away; when cornered or winded, armed fighters plant and swing back. */
 function retreatKernel(ctx: KernelCtx): void {
   const { a, world, target, dt } = ctx;
   a.facing = angleTo(a.pos, target.pos);
-  moveAway(a, world, target.pos, dt);
+  if (moveAway(a, world, target.pos, dt)) return;
+  const chosen = ctx.pick();
+  if (chosen) ctx.cast(chosen);
 }
 
 /** skitter — darting bursts with dead-stop pauses: the sand-leaper scuttle.
@@ -4352,22 +4615,22 @@ function skitterKernel(ctx: KernelCtx): void {
   const pause = spec.pause ?? [0.15, 0.45];
   if (a.aiPhase !== 'dart' && a.aiPhase !== 'skitter_rest') {
     a.aiPhase = 'dart';
-    a.aiTimer = rand(dart[0], dart[1]);
-    a.aiSign = rand(-0.8, 0.8); // this dart's sideways lean
+    a.aiTimer = aiMotorRange(a, world, dart[0], dart[1]);
+    a.aiSign = aiMotorRange(a, world, -0.8, 0.8); // this dart's sideways lean
   }
   a.aiTimer -= dt;
   if (a.aiPhase === 'skitter_rest') {
     if (a.aiTimer <= 0) {
       a.aiPhase = 'dart';
-      a.aiTimer = rand(dart[0], dart[1]);
-      a.aiSign = rand(-0.8, 0.8);
+      a.aiTimer = aiMotorRange(a, world, dart[0], dart[1]);
+      a.aiSign = aiMotorRange(a, world, -0.8, 0.8);
     }
     a.facing = angleTo(a.pos, ctx.goal);
     return; // dead stop between darts
   }
   if (a.aiTimer <= 0) {
     a.aiPhase = 'skitter_rest';
-    a.aiTimer = rand(pause[0], pause[1]);
+    a.aiTimer = aiMotorRange(a, world, pause[0], pause[1]);
     return;
   }
   const ang = angleTo(a.pos, ctx.goal) + a.aiSign;
@@ -4423,7 +4686,7 @@ function chargeKernel(ctx: KernelCtx): void {
       if (a.aiPhase !== 'charge_balk') { a.aiPhase = 'charge_balk'; a.aiTimer = near.rollSec; }
       a.aiTimer -= dt;
       const moment = a.aiTimer <= 0
-        && Math.random() < (spec.chargeNearChance ?? near.chance);
+        && aiMotorChance(a, world, spec.chargeNearChance ?? near.chance);
       if (!moment) {
         if (a.aiTimer <= 0) a.aiTimer = near.rollSec; // re-arm the next roll
         a.facing = angleTo(a.pos, target.pos); // squared up, fighting on foot
@@ -4448,7 +4711,7 @@ function chargeKernel(ctx: KernelCtx): void {
     claimBurst(target, world.time, ctx.tuning.skillUse?.strike?.claimSec);
     const cd = spec.chargeCooldown ?? [2.5, 4.5];
     a.aiPhase = 'charge_recover';
-    a.aiTimer = rand(cd[0], cd[1]);
+    a.aiTimer = aiMotorRange(a, world, cd[0], cd[1]);
     return;
   }
   if (d > desired) moveToward(a, world, ctx.goal, dt);
@@ -4472,6 +4735,7 @@ function lurkKernel(ctx: KernelCtx): void {
   const unseenArc = spec.unseenArc ?? 1.75;
   const unseen = Math.abs(angleDiff(target.facing, angleTo(target.pos, a.pos))) > unseenArc;
   const commit = spec.commitRange ?? 260;
+  const closeLatch = Math.max(115, commit * 0.55);
   if (a.aiPhase === 'lurk_rush') {
     if (!unseen && d > commit) {
       a.aiPhase = ''; // stared down at range: break off, resume the watch
@@ -4481,18 +4745,21 @@ function lurkKernel(ctx: KernelCtx): void {
       return;
     }
   }
-  if (unseen || d <= commit * 0.5) {
+  if (unseen || d <= closeLatch || a.aiCorneredTimer > 0) {
     a.aiPhase = 'lurk_rush';
     moveToward(a, world, ctx.goal, dt);
     a.facing = angleTo(a.pos, target.pos);
     return;
   }
   // Watched: sidle the ring at a creep, all eyes and patience.
-  if (a.aiSign === 0) a.aiSign = Math.random() < 0.5 ? 1 : -1;
+  if (a.aiSign === 0) a.aiSign = aiMotorChance(a, world, 0.5) ? 1 : -1;
   const ring = spec.ring ?? Math.max(commit, 240);
   const toMe = angleTo(target.pos, a.pos);
-  const tangent = toMe + a.aiSign * (Math.PI / 2);
-  const radial = d > ring * 1.2 ? -0.8 : d < ring * 0.85 ? 0.8 : 0;
+  const tangent = toMe + slewOrbitSign(a, dt) * (Math.PI / 2);
+  let radial = d > ring * 1.2 ? -0.8 : d < ring * 0.85 ? 0.8 : 0;
+  if (radial > 0 && (a.aiWindedUntil > world.time || a.aiCorneredTimer > 0 || a.neverRetreats())) {
+    radial = 0;
+  }
   steerMove(a, world,
     Math.cos(tangent) + Math.cos(toMe) * radial,
     Math.sin(tangent) + Math.sin(toMe) * radial, dt * 0.4);

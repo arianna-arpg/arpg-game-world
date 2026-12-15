@@ -1,11 +1,5 @@
 [
   {
-    "id": "seamless-world",
-    "ref": "codex/seamless-world-foundation",
-    "storageScope": "preview:seamless-world",
-    "worldmass": true
-  },
-  {
     "id": "seamless-regions",
     "ref": "seamless-regions",
     "storageScope": "preview:seamless-regions",

@@ -36,6 +36,7 @@ import { mod, type Modifier } from './stats';
 import type { BuffEffect } from './skills';
 import type { MonsterRarity } from './rarity';
 import type { Actor } from './actor';
+import type { DayPhase } from '../world/daynight';
 
 /** Named archetype presets the vocabulary ships with. ('basic' is the default
  *  when no brain is set; 'flee' runs to the nearest exit and leaves the zone.) */
@@ -841,8 +842,14 @@ export interface SquadSpec {
   formation?: 'ring' | 'line' | 'wedge' | 'column' | 'loose';
   /** Formation spacing (default 46). */
   spacing?: number;
-  /** The band's answer to its leader falling. */
-  onLeaderDeath?: 'scatter' | 'frenzy' | 'none';
+  /** The band's answer to its leader falling:
+   *  - 'scatter': morale break & rout
+   *  - 'frenzy':  vengeful rage buff
+   *  - 'succeed': at most 1 surviving enforcer claims leadership (`squadLeader = true`);
+   *               if that successor also falls, the pack breaks & scatters
+   *  - 'daze':    bound thralls lose target lock in a brief vacant daze when their binder falls
+   *  - 'none':    unaffected */
+  onLeaderDeath?: 'scatter' | 'frenzy' | 'succeed' | 'daze' | 'none';
   /** IDLE DEMEANOR — how the group carries itself with no foe in sight:
    *  'drill'   the militant column: tight formation march on the leader
    *  'loose'   lackadaisical amble near the leader, with STRAGGLERS who lag
@@ -926,6 +933,10 @@ export interface AICondition {
   alliesWithin?: { count: number; radius: number; kin?: boolean };
   /** At least `count` living enemies within `radius`. */
   enemiesWithin?: { count: number; radius: number };
+  /** Local numerical superiority: `(alliesIncludingSelf - enemies) >= margin` within `radius`. */
+  outnumbering?: { margin: number; radius: number };
+  /** Current target is either bleeding (`bleed` status) or at/below this life fraction. */
+  targetBleedingOrLow?: number;
   /** Status / buff / charge state on self or target. */
   hasStatus?: string;
   targetHasStatus?: string;
@@ -967,6 +978,14 @@ export interface AICondition {
    *  claimed ground, false = only while off it. Pairs with a seek beat to
    *  make "get back on my floor" an authored want. */
   rooted?: boolean;
+  /** Time-of-day sky phase(s) ('dawn' | 'day' | 'dusk' | 'night'). */
+  dayPhase?: DayPhase | readonly DayPhase[];
+  /** Live sky radiance bounds (0..1; sheltered indoor caves sit at 0.45). */
+  radiance?: { above?: number; below?: number };
+  /** Active weather front kind(s) ('clear' | 'rain' | 'storm' | 'fog' | 'snow' | 'ash' | 'sand' | 'starfall'). */
+  weather?: string | readonly string[];
+  /** True = indoor/cave sheltered sky; false = open sky. */
+  sheltered?: boolean;
   /** Gate each FIRING by this chance (rolled when everything else passes). */
   chance?: number;
   /** PACKAGE-EXTENDED conditions: each key names a predicate registered via
@@ -1321,12 +1340,12 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
     skillUse: { cadence: [0.08, 0.2] },
   },
   skirmish: {
-    move: { style: 'hitAndRun', withdraw: [1.6, 1.6] },
+    move: { style: 'hitAndRun', withdraw: [0.55, 0.8] },
   },
   caster: {
+    // Breathing mages inherit BEHAVIOR_CFG.defaultKite automatically via actor.breathes;
+    // non-breathing elementals & liches run harmonic/reposition cadence without breath puffs.
     move: { style: 'approach', losSeek: true },
-    // Kiting has a WIND: ~3s of backpedal, then it must plant and fight.
-    tempo: { kite: 2.8, windedFor: [0.9, 1.4] },
   },
   bomber: {
     move: { style: 'weave' },
@@ -1336,21 +1355,17 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
     move: { style: 'direct' },
   },
   assassin: {
-    move: { style: 'backstab', shroud: true, withdraw: [1.5, 1.5] },
+    move: { style: 'backstab', shroud: true, withdraw: [0.75, 1.05] },
   },
   commander: {
     move: { style: 'hoverAllies' },
     skillUse: { supportRange: 620 },
-    // The commander repositions in composed steps, not a perpetual backpedal.
-    tempo: { kite: 2.2, windedFor: [1.0, 1.6] },
   },
   flanker: {
     move: { style: 'orbit' },
   },
   strafer: {
-    // The slide cycle is already pausy; the budget only bites its retreats.
     move: { style: 'slideCast', losSeek: true },
-    tempo: { kite: 3.2, windedFor: [0.8, 1.2] },
   },
   pack: {
     // The COMMITTED hunt (swarm-hungry): the muster gate forces the waiting
@@ -1366,9 +1381,6 @@ export const ARCHETYPES: Record<BrainType, BrainTuning> = {
   },
   artillery: {
     move: { style: 'holdRange' },
-    // Even the long gun runs out of legs: ~2.4s of retreat, then WINDED —
-    // it plants and fires (still deadly), and you get your window.
-    tempo: { kite: 2.4, windedFor: [1.1, 1.7] },
   },
   protector: {
     move: { style: 'interpose' },
@@ -1511,12 +1523,21 @@ export function normalizeBrain(def: BrainDef): NormalizedBrain {
 export interface AICtx {
   time: number;
   actors: readonly Actor[];
+  actorsNear?: (x: number, y: number, r: number, into?: Actor[]) => readonly Actor[];
+  alliedTo?: (a: Actor, b: Actor) => boolean;
+  hostileTo?: (a: Actor, b: Actor) => boolean;
   lineOfSight: (a: { x: number; y: number }, b: { x: number; y: number },
     aTier?: number, bTier?: number) => boolean;
   /** FACTION/WORLD WANTS read (world/drives.ts via sim.drives): faction
    *  undefined reads the global meter. */
   factionDrive: (id: string, faction: string | undefined) => number;
+  dayPhase?: () => DayPhase;
+  radiance?: () => number;
+  weather?: () => string | null | undefined;
+  sheltered?: () => boolean;
 }
+
+const evalNearScratch: Actor[] = [];
 
 /** Seconds of commitment left on a body's live cast — a bar counts down, a
  *  held channel is open-ended (reads as a long 999). THE ONE READ behind
@@ -1545,6 +1566,7 @@ export function evalCondition(
   if (c.lifeBelow !== undefined && !(lifeFrac <= c.lifeBelow)) return false;
   if (c.lifeAbove !== undefined && !(lifeFrac >= c.lifeAbove)) return false;
   if (c.targetLifeBelow !== undefined || c.targetLifeAbove !== undefined
+    || c.targetBleedingOrLow !== undefined
     || c.distOver !== undefined || c.distUnder !== undefined
     || c.targetHasStatus !== undefined || c.los !== undefined
     || c.targetCasting !== undefined) {
@@ -1552,6 +1574,10 @@ export function evalCondition(
     const tFrac = target.life / Math.max(1, target.maxLife());
     if (c.targetLifeBelow !== undefined && !(tFrac <= c.targetLifeBelow)) return false;
     if (c.targetLifeAbove !== undefined && !(tFrac >= c.targetLifeAbove)) return false;
+    if (c.targetBleedingOrLow !== undefined
+      && !(tFrac <= c.targetBleedingOrLow || target.statuses.some(s => s.id === 'bleed'))) {
+      return false;
+    }
     const d = Math.hypot(target.pos.x - actor.pos.x, target.pos.y - actor.pos.y);
     if (c.distOver !== undefined && !(d >= c.distOver)) return false;
     if (c.distUnder !== undefined && !(d <= c.distUnder)) return false;
@@ -1569,20 +1595,42 @@ export function evalCondition(
   }
   if (c.alliesWithin) {
     let n = 0;
-    for (const a of ctx.actors) {
-      if (a === actor || a.dead || a.team !== actor.team || a.construct || a.passive) continue;
+    const rad = c.alliesWithin.radius;
+    const pool = ctx.actorsNear ? ctx.actorsNear(actor.pos.x, actor.pos.y, rad, evalNearScratch) : ctx.actors;
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i];
+      if (a === actor || a.dead || a.construct || a.passive) continue;
+      if (!(ctx.alliedTo ? ctx.alliedTo(actor, a) : a.team === actor.team)) continue;
       if (c.alliesWithin.kin && a.defId !== actor.defId) continue;
-      if (Math.hypot(a.pos.x - actor.pos.x, a.pos.y - actor.pos.y) <= c.alliesWithin.radius) n++;
+      if (Math.hypot(a.pos.x - actor.pos.x, a.pos.y - actor.pos.y) <= rad) n++;
     }
     if (n < c.alliesWithin.count) return false;
   }
   if (c.enemiesWithin) {
     let n = 0;
-    for (const a of ctx.actors) {
-      if (a.dead || a.team === actor.team || a.passive || a.untargetable) continue;
-      if (Math.hypot(a.pos.x - actor.pos.x, a.pos.y - actor.pos.y) <= c.enemiesWithin.radius) n++;
+    const rad = c.enemiesWithin.radius;
+    const pool = ctx.actorsNear ? ctx.actorsNear(actor.pos.x, actor.pos.y, rad, evalNearScratch) : ctx.actors;
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i];
+      if (a === actor || a.dead || a.passive || a.untargetable) continue;
+      if (!(ctx.hostileTo ? ctx.hostileTo(actor, a) : a.team !== actor.team)) continue;
+      if (Math.hypot(a.pos.x - actor.pos.x, a.pos.y - actor.pos.y) <= rad) n++;
     }
     if (n < c.enemiesWithin.count) return false;
+  }
+  if (c.outnumbering) {
+    let allies = 1; // count self
+    let foes = 0;
+    const rad = c.outnumbering.radius;
+    const pool = ctx.actorsNear ? ctx.actorsNear(actor.pos.x, actor.pos.y, rad, evalNearScratch) : ctx.actors;
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i];
+      if (a === actor || a.dead || a.passive || a.construct || a.untargetable) continue;
+      if (Math.hypot(a.pos.x - actor.pos.x, a.pos.y - actor.pos.y) > rad) continue;
+      if (ctx.alliedTo ? ctx.alliedTo(actor, a) : a.team === actor.team) allies++;
+      else if (ctx.hostileTo ? ctx.hostileTo(actor, a) : a.team !== actor.team) foes++;
+    }
+    if (allies - foes < c.outnumbering.margin) return false;
   }
   if (c.mounted !== undefined && (actor.mountId !== undefined) !== c.mounted) return false;
   if (c.hasStatus !== undefined && !actor.statuses.some(s => s.id === c.hasStatus)) return false;
@@ -1612,6 +1660,23 @@ export function evalCondition(
   }
   if (c.spent !== undefined && actor.spent !== c.spent) return false;
   if (c.rooted !== undefined && actor.rootedHeld !== c.rooted) return false;
+  if (c.dayPhase !== undefined) {
+    const ph = ctx.dayPhase ? ctx.dayPhase() : 'day';
+    if (Array.isArray(c.dayPhase) ? !c.dayPhase.includes(ph) : ph !== c.dayPhase) return false;
+  }
+  if (c.radiance !== undefined) {
+    const r = ctx.radiance ? ctx.radiance() : 1;
+    if (c.radiance.above !== undefined && !(r >= c.radiance.above)) return false;
+    if (c.radiance.below !== undefined && !(r <= c.radiance.below)) return false;
+  }
+  if (c.weather !== undefined) {
+    const w = (ctx.weather ? ctx.weather() : null) ?? 'clear';
+    if (Array.isArray(c.weather) ? !c.weather.includes(w) : w !== c.weather) return false;
+  }
+  if (c.sheltered !== undefined) {
+    const sh = ctx.sheltered ? ctx.sheltered() : false;
+    if (sh !== c.sheltered) return false;
+  }
   if (c.ext) {
     for (const key of Object.keys(c.ext)) {
       const fn = EXT_CONDITIONS.get(key);

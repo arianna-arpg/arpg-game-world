@@ -933,6 +933,29 @@ export class Actor {
    *  garrisons, bands). Leaders anchor focus-fire and on-death reactions. */
   squadId?: number;
   squadLeader?: boolean;
+  /** Transient O(1) squad-leader reference cache (validated against live squadId/squadLeader/dead). */
+  aiSquadLeaderRef?: Actor;
+  /** Seamless-compatible ambient territory leash fallback (`worldmass/territory.ts` parity). */
+  aiTerritory?: { radius: number; returnRadius: number; heal?: boolean };
+  /** Temporary cross-faction friendly-fire / ambush retaliation grudge (relative timer, zero dormancy block). */
+  aiGrudgeFaction?: string;
+  aiGrudgeTimer = 0;
+  /** Anti-backoff wall-pin accumulator & Cornered Counter-Stance relative timers (zero dormancy block). */
+  aiPinAcc = 0;
+  aiCorneredTimer = 0;
+  aiCorneredBurnout = false;
+  /** Relative commitment cooldowns for skirmish/backstab withdraw & skittish glance-back windows. */
+  aiWithdrawCooldown = 0;
+  aiSkittishCooldown = 0;
+  aiEscapeRayIdx = 0;
+  aiFleeTimer = 0;
+  /** Smooth orbital angular banking (-1..+1) & elemental cast-coupled harmonic cadence state. */
+  aiOrbitVel = 0;
+  aiHarmonicState: 'glide' | 'coalesce' | 'ebb' = 'glide';
+  aiHarmonicTimer = 0;
+  /** Circadian slumber & territorial warning flags (pure/timer-free for MassDormancy retirement). */
+  aiAsleep = false;
+  aiTerritorialWarn = false;
   encounterGroup?: EncounterGroupState;
   /** Transient, attributable tactical assignment; normal AI executes it. */
   encounterOrder?: EncounterOrder;
@@ -978,6 +1001,8 @@ export class Actor {
   aiBurstClaims?: number[];
   /** THE BODY'S DIE (engine/intent.ts bodyRoll): its own mulberry32 state. */
   aiDie?: number;
+  /** Off-stream motor/locomotion/cadence mulberry32 state (engine/aiRng.ts). */
+  aiMotorRng?: number;
   /** THE THINK CLOCK: when the intent layer may decide again; -1 = not yet staggered. */
   aiThinkAt = -1;
   /** THE STANDING INTENT: the skill this body has decided to use next, until when, and
