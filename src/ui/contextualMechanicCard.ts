@@ -17,13 +17,10 @@ import {
 import { STATUS_DEFS } from '../engine/status';
 import { treeGraph } from '../engine/skilltree';
 import type { Seat, World } from '../engine/world';
-import { isSkillUnlockedForDrop } from '../meta/account';
-import { codexSkillIds } from '../meta/codex';
-import { mechanicTitle, mechanicTopic, skillMechanics, skillReferenceKey, supportTopics } from '../meta/mechanics';
+import { mechanicTitle, inspectionTopic, modifierLineTopic, skillMechanics, skillReferenceKey, supportTopics } from '../meta/mechanics';
 import { skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { esc } from './dom';
-import { inspectionLink } from './inspectableTooltips';
-import { mechanicLinks, mechanicProse, mechanicTextRenderer, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
+import { mechanicProse, mechanicTextRenderer, mechanicTooltip, modifierHtml, supportRollHtml, tooltipLinks } from './mechanicReference';
 import { tooltipSource, type TooltipContent } from './tooltip';
 
 const RES_BY_STAT: Readonly<Record<string, DamageType>> = {
@@ -38,31 +35,11 @@ const UBIQUITOUS_ART_TOPICS = new Set<string>([
   'stat/cooldownRecovery', 'stat/aoeRadius', 'stat/effectDuration', 'stat/manaCost',
 ]);
 
-let cachedMechanicSkills: Map<string, string[]> | undefined;
-function getMechanicPlayerSkills(): Map<string, string[]> {
-  if (cachedMechanicSkills) return cachedMechanicSkills;
-  const index = new Map<string, string[]>();
-  const add = (mKey: string, sid: string) => {
-    if (UBIQUITOUS_ART_TOPICS.has(mKey) || mKey.startsWith('attr/')) return;
-    let list = index.get(mKey);
-    if (!list) index.set(mKey, list = []);
-    if (!list.includes(sid)) list.push(sid);
-  };
-  for (const sid of codexSkillIds()) {
-    const def = SKILLS[sid];
-    if (!def) continue;
-    for (const mk of skillMechanics(def)) add(mk, sid);
-    if (def.cooldown > 8) add('rule/brewedReadiness', sid);
-  }
-  cachedMechanicSkills = index;
-  return index;
-}
-
 function appendBuildArtLinks(
   key: string,
   kind: string,
-  world: World,
   seat: Seat,
+  linked: Set<string>,
   pushLive: (label: string, html: string) => void,
 ): void {
   if (UBIQUITOUS_ART_TOPICS.has(key) || (kind !== 'charge' && kind !== 'status' && kind !== 'rule' && kind !== 'stat')) {
@@ -74,21 +51,10 @@ function appendBuildArtLinks(
       || skillMechanics(inst.def, inst).includes(key);
     if (matches && !learnedIds.includes(inst.def.id)) learnedIds.push(inst.def.id);
   }
-  if (learnedIds.length) {
-    const links = learnedIds.slice(0, 5).map(sid => inspectionLink(skillReferenceKey(sid), SKILLS[sid]?.name ?? sid)).join(' · ');
-    const more = learnedIds.length > 5 ? ` <span style="color:#8a8678">(+${learnedIds.length - 5} more)</span>` : '';
-    pushLive('Your arts', links + more);
-  }
-  if (learnedIds.length < 4 && world.account) {
-    const learnedSet = new Set(learnedIds);
-    const candidates = (getMechanicPlayerSkills().get(key) ?? [])
-      .filter(sid => !learnedSet.has(sid) && isSkillUnlockedForDrop(world.account, sid));
-    if (candidates.length) {
-      const links = candidates.slice(0, 5).map(sid => inspectionLink(skillReferenceKey(sid), SKILLS[sid]?.name ?? sid)).join(' · ');
-      const more = candidates.length > 5 ? ` <span style="color:#8a8678">(+${candidates.length - 5} more)</span>` : '';
-      pushLive('Unlocked arts', links + more);
-    }
-  }
+  const keys = learnedIds.map(skillReferenceKey);
+  const links = tooltipLinks(keys, linked, 'More arts');
+  if (links) pushLive('Your arts', links);
+  for (const key of keys) linked.add(key);
 }
 
 export interface MechanicContextOpts {
@@ -220,7 +186,7 @@ function resolveParentLabel(
 
 /** Rich, succinct, context-preserving inspection card for any mechanic topic. */
 export function contextualMechanicCard(key: string, opts: MechanicContextOpts = {}): TooltipContent | undefined {
-  const entry = mechanicTopic(key);
+  const entry = inspectionTopic(key);
   if (!entry) return undefined;
 
   const slash = key.indexOf('/');
@@ -239,6 +205,7 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
     ? `<small class="inspect-context-source" style="display:block;color:#9a94a8;font-size:10px;margin-bottom:4px">${esc(headerParts.join(' · '))}</small>`
     : '';
 
+  const linked = new Set<string>();
   // Support Inscriptions get their own icon + color header and live art compatibility readout
   if (kind === 'support') {
     const sup = SUPPORTS[id];
@@ -248,8 +215,7 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
       const candidates = [...seat.meta.knownSkills.values()];
       const fitting = candidates.filter(inst => supportFitsInstOrCrew(sup, inst, world.summonCrewSkills(inst)));
       const fitHtml = fitting.length
-        ? fitting.slice(0, 6).map(inst => inspectionLink(skillReferenceKey(inst.def.id), inst.def.name)).join(' · ')
-          + (fitting.length > 6 ? ` <span style="color:#8a8678">(+${fitting.length - 6} more)</span>` : '')
+        ? tooltipLinks(fitting.map(inst => skillReferenceKey(inst.def.id)), linked, 'More arts')
         : '<span style="color:#8a8678">None of your currently learned arts</span>';
       liveCompatRows.push(`<div><dt>Fits your arts</dt><dd>${fitHtml}</dd></div>`);
     }
@@ -261,14 +227,15 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
     if (sup.perLevel?.length) modRows.push(`<div><dt>Per additional level</dt><dd>${sup.perLevel.map(modifierHtml).join(' · ')}</dd></div>`);
     modRows.push(`<div><dt>Max trained level</dt><dd>${supportMaxLevel(sup)}</dd></div>`);
     const related = supportTopics(sup);
+    for (const mod of [...sup.mods,...(sup.perLevel ?? [])]) linked.add(modifierLineTopic(mod.stat));
     return {
       title: `<span class="skill-reference-title"><span aria-hidden="true">${skillIconSvg(supportIconFace(sup), 22)}</span><span style="color:${esc(sup.color)}">${esc(sup.name)}</span></span>`,
       live: !!hero,
       description: contextHeader
-        + `<p>${supportDescription(sup)}</p>`
+        + `<p>${mechanicProse(sup.description,related,linked,key)}</p>`
         + supportRollHtml(sup)
         + `<dl class="inspect-values">${liveCompatRows.join('')}${modRows.join('')}</dl>`,
-      meta: mechanicLinks(related),
+      meta: tooltipLinks(related,linked), wide: true,
     };
   }
 
@@ -277,7 +244,7 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
     return base && contextHeader ? { ...base, description: contextHeader + base.description } : base;
   }
 
-  const line = mechanicTextRenderer(entry.related);
+  const line = mechanicTextRenderer(entry.related,undefined,linked);
   const prose = [entry.description, entry.detail].filter((s, i, a): s is string => !!s && a.indexOf(s) === i);
   const liveFacts: { label: string; html: string }[] = [];
   const pushLive = (label: string, html: string) => liveFacts.push({ label, html });
@@ -393,7 +360,8 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
     }
   }
 
-  appendBuildArtLinks(key, kind, world, seat, pushLive);
+  const description = prose.map(s => '<p>' + line(s) + '</p>').join('');
+  appendBuildArtLinks(key, kind, seat, linked, pushLive);
 
   const liveRowsHtml = liveFacts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${f.html}</dd></div>`).join('');
   const baseRowsHtml = entry.facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${line(f.value)}</dd></div>`).join('');
@@ -403,8 +371,9 @@ export function contextualMechanicCard(key: string, opts: MechanicContextOpts = 
     title: esc(entry.title),
     live: true,
     description: contextHeader
-      + prose.map(s => '<p>' + mechanicProse(s, entry.related, undefined, key) + '</p>').join('')
+      + description
       + (allFactsHtml ? '<dl class="inspect-values">' + allFactsHtml + '</dl>' : ''),
-    meta: mechanicLinks(entry.related),
+    meta: tooltipLinks(entry.related,linked),
+    wide: liveFacts.length + entry.facts.length > 4,
   };
 }

@@ -173,7 +173,13 @@ function enableCardInteraction(tip: HTMLElement): void {
   tip.tabIndex = -1;
   enableTooltipMove(tip,position => { movedCard = position; (placeMovedCard ?? updateActiveMode)?.(); },
     () => tip.classList.contains('tt-interactive') && !tip.classList.contains('hidden'));
-  window.addEventListener('resize',() => { if (movedCard) { invalidateTipCache?.(); updateActiveMode?.(); } });
+  const reflow = () => {
+    if (!tip.classList.contains('tt-interactive')) return;
+    invalidateTipCache?.();
+    placeMovedCard?.();
+  };
+  window.addEventListener('resize',reflow);
+  tip.addEventListener('toggle',reflow,true);
   tip.addEventListener('pointerenter',cancelLeave);
   tip.addEventListener('pointerleave',() => leaveCard(tip));
   tip.addEventListener('wheel', () => reading.activity(), { passive:true });
@@ -652,6 +658,7 @@ export function bindTooltips(
     tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
+    tip.classList.toggle('tt-inspectable', inspectable);
     tip.classList.toggle('tt-interactive', interactive);
     tip.classList.toggle('tt-has-alt-detail', html.includes('tt-alt-detail'));
     if (inspectable) enableCardInteraction(tip);

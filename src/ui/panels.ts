@@ -106,10 +106,10 @@ import { modTriggerReferences } from '../engine/procReference';
 import { artName, clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
 import { skillReferenceCard } from './skillReferenceCard';
 import { contextualMechanicCard, formatLiveSheetStat } from './contextualMechanicCard';
-import { inspectedItemModifier, itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
+import { inspectedItemModifier, itemModifierText, linkedDescription, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml, tooltipLinks } from './mechanicReference';
 import { configureInspection, inspectionEnabled, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
-import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, skillTreeNodeTopics, statRuleTopics, supportReferenceKey } from '../meta/mechanics';
+import { inspectionTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, skillTreeNodeTopics, statRuleTopics, supportReferenceKey } from '../meta/mechanics';
 import { PASSIVE_NODE_DETAILS, type PassiveDetailRow } from '../data/passiveDetails';
 import {
   GOLEM_INVOCATIONS, PACK_CONDUCT_STANCES,
@@ -3216,28 +3216,29 @@ export class UI {
       return cached.tip ? { ...cached.tip } : null;
     }
     const topicKey = 'stat/' + id;
-    const entry = mechanicTopic(topicKey);
+    const entry = inspectionTopic(topicKey);
     if (!entry) {
       if (this.statTooltipCache.size >= 256) this.statTooltipCache.delete(this.statTooltipCache.keys().next().value!);
       this.statTooltipCache.set(cacheKey, { stamp, tip: null });
       return null;
     }
+    const matched = new Set<string>();
     const baseText = entry.description;
+    const prose = mechanicProse(baseText, entry.related, matched, topicKey);
     const granted = entry.related.find(key => key.startsWith('combo/') || key.startsWith('proc/'));
-    const payload = granted && mechanicTopic(granted);
+    const payload = granted && inspectionTopic(granted);
     const detail = payload ? payload.detail ?? payload.description : entry.detail;
     const detailHtml = extended && detail && detail !== baseText
-      ? `<div style="border-top:1px dashed #4a4458;margin-top:5px;padding-top:4px;color:#b8b2c4;font-size:11px">${mechanicProse(detail, entry.related, undefined, topicKey)}</div>`
+      ? `<div style="border-top:1px dashed #4a4458;margin-top:5px;padding-top:4px;color:#b8b2c4;font-size:11px">${mechanicProse(detail, entry.related, matched, topicKey)}</div>`
       : '';
     const detailHint = !extended && detail && detail !== baseText
       ? ' · <span style="color:#c8a84b">full detail in Options</span>'
       : '';
-    const keyLinks = entry.related.filter(k => /^(?:proc|combo|rule|charge|status|skill)\//.test(k)).slice(0, 4);
-    const linksHtml = keyLinks.length ? ` · ${mechanicLinks(keyLinks)}` : '';
+    const linksHtml = tooltipLinks(entry.related.filter(k => /^(?:proc|combo|rule|charge|status|skill)\//.test(k)), matched);
     const tip: TooltipContent = {
       title: inspectionLink(topicKey, entry.title),
-      description: mechanicProse(baseText, entry.related, undefined, topicKey) + detailHtml,
-      meta: `current ${esc(liveVal)} · base ${esc(entry.facts[0].value)}${linksHtml}${detailHint}`,
+      description: prose + detailHtml,
+      meta: `current ${esc(liveVal)} · base ${esc(entry.facts[0].value)}${detailHint}${linksHtml}`,
     };
     if (this.statTooltipCache.size >= 256) this.statTooltipCache.delete(this.statTooltipCache.keys().next().value!);
     this.statTooltipCache.set(cacheKey, { stamp, tip });
@@ -3254,7 +3255,7 @@ export class UI {
     if (cached && cached.stamp === stamp) {
       return cached.tip ? { ...cached.tip } : null;
     }
-    const entry = mechanicTopic('attr/'+id);
+    const entry = inspectionTopic('attr/'+id);
     if (!entry) {
       this.attrTooltipCache.set(id, { stamp, tip: null });
       return null;
@@ -3548,7 +3549,7 @@ export class UI {
       const shownRowTopics = new Set(preview.rows.filter(r => extended || r.group === 'headline').flatMap(previewMechanics));
       const extraPayloads = allMechs.filter(k =>
         !matchedDesc.has(k) && !shownRowTopics.has(k) && /^(?:skill|rule|status|charge)\//.test(k));
-      descBody = proseHtml + (extraPayloads.length ? `<div class="tt-meta">${mechanicLinks(extraPayloads)}</div>` : '');
+      descBody = proseHtml + (extraPayloads.length ? `<div class="tt-meta">${tooltipLinks(extraPayloads)}</div>` : '');
     } else {
       descBody = esc(d.description);
     }
@@ -11723,9 +11724,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const triggerText = extended && triggerRefs.length
       ? `<div style="border-top:1px dashed #4a4458;margin-top:5px;padding-top:4px;font-size:11px;color:#c9c1b1">${triggerRefs.map(r => `<div><strong>${inspectionLink(r.key,r.name)}</strong> — ${esc(r.text)}</div>`).join('')}</div>`
       : '';
-    if (!extended && triggerRefs.length) {
-      meta += ' · ' + mechanicLinks(triggerRefs.map(r => r.key));
-    }
     if (isAllocated) {
       let why = worldRefusal;
       let points = 0;
@@ -11764,7 +11762,9 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       ...choicePoolTopics,
       ...vocRootTopics,
     ];
-    const baseDescription = node.description ? linkedDescription(node.description, nodeTopics) : '';
+    const linked = new Set(extended ? triggerRefs.map(r => r.key) : []);
+    if (!extended) nodeTopics.push(...triggerRefs.map(r => r.key));
+    const baseDescription = node.description ? linkedDescription(node.description, nodeTopics, linked) : tooltipLinks(nodeTopics, linked);
     const bodyHtml = [baseDescription, attrText, choiceText, graftText].filter(Boolean).join('<br>');
     const result: TooltipContent = {
       title: esc(node.name),
@@ -12212,12 +12212,13 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     }
     const triggerMods = [...(node.mods ?? []), ...(node.graft ? SUPPORTS[node.graft.support]?.mods ?? [] : [])];
     const triggerRefs = modTriggerReferences(triggerMods);
-    const triggerKeys = new Set(triggerRefs.map(r => r.key));
+    const triggerKeys = triggerRefs.map(r => r.key);
     if (extended && triggerRefs.length) {
       for (const r of triggerRefs) lines.push(`<span style="color:#c9c1b1"><strong>${inspectionLink(r.key,r.name)}</strong> — ${esc(r.text)}</span>`);
-    } else if (triggerRefs.length) lines.push(mechanicLinks(triggerRefs.map(r => r.key)));
-    const remainingTopics = extraNodeTopics.filter(k => !triggerKeys.has(k));
-    if (remainingTopics.length) lines.push(`<span class="tt-meta">${mechanicLinks(remainingTopics)}</span>`);
+    }
+    const remainingTopics = extended ? extraNodeTopics.filter(k => !triggerKeys.includes(k))
+      : [...extraNodeTopics, ...triggerKeys.filter(k => !printedModTopics.has(k) && !matchedInDesc.has(k))];
+    if (remainingTopics.length) lines.push(`<div class="tt-meta tt-inspect-only">${tooltipLinks(remainingTopics)}</div>`);
     if (ranks > 1) lines.push(`<span style="color:#8a8678">${ranks} ranks — each point applies the payload again</span>`);
     const limb = treeLimbOfNode(inst.def, nodeId);
     const isLimbRoot = limb ? graph.limbRoots.get(limb.id) === nodeId : false;
