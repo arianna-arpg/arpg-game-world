@@ -35,8 +35,12 @@ app.whenReady().then(async () => {
       q.box=()=>{const r=document.getElementById('npc-dialogue');return {open:!r.hidden,name:r.querySelector('h2').textContent,text:r.querySelector('.dialogue-accessible').textContent,zone:w.zone.id,blocking:__game.ui.uiBlocking(),vendor:__game.ui.vendorOpen};};
       q.run=(n,pos)=>{for(let i=0;i<n;i++){if(pos)w.player.pos={...pos};w.player.tier=0;w.mireilleCd=999;__game.step(1);}return q.box();};
       q.key=key=>{window.dispatchEvent(new KeyboardEvent('keydown',{key,code:key,bubbles:true}));__game.step(1);window.dispatchEvent(new KeyboardEvent('keyup',{key,code:key,bubbles:true}));return q.box();};
-      if(q.run(3,{x:225,y:290}).open)throw Error('Road reminder interrupted the waking-house departure');
-      if(q.run(3,{x:220,y:400}).open)throw Error('Road reminder appeared through the cellar wall');
+      // Use the east side of the cellar house (centre 200,400), away from
+      // the hatch at 200,374. Seamless hatch crossings have no dwell delay.
+      const local=(x,y)=>({x:rbox.ox+x,y:rbox.oy+y});
+      if(q.run(3,local(225,290)).open)throw Error('Road reminder interrupted the waking-house departure');
+      if(q.run(3,local(248,412)).open)throw Error('Road reminder appeared through the cellar wall');
+      if(w.zone.id!=='lastlight')throw Error('Town reminder fixture left Lastlight before the road approach');
       q.run(3,q.point(410));
     })()`);
     let box = await js('townQA.run(3,townQA.point(120))'); log({ stage: 'road', ...box });
