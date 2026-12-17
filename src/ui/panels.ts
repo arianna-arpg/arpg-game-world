@@ -7785,6 +7785,7 @@ export class UI {
   private portraitSubjectOfActor(a: Actor): PortraitSubject {
     const def = a.defId ? MONSTERS[a.defId] : undefined;
     return portraitSubjectOf({
+      id: a.look === def?.look ? def?.id : undefined,
       shape: a.shape, radius: a.radius, color: a.color,
       material: a.material, adorn: a.adorn, look: a.look,
       demonHorns: !!FACTIONS[a.faction ?? '']?.nubHorns,

@@ -1,0 +1,180 @@
+import {study} from './passNine';
+import type {Brush} from './portraitInk';
+import {covey,feet,whiskers} from './snowfieldStudies';
+const sand='#c69f61',rust='#ae583d',coal='#523734',dune='#a38361',hide='#795040',milk='#f2ebd9',slate='#615769';
+function chorister(d:Brush){
+  const {t,dark,bone,gold,glow,at,pair,oval,p,l,cord,hook,fleck}=d;
+  hook(dune,21,-30,0,-106,0,-152,45*t);
+  for(let j=0;j<4;j++)hook(gold,9,-72-j*14,0,-73-j*15,-21,-78-j*17,-23+t*9*j);
+  pair(s=>{
+    cord(dune,14,-18,17,-28,51,10+42*s*t,57);
+    for(let i=-1;i<=1;i++)hook(bone,5,10+42*s*t,57,28+42*s*t,58+i*6,36+42*s*t,57+i*10);
+  });
+  oval(sand,-16,0,62,41);
+  pair(()=>{for(let i=0;i<5;i++)oval('#876542',-52+i*16,19+i%2*9,8,6)});
+  for(let j=0;j<4;j++){
+    const x=-56+j*23;
+    p(t>.1?gold:dune,x,-11,x+9,0,x,11,x-20-9*t,0);
+    l(t>.1?glow:bone,3,x-17-9*t,0,x-6,-6,x+3,0);
+  }
+  at(53,0,t*.15,()=>{oval(sand,0,0,32,33);p('#70513d',18,-12,54,0,18,12);pair(()=>{fleck(dark,11,19,7);hook(gold,10,0,23,-13,22,-38,33)})});
+}
+function serpent(d:Brush,horned:boolean){
+  const {t,dark,bone,glow,at,pair,e,ring,b,l,cord,hook,gem}=d;
+  const col=horned?sand:'#837356',band=horned?'#916535':'#463835';
+  const x=horned?-17:-24;
+  ring(dark,38,x,0,64,52);ring(col,32,x,0,64,52);
+  for(let j=0;j<12;j++)at(x,0,j*.524,()=>{
+    const r=52+12*Math.cos(j*.524)**2;
+    if(horned)gem(band,r,0,9,.7);else l(band,6,r-8,-13,r+8,0,r-8,12);
+  });
+  cord(col,25,-10,52,-60,29,-45,-11,26,-6);
+  hook(col,16,-27,-49,-95,-79,-101,-51+23*t);
+  at(42+14*t,1,-.22+t*.17,()=>{
+    b(col,-39,0,-28,-36,13,-29,62,-12,62,12,13,29,-28,36);
+    pair(()=>{l(band,6,-14,23,20,14);e(dark,20,14,8,6);e(glow,20,14,4,3);
+      if(horned)hook(bone,13,9,18,8,37,-13,44);
+      else l(bone,3,26,12,40,6);
+      l('#ca5e60',2,52,0,78+5*t,0,87+5*t,5);
+    });
+    gem(band,-9,0,14);
+  });
+}
+export function dove(d:Brush,bright:boolean){
+  const {t,dark,gold,glow,at,pair,e,oval,ring,p,b,fleck,halo}=d;
+  const coat=bright?'#fff6d6':'#cec5b9';
+  if(bright)ring(gold,4,5,0,84,65,.45*t);
+  for(let j=-2;j<=2;j++)at(-12,0,j*(bright?.32:.15),()=>oval(coat,bright?-55:-44,0,bright?60:42,11));
+  pair(s=>at(12,14,(bright?.22:.59)+.33*t,()=>{
+    b(coat,27,-16,31,58,-19,93,-56,61,-43,8);
+    for(let j=0;j<5;j++)at(13-j*12,28,j*.12-.2,()=>{
+      const h=81-j*6;
+      b(milk,0,-7,18,4,8,h,0,h+7,-11,h-19,-14,9);
+      if(bright)fleck(gold,2,h-16,5);
+    });
+    b(milk,24,-6,28,44,-12,59,-48,22,-36,0);
+    if(!bright)for(let j=0;j<3;j++)e(slate,j*14-28,29+s*2,4);
+  }));
+  oval(milk,-4,0,57,26);
+  oval(bright?'#f0c372':'#8d9798',34,0,18,25);
+  oval(coat,52,0,26,23);p(bright?gold:coal,66,-7,95,0,66,7);pair(()=>fleck(dark,60,15,5));
+  if(bright){ring(glow,4,48,0,34);halo('#ffda5a',43,0,27)}
+}
+function ibex(d:Brush){
+  const {t,dark,bone,at,pair,e,oval,b,l,hook}=d;
+  feet(d,coal,50,44,14,18);
+  b('#bca78d',-87,0,-71,-35,12,-40,71,0,12,40,-71,35);l('#826a55',8,-66,0,28,0);
+  pair(()=>{hook(bone,14,41,5,12,39,-22,26);l('#a98c6a',5,-64,15,-37,22,-17,18);oval(dune,42,24,15,7,-.54)});
+  at(54,0,.13*t,()=>{
+    pair(()=>{
+      oval(dune,-11,25,19,10,-.6);
+      hook('#bd995e',22,0,12,-59,118,-135,59);
+      for(let j=0;j<5;j++)l('#735438',4,-7-j*12,34+j*10-j*j*.73,5-j*12,40+j*10-j*j*.73);
+    });
+    b('#d8c8a9',-21,0,-1,-28,37,-15,50,0,37,15,-1,28);
+    pair(()=>{e(dark,16,16,5,4);hook(coal,7,30,10,49,14,63,3)});
+    oval(coal,40,0,8,11);
+  });
+}
+function otter(d:Brush){
+  const {t,dark,at,pair,oval,b,hook,fleck}=d;
+  hook(hide,36,-51,0,-117,12,-176,60*t);
+  feet(d,'#654033',52,42,17,14);
+  b('#90583b',-91,0,-64,-40,-6,-17,44,-30,64,0,44,30,-6,17,-64,40);
+  hook('#b7805b',12,-62,-15,-20,-17,27,-8);
+  at(57,0,.25*t,()=>{
+    pair(()=>oval(hide,-6,25,10,9));
+    oval(hide,6,0,34,33);pair(()=>{fleck(dark,17,16,6);oval('#e2b785',29,9,14,11)});
+    whiskers(d,32,10,.9);oval(dark,36,0,6,8);
+  });
+}
+function terrapin(d:Brush){
+  const {t,dark,bone,gold,at,pair,e,oval,p,hook,fleck}=d;
+  const hide='#798450';
+  hook(hide,21,-41,0,-92,11,-123,t*29);feet(d,hide,46,59,21,13,true);
+  at(63+14*t,0,-.09*t,()=>{
+    oval(hide,12,0,42,28);pair(()=>{e(dark,25,17,7);fleck(gold,26,16,4)});
+    p(bone,33,-13,61,0,42,11,47,0);
+  });
+  oval('#514b37',-11,0,72,61);
+  for(let j=0;j<10;j++)at(-10,0,j*.628,()=>{
+    const r=46+9*Math.cos(j*.628)**2;
+    p(j%2?'#707447':'#62643d',24,-9,r,-15,r+13,0,r,15,24,12);
+  });
+  for(let j=-1;j<=1;j++)at(j*31-10,0,0,()=>p('#8d8b54',-22,0,-9,-28,11,-25,18,0,11,25,-9,28));
+}
+export function claw(d:Brush,x:number,y:number,a:number,k:number,col:string,wide=false){
+  const {at,tint,b,l,hook}=d;
+  at(x,y,a,()=>{
+    b(col,-19,-14,0,-27,31,-19,52,2,22,-3,15,6,6,18,-17,19);
+    hook(tint(col,.3),13,2,13,31,wide?28:20,47,wide?15:4);
+    l(tint(col,.55),4,-6,-15,9,-19,25,-13);
+  },k);
+}
+export function crab(d:Brush,vent:number){
+  const {t,dark,gold,pair,tint,e,oval,b,l,cord,hook,fleck,halo}=d;
+  const big=vent===2,col=big?'#873e3c':vent?'#974636':rust;
+  pair(s=>{
+    for(let i=0;i<4;i++){
+      const x=-54+i*21,dx=x*1.45+t*12*s*(i%2?1:-1);
+      cord(col,10,x,20,dx,58);hook(col,10,dx,58,dx-1,75,dx-18,84);
+    }
+    const y=vent?69:54;
+    cord(col,17,6,31,26,y+9,55,y);
+    claw(d,56,y-3,-.23+s*t*.28,big&&s===1?1.52:vent?1:.81,vent?'#b85831':'#df8459',true);
+  });
+  b(col,-77,0,-52,-51,-2,-57,44,-42,56,0,44,42,-2,57,-52,51);
+  pair(()=>{l(tint(col),5,-49,27,-12,48,21,38);cord(col,9,31,15,60,25);fleck(vent?gold:dark,60,25,9)});
+  if(vent){
+    for(let j=-1;j<=(big?2:0);j++){
+      const x=-17-j%2*19,y=j*20-6;
+      oval('#543537',x,y,14);fleck('#ff8e32',x,y,9);halo('#ff611d',x,y,20);
+      hook('#c2c6bb',9,x,y,x-28,y-15,-94+9*j,y+19*t);
+    }
+    if(big)pair(()=>{for(let j=0;j<4;j++)hook('#562f35',16,-44+j*20,28,-60+j*22,44,-74+j*24,59)});
+  }else for(let i=0;i<4;i++)e('#eea470',-38+16*i,10*(i%2)-4,6);
+}
+export function cricket(d:Brush,ash:boolean){
+  const {t,dark,bone,pair,tint,oval,b,l,cord,hook,fleck}=d;
+  const col=ash?'#986552':'#bfa386';
+  pair(s=>{
+    const x=(ash?-72:-96)+22*t*s;
+    cord(col,13,5,12,x,47);
+    oval(col,x*.51,30,36,9,-.35);
+    l(tint(col),5,x,47,-31,64,13-8*s*t,ash?76:99);
+    for(let j=0;j<2;j++)l(col,6,7+j*18,8,2+j*41,48,21+j*49,57);
+    hook(bone,5,48,13,82,69,ash?103:155,(ash?47:71)+t*s*29);
+  });
+  oval(col,-14,0,62,22);
+  if(ash)pair(()=>{b('#a3c3c3',24,2,-29,42,-132,24,-107,6,-22,0);l('#759096',3,8,8,-101,21)});
+  else for(let j=0;j<5;j++)l('#886853',4,-57+j*14,-15,-65+j*15,0,-57+j*14,16);
+  oval(col,40,0,25,23);pair(()=>fleck(dark,52,16,6));
+}
+function cinderback(d:Brush){
+  const {t,glow,at,pair,oval,b,l,hook,fleck,halo}=d;
+  pair(s=>{
+    for(let i=0;i<3;i++)hook('#613631',14,-44+29*i,24,-71+32*i,68,-58+34*i,84+t*11*s);
+    hook('#512f32',22,49,26,94,35,96,4);
+  });
+  oval('#ed6b2c',-6,0,78,62);
+  for(let j=0;j<4;j++){
+    const x=-55+j*34,y=45+13*Math.sin(j*1.3);
+    at(x+3*t*j,0,0,()=>{
+      b(j%2?'#83442d':'#6f392e',-31,0,-17,-y,23,-y,1,0,23,y,-17,y);
+      l('#af6340',5,-7,-y*.74,-17,-5,-9,29);
+    });
+  }
+  pair(()=>{fleck(glow,56,18,6);hook('#eda24b',6,-45,37,-91,57,-117,25+t*29)});
+  halo('#fc6f24',1,0,30+t*17);
+}
+study('crag_chorister','Beast','rock runner','folding ochre crest',18,chorister);
+study('dust_quail','Winged','dune covey','black topknot and buff cheek',9,d=>covey(d,2));
+study('horned_viper','Coiled','sand viper','raised brow horns and rosettes',13,d=>serpent(d,true));
+study('tomb_dove','Winged','urn dove','ash wing bars and dark bill',10,d=>dove(d,false));
+study('salt_ibex','Beast','ledge grazer','ridged backswept horns',21,ibex);
+study('river_otter','Beast','river hunter','long tail and cream whisker pads',15,otter);
+study('snapping_terrapin','Beast','snapping turtle','scalloped carapace and hooked beak',17,terrapin);
+study('land_crab','Arthropod','shore crab','stalks and pale pincers',10,d=>crab(d,0));
+study('ash_hopper','Arthropod','ash cricket','glassy folded wings',9,d=>cricket(d,true));
+study('cinderback','Arthropod','furnace beetle','ember seams between plates',20,cinderback);
+study('heath_adder','Coiled','sunbathing adder','zigzag dorsal band',12,d=>serpent(d,false));
