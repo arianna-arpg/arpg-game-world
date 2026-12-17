@@ -16,7 +16,7 @@ import { PROCS } from '../src/data/procs';
 import { COMBO_RULES } from '../src/data/combos';
 import { STATUS_DEFS } from '../src/engine/status';
 import { statBlurbOf, statDetailOf } from '../src/data/sheet';
-import { mechanicKeys, mechanicTopic, modifierLineTopic, previewMechanics, skillGrowth, skillMechanics } from '../src/meta/mechanics';
+import { inspectionTopic, mechanicKeys, mechanicTopic, modifierLineTopic, previewMechanics, skillGrowth, skillMechanics } from '../src/meta/mechanics';
 import { itemModifierText, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription } from '../src/ui/mechanicReference';
 import { treeGraph } from '../src/engine/skilltree';
 import { skillReferenceCard } from '../src/ui/skillReferenceCard';
@@ -264,7 +264,9 @@ test('every Unique roll renders its own inspectable modifier and named payload',
 });
 test('tooltip detail stays local, with a route to every direct mechanic', () => {
   const targets = (html: string) => [...html.matchAll(/data-inspect-topic="([^"]+)"/g)].map(m => m[1]);
-  const related = (key: string) => mechanicTopic(key)!.related;
+  const related = (key: string) => inspectionTopic(key)!.related;
+  assert.ok(mechanicTopic('stat/constructMaxCount')!.related.includes('rule/catoptricOptics'));
+  assert.ok(mechanicTopic('stat/effectDuration')!.related.includes('rule/livingWrit'));
   assert.deepEqual(related('stat/constructMaxCount'),['stat/constructCastRate']);
   assert.ok(related('stat/castSpeed').includes('stat/attackSpeed'));
   assert.ok(!related('stat/castSpeed').some(k => /writ|syzygy|escapement/.test(k)));
