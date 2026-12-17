@@ -17,7 +17,7 @@ import {
 import { STATUS_DEFS } from '../engine/status';
 import { treeGraph } from '../engine/skilltree';
 import type { Seat, World } from '../engine/world';
-import { mechanicTitle, mechanicTopic, modifierLineTopic, skillMechanics, skillReferenceKey, supportTopics } from '../meta/mechanics';
+import { mechanicTitle, inspectionTopic, modifierLineTopic, skillMechanics, skillReferenceKey, supportTopics } from '../meta/mechanics';
 import { skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { esc } from './dom';
 import { mechanicProse, mechanicTextRenderer, mechanicTooltip, modifierHtml, supportRollHtml, tooltipLinks } from './mechanicReference';
@@ -186,7 +186,7 @@ function resolveParentLabel(
 
 /** Rich, succinct, context-preserving inspection card for any mechanic topic. */
 export function contextualMechanicCard(key: string, opts: MechanicContextOpts = {}): TooltipContent | undefined {
-  const entry = mechanicTopic(key);
+  const entry = inspectionTopic(key);
   if (!entry) return undefined;
 
   const slash = key.indexOf('/');

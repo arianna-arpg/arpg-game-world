@@ -108,7 +108,7 @@ import { contextualMechanicCard, formatLiveSheetStat } from './contextualMechani
 import { inspectedItemModifier, itemModifierText, linkedDescription, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml, tooltipLinks } from './mechanicReference';
 import { configureInspection, inspectionEnabled, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
-import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, skillTreeNodeTopics, statRuleTopics, supportReferenceKey } from '../meta/mechanics';
+import { inspectionTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, skillTreeNodeTopics, statRuleTopics, supportReferenceKey } from '../meta/mechanics';
 import { PASSIVE_NODE_DETAILS, type PassiveDetailRow } from '../data/passiveDetails';
 import {
   GOLEM_INVOCATIONS, PACK_CONDUCT_STANCES,
@@ -3215,7 +3215,7 @@ export class UI {
       return cached.tip ? { ...cached.tip } : null;
     }
     const topicKey = 'stat/' + id;
-    const entry = mechanicTopic(topicKey);
+    const entry = inspectionTopic(topicKey);
     if (!entry) {
       if (this.statTooltipCache.size >= 256) this.statTooltipCache.delete(this.statTooltipCache.keys().next().value!);
       this.statTooltipCache.set(cacheKey, { stamp, tip: null });
@@ -3225,7 +3225,7 @@ export class UI {
     const baseText = entry.description;
     const prose = mechanicProse(baseText, entry.related, matched, topicKey);
     const granted = entry.related.find(key => key.startsWith('combo/') || key.startsWith('proc/'));
-    const payload = granted && mechanicTopic(granted);
+    const payload = granted && inspectionTopic(granted);
     const detail = payload ? payload.detail ?? payload.description : entry.detail;
     const detailHtml = extended && detail && detail !== baseText
       ? `<div style="border-top:1px dashed #4a4458;margin-top:5px;padding-top:4px;color:#b8b2c4;font-size:11px">${mechanicProse(detail, entry.related, matched, topicKey)}</div>`
@@ -3254,7 +3254,7 @@ export class UI {
     if (cached && cached.stamp === stamp) {
       return cached.tip ? { ...cached.tip } : null;
     }
-    const entry = mechanicTopic('attr/'+id);
+    const entry = inspectionTopic('attr/'+id);
     if (!entry) {
       this.attrTooltipCache.set(id, { stamp, tip: null });
       return null;

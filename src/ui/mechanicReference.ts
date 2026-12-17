@@ -5,7 +5,7 @@ import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/su
 import type { Modifier } from '../engine/stats';
 import { STATUS_DEFS } from '../engine/status';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
-import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth, supportTopics } from '../meta/mechanics';
+import { mechanicAliases, mechanicTitle, inspectionTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth, supportTopics } from '../meta/mechanics';
 import { esc } from './dom';
 import { inspectionLink } from './inspectableTooltips';
 import type { TooltipContent } from './tooltip';
@@ -672,7 +672,7 @@ export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 
 }
 
 export function mechanicTooltip(key: string): TooltipContent | undefined {
-  const entry = mechanicTopic(key);
+  const entry = inspectionTopic(key);
   if (!entry) return;
   const prose = [entry.description,entry.detail].filter((s,i,a): s is string => !!s && a.indexOf(s) === i);
   const linked = new Set<string>();
