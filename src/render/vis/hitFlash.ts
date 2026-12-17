@@ -52,7 +52,7 @@ export function hitFlashAlphaOf(a: Actor): number {
  *  minus itself — a white rim exactly where the dark outline usually reads.
  *  Baked and LRU-governed like every sprite (the steward's regime). */
 function bodyRimSprite(look: BodyLook): HTMLCanvasElement {
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const px = VIS_CFG.hitFlash.outlinePx;
   return baked(`bodyRim|${px.toFixed(2)}|${bodyKey(look)}`, half * 2, half * 2, (ctx) => {
     const f = bodyFlashSprite(look);
@@ -72,7 +72,7 @@ function bodyRimSprite(look: BodyLook): HTMLCanvasElement {
 function adornRimSprite(look: BodyLook): HTMLCanvasElement | null {
   const f = adornFlashSprite(look);
   if (!f) return null;
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const px = VIS_CFG.hitFlash.outlinePx;
   const key = `adornRim|${px.toFixed(2)}|${look.adorn}|${look.radius.toFixed(1)}`
     + `|${look.color}|${look.material ?? ''}|${look.demonHorns ? 'd' : ''}`;
@@ -124,7 +124,7 @@ function compositeWhite(img: HTMLCanvasElement): HTMLCanvasElement {
  *  own color — baked once per (look, tint) like every sprite; white = the
  *  classic sprite untouched. */
 export function bodyTintSprite(look: BodyLook, tint: string): HTMLCanvasElement {
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   // baked() hands the painter a CENTERED origin — draw at (-half, -half)
   // like every sibling bake (bodyFlashSprite, bodyRimSprite), or the
   // silhouette lands clipped off-canvas and the tint flash draws as a
@@ -142,7 +142,7 @@ export function drawBodyHitFlash(
   ctx: CanvasRenderingContext2D, look: BodyLook, alpha: number, tint?: string,
 ): void {
   if (alpha <= 0) return;
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = alpha;
   const hf = VIS_CFG.hitFlash;
@@ -174,7 +174,7 @@ export function drawAdornHitFlash(
   const img = VIS_CFG.hitFlash.mode === 'outline'
     ? adornRimSprite(look) : adornFlashSprite(look);
   if (!img) return;
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const prev = ctx.globalAlpha;
   ctx.globalAlpha = alpha;
   ctx.drawImage(img, -half, -half);

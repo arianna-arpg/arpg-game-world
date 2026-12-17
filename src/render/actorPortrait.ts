@@ -9,6 +9,7 @@ export function liveActorPortrait(a: Actor): PortraitSubject {
   const defLike = (d: MonsterDef): PortraitDefLike =>
     ({ ...d, demonHorns: !!FACTIONS[d.faction ?? '']?.nubHorns });
   return portraitSubjectOf({
+    id: a.look === def?.look ? def?.id : undefined,
     shape: a.shape, radius: a.radius, color: a.color,
     material: a.material, adorn: a.adorn, look: a.look,
     demonHorns: !!FACTIONS[a.faction ?? '']?.nubHorns,

@@ -41,6 +41,7 @@ import { foresightView } from '../engine/foresight'; // THE FORESIGHT ON THE WIR
 import { altarInfluences } from '../engine/altarCues';
 import { drawAltarInfluence } from './vis/altarCueLayer';
 import { CombatMeterLayout } from './vis/combatMeters';
+import { fieldDesign, framePose } from './fieldbook/art';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import { applyBodyActionPose } from './vis/bodyActionLayer';
 import { drawActionParts } from './vis/actionParts';
@@ -6358,7 +6359,11 @@ export class Renderer {
     if (!this.anatomyCueVisible(a, world)) return;
     const w = a.worm!;
     if (!w.segments.length) return;
-    const half = spriteHalf(a.radius);
+    const def = a.defId ? MONSTERS[a.defId] : undefined;
+    const design = def && def.look === a.look ? fieldDesign(def.id) : undefined;
+    const segmented = design?.section && def ? design : undefined;
+    const bodyR = segmented && def ? a.radius * segmented.radius / def.radius : a.radius;
+    const half = spriteHalf(bodyR);
     const z = this.zoom;
     const canCull = z > 0 && this.canvas.width > 0 && this.canvas.height > 0;
     let minX = -Infinity, maxX = Infinity, minY = -Infinity, maxY = Infinity;
@@ -6380,7 +6385,7 @@ export class Renderer {
     const anatomyState = (w.hittable && w.wounds && w.wounds.cue !== false) || a.anatomyCues !== undefined
       ? anatomyCueState(a) : EMPTY_ANATOMY_CUE;
     const solid = !!w.hittable;
-    const baseLook: BodyLook = { shape: 'circle', radius: a.radius, color: a.color, material: a.material };
+    const baseLook: BodyLook = { shape: 'circle', radius: bodyR, color: a.color, material: a.material };
     // A drift-bound root drifts its whole spine — the head (drawActor) and
     // the tail segments read one color, one sky.
     const rootLook = lookOf(a.look);
@@ -6392,7 +6397,9 @@ export class Renderer {
       const r = segR(a, i);
       const k = r / a.radius;
       const lookId = segLook(w, i);
-      const look: BodyLook = lookId ? { ...baseLook, look: lookId } : baseLook;
+      const look: BodyLook = segmented && def ? {
+        ...baseLook, field: { id: def.id, pose: framePose(timeSec, a.id), segment: i, count: w.segments.length },
+      } : lookId ? { ...baseLook, look: lookId } : baseLook;
       // Feedback: the STRUCK segment flashes (damage-funnel stamped); a
       // fabric-less worm keeps the legacy whole-spine flash off the head.
       const flashing = (w.flash?.[i] ?? 0) > 0 || (!solid && a.hitFlash > 0);
@@ -6401,7 +6408,7 @@ export class Renderer {
       ctx.globalAlpha = solid
         ? (w.wounded?.[i] ? SEG_CFG.woundAlpha : 1)
         : 0.55 + 0.35 * (1 - (i + 1) / (w.segments.length + 1));
-      if (lookId) {
+      if (lookId || segmented) {
         // Plates FACE along the spine: each segment wears the direction to
         // its ahead-neighbor, the way the head wears its facing.
         const ahead = i === 0 ? a.pos : w.segments[i - 1];
@@ -6443,8 +6450,13 @@ export class Renderer {
       shape: def.shape, radius: def.radius, color: def.color,
       material: def.material, look: def.look,
     };
+    const plate = fieldDesign(defId);
+    if (plate) {
+      look.field = { id: defId, pose: 0 };
+      look.radius = plate.radius;
+    }
     const body = bodySprite(look);
-    const half = spriteHalf(def.radius);
+    const half = spriteHalf(look.radius, look.field);
     const cv = document.createElement('canvas');
     cv.width = half * 2;
     cv.height = half * 2 + 4;
@@ -6962,6 +6974,7 @@ export class Renderer {
       drawCosmeticOrbit(ctx, cosmeticPick(cosmeticLoadout, 'playerEffect')?.paint, a.radius, world.time);
     }
     const baseBodyLook = (this.actorBaseLook ??= { shape: a.shape, radius: a.radius, color: a.color });
+    baseBodyLook.field = undefined;
     baseBodyLook.shape = a.shape;
     baseBodyLook.radius = a.radius;
     baseBodyLook.color = a.color;
@@ -6981,22 +6994,39 @@ export class Renderer {
     const cosmeticAvatar = cosmeticLoadout && !a.owner ? cosmeticPick(cosmeticLoadout, 'avatar')?.paint : undefined;
     if (cosmeticAvatar?.motif) drawCosmeticMotif(ctx, cosmeticAvatar.motif, cosmeticAvatar.color ?? '#c4b2f2',
       a.radius + 8, -a.radius - 8, 5);
-    const half = spriteHalf(a.radius);
+    // Scale the drawing only. Actor geometry, sockets, segment paths, targeting
+    // and simulation radii are authoritative. A swapped model keeps its own art.
+    const model = !isSeatedActor && a.defId ? MONSTERS[a.defId] : undefined;
+    const design = model && model.look === look.look ? fieldDesign(model.id) : undefined;
+    const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
+    if (design && model) {
+      look.radius = a.radius * design.radius / model.radius;
+      look.field = {
+        id: model.id, pose: a.downed ? 0 : framePose(world.time, a.id, actionPose),
+        mirror: (a.partLink?.def.dy ?? 0) < 0,
+      };
+    }
+    const half = spriteHalf(look.radius, look.field);
     // THE HIT FLASH (vis/hitFlash.ts): the landed blow's composed overlay,
     // resolved ONCE per body per frame — a silent body pays one field read.
     const flashA = hitFlashAlphaOf(a);
-    const lookDef = lookOf(look.look); // cosmetic model owns its live parts as well as its baked body
+    const sourceLook = lookOf(look.look);
+    const lookDef = design ? undefined : sourceLook; // the new painting owns its own limbs, gear and animation
     // THE COLOR DRIFT (vis/colorDrift.ts): a look whose color is weather —
     // the base morphs through its registered palette on the world clock
     // (quantized, so the bake cache meets a bounded set) and every derived
     // tone follows. The per-body seed desyncs a herd within one shared sky.
-    if (lookDef?.drift) look.color = driftColor(lookDef.drift, look.color, world.time, a.id);
-    if (a.tone && lookDef?.toneTint) look.color = mixHex(look.color, toneTint(a.tone), clamp(lookDef.toneTint, 0, 1));
+    if (sourceLook?.drift) look.color = driftColor(sourceLook.drift, look.color, world.time, a.id);
+    if (a.tone && sourceLook?.toneTint) look.color = mixHex(look.color, toneTint(a.tone), clamp(sourceLook.toneTint, 0, 1));
     // TELL TINT rides the same pre-bake color swap (quantized upstream + 1/12
     // step guard so monster windup pulses reuse 13 cached bodySprite steps).
     if (tdress?.tint) look.color = mixHex(look.color, tdress.tint.color, Math.round(tdress.tint.f * 12) / 12);
     // Part-grammar portraits are whole-body poses: they ALWAYS track facing.
-    const rot = lookDef || shapeIsOriented(a.shape) ? a.facing : 0;
+    if (look.field && (look.color !== model?.color || tdress?.tint)) {
+      look.field.tint = look.color;
+      look.field.strength = tdress?.tint ? Math.round(tdress.tint.f * 12) / 12 : 0.36;
+    }
+    const rot = design || lookDef || shapeIsOriented(a.shape) ? a.facing : 0;
     // SURFACE MIRROR (RegionKind.surfaceMirror — ice today): a faded, flipped
     // ghost of the body beneath it — the frozen sheet reflects its crossers.
     // (The mirror reflects the CALM base look even mid-flash — the overlay
@@ -7101,7 +7131,6 @@ export class Renderer {
     }
     // Native traversal/emergence owns its pose; ordinary attacks move only
     // the painted body/adorn, leaving ground geometry and meters anchored.
-    const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
     let sepAction = false;
     if (lookDef) {
       let cached = this.lookActionMemo.get(lookDef);
@@ -7178,7 +7207,7 @@ export class Renderer {
       ? cosmeticPick(cosmeticLoadout, a.cosmeticKind === 'wisp' ? 'wispSkin' : a.isMinion() ? 'summonSkin' : 'playerSkin')?.paint.adorn
       : undefined;
     let adornImg: HTMLCanvasElement | null = null;
-    if (cosmeticAdorn || (!lookDef && look.adorn && look.adorn !== 'tentacles')) {
+    if (cosmeticAdorn || (!design && !lookDef && look.adorn && look.adorn !== 'tentacles')) {
       if (cosmeticAdorn) {
         const adornLook = (this.actorAdornLook ??= { shape: look.shape, radius: look.radius, color: look.color });
         adornLook.shape = look.shape;
@@ -7620,7 +7649,7 @@ export class Renderer {
 
     // Ears/horns/spikes/wings bake into the adorn sprite above. TENTACLES
     // stay live — the eldritch writhe is per-frame motion no bake can hold.
-    if (a.adorn === 'tentacles') {
+    if (!design && a.adorn === 'tentacles') {
       const t = world.time;
       ctx.strokeStyle = a.color;
       ctx.lineWidth = 2;
@@ -10635,6 +10664,7 @@ export class Renderer {
           this.marqueeSubject = {
             actorId: boss.id,
             subject: portraitSubjectOf({
+              id: boss.look === def?.look ? def?.id : undefined,
               shape: boss.shape, radius: boss.radius, color: boss.color,
               material: boss.material, adorn: boss.adorn, look: boss.look,
               demonHorns: stamp(boss),

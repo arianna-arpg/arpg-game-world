@@ -7,7 +7,7 @@ import { baked } from './sprites';
 export function drawBodyContrast(ctx: CanvasRenderingContext2D, look: BodyLook,
   width: number, color: string, opacity: number): void {
   if (width <= 0 || opacity <= 0) return;
-  const half = spriteHalf(look.radius), pad = Math.ceil(width), extent = half + pad;
+  const half = spriteHalf(look.radius, look.field), pad = Math.ceil(width), extent = half + pad;
   const edge = baked(`bodyContrast|${width}|${color}|${bodyKey(look)}`, extent * 2, extent * 2, g => {
     const body = bodySprite(look);
     for (let i = 0; i < 8; i++) {
