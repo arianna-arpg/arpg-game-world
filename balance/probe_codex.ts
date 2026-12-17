@@ -262,6 +262,37 @@ test('every Unique roll renders its own inspectable modifier and named payload',
   assert.ok(mechanicTopic('stat/companiongrant_summon_fire_golem')!.related.includes('skill/summon_fire_golem'));
   console.log(catalog.length+' Uniques · '+lines+' modifier definitions · '+choices+' alternate rolls');
 });
+test('tooltip detail stays local, with a route to every direct mechanic', () => {
+  const targets = (html: string) => [...html.matchAll(/data-inspect-topic="([^"]+)"/g)].map(m => m[1]);
+  const related = (key: string) => mechanicTopic(key)!.related;
+  assert.deepEqual(related('stat/constructMaxCount'),['stat/constructCastRate']);
+  assert.ok(related('stat/castSpeed').includes('stat/attackSpeed'));
+  assert.ok(!related('stat/castSpeed').some(k => /writ|syzygy|escapement/.test(k)));
+  assert.ok(!related('stat/effectDuration').some(k => /writ|minion/.test(k)));
+  assert.ok(!related('stat/aoeRadius').includes('stat/cooldownRecovery'));
+  assert.ok(related('stat/opticGain').includes('rule/catoptricOptics'));
+  for (const key of mechanicKeys()) {
+    const tip = mechanicTooltip(key)!;
+    const all = targets(tip.description + (tip.meta ?? ''));
+    assert.deepEqual(all.sort(),related(key).sort(),key+' has exactly one link to each direct target');
+    assert.ok(targets(tip.meta?.split('<details')[0] ?? '').length <= 3);
+  }
+  assert.match(mechanicTooltip('rule/livingWrit')!.meta!,/inspect-more/);
+  const world = makeSimWorld('warrior',0x475);
+  const payload = skillReferenceCard('firebolt','proc/emberbrand_rekindle',world,world.localSeat)!;
+  assert.ok(targets(payload.description).includes('status/burn'));
+  assert.ok(!targets(payload.meta ?? '').some(k => k === 'stat/castSpeed' || k.startsWith('attr/')));
+  for (const def of Object.values(SKILLS)) {
+    const id = def.id, card = skillReferenceCard(id,undefined,world,world.localSeat)!;
+    const body = targets(card.description), extra = targets(card.meta ?? '');
+    assert.ok(!extra.some(k => body.includes(k)),id+' repeats an inline mechanic');
+    const direct = [...new Set([...body,...extra])];
+    const reachable = new Set([...direct,...direct.flatMap(related)]);
+    const rows = previewSkill(world.localSeat.actor,makeSkillInstance(def)).rows;
+    for (const key of [...skillMechanics(def),...rows.flatMap(previewMechanics)])
+      assert.ok(reachable.has(key),id+' lost access to '+key);
+  }
+});
 test('skill references follow the casting rules for owned and unlearned payloads', () => {
   const world = makeSimWorld('warrior', 0xe4b), seat = world.localSeat;
   const key = 'proc/emberbrand_rekindle', id = 'firebolt';

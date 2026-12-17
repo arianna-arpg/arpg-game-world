@@ -121,8 +121,13 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   for(const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode:direction,modifiers:['shift']});
   await wait(60);
   assert.ok(Math.abs(await cardX()-fromX)>=14,'Shift and an arrow move the focused detail');
-  await alt(false);await count(1);await alt(true);
+  await alt(false);await count(1);
   await run(() => __game.step(32,25)); await count(1);
+  await click('.inspection-tooltip '+topic('stat/castSpeed')); await count(2);
+  assert.equal(await run(()=>document.querySelectorAll('.inspection-tooltip:last-of-type [data-inspect-topic]').length),3,'Cast Speed stays local');
+  await click('.inspection-tooltip:last-of-type [data-inspect-back]');await count(1);
+  assert.equal(await run(()=>document.activeElement.dataset.inspectTopic),'stat/castSpeed');
+  await alt(true);
   await click('.inspection-tooltip '+topic('stat/castSpeed')); await count(2);
   await click('.inspection-tooltip:last-of-type '+topic('stat/attackSpeed')); await count(1);
   await key('Escape'); await count(0);
@@ -212,6 +217,11 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Art reference · Lv 1/);
   assert.match(await run(()=>document.querySelector('.skill-reference-metric').innerText),/Average direct hit/);
   await click('.inspection-tooltip:last-of-type '+topic('status/burn'));await count(3);
+  assert.ok(await run(()=>{
+    const visible = [...document.querySelectorAll('.inspection-tooltip:popover-open')].filter(el=>getComputedStyle(el).visibility==='visible');
+    const [a,b]=visible.map(el=>el.getBoundingClientRect());
+    return visible.length===2 && Math.min(a.width,b.width)>=340 && (a.right<=b.left||b.right<=a.left);
+  }),'only two full-width cards share the viewport');
   await key('Escape');await count(2);
   await key('Escape');await count(1);await key('Escape');await count(0);
   assert.ok(await run(()=>!!document.querySelector('[data-bag-item][data-item-uid="88888"]')),'reading a proc preserves the item');
@@ -305,7 +315,8 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   },title);
   assert.equal(await run(()=>document.querySelector('#cx-entry-title').textContent),title);
   await click('.cx-related '+topic('status/burn'));await count(1);
-  await click('.inspection-tooltip '+topic('stat/effectDuration'));await count(2);
+  await click('.inspection-tooltip .inspect-more summary');
+  await click('.inspection-tooltip .inspect-more '+topic('stat/effectDuration'));await count(2);
   await key('Escape');await count(1);await key('Escape');await count(0);
   assert.equal(await run(()=>document.querySelector('#cx-entry-title')?.textContent),title);
   win.setContentSize(854,620); await wait(180);
@@ -314,6 +325,53 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   assert.ok(await run(()=>{const card=document.querySelector('.inspection-tooltip'),r=card.getBoundingClientRect();
     return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&!!getComputedStyle(card).getPropertyValue('--inv-light').trim();}));
   await key('Escape');await count(0);
+  // Drive real topic readers from one stable anchor, independent of which
+  // high-level arts this test character has discovered or can afford.
+  await run(()=>__game.ui.hideAll());
+  win.setContentSize(600,410);await wait(180);
+  const scale=await run(()=>{
+    const style=document.documentElement.style, original=style.getPropertyValue('--ui-scale');
+    style.setProperty('--ui-scale','1.5');
+    const start=document.createElement('button');
+    start.id='inspect-fixture';start.textContent='Inspect';start.dataset.inspectTopic='skill/panacea_and_pestilence';
+    start.style.cssText='position:fixed;top:40px;left:10px;z-index:10000';
+    document.body.append(start);
+    return original;
+  });
+  await click('#inspect-fixture');await count(1);
+  const fits=()=>run(()=>{
+    const visible=[...document.querySelectorAll('.inspection-tooltip:popover-open')].filter(el=>getComputedStyle(el).visibility==='visible');
+    if(visible.length!==1)return false;
+    const card=visible[0],body=card.querySelector('[data-inspect-content]'),r=card.getBoundingClientRect();
+    return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&r.top>=0&&
+      body.scrollWidth<=body.clientWidth+1&&card.scrollWidth<=card.clientWidth+1;
+  });
+  assert.ok(await fits(),'dense art stays in bounds at 150%');
+  assert.ok(await run(()=>{
+    const body=document.querySelector('[data-inspect-content]'), rows=[...body.querySelectorAll('.inspect-values dt')];
+    return body.scrollHeight>body.clientHeight && rows.length>8 && rows.every(dt=>dt.offsetHeight<=parseFloat(getComputedStyle(dt).lineHeight)+1);
+  }),'long values wrap before their labels get squeezed');
+  await click('.inspection-tooltip [data-inspect-close]');
+  await run(()=>document.getElementById('inspect-fixture').dataset.inspectTopic='rule/livingWrit');
+  await click('#inspect-fixture');
+  await click('.inspection-tooltip .inspect-more summary');
+  const scroll=await run(()=>{
+    const body=document.querySelector('[data-inspect-content]');
+    body.scrollTop=body.scrollHeight;return body.scrollTop;
+  });
+  assert.ok(scroll>0 && await fits());
+  await click('.inspection-tooltip .inspect-more '+topic('stat/effectDuration'));await count(2);
+  assert.ok(await fits(),'only the current card is visible when two would overlap');
+  await click('.inspection-tooltip:last-of-type [data-inspect-back]');await count(1);
+  assert.ok(await run(scroll=>document.querySelector('.inspect-more').open &&
+    Math.abs(document.querySelector('[data-inspect-content]').scrollTop-scroll)<2 &&
+    document.activeElement.dataset.inspectTopic==='stat/effectDuration',scroll),'Back restores expanded links, scroll and focus');
+  await key('Escape');await count(0);
+  await run(scale=>{
+    document.getElementById('inspect-fixture').remove();
+    document.documentElement.style.setProperty('--ui-scale',scale);
+  },scale);
+  win.setContentSize(854,620);await wait(180);
   await run(()=>{
     const ui=__game.ui;ui.hideAll();ui.showEscapeMenu();document.getElementById('esc-keys').click();
     document.querySelector('[data-opttab="interface"]').click();document.getElementById('opt-inspectionAlways').click();
