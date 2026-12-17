@@ -597,8 +597,6 @@ const reverseRuleTopics = new Map<string, string[]>();
 for (const [ruleId, rdef] of Object.entries(previewRules)) {
   const rKey = 'rule/' + ruleId;
   for (const target of rdef.related) {
-    // A shared input like duration does not make its consumers related to one another.
-    if (target.startsWith('stat/') && GENERIC_BRIDGE_STATS.has(target.slice(5))) continue;
     let bucket = reverseRuleTopics.get(target);
     if (!bucket) reverseRuleTopics.set(target, bucket = []);
     if (!bucket.includes(rKey)) bucket.push(rKey);
@@ -660,7 +658,9 @@ const STAT_EXTRA_LINKS: Readonly<Record<string, readonly string[]>> = {
 
 export function statRuleTopics(statId: string): readonly string[] {
   const out = new Set<string>(STAT_RULES[statId] ?? []);
-  const rev = reverseRuleTopics.get('stat/' + statId);
+  // Tooltips, modifiers and skill nodes need the rule that explains this stat.
+  // The Codex alone also indexes every consumer of a shared input.
+  const rev = GENERIC_BRIDGE_STATS.has(statId) ? undefined : reverseRuleTopics.get(stat(statId));
   if (rev) for (let i = 0; i < rev.length; i++) out.add(rev[i]);
   if (statId.startsWith('chargeCap_') || statId.startsWith('chargeRegen_')) {
     const cid = statId.slice(statId.indexOf('_') + 1);
@@ -1273,8 +1273,20 @@ function cloneTopic(t: MechanicTopic): MechanicTopic {
   };
 }
 
-/** Read on demand so balance changes and package registrations also reach the reference. */
+/** A Codex reader can follow a rule in either direction. Append these backlinks
+ * to the reader's copy so they never leak into the cached inspection card. */
 export function mechanicTopic(key: string): MechanicTopic | undefined {
+  const topic = inspectionTopic(key);
+  if (topic && key.startsWith('stat/') && GENERIC_BRIDGE_STATS.has(key.slice(5))) {
+    for (const rule of reverseRuleTopics.get(key) ?? []) {
+      if (!topic.related.includes(rule)) topic.related.push(rule);
+    }
+  }
+  return topic;
+}
+
+/** Read on demand so balance changes and package registrations also reach the reference. */
+export function inspectionTopic(key: string): MechanicTopic | undefined {
   const slash = key.indexOf('/');
   const kind = slash < 0 ? key : key.slice(0, slash);
   const id = slash < 0 ? '' : key.slice(slash + 1);
