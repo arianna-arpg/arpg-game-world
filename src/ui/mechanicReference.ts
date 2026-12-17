@@ -5,16 +5,31 @@ import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/su
 import type { Modifier } from '../engine/stats';
 import { STATUS_DEFS } from '../engine/status';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
-import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth, supportTopics } from '../meta/mechanics';
+import { mechanicAliases, mechanicTitle, inspectionTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth, supportTopics } from '../meta/mechanics';
 import { esc } from './dom';
 import { inspectionLink } from './inspectableTooltips';
 import type { TooltipContent } from './tooltip';
 
 export function mechanicLinks(keys: readonly string[]): string {
-  return keys.flatMap(key => {
+  return linkTerms(keys).join(' · ');
+}
+
+function linkTerms(keys: readonly string[]): string[] {
+  return [...new Set(keys)].flatMap(key => {
     const label = mechanicTitle(key);
     return label ? [inspectionLink(key,label)] : [];
-  }).join(' · ');
+  });
+}
+
+/** Keep the first few direct destinations visible. Never repeat an inline link
+ * in the footer, or lose the rest of a large payload to a hard limit. */
+export function tooltipLinks(keys: readonly string[], linked: ReadonlySet<string> = new Set(), moreLabel = 'More mechanics'): string {
+  const terms = linkTerms(keys.filter(key => !linked.has(key)));
+  if (!terms.length) return '';
+  const limit = 3;
+  const group = (items: string[]) => '<div class="inspect-related">'+items.join('')+'</div>';
+  return group(terms.slice(0,limit)) + (terms.length > limit
+    ? '<details class="inspect-more"><summary>'+esc(moreLabel)+' ('+(terms.length-limit)+')</summary>'+group(terms.slice(limit))+'</details>' : '');
 }
 
 function termPattern(names: readonly string[]): RegExp {
@@ -235,7 +250,7 @@ export function mechanicTextRenderer(
     let linkedPrimary = false;
     scanTermMatches(value, matcher, (mStart, mEnd, lowTerm) => {
       const key = terms.get(lowTerm);
-      if (!key) return;
+      if (!key || (!primary && matched?.has(key))) return;
       matched?.add(key);
       if (key === primary?.key) linkedPrimary = true;
       const rawSeg = value.slice(start, mStart);
@@ -486,7 +501,7 @@ function renderProseWithLexicon(value: string, keys: readonly string[], matched:
   let start = 0;
   scanTermMatches(value, matcher, (mStart, mEnd, lowTerm) => {
     const key = terms.get(lowTerm);
-    if (!key) return;
+    if (!key || matched.has(key)) return;
     matched.add(key);
     parts.push(esc(value.slice(start, mStart)), inspectionLink(key, value.slice(mStart, mEnd)));
     start = mEnd;
@@ -657,29 +672,33 @@ export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 
 }
 
 export function mechanicTooltip(key: string): TooltipContent | undefined {
-  const entry = mechanicTopic(key);
+  const entry = inspectionTopic(key);
   if (!entry) return;
   const prose = [entry.description,entry.detail].filter((s,i,a): s is string => !!s && a.indexOf(s) === i);
-  const line = mechanicTextRenderer(entry.related);
+  const linked = new Set<string>();
+  const line = mechanicTextRenderer(entry.related,undefined,linked);
+  const description = prose.map(s => '<p>'+line(s)+'</p>').join('');
   const facts = entry.facts.map(f => '<div><dt>' + esc(f.label) + '</dt><dd>' + line(f.value) + '</dd></div>').join('');
-  return { title:esc(entry.title), description:prose.map(s => '<p>'+line(s)+'</p>').join('')
-    + (facts ? '<dl class="inspect-values">'+facts+'</dl>' : ''), meta:mechanicLinks(entry.related) };
+  return { title:esc(entry.title), description:description
+    + (facts ? '<dl class="inspect-values">'+facts+'</dl>' : ''), meta:tooltipLinks(entry.related,linked), wide:entry.facts.length > 4 };
 }
 
 export function modifierHtml(mod: Modifier): string {
   return itemModifierText(formatModLine(mod,mod.value),mod);
 }
 
-export function skillGrowthHtml(def: SkillDef): string {
-  return skillGrowth(def).map(({label,mods}) => '<div><dt>'+esc(label)+'</dt><dd>'+mods.map(modifierHtml).join(' · ')+'</dd></div>').join('');
+export function skillGrowthHtml(def: SkillDef, linked: Set<string>): string {
+  return skillGrowth(def).map(({label,mods}) => {
+    for (const mod of mods) linked.add(modifierLineTopic(mod.stat));
+    return '<div><dt>'+esc(label)+'</dt><dd>'+mods.map(modifierHtml).join(' · ')+'</dd></div>';
+  }).join('');
 }
 
 /** A related row covers mechanics described in ordinary prose, even when the name is paraphrased. */
-export function linkedDescription(prose: string, keys: readonly string[]): string {
-  const matched = new Set<string>();
+export function linkedDescription(prose: string, keys: readonly string[], matched = new Set<string>()): string {
   const description = mechanicProse(prose,keys,matched);
-  const other = mechanicLinks(keys.filter(key => !matched.has(key)));
-  return description + (other ? '<div class="tt-meta">'+other+'</div>' : '');
+  const other = tooltipLinks(keys,matched);
+  return description + (other ? '<div class="tt-meta tt-inspect-only">'+other+'</div>' : '');
 }
 
 export function supportDescription(def: SupportDef): string {

@@ -5,11 +5,11 @@ import { formatPreviewMetric, previewSkill } from '../engine/skillPreview';
 import { skillInstanceName } from '../engine/skillEmpowerment';
 import { effectiveSkillLevel, makeSkillInstance } from '../engine/skills';
 import type { Seat, World } from '../engine/world';
-import { previewMechanics, skillMechanics, skillReferenceKey } from '../meta/mechanics';
+import { previewMechanics, skillMechanics, skillReferenceKey, skillSupplement } from '../meta/mechanics';
 import { skillIconSvg } from '../render/skillIcons';
 import { esc } from './dom';
 import { artName, inspectionLink } from './inspectableTooltips';
-import { mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, skillGrowthHtml } from './mechanicReference';
+import { mechanicProse, mechanicTextRenderer, mechanicTooltip, skillGrowthHtml, tooltipLinks } from './mechanicReference';
 import type { TooltipContent } from './tooltip';
 import type { SkillDef, SkillInstance } from '../engine/skills';
 
@@ -41,7 +41,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
     : !payload ? seat.meta.knownSkills.get(id) ?? world.heldSkillInst(actor,id) : undefined;
   const inst = held ?? getCanonicalSkillInstance(def);
   const preview = previewSkill(actor,inst);
-  const related = skillMechanics(def,inst);
+  const related = skillMechanics(def,inst,payload ? 'payload' : 'cast');
   const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned art') : 'Art reference';
   const caption = [sourceName,'Lv '+effectiveSkillLevel(inst)];
   if (!held) caption.push('current character modifiers');
@@ -49,9 +49,11 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const linked = new Set<string>();
   const values = rows.map(row => {
     const terms = previewMechanics(row), key = terms[0];
+    const line = mechanicTextRenderer(terms,undefined,linked);
+    const value = line(row.value)+(row.note ? '<small>'+line(row.note)+'</small>' : '');
+    const name = key && !linked.has(key) ? inspectionLink(key,row.label) : esc(row.label);
     if (key) linked.add(key);
-    const name = key ? inspectionLink(key,row.label) : esc(row.label);
-    return '<div><dt>'+name+'</dt><dd>'+mechanicText(row.value,terms)+(row.note ? '<small>'+mechanicText(row.note,terms)+'</small>' : '')+'</dd></div>';
+    return '<div><dt>'+name+'</dt><dd>'+value+'</dd></div>';
   }).join('');
   const metric = payload ? preview.averageDirectHit : preview.estimatedHitDps;
   const label = payload ? 'Average direct hit' : 'Estimated hit DPS';
@@ -60,10 +62,13 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const notes = [];
   if (payload && metric !== undefined) notes.push('Per hit, before defenses and trigger modifiers.');
   if (cast && !held) notes.push('Actual cast level depends on the triggering event.');
-  const more = [...new Set([...related,...rows.flatMap(previewMechanics)])].filter(key => !linked.has(key) && (key !== 'basis' || metric === undefined));
+  if (metric !== undefined) linked.add('basis');
+  const growth = skillGrowthHtml(def,linked);
+  const description = mechanicProse(def.description,related,linked,skillReferenceKey(id));
+  const more = tooltipLinks(skillSupplement([...related,...rows.flatMap(previewMechanics)],linked),linked);
   const baseLabel = /\d/.test(def.description) ? '<small class="skill-reference-source">Base effect</small>' : '';
   return {title:titleFor(skillInstanceName(inst)),live:true,description:'<small class="skill-reference-source">'+esc(caption.join(' · '))+'</small>'
-    + '<p>'+baseLabel+mechanicProse(def.description,related)+'</p>'+metricHtml
-    + '<dl class="inspect-values skill-reference-values">'+values+skillGrowthHtml(def)+'</dl>'
-    + notes.map(note => '<p class="inspect-note">'+note+'</p>').join(''),meta:mechanicLinks(more)};
+    + '<p>'+baseLabel+description+'</p>'+metricHtml
+    + '<dl class="inspect-values skill-reference-values">'+values+growth+'</dl>'
+    + notes.map(note => '<p class="inspect-note">'+note+'</p>').join(''),meta:more,wide:true};
 }

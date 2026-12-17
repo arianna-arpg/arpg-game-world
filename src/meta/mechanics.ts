@@ -102,7 +102,7 @@ const previewRules: Record<string, PreviewRuleDef> = {
   runeInvocation: {title:'Rune weaving & invocations',description:'Elemental and schoolless spells inscribe Ember, Rime, Arc, or Glyph runes into your Invocation sequence up to your Rune Capacity. Releasing an Invocation consumes the woven sequence to fire a combined working converted to the closing rune’s element and amplified per rune spent.',related:['stat/runeCap','stat/castSpeed','stat/damage']},
   elementalRemnants: {title:'Elemental remnants',description:'Shed Fire, Cold, and Lightning remnants linger on the battlefield as collectible elemental motes. Picking up a remnant empowers your next cast of its matching element.',related:['stat/remnantChance','stat/remnantOnCast','stat/damage']},
   resourceConduit: {title:'Resource conduits',description:'While holding or sustaining the art, a resource conduit continuously drains its source pool above its safety floor to feed its destination pool at an exchange ratio scaled by Conduit Efficiency and drawn at a pace scaled by Conduit Rate. Conduits pause automatically whenever the destination pool is full.',related:['stat/conduitEfficiency','stat/conduitRate','stat/ward','stat/poise','stat/energyShield']},
-  ultimateGauge: {title:'Gathering gauges & overflow',description:'Gathering arts build their own per-art bank from combat feeds (hits, kills, collected orbs) and passive regeneration rather than a simple cooldown. Overflow gauges continue banking past their readiness mark up to their bank ceiling, multiplying release damage, strike counts, shed remnants, and wards proportionally.',related:['stat/gaugeGain','stat/gaugeNeed','stat/gaugeLockout']},
+  ultimateGauge: {title:'Gathering gauges & overflow',description:'Gathering arts build their own per-art bank from combat feeds (hits, kills, collected orbs) and passive regeneration rather than a simple cooldown. Overflow gauges continue banking past their readiness mark up to their bank ceiling, multiplying release damage, strike counts, shed remnants, and wards proportionally.',related:['stat/gaugeGain','stat/gaugeNeed','stat/gaugeLockout','stat/ultGaugeOverflow']},
   corpseRites: {title:'Corpse rites, exhumation & sacrifice',description:'Exhuming arts raise fresh corpses scaled by Corpse Batch, corpse-dragging rites gather nearby dead into one tight pyre, plural corpse feasts consume stacked corpses to multiply area and fuel, and minion-detonation rites command temporary summons to explode for a share of their maximum life.',related:['stat/corpseBatch','stat/minionLife','stat/minionDamage','stat/aoeRadius']},
   conjuryWeather: {title:'Conjured clouds & living weather',description:'Conjured clouds pave standable sky-bridges over conjurable chasms and dress occupants in living weather — granting Windlane, Stormlaced, Fogveiled, or Silverlined blessings to allies while afflicting enemies with Smothered or Winded. Heeling clouds follow at your knees continuously.',related:['status/windlane','status/stormlaced','status/silverlined','status/fogveiled','status/smothered','status/winded','stat/aoeRadius','stat/effectDuration']},
   steamScald: {title:'Steam vents & scald ruptures',description:'Planted steam banks veil your footing and block ranged enemy sightlines while leaving your shots clear. Scald banks burning heat onto struck targets, and Rupture effects immediately consume a share of banked Scald or DoT damage in one amplified elemental burst.',related:['status/scald','status/fogveiled','stat/dotRupture','stat/aoeRadius','stat/effectDuration']},
@@ -594,20 +594,13 @@ const GENERIC_BRIDGE_STATS = new Set<string>([
 ]);
 
 const reverseRuleTopics = new Map<string, string[]>();
-const ruleSiblingStatGroups: string[][] = [];
 for (const [ruleId, rdef] of Object.entries(previewRules)) {
   const rKey = 'rule/' + ruleId;
-  const domainStats: string[] = [];
   for (const target of rdef.related) {
     let bucket = reverseRuleTopics.get(target);
     if (!bucket) reverseRuleTopics.set(target, bucket = []);
     if (!bucket.includes(rKey)) bucket.push(rKey);
-    if (target.startsWith('stat/')) {
-      const sid = target.slice(5);
-      if (!GENERIC_BRIDGE_STATS.has(sid)) domainStats.push(sid);
-    }
   }
-  if (domainStats.length >= 2) ruleSiblingStatGroups.push(domainStats);
 }
 
 const STAT_EXTRA_LINKS: Readonly<Record<string, readonly string[]>> = {
@@ -653,7 +646,7 @@ const STAT_EXTRA_LINKS: Readonly<Record<string, readonly string[]>> = {
   staticBasicLess: ['stat/staticDischargeMore'],
   ultOverture: ['status/exposed', 'status/sundered', 'rule/ultimateGauge'],
   ultCurtainCall: ['rule/ultimateGauge', 'stat/cooldownRecovery'],
-  ultSanctuary: ['rule/ultimateGauge', 'stat/absorbPower'],
+  ultSanctuary: ['rule/ultimateGauge', 'stat/absorbPower', 'stat/poise'],
   ultGaugeOverflow: ['rule/ultimateGauge', 'stat/gaugeGain'],
   ultEchoReplay: ['rule/ultimateGauge', 'rule/echoRiders'],
   cloudTrail: ['rule/conjuryWeather', 'status/windlane'],
@@ -665,7 +658,9 @@ const STAT_EXTRA_LINKS: Readonly<Record<string, readonly string[]>> = {
 
 export function statRuleTopics(statId: string): readonly string[] {
   const out = new Set<string>(STAT_RULES[statId] ?? []);
-  const rev = reverseRuleTopics.get('stat/' + statId);
+  // Tooltips, modifiers and skill nodes need the rule that explains this stat.
+  // The Codex alone also indexes every consumer of a shared input.
+  const rev = GENERIC_BRIDGE_STATS.has(statId) ? undefined : reverseRuleTopics.get(stat(statId));
   if (rev) for (let i = 0; i < rev.length; i++) out.add(rev[i]);
   if (statId.startsWith('chargeCap_') || statId.startsWith('chargeRegen_')) {
     const cid = statId.slice(statId.indexOf('_') + 1);
@@ -794,9 +789,9 @@ export function skillPayloadKeys(inst: SkillInstance, precomputedEffects?: Retur
   for (const effect of effects) if (effect.type === 'minionCast') ids.push(effect.skillId);
   return [...new Set(ids)].filter((id): id is string => !!id && id !== inst.def.id && !!SKILLS[id]).map(skillReferenceKey);
 }
-export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
+export function skillMechanics(def: SkillDef, inst?: SkillInstance, usage: 'cast' | 'payload' = 'cast'): string[] {
   const resolvedInst = inst ?? getCanonicalSkillInst(def);
-  const stamp = skillMechanicsStamp(def, resolvedInst);
+  const stamp = usage + ':' + skillMechanicsStamp(def, resolvedInst);
   const cached = skillMechanicsCache.get(resolvedInst);
   if (cached && cached.stamp === stamp) return cached.keys.slice();
   const effects = instanceEffects(resolvedInst);
@@ -841,11 +836,15 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
     ...(instanceGauge(resolvedInst) ? ['rule/ultimateGauge', stat('gaugeGain'), stat('gaugeNeed'), stat('gaugeLockout')] : []),
     ...(def.invokes ? ['rule/runeInvocation', stat('runeCap')] : []),
     ...(def.targeting?.target === 'corpse' ? ['rule/corpseRites', stat('corpseBatch')] : []),
-    ...Object.keys(def.requirements ?? {}).map(id => 'attr/'+id),
     ...(def.baseDamage ? ['basis',stat('damage')] : []),
-    ...(def.useTime ? [stat(def.tags.includes('attack') ? 'attackSpeed' : 'castSpeed')] : []),
-    ...(def.cooldown ? [stat('cooldownRecovery')] : []),
   ];
+  // A triggered payload has no manual cast. Its own modifiers and effects
+  // can still grant haste or change other cooldowns.
+  if (usage === 'cast') {
+    keys.push(...Object.keys(def.requirements ?? {}).map(id => 'attr/'+id));
+    if (def.useTime) keys.push(stat(def.tags.includes('attack') ? 'attackSpeed' : 'castSpeed'));
+    if (def.cooldown) keys.push(stat('cooldownRecovery'));
+  }
   for (const effect of effects) {
     if (effect.type === 'status') keys.push(status(effect.status));
     if (effect.type === 'buff') keys.push(...modifierTopics(effect.mods ?? []));
@@ -863,8 +862,20 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
   return out.slice();
 }
 const number = (v: number, percent = false) => String(Number((percent ? v * 100 : v).toFixed(4))) + (percent ? '%' : '');
+// Only siblings that explain one another belong here. A shared input such as cast
+// speed must not acquire reverse links to every system that happens to use it.
+const directStatGroups = [
+  ['attackSpeed','castSpeed','cooldownRecovery'], ['critChance','critMulti','critTakenBonus'], ['damage','accuracy','critChance'],
+  ['life','lifeRegen','lifeLeech'], ['mana','manaRegen','manaCost'],
+  ['armor','armorPen','armorDamageFloor','armorAppliesToDot'],
+  ['energyShield','esRechargeRate','esRechargeDelay'], ['blockChance','blockRecovery'],
+  ['ward','wardRecovery','wardThreshold','wardPerSec'], ['manaSpentToWard','missingLifeToWardRate','ward'],
+  ['fermentPower','fermentAoe'], ['guardStrength','blockValue','blockChance'], ['blockValue','blockPower'],
+  ['statusChance','statusMagnitude','effectDuration','ailmentStacks'], ['minionMaxCount','minionDamage','minionLife'],
+  ['constructMaxCount','constructCastRate'], ['tetherDamage','tetherWidth'], ['impactDamage','shoveAuthority'],
+  ['projectileCount','pierceCount','chainCount'], ['fireRes','coldRes','lightningRes','chaosRes'],
+];
 const groups: string[][] = [
-  ...ruleSiblingStatGroups,
   ['attackSpeed', 'castSpeed', 'cooldownRecovery', 'castMobility'],
   ['damage', 'accuracy', 'cannotMiss', 'critChance', 'critMulti', 'critTakenBonus', 'critIgnoreRes', 'doubleDamageChance', 'overcritChance', 'overcritMulti'],
   ['addedPhysical', 'addedFire', 'addedCold', 'addedLightning', 'addedChaos'],
@@ -975,15 +986,38 @@ const groups: string[][] = [
   ['gutterglowHitChance', 'gutterglowBurnDps', 'orbShedRate', 'bulwarkPulseDmg', 'bulwarkPulseArmorPct', 'armor', 'rageRemnantNovaDmg', 'rageRemnantLifeScale'],
   ['summonImpactFlat', 'summonImpact', 'minionFocusTaunted', 'minionThreat', 'minionCohortEqualize', 'minionRecoupPct', 'companionReviveRegenPct', 'minionRegenPct', 'beastReviveSpeed'],
 ];
+// Give core stats a short, explicit path. Specialist stats can reach their
+// siblings through the rule they share, without printing the whole group twice.
 const statPeers = new Map<string, string[]>();
+for (const group of directStatGroups) for (const id of group) {
+  statPeers.set(id, [...new Set([...(statPeers.get(id) ?? []), ...group.filter(peer => peer !== id)])]);
+}
+const directStats = new Set(statPeers.keys());
 for (const group of groups) {
   for (const id of group) {
+    if (directStats.has(id) || GENERIC_BRIDGE_STATS.has(id) || reverseRuleTopics.has(stat(id))) continue;
     const cur = statPeers.get(id) ?? [];
     for (const peer of group) {
       if (peer !== id && !cur.includes(peer)) cur.push(peer);
     }
     statPeers.set(id, cur);
   }
+}
+
+function statPeerKeys(id: string): string[] {
+  return (statPeers.get(id) ?? []).slice(0, 6).map(stat);
+}
+
+/** Leave secondary tuning stats on their already linked rule or stat. Keep
+ * payloads, ailments and grants directly accessible on the art itself. */
+export function skillSupplement(keys: readonly string[], linked: ReadonlySet<string>): string[] {
+  const nested = new Set<string>();
+  for (const key of linked) {
+    const [kind,id] = key.split('/');
+    const children = kind === 'rule' ? previewRules[id]?.related : kind === 'stat' ? statPeerKeys(id) : undefined;
+    for (const child of children ?? []) if (child.startsWith('stat/')) nested.add(child);
+  }
+  return keys.filter(key => !nested.has(key));
 }
 
 export function supportTopics(def: SupportDef): string[] {
@@ -1239,8 +1273,20 @@ function cloneTopic(t: MechanicTopic): MechanicTopic {
   };
 }
 
-/** Read on demand so balance changes and package registrations also reach the reference. */
+/** A Codex reader can follow a rule in either direction. Append these backlinks
+ * to the reader's copy so they never leak into the cached inspection card. */
 export function mechanicTopic(key: string): MechanicTopic | undefined {
+  const topic = inspectionTopic(key);
+  if (topic && key.startsWith('stat/') && GENERIC_BRIDGE_STATS.has(key.slice(5))) {
+    for (const rule of reverseRuleTopics.get(key) ?? []) {
+      if (!topic.related.includes(rule)) topic.related.push(rule);
+    }
+  }
+  return topic;
+}
+
+/** Read on demand so balance changes and package registrations also reach the reference. */
+export function inspectionTopic(key: string): MechanicTopic | undefined {
   const slash = key.indexOf('/');
   const kind = slash < 0 ? key : key.slice(0, slash);
   const id = slash < 0 ? '' : key.slice(slash + 1);
@@ -1348,12 +1394,11 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
           }
         }
       }
+      topic.related.push(...statPeerKeys(id));
       const attrSources = getAttrSourcesForStat(id);
       if (attrSources) topic.related.push(...attrSources);
       for (const rk of statRuleTopics(id)) topic.related.push(rk);
       if (STAT_EXTRA_LINKS[id]) topic.related.push(...STAT_EXTRA_LINKS[id]);
-      topic.related.push(...(statPeers.get(id) ?? []).slice(0, 6).map(stat));
-      if (!topic.related.some(k => k !== key && mechanicTitle(k))) topic.related.push(...(category?.core ?? []).slice(0,3).map(stat));
       break;
     }
     case 'attr': {
