@@ -30,7 +30,7 @@ export function clearTooltipInspection(): void {
 }
 export type InspectionReader = (key: string, source: HTMLElement, parentKey?: string) => TooltipContent | undefined;
 interface InspectionCard {
-  key: string; card: HTMLElement; anchor: HTMLElement; html: string;
+  key: string; card: HTMLElement; anchor: HTMLElement; html: string; title: string;
   live?: boolean;
   position?: TooltipPosition;
 }
@@ -174,7 +174,7 @@ export class InspectableTooltips {
     if (handledEvents.has(event)) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const button = event.target;
-    if (!(button instanceof HTMLButtonElement) || !button.matches('[data-inspect-topic],[data-inspect-close]')) return;
+    if (!(button instanceof HTMLButtonElement) || !button.matches('[data-inspect-topic],[data-inspect-close],[data-inspect-back]')) return;
     handledEvents.add(event);
     event.preventDefault();
     event.stopPropagation();
@@ -183,18 +183,18 @@ export class InspectableTooltips {
 
   private click = (event: MouseEvent): void => {
     if (handledEvents.has(event)) return;
-    const button = (event.target as Element).closest<HTMLElement>('[data-inspect-topic],[data-inspect-close]');
+    const button = (event.target as Element).closest<HTMLElement>('[data-inspect-topic],[data-inspect-close],[data-inspect-back]');
     if (!button) return;
     const parent = this.trail.findIndex(entry => entry.card.contains(button));
-    if (button.hasAttribute('data-inspect-close')) {
+    if (!button.hasAttribute('data-inspect-topic')) {
       if (parent >= 0) {
         handledEvents.add(event);
         event.stopPropagation();
-        this.trim(parent, true);
+        this.trim(button.hasAttribute('data-inspect-back') ? parent : 0, true);
       }
       return;
     }
-    if (!inspectionEnabled()) return;
+    if (parent < 0 && !inspectionEnabled()) return;
     const key = button.dataset.inspectTopic!;
     const surface = button.closest('#tooltip') ? tooltipSource() ?? button : button;
     const source = parent >= 0 ? this.inspectionSource! : surface.closest<HTMLElement>('[data-mechanic-source],.panel') ?? surface;
@@ -242,16 +242,21 @@ export class InspectableTooltips {
         next.scrollIntoView({ block: 'nearest' });
       }
     });
-    card.setAttribute('aria-label', button.textContent || 'Mechanic detail');
-    card.innerHTML = '<button type="button" data-inspect-close aria-label="Close detail">×</button><div data-inspect-content></div>';
-    const html = tooltipHtml(content);
+    card.classList.toggle('tt-wide', !!content.wide);
+    const title = content.title ?? esc(button.textContent || 'Mechanic detail');
+    const html = tooltipHtml({...content,title:undefined});
+    card.innerHTML = '<header class="inspect-nav">'
+      + (parent >= 0 ? '<button type="button" data-inspect-back>← Back</button>' : '')
+      + '<div class="tt-title">'+title+'</div><button type="button" data-inspect-close aria-label="Close inspection">×</button>'
+      + '</header><div data-inspect-content></div>';
+    card.setAttribute('aria-label',card.querySelector('.tt-title')!.textContent || 'Mechanic detail');
     card.lastElementChild!.innerHTML = html;
     syncInspectHost(card);
     // Hover cards and non-panel popups replace their contents or scale via transform, so keep their companions beside them on root.
     (this.origin?.matches('#tooltip,.choice-popup,.memory-reveal-box') ? this.root : this.origin ?? this.root).append(card);
     card.showPopover();
     retopPadPointers();
-    const entry: InspectionCard = { key, card, anchor: button, html, live:content.live };
+    const entry: InspectionCard = { key, card, anchor: button, html, title, live:content.live };
     this.trail.push(entry);
     if (entry.live) this.lastLiveRead = performance.now();
     enableTooltipMove(card,position => { entry.position = position; this.layout(); });
@@ -278,9 +283,10 @@ export class InspectableTooltips {
     if (depth < 0) return;
     const removed = this.trail.splice(depth);
     for (const { card } of removed) card.remove();
+    this.trail.at(-1)?.card.removeAttribute('inert');
     if (restore && removed[0]) {
       const anchor = removed[0].anchor;
-      const target = inspectionEnabled() ? anchor : anchor.closest<HTMLElement>('.inspect-term') ?? anchor;
+      const target = depth > 0 || inspectionEnabled() ? anchor : anchor.closest<HTMLElement>('.inspect-term') ?? anchor;
       if (target !== anchor) target.tabIndex = -1;
       target.focus({preventScroll:true});
     }
@@ -292,6 +298,7 @@ export class InspectableTooltips {
       this.inspectionSource = undefined;
     }
     this.syncWatchers();
+    this.scheduleLayout();
   }
 
   private keyDown = (event: KeyboardEvent): void => {
@@ -341,7 +348,7 @@ export class InspectableTooltips {
     }
 
     const writes: { card: HTMLElement; leftPx: string; topPx: string }[] = [];
-    let trimAt = -1;
+    let trimAt = -1, stacked = false;
     let prevPane = { left: originPane.left, right: originPane.right, top: originPane.top, bottom: originPane.bottom };
     let prevDx = 0, prevDy = 0;
     for (let index = 0; index < count; index++) {
@@ -359,9 +366,11 @@ export class InspectableTooltips {
       const width = bounds.width, height = bounds.height;
       const zoom = width / cardOffsetWidths[index] || 1;
       const right = pane.right + gap, left = pane.left - gap - width;
-      const preferredX = entry.position?.x ?? (right + width <= vw - gap ? right : left >= gap ? left : aLeft);
+      const fitsRight = right + width <= vw - gap;
+      stacked = index > 0 && !entry.position && !fitsRight && left < gap;
+      const preferredX = entry.position?.x ?? (fitsRight ? right : left >= gap ? left : stacked ? pane.left : aLeft);
       const x = Math.max(gap, Math.min(preferredX, vw - gap - width));
-      const y = Math.max(gap, Math.min(entry.position?.y ?? aTop, vh - height - gap));
+      const y = Math.max(gap, Math.min(entry.position?.y ?? (stacked ? pane.top : aTop), vh - height - gap));
       const leftCss = Math.round(x / zoom), topCss = Math.round(y / zoom);
       const actualLeft = leftCss * zoom, actualTop = topCss * zoom;
       prevDx = actualLeft - bounds.left;
@@ -371,8 +380,11 @@ export class InspectableTooltips {
     }
 
     // WRITE PASS: mutate card coordinates without triggering mid-loop reflows.
+    // Keep history mounted for Back without letting older cards intercept clicks.
+    const firstVisible = writes.length - (stacked ? 1 : 2);
     for (let i = 0; i < writes.length; i++) {
       const { card, leftPx, topPx } = writes[i];
+      card.toggleAttribute('inert', i < firstVisible);
       if (card.style.left !== leftPx) card.style.left = leftPx;
       if (card.style.top !== topPx) card.style.top = topPx;
     }
@@ -390,10 +402,25 @@ export class InspectableTooltips {
       const content = this.read(entry.key,source,parentKey);
       if (!content) { this.trim(index, false); break; }
       if (entry.live !== content.live) { entry.live = content.live; liveChanged = true; }
-      const html = tooltipHtml(content);
+      entry.card.classList.toggle('tt-wide', !!content.wide);
+      if (content.title && entry.title !== content.title) {
+        const title = entry.card.querySelector('.tt-title')!;
+        title.innerHTML = entry.title = content.title;
+        entry.card.setAttribute('aria-label',title.textContent || 'Mechanic detail');
+      }
+      const html = tooltipHtml({...content,title:undefined});
       if (entry.html !== html) {
+        const body = entry.card.lastElementChild!;
+        const scroll = body.scrollTop;
+        // Learned arts and related mechanics can be expanded independently.
+        const expanded = [...body.querySelectorAll('.inspect-more[open]')]
+          .map(el => el.querySelector<HTMLElement>('[data-inspect-topic]')?.dataset.inspectTopic);
         const active = entry.card.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.inspectTopic : undefined;
-        entry.card.lastElementChild!.innerHTML = html;
+        body.innerHTML = html;
+        for (const key of expanded) {
+          if (key) body.querySelector(`[data-inspect-topic="${CSS.escape(key)}"]`)?.closest('details')?.setAttribute('open','');
+        }
+        body.scrollTop = scroll;
         if (active) entry.card.querySelector<HTMLElement>(`[data-inspect-topic="${CSS.escape(active)}"]`)?.focus({preventScroll:true});
         entry.html = html;
         changed = true;
