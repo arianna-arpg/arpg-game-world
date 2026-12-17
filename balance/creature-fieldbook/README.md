@@ -12,6 +12,10 @@ The offline fieldbook contains every current actor-library addition without a ma
 
 The 22 families include 88 regional wildlife and eight woodland fauna. Source faction placements marked for review keep that designation. Game presence and visual coverage are separate fields in **coverage.json**. These studies are isolated from the live game. The next design pass can select a stable identity and bring its look into the game alongside an authored kit.
 
+## Alternate art
+
+[Wickling](review.html#wickling) keeps the four-legged candle from the base roster’s pages 37–40 review. Select **Alternate studies** or search for Wickling. The pose control moves its legs and flame together. Game scale compares the current game radius of 8 with the proposed 12. Its drawing and model preview live in `wickling.ts` and `wickling.webp`. The gallery includes this extra study alongside the 456 additions. The model ledger retains its existing game match.
+
 ## Standing figures and hybrids
 
 Open **review.html#forms/orc_pathfinder** or select **Humanoid redraws (169)**. All 456 studies were screened against the actor descriptions and model proportions. This pass revises 169 figures in 17 families, including all 18 Orcs and 20 Kobolds. In the artwork view, **Before** shows the preceding overhead face pass and **After** shows the revised anatomy. The face filter still compares the two historical head editions. The normal gallery shows the latest artwork.

@@ -90,13 +90,20 @@ const creatures=rows.map(row=>{
   if(preGiantRadius!==undefined)assert(Number.isFinite(preGiantRadius)&&preGiantRadius>0&&preGiantRadius<radius,'Invalid scale revision '+row.id);
   return {...row,radius,previousRadius,preGiantRadius};
 });
+// Variants have a game counterpart. Keep them out of the 3D-only census.
+assert(!ids.has('wickling'));
+thumbnails.wickling='data:image/webp;base64,'+fs.readFileSync(path.join(dir,'wickling.webp')).toString('base64');
+const variants=[{id:'wickling',name:'Wickling',family:'wax',group:'Wax court',role:'Scuttling candle',
+  habitat:'',temperament:'',review:false,radius:12,previousRadius:mod.exports.MONSTERS.wickling.radius,
+  tell:'Four thin legs of wax carry a single burning stub. The light trembles as the legs change stride.',
+  response:'The flame pulls back as the front legs reach, then flares as the body follows.'}];
 const ledger=snapshot.rows.map(({id,name,faction,status,factionReview,visual})=>{
   if(ids.has(id))assert.equal(visual,approved.has(id)?'Approved study':'New study','Refresh the audit for '+id);
   return {id,name,faction,status,review:!!factionReview,visual};
 });
 const {look,color}=mod.exports.CLASSES.find(c=>c.id==='warrior');
 const goblin=mod.exports.MONSTERS.goblin_skirmisher;
-const payload={creatures,ledger,labels,thumbnails,warrior:{look,color},
+const payload={creatures,variants,ledger,labels,thumbnails,warrior:{look,color},
   goblin:{look:goblin.look,color:goblin.color,radius:goblin.radius,shape:goblin.shape}};
 const compressed=gzipSync(JSON.stringify(payload),{level:9}).toString('base64');
 const app=esbuild.buildSync({entryPoints:[path.join(dir,'fieldbook.ts')],format:'iife',bundle:true,minify:true,write:false}).outputFiles[0].text;

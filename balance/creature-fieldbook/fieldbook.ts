@@ -1,4 +1,5 @@
 import {glyphs,looks,originalFaceStudies,originalFaceGlyphs} from './anatomy';
+import {wickling} from './wickling';
 import {fieldNotes} from './creatures';
 import {drawings,study,faceRevisions,forms,type Artwork} from './expansion';
 import {LOOKS} from '../../src/data/looks';
@@ -7,7 +8,7 @@ import {paintPortrait,portraitSubjectOf,type PortraitDefLike} from '../../src/re
 
 interface Entry {id:string;radius:number;previousRadius:number;preGiantRadius?:number;name:string;family:string;group:string;role:string;habitat:string;tell:string;response:string;temperament:string;review:boolean}
 interface Row {id:string;name:string;faction:string;status:string;visual:string;review:boolean}
-interface Book {goblin:PortraitDefLike & {look:string};warrior:{look:string;color:string};creatures:Entry[]; ledger:Row[];labels:Record<string,string>;thumbnails:Record<string,string>}
+interface Book {goblin:PortraitDefLike & {look:string};warrior:{look:string;color:string};creatures:Entry[];variants:Entry[]; ledger:Row[];labels:Record<string,string>;thumbnails:Record<string,string>}
 type Edition='before'|'after';
 type FaceView=Edition|'compare';
 interface Visual {def:PortraitDefLike;look:LookDef}
@@ -43,7 +44,8 @@ async function openBook(){
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const book:Book=await new Response(stream).json();
   el('data').remove();
-  const byId=new Map(book.creatures.map(c=>[c.id,c]));
+  const variants=new Set(book.variants.map(row=>row.id));
+  const byId=new Map([...book.creatures,...book.variants].map(c=>[c.id,c]));
   const entries=[...new Set([...featured.filter(id=>byId.has(id)),...byId.keys()])].map(id=>byId.get(id)!);
   const approvedIds=new Set(approved.keys());
   const scaleOrder=[...new Set([...scaleFeatured,...entries.map(row=>row.id)])].map(id=>byId.get(id)!);
@@ -57,6 +59,8 @@ async function openBook(){
   const encounter=el<HTMLCanvasElement>('encounter');
   let atScale=false;
   Object.assign(LOOKS,looks);
+  PART_PAINTERS.fieldbook_wickling=wickling;
+  LOOKS.fieldbook_wickling={parts:[{kind:'fieldbook_wickling'}]};
   for(const [key,g] of Object.entries({...glyphs,...originalFaceGlyphs}))registerShippedGlyph(key,g);
   for(const [id,{look}] of Object.entries(originalFaceStudies))LOOKS['fieldbook_face_'+id]=look;
 
@@ -76,6 +80,9 @@ async function openBook(){
     return before?'before':'faces';
   }
   function visual(row:Entry,edition:Artwork='after'):Visual{
+    if(row.id==='wickling')return {
+      def:{shape:'circle',look:'fieldbook_wickling',radius:row.radius,color:'#efd291'},look:LOOKS.fieldbook_wickling
+    };
     const note=approved.get(row.id);
     if(note&&!(edition==='after'&&forms[row.id])){
       const revised=edition!=='before'&&originalFaceStudies[row.id];
@@ -193,7 +200,7 @@ async function openBook(){
   }
   function syncEdition(){
     const row=selected;
-    el('edition').textContent=atScale?sizeOf(row):comparingForm(row)?'Humanoid redraw':faceRevisions[row.id]?'Face redraw':approved.has(row.id)?'Approved study':'New 2D study';
+    el('edition').textContent=atScale?sizeOf(row):variants.has(row.id)?'Alternate study':comparingForm(row)?'Humanoid redraw':faceRevisions[row.id]?'Face redraw':approved.has(row.id)?'Approved study':'New 2D study';
     el('old-label').textContent=pass.value==='forms'?'Prior art':pass.value==='giants'?'Prior size':'Original size';
     el('old-size').textContent=relativeSize(comparisonRadius());
     el('new-size').textContent=relativeSize(row.radius);
@@ -250,12 +257,14 @@ async function openBook(){
   pass.add(new Option('Face redraws ('+Object.keys(faceRevisions).length+')','faces'),1);
   pass.add(new Option('Humanoid redraws ('+Object.keys(forms).length+')','forms'),1);
   pass.add(new Option('Larger creatures ('+giantOrder.length+')','giants'),1);
+  pass.add(new Option('Alternate studies ('+variants.size+')','variants'));
   function matchesPass(row:Entry){
+    if(pass.value==='variants')return variants.has(row.id);
     if(pass.value==='giants')return !!row.preGiantRadius;
     if(pass.value==='forms')return !!forms[row.id];
     if(pass.value==='faces')return !!faceRevisions[row.id];
     if(pass.value==='approved')return approvedIds.has(row.id);
-    if(pass.value==='new')return !approvedIds.has(row.id);
+    if(pass.value==='new')return !approvedIds.has(row.id)&&!variants.has(row.id);
     return true;
   }
   for(const f of [...new Set(entries.map(r=>r.family))].sort())family.add(new Option(titleCase(f),f));
@@ -339,7 +348,7 @@ async function openBook(){
     el('records').replaceChildren(list);
   }
   const newCount=Object.keys(drawings).length;
-  el('summary').textContent=entries.length+' of '+entries.length+' current additions have 2D review art. '+newCount+' new studies and '+approved.size+' approved studies.';
+  el('summary').textContent=book.creatures.length+' of '+book.creatures.length+' current additions have 2D review art. '+newCount+' new studies and '+approved.size+' approved studies. Alternate art is listed under existing counterparts.';
   el('ledger').onclick=()=>{filterLedger();dialog.showModal();};
   el('close').onclick=()=>dialog.close();input('query').oninput=filterLedger;el('status').onchange=filterLedger;
   function openLink(){

@@ -24,11 +24,13 @@ app.whenReady().then(async()=>{
   await win.loadFile(path.join(dir,'review.html'));
   const result=await win.webContents.executeJavaScript('('+check.toString()+')()');
   const expected=require('./coverage.json').rows.filter(r=>r.status==='3D only');
-  assert.deepEqual(result.records.map(r=>r.id).sort(),expected.map(r=>r.id).sort());
+  const ids=[...expected.map(r=>r.id),'wickling'].sort();
+  assert.deepEqual(result.records.map(r=>r.id).sort(),ids);
+  assert(result.variant,'The Wickling should open as an alternate study');
   const failures=result.records.filter(r=>r.card<70||r.small<14||r.full<400||r.rim||!r.changed||!r.ref||!r.mask);
   assert.deepEqual(failures,[],'Missing art, pose or source reference');
-  assert.equal(new Set(result.records.map(r=>r.hash)).size,expected.length,'Duplicate portrait');
-  assert.equal(new Set(result.records.map(r=>r.maskHash)).size,expected.length,'Duplicate silhouette');
+  assert.equal(new Set(result.records.map(r=>r.hash)).size,ids.length,'Duplicate portrait');
+  assert.equal(new Set(result.records.map(r=>r.maskHash)).size,ids.length,'Duplicate silhouette');
   for(const key of ['noResults','deepLink','filtered','family'])assert(result[key],key+': '+JSON.stringify(result.diagnostics));
   assert.equal(result.approved,10);
   assert.equal(result.newCount,expected.length-result.approved);
@@ -80,7 +82,7 @@ app.whenReady().then(async()=>{
   console.log(scale.giants.length+' enlarged actors measured against the preceding scale pass.');
   console.table(scale.giants.filter(r=>['stormcoil_behir','cinderhook_wyvern','mirecrown_hydra','rimeplate_remorhaz',
     'fauna_thunderhead_roc','fauna_windpipe_leviathan','fauna_inkfold_manta','hushgate_behemoth'].includes(r.id)));
-  assert.deepEqual(scale.ids.sort(),expected.map(r=>r.id).sort());
+  assert.deepEqual(scale.ids.sort(),ids);
   assert.deepEqual(scale.errors,[],'Clipped or incorrectly sized actor');
   assert.deepEqual(errors,[]);
   await new Promise(r=>setTimeout(r,100));
@@ -95,7 +97,7 @@ app.whenReady().then(async()=>{
   assert.deepEqual(errors,[]);
   console.log('Scale review: '+scale.ids.length+' studies, '+scale.larger+' enlarged, '+scale.smaller+' reduced. Both sizes, Goblin, Warrior, silhouettes, filters, sorting and view changes passed.');
   const smallest=result.records.sort((a,b)=>a.small-b.small)[0];
-  console.log('Verified '+expected.length+' distinct native silhouettes and portraits, all references, both poses, play scale, filters, ledger navigation. Minimum visible game-scale pixels: '+smallest.small+' ('+smallest.id+').');
+  console.log('Verified '+ids.length+' distinct native silhouettes and portraits, all references, both poses, play scale, filters, ledger navigation. Minimum visible game-scale pixels: '+smallest.small+' ('+smallest.id+').');
   win.destroy();app.quit();
 }).catch(e=>{console.error(e);app.exit(1);});
 
@@ -145,6 +147,9 @@ async function check(){
     click('#next');
   }while(true);
   const search=term=>set('#search',term,'input');
+  set('#pass','variants','change');
+  const variant=$('.card')?.dataset.id==='wickling'&&document.querySelectorAll('.card').length===1&&$('#edition').textContent==='Alternate study';
+  set('#pass','','change');
   search('xxxxx-none');const noResults=!$('.card')&&$('.scene').hidden;
   search('Dawncoil Bailiff');const filtered=$('#name').textContent==='Dawncoil Bailiff'&&document.querySelectorAll('.card').length===1;
   search('');set('#family','demon','change');const family=[...document.querySelectorAll('.card')].length>0&&$('#range').textContent.includes('24 creatures');
@@ -156,7 +161,7 @@ async function check(){
   const diagnostics={name:$('#name').textContent,hash:location.hash,range:$('#range').textContent,noResults,filtered,family};
   const deepLink=$('#name').textContent==='Sailsilk Pegasus'&&location.hash==='#fauna_sailsilk_pegasus';
   set('#search','','input');
-  return {records,approved,newCount,noResults,filtered,family,deepLink,diagnostics};
+  return {records,variant,approved,newCount,noResults,filtered,family,deepLink,diagnostics};
 }
 
 // The same card painter and framing on both rows make a direct art review possible.
