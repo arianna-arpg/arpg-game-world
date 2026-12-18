@@ -1,7 +1,49 @@
 import { encipher } from '../data/runescript';
+import { entranceMetals } from './inventoryEntrance';
 import { uiScaleNow } from './uiScale';
 
 let nextArtsOrnamentSeq = 0;
+
+/** The nib and the wet ink share one curve in page space. Only a short
+ * length of the flourish stays lit, leaving the real controls legible. */
+function quill(uid: number): string {
+  return `
+    <svg class="arts-writing" viewBox="0 0 400 660" preserveAspectRatio="none" focusable="false">
+      <defs>
+        ${entranceMetals('quill-' + uid)}
+        <radialGradient id="arts-ink-light-${uid}">
+          <stop stop-color="var(--ce-ivory)"/><stop offset=".18" stop-color="var(--ce-silver)" stop-opacity=".75"/>
+          <stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/>
+        </radialGradient>
+        <path id="arts-ductus-${uid}" pathLength="1" d="
+          M36 44 C81 10 103 96 147 65 S130 41 141 79
+          C156 129 228 80 261 98 S242 144 249 116
+          C263 74 340 123 322 161 C301 211 193 177 170 232
+          C156 265 215 233 178 219 C134 201 59 266 55 298
+          C50 333 110 328 151 311 C208 287 147 264 150 317
+          C154 374 277 349 291 403 C303 446 339 399 297 399
+          C244 399 112 463 91 504 C71 548 135 524 114 501
+          C93 474 70 558 153 564 S273 522 320 582 Q343 610 285 601"/>
+      </defs>
+      <g class="arts-ink-trail" fill="none" stroke-linecap="round">
+        <use href="#arts-ductus-${uid}" stroke="var(--inv-surface)" stroke-width="6" opacity=".54"/>
+        <use href="#arts-ductus-${uid}" stroke="var(--ce-edge)" stroke-width="3.4" opacity=".86"/>
+        <use href="#arts-ductus-${uid}" stroke="var(--ce-silver)" stroke-width="1.35"/>
+      </g>
+      <g class="arts-quill" style="offset-path:url(#arts-ductus-${uid})">
+        <circle r="26" fill="url(#arts-ink-light-${uid})"/>
+        <path fill="url(#quill-${uid}-steel)" stroke="var(--ce-silver)" stroke-width="1.5"
+          d="M8 -14 Q9 -33 22 -48 L21 -39 Q30 -61 59 -71
+             Q52 -55 38 -43 L47 -47 Q42 -36 27 -30 L34 -31 Q24 -18 8 -14Z"/>
+        <path fill="var(--inv-raised)" opacity=".68" d="M11 -17 Q29 -43 57 -69 L39 -44 46 -46 28 -31 33 -31Z"/>
+        <path fill="none" stroke="var(--ce-silver)" stroke-width="1.4"
+          d="M4 -6 Q18 -34 54 -66 M18 -30 17 -37 M28 -42 30 -51 M22 -35 33 -39 M34 -49 43 -54"/>
+        <path d="M0 0 2 -11 9 -16 13 -12 10 -6Z" fill="url(#quill-${uid}-metal)" stroke="var(--ce-ivory)"/>
+        <path d="M0 0 6 -9 M5 -15 13 -10" stroke="var(--inv-surface)" stroke-width="1.2"/>
+        <path d="M-9 0 -1 -1 0 -9 1 -1 9 0 1 1 0 9 -1 1Z" fill="var(--ce-ivory)"/>
+      </g>
+    </svg>`;
+}
 
 function wrappedScroll(): HTMLElement {
   const uid = ++nextArtsOrnamentSeq;
@@ -12,6 +54,7 @@ function wrappedScroll(): HTMLElement {
   const inscription = encipher('the arts');
   ornament.innerHTML = `
     <div class="arts-scroll-tooling"></div>
+    ${quill(uid)}
     <div class="arts-spindle-track">
       <svg class="arts-spindle" viewBox="0 0 400 40" preserveAspectRatio="none" focusable="false">
         <defs>

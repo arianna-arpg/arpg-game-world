@@ -1,4 +1,5 @@
 import { encipher } from '../data/runescript';
+import { entranceMetals } from './inventoryEntrance';
 import { ATTRIBUTE_IDS, type AttributeId, type Attributes } from '../engine/stats';
 
 // All stamps are drawn around their grip or base. A pose can rotate the same
@@ -107,8 +108,7 @@ function engraving(scene: Scene): string {
   const impact = scene.impact ? `<g transform="translate(${scene.impact.join(' ')})">${scene.ritual ? rituals[scene.ritual] : ''}<circle class="ce-echo" r="21"/>${sparks}<g class="ce-flare">${star}</g></g>` : '';
   const actors = scene.actors.replaceAll('__CE_VAPOUR__', vapourId);
   return `<svg class="ce-engraving" viewBox="-110 -80 220 160" aria-hidden="true">
-    <defs><linearGradient id="ce-steel" x2="84%" y2="100%"><stop stop-color="var(--ce-silver)"/><stop offset=".49" stop-color="var(--inv-edge)"/><stop offset=".53" stop-color="var(--ce-silver)"/><stop offset="1" stop-color="var(--inv-raised)"/></linearGradient>
-    <linearGradient id="ce-metal" x2="35%" y2="100%"><stop stop-color="var(--ce-ivory)"/><stop offset=".46" stop-color="var(--inv-edge)"/><stop offset="1" stop-color="var(--inv-light)"/></linearGradient>
+    <defs>${entranceMetals('ce')}
     <radialGradient id="${vapourId}"><stop stop-color="var(--ce-silver)" stop-opacity=".55"/><stop offset=".4" stop-color="var(--ce-edge)" stop-opacity=".72"/><stop offset=".77" stop-color="var(--inv-raised)" stop-opacity=".77"/><stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/></radialGradient></defs>
     <g class="ce-dial"><circle r="52" stroke-dasharray="69 7 2 4"/><circle r="46" stroke-dasharray="34 4 1 5 1 26"/>${compass}</g>
     ${scene.trail ? `<path class="ce-trail" pathLength="1" d="${scene.trail}"/>` : ''}

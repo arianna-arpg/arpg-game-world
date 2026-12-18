@@ -1,5 +1,19 @@
 import { BUILD_PANEL_CFG } from './buildPanels';
 
+/** The sword blade and feather share one finish. The shield rim and
+ * nib share another. Keep the paint servers local to each opening SVG. */
+export function entranceMetals(prefix: string): string {
+  return `
+    <linearGradient id="${prefix}-steel" x2="84%" y2="100%">
+      <stop stop-color="var(--ce-silver)"/><stop offset=".49" stop-color="var(--inv-edge)"/>
+      <stop offset=".53" stop-color="var(--ce-silver)"/><stop offset="1" stop-color="var(--inv-raised)"/>
+    </linearGradient>
+    <linearGradient id="${prefix}-metal" x2="35%" y2="100%">
+      <stop stop-color="var(--ce-ivory)"/><stop offset=".46" stop-color="var(--inv-edge)"/>
+      <stop offset="1" stop-color="var(--inv-light)"/>
+    </linearGradient>`;
+}
+
 export function openPackFilm(panel: HTMLElement): Animation {
   return panel.animate([
     { offset: 0, opacity: 0, '--folio-reveal': '0' },

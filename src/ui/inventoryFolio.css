@@ -10,6 +10,14 @@
     linear-gradient(145deg,var(--inv-raised),var(--inv-surface));
 }
 
+/* Mix the entrance metals on their own pane so a Wardrobe change during
+   either opening recolors the blades, nib, ink and glints together. */
+.character-entrance,.arts-scroll-ornament {
+  --ce-silver:color-mix(in srgb,var(--inv-light) 60%,#e6f0ed);
+  --ce-ivory:color-mix(in srgb,var(--inv-title) 56%,#ffebc0);
+  --ce-edge:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
+}
+
 /* One inherited clock survives live bag redraws. The lining is the panel's
    normal Wardrobe material; only the thread and its moving highlight are extra. */
 @property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }

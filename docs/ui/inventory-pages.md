@@ -4,6 +4,43 @@ Inventory is the parent of Skills, Passives, the existing Character sheet, each 
 owned container board (including Reliquary). These are pages of one development
 workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
+## Bag search
+
+Select **Search ▾** in the Inventory header or in your own **Bag & Gear**
+panel in local co-op. Search starts folded. Fold it again to keep the
+highlights and match count while making room for the bag. Closing the
+inventory clears the query. Each co-op player has a separate search.
+
+Use controller Confirm on the field or select the keyboard icon to type
+on screen. Choose **Done** to see the bag. For a shortcut, select **?**
+and pick a tag or example. Each tag shows how many items it matches.
+The arrows beside the match count move between results and reveal
+offscreen matches.
+
+In Inventory, **Ctrl + F** opens and focuses search. **Enter** and
+**Shift + Enter** move forward and back. **Esc** dismisses the keyboard
+or guide, then clears a focused query, then folds search.
+
+| Example | Matches |
+| --- | --- |
+| `firebolt`, `"frost nova"` | A case-insensitive title or base name, with quotes to keep a phrase together |
+| `name:ember base:ring` | Both the displayed name and the base family or tier name |
+| `type:art tag:fire lvl:5` | Level 5 Art Memories with the fire tag |
+| `tag:fire\|cold -tag:melee` | Either elemental tag, excluding melee |
+| `type:inscription lvl:3..8` | Inscription Memories at levels 3 through 8, inclusive |
+| `type:gear ilvl:>=20 rarity:rare` | Rare gear with an item level of at least 20 |
+| `mod:"fire resistance" locked:yes` | Locked gear with a matching modifier line |
+
+Spaces require every term. A vertical bar offers alternatives within a term.
+Tags match whole names or IDs on Arts, applicable, granted or drop tags on
+Inscriptions, and categories, base tags or modifier tags on gear. `lvl`
+reads the stored Art or Inscription level. `ilvl` reads gear item level.
+Text matches literally, so pasted expressions cannot run on the game thread.
+Search covers loose items in the bag. Equipped gear, learned Arts, other
+containers and sealed Memory contents stay outside the results. Dimmed
+items keep their usual controls, including salvage. Searching never moves
+items or changes which ones a bulk action affects.
+
 ## Interaction contract
 
 The **Delete** fitting in the lower-left footer permanently removes the loose bag item or stack dropped onto it, including fitted Vestiges.
@@ -21,7 +58,10 @@ ends the sequence; later openings, including a new run within the same client,
 show the pack immediately. Character fades in when brought forward. The first time Arts is
 selected after boot, a wrapped runic scroll slides out of a socket beside its Inventory
 ribbon and begins unwinding during the pull. The spindle uncovers the live Wardrobe
-frame, lettering and cards along one moving edge. The finials fade as the last row
+frame, lettering and cards along one moving edge. The quill shares the
+Character sword's steel and shield rim's metal, with a silver trail tinted
+by the current Wardrobe palette. Its tip and the line follow the same
+SVG path on the unroll clock. The finials fade as the last row
 comes into view. Opening Inventory alone leaves that entrance available. Closing
 or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
 The entrance uses the registered page root, the ribbon that names it through
@@ -74,7 +114,11 @@ drag for a click, dragging a learned Art from either surface onto a bag grid cel
 unlearns it there (or swaps with a bag Art Memory), and right-clicking a learned
 Art on either surface (or pressing `✕` in the rack) unlearns it to the pack.
 In the `2×4` top rack, left-clicking a seated Art expands and scrolls to its card
-below. Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine
+below. Hover and keyboard focus light the entire entry, including the
+Inscription column. Clicking an Art keeps a softer light on its card and rack
+slot until the player picks another Art or unlearns it. Each player has a
+separate selection, independent of which cards are expanded.
+Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine
 and a pinned `[⌄]`/`[⌃]` toggle button with a collapsible two-column layout
 (quick-clicking a collapsed row expands it, and quick-clicking an expanded card's
 header outside inner buttons collapses it): collapsed rows show a zero-reflow
@@ -147,6 +191,12 @@ registry's page lifecycle remain unchanged.
 Run `npm run check`, `npm run probe -- folio` and `npm run probe -- menubar`.
 The hidden `balance/inventory-entrance-ui.cjs` course checks the Arts unroll,
 input during the reveal, reduced motion, unlocks and scaled ribbon placement.
+Run `npx electron balance/arts-parity-ui.cjs` after building to check player
+paintings, shared metals, quill alignment and the selected Art through redraws.
+Run `npx electron balance/bag-search-ui.cjs` to check search filters, tag
+counts, controller typing, folding, keyboard navigation, redraws, scrolling
+and owner changes. `npx electron balance/coop-local-ui.cjs` checks
+independent searches and controller cancellation in simultaneous bags.
 After `npm run build`, hidden Electron harnesses under `balance/` use isolated
 saves and profiles: `inventory-pages-ui.cjs` covers routing, owner isolation,
 extensibility and layout; `inventory-tabs-ui.cjs` covers selection across close

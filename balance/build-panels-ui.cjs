@@ -271,7 +271,10 @@ app.whenReady().then(async () => {
    const fillerDef=pool.find(d=>d.id!=='brutality'&&d.id!=='multistrike'&&w.canSocketFitAt(cleave,1,{def:d,level:1}));
    cleave.sockets[1]={def:fillerDef,level:1};
    const msBag=w.grantSupportGemItem(seat,{def:msDef,level:4,rolled:{strikes:'one',tempo:'leaden'}});
-   const bagCardHtml=__game.ui.gemItemTooltip(msBag,seat,null).description;
+   const bagCard=document.createElement('template');
+   bagCard.innerHTML=__game.ui.gemItemTooltip(msBag,seat,null).description;
+   // Normal and inspect modes render the same term as a label or a button.
+   bagCard.content.querySelectorAll('.inspect-term .inspect-link').forEach(link=>link.remove());
    __game.ui.refreshInventory();
    const bagTile=document.querySelector('#inventory [data-tip="item"][data-item-uid="'+msBag.uid+'"]');
    bagTile.scrollIntoView({block:'nearest'});
@@ -279,14 +282,15 @@ app.whenReady().then(async () => {
    chip0.scrollIntoView({block:'nearest'});
    const br=bagTile.getBoundingClientRect(), cr=chip0.getBoundingClientRect();
    return {
-    bagCardHtml,
+    bagCardText:bagCard.content.textContent, description:msDef.description,
     cleaveFull:!cleave.sockets.includes(null),
     from:{x:Math.round(br.x+br.width/2),y:Math.round(br.y+br.height/2)},
     to:{x:Math.round(cr.x+8),y:Math.round(cr.y+cr.height/2)}
    };
   })()`);
   assert.equal(swapSetup.cleaveFull, true, 'Cleave starts with all inscription slots full');
-  assert(swapSetup.bagCardHtml.includes('repeat twice') && !/extra strike|less attack speed|Cut once at the vein/i.test(swapSetup.bagCardHtml),
+  assert(swapSetup.description && swapSetup.bagCardText.includes(swapSetup.description), 'Rapid Reprise shows its current description');
+  assert(!/extra strike|less attack speed|Cut once at the vein/i.test(swapSetup.bagCardText),
    'Rapid Reprise omits dormant Support Base cut lines');
   win.webContents.sendInputEvent({type:'mouseMove',...swapSetup.from});
   win.webContents.sendInputEvent({type:'mouseDown',...swapSetup.from,button:'left',clickCount:1});
