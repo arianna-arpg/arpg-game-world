@@ -251,6 +251,51 @@ app.whenReady().then(async () => {
     assert.equal(panelsResult.p1StillOpen && panelsResult.p3StillOpen, true, 'P1 and P3 panels stayed open');
     report.checks.push('Simultaneous docked per-player panels, RB tab cycling, and independent Ⓑ close');
 
+    // Two players can search without sharing document focus or a text buffer.
+    await run(() => {
+      const [p1, p2] = __game.world().seats;
+      const cp = __game.couchPanels();
+      cp.toggle(p2.id, 'bag');
+      __game.step(2);
+      const dock = seat => document.querySelector(`.couch-dock-panel[data-couch-seat="${seat.id}"]`);
+      const host = dock(p1), guest = dock(p2);
+      const pad = window.__hwPads[3], pointer = __game.coopRoster().guests.get(p2.id).pointer;
+      const press = (i, device = pad) => {
+        for (const pressed of [true, false]) {
+          device.buttons[i] = { pressed, value: Number(pressed) };
+          device.timestamp += 20;
+          __game.step(2);
+        }
+      };
+      const click = selector => {
+        const el = guest.querySelector(selector);
+        const r = el.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2;
+        if (!el.contains(document.elementFromPoint(x, y))) throw Error('Guest control obscured: ' + selector);
+        pointer.place(x, y);
+        press(0);
+      };
+      host.querySelector('.bag-find-toggle').click();
+      const input = host.querySelector('.bag-search input');
+      input.value = 'cold';
+      input.dispatchEvent(new Event('input'));
+      click('.bag-find-toggle');
+      click('.bag-search input');
+      click('[data-key=f]');
+      const bar = guest.querySelector('.bag-search');
+      if (bar.querySelector('input').value !== 'f' || bar.id === host.querySelector('.bag-search').id)
+        throw Error('Guest search failed');
+      press(1);
+      if (!bar.querySelector('.bag-find-keys').hidden || bar.hidden) throw Error('Guest Cancel did not dismiss keys');
+      press(1);
+      if (!bar.hidden || !cp.isOpen(p2.id) || input.value !== 'cold' || host.querySelector('.bag-search').hidden)
+        throw Error('Guest Cancel should fold only the guest search');
+      guest.querySelector('.bag-find-toggle').click();
+      press(1, window.__hwPads[1]);
+      if (!host.querySelector('.bag-search').hidden || bar.hidden || bar.querySelector('input').value !== 'f')
+        throw Error('Host Cancel affected guest keyboard focus');
+    });
+    report.checks.push('Independent controller search, typing and cancel in two open bags');
+
     // Hot drop-in 4th player via In-Run Party Manager!
     const fourPlayer = await run(() => {
       __game.couchPanels().closeAll();
