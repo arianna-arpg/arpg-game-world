@@ -1,5 +1,7 @@
 import { drawCosmeticMotif, drawCosmeticPortal, drawCosmeticProjectile, drawCosmeticHotbar, cosmeticHotbar, hotbarFramePath } from './cosmeticEffects';
-import { MU_CFG } from '../../data/mu';
+import { apparitionDefId, MU_CFG } from '../../data/mu';
+import { CLASSES } from '../../data/classes';
+import { fieldDesign, framePose } from '../fieldbook/art';
 import { drawSupportRail } from './supportRail';
 import { SUPPORTS } from '../../data/supports';
 import type { SupportMark } from '../../engine/supportPresentation';
@@ -13,6 +15,24 @@ import { COSMETICS, type CosmeticLoadout, type CosmeticPaint, type CosmeticSlot 
 import { COSMETIC_CFG } from '../../data/cosmetics';
 import { cosmeticLoadoutFor, cosmeticPick, cosmeticSkillColor } from '../../meta/cosmetics';
 import { bodySprite, adornSprite, spriteHalf, drawLiveParts, lookOf, type BodyLook } from './body';
+
+// Resolve the worn class after Wardrobe and transformations. Only registered
+// class looks may borrow a Mu painting. Bespoke models keep their own rig.
+const classModels = new Map(CLASSES.filter(c => c.look).map(c => [c.look!, apparitionDefId(c.id)]));
+export function classModelFor(look: string | undefined) {
+  const id = look && classModels.get(look);
+  return id ? MONSTERS[id] : undefined;
+}
+
+function previewClass(look: BodyLook, pose: number): void {
+  const model = classModelFor(look.look);
+  if (!model || !fieldDesign(model.id)) return;
+  look.field = { id: model.id, pose };
+  if (model.color !== look.color) {
+    look.field.tint = look.color;
+    look.field.strength = .36;
+  }
+}
 
 export function cosmeticBody(look: BodyLook, loadout: CosmeticLoadout | undefined, summon = false, wisp = false,
   source?: { defId?: string; skill?: string }): BodyLook {
@@ -142,9 +162,14 @@ export function drawCosmeticPreview(canvas: HTMLCanvasElement, base: BodyLook, l
     : cosmeticBody(wisp ? { shape: 'circle', ...MU_CFG.wisp, radius: 22 } : { ...base, radius: 24 }, loadout, false, wisp);
   if (portal) { ctx.save(); ctx.translate(0, 13); ctx.scale(1.35, 1.35); drawCosmeticPortal(ctx, loadout, time); ctx.restore(); }
   if (!isolated) drawCosmeticOrbit(ctx, cosmeticPick(loadout, 'playerEffect')?.paint, 30, time);
-  const half = spriteHalf(look.radius);
+  if (!isolated) previewClass(look, framePose(time, 0));
+  const half = spriteHalf(look.radius, look.field);
   ctx.rotate(-Math.PI / 2);
-  if (!portal) { ctx.drawImage(bodySprite(look), -half, -half); const live = lookOf(look.look); if (live) drawLiveParts(ctx, look, live, time); }
+  if (!portal) {
+    ctx.drawImage(bodySprite(look), -half, -half);
+    const live = !look.field && lookOf(look.look);
+    if (live) drawLiveParts(ctx, look, live, time);
+  }
   const cosmeticAdorn = !portal ? cosmeticPick(loadout, wisp ? 'wispSkin' : summon ? 'summonSkin' : 'playerSkin')?.paint.adorn : undefined;
   const adorn = adornSprite(cosmeticAdorn ? { ...look, look: undefined } : look); if (!portal && adorn) ctx.drawImage(adorn, -half, -half);
   ctx.restore();
@@ -235,7 +260,8 @@ export function drawCosmeticSummonTile(canvas: HTMLCanvasElement, id: string, sk
 export function drawCosmeticModelTile(canvas: HTMLCanvasElement, base: BodyLook, id: string, wisp = false): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const look = cosmeticBody({ ...base, radius: 25 }, { slots: { [wisp ? 'wispSkin' : 'playerModel']: id }, skills: {} }, false, wisp);
-  const half = spriteHalf(look.radius);
+  if (!wisp) previewClass(look, 0);
+  const half = spriteHalf(look.radius, look.field);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save(); ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(-Math.PI / 2);
   ctx.drawImage(bodySprite(look), -half, -half); ctx.restore();

@@ -51,6 +51,7 @@ import {
 } from '../meta/settings';
 import type { MetaAction } from '../net/intent';
 import { esc } from './dom';
+import { BagSearch, bagSearchHtml, bagSearchToggleHtml } from './bagSearch';
 import { UI_SCALE_CFG } from './uiScale';
 import { Z_LADDER } from './zorder';
 
@@ -322,6 +323,9 @@ export interface CouchPanelDeps {
 class CouchSeatPanel {
   readonly root: HTMLDivElement;
   private headEl: HTMLDivElement;
+  private readonly nameEl: HTMLDivElement;
+  private readonly searchButton: HTMLButtonElement;
+  readonly search: BagSearch;
   private tabsEl: HTMLDivElement;
   private bodyEl: HTMLDivElement;
 
@@ -355,6 +359,11 @@ class CouchSeatPanel {
 
     this.headEl = document.createElement('div');
     this.headEl.className = 'cdp-head';
+    this.headEl.innerHTML = `<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1"></div>
+      ${bagSearchToggleHtml}
+      <button class="cdp-btn cdp-btn-danger" data-cdp-close="1" title="Close">✕</button>`;
+    this.nameEl = this.headEl.querySelector('div')!;
+    this.searchButton = this.headEl.querySelector<HTMLButtonElement>('.bag-find-toggle')!;
 
     this.tabsEl = document.createElement('div');
     this.tabsEl.className = 'cdp-tabs';
@@ -365,6 +374,8 @@ class CouchSeatPanel {
     this.bodyEl.addEventListener('click', this.onBodyClick);
 
     this.root.append(this.headEl, this.tabsEl, this.bodyEl);
+    this.bodyEl.insertAdjacentHTML('beforebegin', bagSearchHtml);
+    this.search = new BagSearch(this.root, this.searchButton, true);
     this.headEl.addEventListener('click', (ev) => {
       const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-cdp-close]');
       if (btn) this.onCloseSelf(this.seatId);
@@ -431,16 +442,12 @@ class CouchSeatPanel {
     this.root.style.borderColor = `${info.color}aa`;
 
     const headHtml = `
-      <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-        <span class="cdp-badge" style="background:${info.color}">${esc(info.label)}</span>
-        <strong style="color:${info.color}">${esc(m.name || m.classDef.name)}</strong>
-        <span class="cdp-sub"> · Lv ${hero.level} ${esc(m.classDef.name)}</span>
-      </div>
-      <button class="cdp-btn cdp-btn-danger" data-cdp-close="1" title="Close">✕</button>
-    `;
+      <span class="cdp-badge" style="background:${info.color}">${esc(info.label)}</span>
+      <strong style="color:${info.color}">${esc(m.name || m.classDef.name)}</strong>
+      <span class="cdp-sub"> · Lv ${hero.level} ${esc(m.classDef.name)}</span>`;
     if (headHtml !== this.lastHeadSig) {
       this.lastHeadSig = headHtml;
-      this.headEl.innerHTML = headHtml;
+      this.nameEl.innerHTML = headHtml;
     }
 
     const passivePip = m.passivePoints > 0 ? ` (${m.passivePoints})` : '';
@@ -461,9 +468,14 @@ class CouchSeatPanel {
       case 'passives': bodyHtml = this.renderPassivesTab(w, seat); break;
       case 'stats': bodyHtml = this.renderStatsTab(w, seat); break;
     }
-    if (!force && bodyHtml === this.lastBodySig) return;
-    this.lastBodySig = bodyHtml;
-    this.bodyEl.innerHTML = bodyHtml;
+    const replaced = force || bodyHtml !== this.lastBodySig;
+    if (replaced) {
+      this.lastBodySig = bodyHtml;
+      this.bodyEl.innerHTML = bodyHtml;
+      this.searchButton.hidden = this.tab !== 'bag';
+      if (this.searchButton.hidden) this.search.collapse();
+    }
+    if (this.tab === 'bag') this.search.sync(m.items, replaced);
   }
 
   private dispatch(action: MetaAction): void {
@@ -1259,6 +1271,10 @@ export class CouchPanelManager {
     if (!p) return false;
     p.stepTab(delta);
     return true;
+  }
+
+  cancelSearch(seatId: string): boolean {
+    return this.openPanels.get(seatId)?.search.cancel() ?? false;
   }
 
   close(seatId: string): boolean {

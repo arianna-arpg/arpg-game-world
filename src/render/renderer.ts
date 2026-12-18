@@ -75,7 +75,7 @@ import { drawOrbMote } from './vis/orbMote';
 import { ASSAULT, assaultOrbitPositions } from '../engine/assault';
 import { cosmeticPortalColor, drawCosmeticPortal, cosmeticProjectileExtent, cosmeticHotbar, drawCosmeticHotbar, hotbarFramePath } from './vis/cosmeticEffects';
 import { HIVECALL } from '../engine/hivecall';
-import { CosmeticTrails, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit } from './vis/cosmetics';
+import { CosmeticTrails, classModelFor, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit } from './vis/cosmetics';
 import { cosmeticSummonSkill, cosmeticSkillColor, cosmeticSkillPaint } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
@@ -7628,13 +7628,21 @@ export class Renderer {
       a.radius + 8, -a.radius - 8, 5);
     // Scale the drawing only. Actor geometry, sockets, segment paths, targeting
     // and simulation radii are authoritative. A swapped model keeps its own art.
-    const model = !isSeatedActor && a.defId ? MONSTERS[a.defId] : undefined;
+    const playerModel = isSeatedActor && a.cosmeticKind !== 'wisp' ? classModelFor(look.look) : undefined;
+    const model = playerModel ?? (!isSeatedActor && a.defId ? MONSTERS[a.defId] : undefined);
     const design = model && model.look === look.look ? fieldDesign(model.id) : undefined;
     const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
+    const sourceLook = lookOf(look.look);
+    const gait = !design || playerModel ? sourceLook?.walk : undefined;
+    const walkPose = gait && !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
     if (design && model) {
       look.radius = a.radius * design.radius / model.radius;
+      // The painting already has legs and weapons. Phase the brush with
+      // actual travel, settling into Mu's idle cadence between steps.
+      const stride = gait && walkPose && !actionPose
+        ? { phase: walkPose.travel * 2 * Math.PI / Math.max(.1, gait.cycle), weight: walkPose.weight } : undefined;
       look.field = {
-        id: model.id, pose: a.downed ? 0 : framePose(world.time, a.id, actionPose),
+        id: model.id, pose: a.downed ? 0 : framePose(world.time, a.id, actionPose, stride),
         mirror: (a.partLink?.def.dy ?? 0) < 0,
       };
     }
@@ -7642,7 +7650,6 @@ export class Renderer {
     // THE HIT FLASH (vis/hitFlash.ts): the landed blow's composed overlay,
     // resolved ONCE per body per frame — a silent body pays one field read.
     const flashA = hitFlashAlphaOf(a);
-    const sourceLook = lookOf(look.look);
     const lookDef = design ? undefined : sourceLook; // the new painting owns its own limbs, gear and animation
     // THE COLOR DRIFT (vis/colorDrift.ts): a look whose color is weather —
     // the base morphs through its registered palette on the world clock
@@ -7775,13 +7782,12 @@ export class Renderer {
     look.separateActionParts = sepAction;
     look.separateWalkParts = !!lookDef?.walk;
     if (lookDef?.walk) {
-      const walkPose = !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
       if (rot !== 0) ctx.rotate(rot);
       drawWalkParts(ctx, look, lookDef.walk, a.facing, walkPose);
       if (rot !== 0) ctx.rotate(-rot);
-      // Cast/strike posture owns the torso; mobile skills may still take steps.
-      if (!actionPose) applyWalkBodyPose(ctx, a.radius, lookDef.walk, walkPose);
     }
+    // Cast/strike posture owns the torso; mobile skills may still take steps.
+    if (gait && !actionPose) applyWalkBodyPose(ctx, a.radius, gait, walkPose);
     applyBodyActionPose(ctx, actionPose, a.radius);
     const ownCastPreparation = a.casting && (a === world.localSeat.actor || (isSeatedActor && world.seats.some(s => s.couch && s.actor === a)))
       && world.account.cosmetics.loadout.castingEffects !== false ? playerCastPreparation(a) : undefined;

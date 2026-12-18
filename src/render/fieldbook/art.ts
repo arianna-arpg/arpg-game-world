@@ -339,8 +339,10 @@ export interface FieldFrame {
 
 /** Discrete poses keep the shared game sprite cache bounded. Zero is
  * precisely the selected resting pose. Windup and release use the extremes. */
-export function framePose(time:number,seed:number,action?:{prepare?:number;strike?:number}):number{
-  const motion=action ? (action.strike??0)-(action.prepare??0) : .68*Math.sin(time*3.4+seed*1.53);
+export function framePose(time:number,seed:number,action?:{prepare?:number;strike?:number},
+  stride?:{phase:number;weight:number}):number{
+  let motion=action ? (action.strike??0)-(action.prepare??0) : .68*Math.sin(time*3.4+seed*1.53);
+  if(stride && !action) motion+=(Math.sin(stride.phase)-motion)*stride.weight;
   return Math.round(Math.min(1,Math.max(-1,motion))*4)/4;
 }
 
