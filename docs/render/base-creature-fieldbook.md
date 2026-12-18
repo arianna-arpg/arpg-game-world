@@ -18,8 +18,11 @@ later ones. The registration tables carry descriptions to make paintings
 searchable by name, anatomy and motif.
 
 Use the stable definition ID to resolve a design. A look name alone can be
-shared by several monsters. Entities without a painting, overridden models,
-class bodies and scratch previews still use the original part grammar.
+shared by several monsters. Playable seats resolve their worn class look
+through the class registry after Wardrobe overrides. They share the matching
+Mu apparition's painting, pose cache and radius ratio. The Wardrobe preview
+and model tiles use the same class art. Wisps, custom forms and models
+without a painting keep their own part grammar.
 To add a painting, register a plate and include its collection in the
 registry. Draw in facing space, where +X points forward, 100 units equal
 one painted radius, and the brush's pose ranges from −1 to +1.
@@ -32,6 +35,11 @@ collision, range, navigation and item targeting unchanged. The body cache keys
 include the pose, tint, handedness and segment. Status coatings, contrast
 edges and hit flashes therefore follow the visible silhouette. The dragon's
 wings need more padding than the standard sprite.
+
+Class paintings include the hands, weapons and feet. The stride uses actual
+travel and the class gait cycle, settling into idle motion when the actor
+stops. Windup and release take precedence. A downed hero holds the neutral
+frame. The visuals leave the actor's definition, equipment and radius intact.
 
 In play, a breakable mount is a separate actor. Use the brush sockets for
 portrait attachments or check the brush's world flag before painting an
