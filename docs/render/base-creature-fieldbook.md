@@ -41,6 +41,18 @@ travel and the class gait cycle, settling into idle motion when the actor
 stops. Windup and release take precedence. A downed hero holds the neutral
 frame. The visuals leave the actor's definition, equipment and radius intact.
 
+Creature motion uses the same bounded pose cache. `src/render/vis/bodyMotion.ts`
+maps the painting family and flight state to a gait. The Beast family includes
+snakes, plants and snails, so add a four-legged creature to `quadrupeds` only
+when its anatomy fits the bounding stride. An unclassified painting keeps its
+authored movement. The six practice posts hold still between hits.
+
+Skills select sweep, thrust, cast or pulse through `src/engine/bodyAction.ts`.
+Body profiles interpret that windup and release without changing combat timing.
+Ordinary deaths carry a short pose on the actual corpse, or on the material
+burst when the body leaves no remains. Removing the corpse also removes its
+pose. Player recovery, detached parts and silent departures stay separate.
+
 In play, a breakable mount is a separate actor. Use the brush sockets for
 portrait attachments or check the brush's world flag before painting an
 embedded part. Segmented bodies supply a section painter. The game feeds it
@@ -54,10 +66,12 @@ Run from the repository root.
 
 ```
 npm run check
+npx tsx balance/body-motion-check.ts
 npm run build:portraits
 npm run export-web-data
 node balance/fieldbook-parity.cjs
 npm run build
+npx electron balance/body-motion-ui.cjs
 npm run smoke
 ```
 
