@@ -45,6 +45,7 @@ import { fieldDesign, framePose } from './fieldbook/art';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import { applyBodyActionPose } from './vis/bodyActionLayer';
 import { drawActionParts } from './vis/actionParts';
+import { applyCreatureMotion, motionKind, MOTION, postRecoil } from './vis/bodyMotion';
 import { bodyWalkPoseOf } from '../engine/bodyWalk';
 import { drawWalkParts, applyWalkBodyPose } from './vis/walkParts';
 import { drawBodyContrast } from './vis/bodyContrast';
@@ -229,11 +230,11 @@ import { drawStatusVoices } from './vis/statusVoiceLayer'; // THE STATUS VOICE �
 import './vis/worldMoments';
 import { corpseTumblePose } from './vis/worldVoices'; // THE WORLD'S OWN VOICES (toll / thrum / tune register) + the spilled body's tumble
 import './vis/cryVoices'; // THE CRY VOICES (clash / glint / blur / ward register) — the combat cries' drawn twins (M-CRY)
-import { hitTintOf } from '../engine/bodyVoices'; // THE HIT TINT — the body flash in the blow's own color
+import { BODY_FALL_SECONDS, deathVoiceOf, hitTintOf, type BodyFall } from '../engine/bodyVoices'; // THE HIT TINT — the body flash in the blow's own color
 import { DOODAD_VISUALS } from '../data/doodadVisuals';
 import { paintSurfaceMotion } from './vis/surfaceMotion';
 import { LightLayer } from './vis/lights';
-import { drawSkyField, drawWeatherFx, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
+import { drawSkyField, drawWeatherFx, drawWindLines, WindFlow, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
 import { drawFogLayer } from './vis/fogLayer';
 import { drawCreepLayer } from './vis/creepLayer';
 import { drawFluxLayer } from './vis/fluxLayer';
@@ -1354,6 +1355,9 @@ export class Renderer {
         if (f.lightning?.discharge && f.lightning.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.movement && f.movement.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
+        if (f.fall && this.companionCuePointVisible(f.pos, f.fall.tier, world)) {
+          this.drawBodyFall(f.fall, f.pos, world.time);
+        }
         if (f.meridian) {
           ctx.save();
           shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time,f.color,f.life / f.maxLife);
@@ -3109,6 +3113,9 @@ export class Renderer {
     // and wind streaks toward still air — a roof owns its sky in the FEEL,
     // not just the sim (openAir is exactly 1 anywhere but inside).
     const openAir = 1 - this.roomVeil.frac() * VIS_CFG.roomVeil.dampAtmosphere;
+    const localWind = world.mirroredSky === undefined
+      ? world.windAt(world.player.pos, world.player.tier) : world.mirroredSky?.wind ?? null;
+    const wind = this.windFlow.sample(world.appliedZoneId ?? world.zone.id, world.time, localWind);
     const f = this.smoothWeather(world);
     if (f) {
       const wi = f.intensity * openAir;
@@ -3136,7 +3143,7 @@ export class Renderer {
       }
       // The front's PARTICLES — rain streaks, ash, fog banks (vis/weatherFx.ts),
       // counter-riding the camera through the same sky view.
-      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, sky ?? undefined);
+      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, wind, sky ?? undefined);
     }
     // EVENT ZONE WASH (world/zoneWash.ts): ground HELD by something — a
     // haunting's pale cold — colours the whole air of the zone. Smoothed
@@ -3155,52 +3162,12 @@ export class Renderer {
     for (const fx of world.zone.theme.ambientFx ?? []) {
       drawAmbientFx(ctx, fx, w, h, world.time,
         this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
-        { x: this.cam.x - shakeX, y: this.cam.y - shakeY, w, h, zoom: this.zoom,
+        { x: this.cam.x - shakeX, y: this.cam.y - shakeY, w, h, zoom: this.zoom, wind,
           seed: world.zone.seed ?? 0, bounds: world.arena.boundless ? undefined : world.arenaHull,
           groundAt: (x, y) => (!world.walk || world.walk.isWalkable(x, y))
             && world.roofedStructureAt({ x, y }) === null });
     }
-    // WIND STREAMLINES: thin wisps riding the gale across the screen — the
-    // flow made faintly visible (direction + strength read at a glance).
-    // Confinement stills them with the rest of the sky (openAir above).
-    const rawGale = world.zoneWind();
-    const gale = rawGale && openAir < 1
-      ? { ...rawGale, strength: rawGale.strength * openAir } : rawGale;
-    if (gale && gale.strength > 0.08) {
-      const t = world.time;
-      const ang = Math.atan2(gale.ny, gale.nx);
-      const diag = Math.hypot(w, h);
-      // THE ANCHORED AIR: the camera's scroll projected onto the gale's
-      // (along, across) axes — the wisp lattice hangs in the WORLD, so a
-      // pan sweeps standing streamlines past the frame and running downwind
-      // you pace the air instead of dragging it with you.
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      const wox = this.cam.x * this.zoom, woy = this.cam.y * this.zoom;
-      const along = wox * ca + woy * sa, across = woy * ca - wox * sa;
-      const wwrap = (v: number, span: number): number => ((v % span) + span) % span;
-      ctx.save();
-      ctx.strokeStyle = '#e8f0f8';
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = 'round';
-      const n = Math.round(6 + gale.strength * 10);
-      const speed = 140 + gale.strength * 280;
-      for (let i = 0; i < n; i++) {
-        const s = wwrap(t * speed + i * 227 - along, diag + 220) - 110 - diag / 2;
-        const off = wwrap(i * 349 - across, Math.round(diag)) - diag / 2;
-        const cx = w / 2 + Math.cos(ang) * s - Math.sin(ang) * off;
-        const cy = h / 2 + Math.sin(ang) * s + Math.cos(ang) * off;
-        const wob = Math.sin(t * 2 + i * 1.7) * 6;
-        const L = 24 + gale.strength * 34;
-        ctx.globalAlpha = (0.07 + 0.12 * gale.strength) * (0.5 + 0.5 * Math.sin(t * 1.3 + i * 2.1));
-        ctx.beginPath();
-        ctx.moveTo(cx - Math.cos(ang) * L, cy - Math.sin(ang) * L + wob);
-        ctx.quadraticCurveTo(cx + wob * 0.4, cy + wob,
-          cx + Math.cos(ang) * L, cy + Math.sin(ang) * L - wob * 0.5);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
+    drawWindLines(ctx, wind, w, h, world.time, this.cam.x * this.zoom, this.cam.y * this.zoom, openAir);
     // ARENA WASH: a boss fight recolours the room per phase (intensity is capped at
     // the source so the climax stays readable — drama without blinding the player).
     if (world.arenaWash && world.arenaWash.intensity > 0) {
@@ -3849,6 +3816,7 @@ export class Renderer {
   }
   /** The dynamic darkness/emissive compositor (vis/lights.ts). */
   private lightLayer = new LightLayer();
+  private readonly windFlow = new WindFlow();
   /** Crossfaded DISPLAYED weather (the raw sample can pop on zone hops and
    *  kind flips; each kind ramps at its own WEATHER_FX.fadeIn). `geo` is THE
    *  ANCHORED SKY: the displayed front's projected world footprint
@@ -3866,7 +3834,7 @@ export class Renderer {
     // skyFront (not the raw node sample): a SHELTERED zone shows no rain,
     // grit or storm-wash — step into the cellar and the sky's business
     // crossfades away at the kind's own ramp.
-    const target = world.skyFront();
+    const target = world.mirroredSky === undefined ? world.skyFront() : world.mirroredSky;
     const dt = this.frameDt;
     const rampOf = (k: WeatherKind | null): number =>
       Math.max(0.05, (k ? WEATHER_FX[k]?.fadeIn : undefined) ?? VIS_CFG.weather.fadeSec);
@@ -3896,11 +3864,12 @@ export class Renderer {
     // holds (a handoff between two live fronts SWEEPS the field); HELD
     // during a drain (a lifted front empties where it stood); snapped on a
     // zone hop (new ground, new frame).
-    if (this.wx.zoneId !== world.zone.id) { this.wx.geo = null; this.wx.zoneId = world.zone.id; }
+    const zoneId = world.appliedZoneId ?? world.zone.id;
+    if (this.wx.zoneId !== zoneId) { this.wx.geo = null; this.wx.zoneId = zoneId; }
     if (target && target.kind === this.wx.kind) {
-      const g = skyGeoOf(target, world.zone, world.arena.w, world.arena.h);
+      const g = 'geo' in target ? target.geo : skyGeoOf(target, world.zone, world.arena.w, world.arena.h);
       const prev = this.wx.geo;
-      if (!prev) this.wx.geo = g;
+      if (!prev) this.wx.geo = { ...g };
       else {
         const k = 1 - Math.exp(-dt / Math.max(0.05, VIS_CFG.weather.anchor.easeSec));
         prev.x += (g.x - prev.x) * k;
@@ -6875,7 +6844,7 @@ export class Renderer {
     // TRUE FLIGHT reads at a glance: the body rides LIFTED and bobbing
     // above its grounded shadow (drawn at the true position before this).
     if (a.flying) {
-      ctx.translate(0, -(7 + Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2));
+      ctx.translate(0, -(7 + (this.quietHud?.matches ? 0 : Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2)));
     }
     // Airborne leapers swell along the arc.
     const saddle = a.caparisonSteed ? a : a.mountId !== undefined ? world.riddenMountOf(a) : null;
@@ -7002,15 +6971,22 @@ export class Renderer {
     const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
     const sourceLook = lookOf(look.look);
     const gait = !design || playerModel ? sourceLook?.walk : undefined;
-    const walkPose = gait && !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
+    const motion = design && model && !playerModel
+      ? motionKind(model.id, design.family, a.flying || a.levitates || !!model.levitates) : 'default';
+    const profile = MOTION[motion];
+    const idlePhase = world.time * profile.rate + a.id * 1.53;
+    const animate = !this.quietHud?.matches && !a.downed;
+    const cycle = gait?.cycle ?? profile.cycle;
+    const walkPose = cycle && animate && !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
     if (design && model) {
       look.radius = a.radius * design.radius / model.radius;
       // The painting already has legs and weapons. Phase the brush with
       // actual travel, settling into Mu's idle cadence between steps.
-      const stride = gait && walkPose && !actionPose
-        ? { phase: walkPose.travel * 2 * Math.PI / Math.max(.1, gait.cycle), weight: walkPose.weight } : undefined;
+      const stride = walkPose && !actionPose
+        ? { phase: walkPose.travel * 2 * Math.PI / Math.max(.1, cycle), weight: walkPose.weight } : undefined;
       look.field = {
-        id: model.id, pose: a.downed ? 0 : framePose(world.time, a.id, actionPose, stride),
+        id: model.id, pose: a.downed || motion === 'post' ? 0
+          : framePose(world.time, a.id, actionPose, stride, animate ? profile.idle * Math.sin(idlePhase) : 0),
         mirror: (a.partLink?.def.dy ?? 0) < 0,
       };
     }
@@ -7109,8 +7085,8 @@ export class Renderer {
     }
     // Idle breathing — a live transform over the static bake. Scenery
     // (barrels, spawners) holds still; living things never quite do.
-    if (!a.passive && !a.downed) {
-      const breathe = 1 + VIS_CFG.body.breatheAmp
+    if (!a.passive && animate && profile.breath) {
+      const breathe = 1 + VIS_CFG.body.breatheAmp * profile.breath
         * Math.sin(world.time * VIS_CFG.body.breatheRate + a.id * 1.31);
       ctx.scale(breathe, breathe);
     }
@@ -7156,6 +7132,9 @@ export class Renderer {
     }
     // Cast/strike posture owns the torso; mobile skills may still take steps.
     if (gait && !actionPose) applyWalkBodyPose(ctx, a.radius, gait, walkPose);
+    if (animate && !tpose && !epose && !a.leap && !a.passive && a.mountId === undefined && !a.caparisonSteed && motion !== 'default') {
+      applyCreatureMotion(ctx, motion, a.radius, idlePhase, a.flying, actionPose, walkPose);
+    }
     applyBodyActionPose(ctx, actionPose, a.radius);
     const ownCastPreparation = a.casting && (a === world.localSeat.actor || (isSeatedActor && world.seats.some(s => s.couch && s.actor === a)))
       && world.account.cosmetics.loadout.castingEffects !== false ? playerCastPreparation(a) : undefined;
@@ -7163,6 +7142,12 @@ export class Renderer {
       ? cosmeticSkillPaint(world, a, ownCastPreparation.profile.skillId).color ?? a.casting!.inst.def.color ?? a.color : a.color;
     if (ownCastPreparation) drawCastPreparation(ctx, ownCastPreparation, castPreparationColor, 'behind');
     if (rot !== 0) ctx.rotate(rot);
+    if (motion === 'post' && animate && a.hitFlash > 0) {
+      const pivot = look.radius * .29;
+      ctx.translate(-pivot, 0);
+      ctx.rotate(postRecoil(a.hitFlash, a.material === 'stone'));
+      ctx.translate(pivot, 0);
+    }
     this.drawCombatBodyEdge(a, world, look);
     ctx.drawImage(bodySprite(look), -half, -half);
     if (bodyCues.length > 0) {
@@ -8291,6 +8276,46 @@ export class Renderer {
     gates.length = 0;
   }
 
+  /** The body comes to rest over the actual corpse. Inorganic deaths use
+   * the same beat on the existing death flash, without minting remains.
+   * Return how much of the bone glyph should be visible underneath. */
+  private drawBodyFall(fall: BodyFall, pos: Vec2, time: number): number {
+    const t = (time - fall.at) / BODY_FALL_SECONDS;
+    if (t < 0 || t >= 1 || this.quietHud?.matches) return 1;
+    const def = fall.defId ? MONSTERS[fall.defId] : undefined;
+    const design = def && def.look === fall.look ? fieldDesign(def.id) : undefined;
+    const look: BodyLook = { ...fall };
+    const kind = design && def ? motionKind(def.id, design.family, !!fall.flight || !!def.levitates) : 'default';
+    const vapor = deathVoiceOf(fall.material) === 'wisp';
+    const low = kind === 'bound' || kind === 'scuttle' || kind === 'coil';
+    // Brief recoil, an accelerating drop and a short compression on landing.
+    const kick = Math.sin(Math.min(1, t / .42) * Math.PI);
+    const drop = Math.min(1, t / .62) ** 2;
+    const land = Math.sin(clamp((t - .62) / .23, 0, 1) * Math.PI);
+    const fade = clamp((t - .30) / .70, 0, 1);
+    const reveal = fade * fade * (3 - 2 * fade);
+    if (design && def) {
+      look.radius = fall.radius * design.radius / def.radius;
+      look.field = { id: def.id, pose: -Math.round(drop * 4) / 4, mirror: fall.mirror };
+    }
+    const half = spriteHalf(look.radius, look.field);
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha = 1 - reveal;
+    ctx.translate(pos.x, pos.y);
+    const lift = fall.flight ? 7 : kind === 'hover' ? Math.min(5, fall.radius * .25) : 0;
+    ctx.translate(0, -lift * (1 - drop) + fall.radius * (vapor ? -t * .8 : drop * .18 - kick * .08));
+    ctx.translate(-Math.cos(fall.facing) * kick * fall.radius * .14, -Math.sin(fall.facing) * kick * fall.radius * .14);
+    if (vapor) ctx.scale(1 - .7 * t, 1 + .32 * t);
+    else ctx.scale(1 + .08 * land, 1 - (low ? .38 : .56) * drop - .09 * land);
+    const angle = design || lookOf(fall.look) || shapeIsOriented(fall.shape) ? fall.facing : 0;
+    const sign = Math.cos(fall.facing) < 0 ? -1 : 1;
+    ctx.rotate(angle + sign * ((vapor ? .24 * t : (low ? .33 : .96) * drop) - .13 * kick));
+    ctx.drawImage(bodySprite(look), -half, -half);
+    ctx.restore();
+    return .18 + .82 * reveal;
+  }
+
   /** Corpse remnants — the corpse economy's fuel, drawn as REMAINS: a dark
    *  settle-stain, a rib sweep, a long bone and the skull knuckle, sized by
    *  the fallen kind and sinking as the clock runs out. Cheap vector marks
@@ -8327,8 +8352,10 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(cx, cy + 2, size * 1.25, size * 0.62 * sink, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Consumption removes this row immediately, including any unfinished fall.
+      const bones = c0.fall && !tp ? this.drawBodyFall(c0.fall, c0.pos, world.time) : 1;
       // The remains: ribs, one long bone, the skull.
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = alpha * bones;
       ctx.strokeStyle = '#cfc0a4';
       ctx.lineWidth = Math.max(1.4, size * 0.14);
       ctx.lineCap = 'round';
@@ -8353,7 +8380,7 @@ export class Renderer {
       ctx.fill();
       // The kind's tint, worn faintly — a wolf's ruin differs from a wight's.
       if (def?.color) {
-        ctx.globalAlpha = alpha * 0.3;
+        ctx.globalAlpha = alpha * bones * 0.3;
         ctx.fillStyle = def.color;
         ctx.beginPath();
         ctx.ellipse(cx + size * 0.3, cy, size * 0.5, size * 0.3 * sink, 0.2, 0, Math.PI * 2);
