@@ -3,7 +3,7 @@
 // rain streaks, storm-lashed sheets, drifting fog banks, falling ash,
 // blood-moon motes, and the front's wash/veil. One registry keyed by
 // WeatherKind; a kind with no entry (clear) draws nothing. Deterministic per
-// (index, time) — no particle state to allocate, sway or leak — and scaled by
+// (index, time, integrated wind) — no particle state to allocate, sway or leak — and scaled by
 // the front's intensity.
 //
 // THE ANCHORED SKY (the inversion): a front is a PLACE, not a screen filter.
@@ -28,13 +28,74 @@ import { qFrac } from './overlays';
 import { baked } from './sprites';
 import { VIS_CFG } from './visConfig';
 
+/** Both wind layers integrate the same local force as updateWindPush. Changing
+ * gust strength may change speed, never distance already travelled. Keep the
+ * phase through shelter so rain still falls without a sideways jump. */
+export class WindFlow {
+  private zone?: string;
+  private time = 0;
+  x = 0; y = 0;
+  activeSeconds = 0;
+  vx = 0; vy = 0;
+  strength = 0;
+
+  sample(zone: string, time: number, wind: { x: number; y: number; strength: number } | null): this {
+    if (zone !== this.zone || time < this.time) {
+      this.zone = zone;
+      this.time = time;
+      this.x = this.y = this.activeSeconds = 0;
+    }
+    this.vx = wind?.x ?? 0;
+    this.vy = wind?.y ?? 0;
+    this.strength = wind?.strength ?? 0;
+    if (this.strength) this.activeSeconds += time - this.time;
+    this.x += (time - this.time) * this.vx;
+    this.y += (time - this.time) * this.vy;
+    this.time = time;
+    return this;
+  }
+}
+
+/** A long taper with a brighter leading dash. Bow only across the flow,
+ * keeping the endpoints and head travel parallel to the player's shove. */
+export function drawWindLines(ctx: CanvasRenderingContext2D, wind: WindFlow,
+  w: number, h: number, t: number, ox: number, oy: number, openAir: number): void {
+  const strength = wind.strength * openAir;
+  if (strength <= .08) return;
+  const nx = wind.vx / wind.strength, ny = wind.vy / wind.strength;
+  const wrap = (v: number, span: number): number => ((v % span) + span) % span;
+  const count = Math.round(6 + strength * 10);
+  const length = 48 + strength * 68;
+  ctx.save();
+  ctx.strokeStyle = '#e8f0f8';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const x = wrap(91 + i * 389 + wind.x * 420 - ox, w + 320) - 160;
+    const y = wrap(37 + i * 619 + wind.y * 420 - oy, h + 320) - 160;
+    const bow = Math.sin(t * 2 + i * 1.7) * 6;
+    ctx.globalAlpha = (.07 + .12 * strength) * (.5 + .5 * Math.sin(t * 1.3 + i * 2.1));
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - nx * length, y - ny * length);
+    ctx.quadraticCurveTo(x - nx * length * .5 - ny * bow, y - ny * length * .5 + nx * bow, x, y);
+    ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x - nx * 7, y - ny * 7);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export interface WeatherFxDef {
   /** Particle form. */
   form: 'streak' | 'flake' | 'bank' | 'mote';
   /** Base particle count at full intensity (before the VIS_CFG cap). */
   count: number;
-  /** Fall/drift velocity in screen px/s (x, y). */
-  vel: [number, number];
+  /** Speed carried by local wind at unit force, plus independent gravity (px/s). */
+  drift: number;
+  fall: number;
   /** Streak length in px (form 'streak'). */
   len?: number;
   /** Particle size in px (flake/mote radius; bank radius). */
@@ -72,58 +133,58 @@ export interface WeatherFxDef {
 }
 
 export const WEATHER_FX: Partial<Record<WeatherKind, WeatherFxDef>> = {
-  rain:      { form: 'streak', count: 90, vel: [-140, 620], len: 14, alpha: 0.38, color: '#8fb8e8', fadeIn: 4 },
-  storm:     { form: 'streak', count: 130, vel: [-320, 760], len: 20, alpha: 0.45, color: '#a8b8f0', fadeIn: 0.6 },
-  fog:       { form: 'bank', count: 9, vel: [18, 2], size: 220, alpha: 0.16, fadeIn: 9 },
-  ashfall:   { form: 'flake', count: 60, vel: [-24, 46], size: 2.2, alpha: 0.5, color: '#c8a88a', fadeIn: 6 },
-  volcanic_eruption: { form: 'flake', count: 85, vel: [-34, 60], size: 2.8, alpha: 0.6, color: '#d5a17b', fadeIn: 3 },
-  bloodmoon: { form: 'mote', count: 34, vel: [6, -14], size: 1.8, alpha: 0.45, color: '#e86a72', fadeIn: 12 },
-  snow:      { form: 'flake', count: 85, vel: [-26, 58], size: 2.5, alpha: 0.6, color: '#eef6ff', fadeIn: 7 },
+  rain:      { form: 'streak', count: 90, drift: 140, fall: 620, len: 14, alpha: 0.38, color: '#8fb8e8', fadeIn: 4 },
+  storm:     { form: 'streak', count: 130, drift: 320, fall: 760, len: 20, alpha: 0.45, color: '#a8b8f0', fadeIn: 0.6 },
+  fog:       { form: 'bank', count: 9, drift: 18, fall: 2, size: 220, alpha: 0.16, fadeIn: 9 },
+  ashfall:   { form: 'flake', count: 60, drift: 24, fall: 46, size: 2.2, alpha: 0.5, color: '#c8a88a', fadeIn: 6 },
+  volcanic_eruption: { form: 'flake', count: 85, drift: 34, fall: 60, size: 2.8, alpha: 0.6, color: '#d5a17b', fadeIn: 3 },
+  bloodmoon: { form: 'mote', count: 34, drift: 6, fall: -14, size: 1.8, alpha: 0.45, color: '#e86a72', fadeIn: 12 },
+  snow:      { form: 'flake', count: 85, drift: 26, fall: 58, size: 2.5, alpha: 0.6, color: '#eef6ff', fadeIn: 7 },
   // The gale carries no water and no grit — just the air itself made
-  // visible: long faint wind-lines tearing sideways.
-  gale:      { form: 'streak', count: 40, vel: [560, 40], len: 26, alpha: 0.14, color: '#c8d4d8', fadeIn: 5 },
+  // visible: long faint wind-lines riding the front.
+  gale:      { form: 'streak', count: 40, drift: 560, fall: 0, len: 26, alpha: 0.14, color: '#c8d4d8', fadeIn: 5 },
   // Blood rain falls HEAVY and a little slow — fat red streaks, not a drizzle.
-  hemorrhage: { form: 'streak', count: 70, vel: [-40, 430], len: 12, alpha: 0.4, color: '#c2404e', fadeIn: 6 },
+  hemorrhage: { form: 'streak', count: 70, drift: 40, fall: 430, len: 12, alpha: 0.4, color: '#c2404e', fadeIn: 6 },
   // Petalfall drifts like fat warm snow — big soft flakes on a sidling wind
   // (the flake painter in bloom pink; the garden's sky letting go).
-  petalfall: { form: 'flake', count: 70, vel: [-46, 44], size: 3.2, alpha: 0.55, color: '#f0b8d4', fadeIn: 6 },
-  // Near-horizontal grit — the sky moving sideways. The wind fabric supplies
+  petalfall: { form: 'flake', count: 70, drift: 46, fall: 44, size: 3.2, alpha: 0.55, color: '#f0b8d4', fadeIn: 6 },
+  // Loose grit riding the front. The wind fabric supplies
   // the shove; this supplies the reason you believe it.
-  sandstorm: { form: 'streak', count: 110, vel: [-380, 90], len: 16, alpha: 0.4, color: '#d8b878', fadeIn: 2.5 },
+  sandstorm: { form: 'streak', count: 110, drift: 380, fall: 0, len: 16, alpha: 0.4, color: '#d8b878', fadeIn: 2.5 },
   // THE SCALD MIST (data/scald.ts — the Scald Basin's own air): fog's bank
   // grammar in steam white, slow and low — the country breathing.
-  scald_mist: { form: 'bank', count: 10, vel: [14, -4], size: 200, alpha: 0.18, color: '#dbe8ea', fadeIn: 8 },
+  scald_mist: { form: 'bank', count: 10, drift: 14, fall: -4, size: 200, alpha: 0.18, color: '#dbe8ea', fadeIn: 8 },
   // THE SURGE HOUR's steam (data/scald.ts scald_surge_steam — event-pinned
   // off the geyser surge, never sky-born): the mist's own look, denser and
   // RISING — the basin's air thickening as the vents run hot.
-  scald_surge_steam: { form: 'bank', count: 18, vel: [10, -11], size: 230, alpha: 0.26, color: '#e6f2f4', fadeIn: 6 },
+  scald_surge_steam: { form: 'bank', count: 18, drift: 10, fall: -11, size: 230, alpha: 0.26, color: '#e6f2f4', fadeIn: 6 },
   // MINERAL RAIN (data/scald.ts): a light pretty fall in pool-cyan that
   // leaves prism-sheen pocks (its dress row) — spectacle-grade, petalfall's
   // model in water color.
-  mineral_rain: { form: 'streak', count: 60, vel: [-60, 420], len: 10, alpha: 0.3, color: '#a8e0e8', fadeIn: 5 },
+  mineral_rain: { form: 'streak', count: 60, drift: 60, fall: 420, len: 10, alpha: 0.3, color: '#a8e0e8', fadeIn: 5 },
   // THE CINDERWIND (data/scald.ts — the Char's fire weather): ember streaks
-  // torn sideways on the wind — the sandstorm's grammar in ember orange,
+  // carried on the wind — the sandstorm's grammar in ember orange,
   // under a faint hot veil that deepens toward the front's heart.
   cinderwind: {
-    form: 'streak', count: 80, vel: [-340, 60], len: 9, alpha: 0.42, color: '#ff9a4a',
+    form: 'streak', count: 80, drift: 340, fall: 0, len: 9, alpha: 0.42, color: '#ff9a4a',
     fadeIn: 3, veil: { alpha: 0.2, inner: 0.36 },
   },
-  // The white wind: snow moving SIDEWAYS — the sandstorm's streak grammar in
+  // The white wind: wind-driven snow — the sandstorm's streak grammar in
   // pale ice (the flake row above is the gentle sibling; this one bites).
-  blizzard: { form: 'streak', count: 120, vel: [-400, 140], len: 15, alpha: 0.5, color: '#e8f4ff', fadeIn: 2 },
+  blizzard: { form: 'streak', count: 120, drift: 400, fall: 0, len: 15, alpha: 0.5, color: '#e8f4ff', fadeIn: 2 },
   // THE DEMON STORM (event-pinned — a Demon Invasion's sky): embers RISING off
   // the ground into a crimson vignette veil. The gradient veil, not the flat
   // wash, is what sells "the world seen through the event" — and it crossfades
   // out with the front the moment the invasion breaks.
   demonstorm: {
-    form: 'mote', count: 55, vel: [12, -48], size: 2.2, alpha: 0.55, color: '#ff8a4a',
+    form: 'mote', count: 55, drift: 12, fall: -48, size: 2.2, alpha: 0.55, color: '#ff8a4a',
     fadeIn: 3, veil: { alpha: 0.34, inner: 0.38 },
   },
   // THE PALL (event-pinned — an Incursion's air): spore-motes adrift on no
   // wind, under a faint sick-green veil that deepens toward the epicenter
   // (intensity = the zone's live influence). Slow to gather, slow to lift.
   eldritch_pall: {
-    form: 'mote', count: 40, vel: [16, -10], size: 2.0, alpha: 0.42, color: '#a8e88f',
+    form: 'mote', count: 40, drift: 16, fall: -10, size: 2.0, alpha: 0.42, color: '#a8e88f',
     fadeIn: 8, veil: { alpha: 0.3, inner: 0.42, pulse: 0.18 },
   },
 };
@@ -138,6 +199,7 @@ export const WEATHER_FX: Partial<Record<WeatherKind, WeatherFxDef>> = {
  *  felt intensity agree at the zone's node BY CONSTRUCTION. Pure + DOM-free
  *  (the transience probe drives it headless). */
 export interface SkyGeo { x: number; y: number; r: number; sx: number; sy: number }
+export interface SkyView { kind: WeatherKind; intensity: number; geo: SkyGeo }
 
 /** Project a front (node-space pos + radius — a drifting sky front or an
  *  event pin's synthetic footprint alike) into zone world pixels. FIELD
@@ -218,17 +280,18 @@ export function drawSkyField(ctx: CanvasRenderingContext2D, sky: SkyFieldView,
 }
 
 /** Draw a weather front's particles + veil over the scene. Every particle
- *  derives from (index, time) so the field is stable and free — and with a
+ *  derives from its index, the clock and the integrated wind — and with a
  *  camera (`sky`), the sheet is ANCHORED: the wrap phase counter-rides the
  *  pan at the kind's parallax, so the air hangs in the world. */
 export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
-  intensity: number, w: number, h: number, t: number, sky?: SkyFieldView): void {
+  intensity: number, w: number, h: number, t: number, wind: WindFlow, sky?: SkyFieldView): void {
   const def = WEATHER_FX[kind];
   if (!def || intensity <= 0.02) return;
   const n = Math.min(VIS_CFG.weather.maxParticles, Math.round(def.count * (0.4 + 0.6 * intensity)));
   const color = def.color ?? WEATHER_DEFS[kind].color;
   const a = def.alpha * (0.5 + 0.5 * intensity);
-  const [vx, vy] = def.vel;
+  const vx = def.drift * wind.vx, vy = def.drift * wind.vy + def.fall;
+  const dx = def.drift * wind.x, dy = def.drift * wind.y + t * def.fall;
   const W = w + 80, H = h + 80; // wrap margin so particles enter off-screen
   // THE ANCHORED SHEET: the camera's scroll (screen px), scaled by the
   // kind's parallax — 1 pins the particle field to the WORLD (it counter-
@@ -262,7 +325,7 @@ export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
       ctx.fillRect(0, 0, w, h);
     }
   }
-  if (def.form === 'streak') {
+  if (def.form === 'streak' && (vx || vy)) {
     ctx.strokeStyle = withAlpha(color, a);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -270,10 +333,10 @@ export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
     const dl = Math.hypot(vx, vy) || 1;
     const lx = (vx / dl) * len, ly = (vy / dl) * len;
     for (let i = 0; i < n; i++) {
-      const px = wrap(i * 379 + 91 + t * vx - ox, W) - 40;
-      const py = wrap(i * 811 + 37 + t * vy - oy, H) - 40;
-      ctx.moveTo(px, py);
-      ctx.lineTo(px + lx, py + ly);
+      const px = wrap(i * 379 + 91 + dx - ox, W) - 40;
+      const py = wrap(i * 811 + 37 + dy - oy, H) - 40;
+      ctx.moveTo(px - lx, py - ly);
+      ctx.lineTo(px, py);
     }
     ctx.stroke();
   } else if (def.form === 'flake' || def.form === 'mote') {
@@ -281,8 +344,8 @@ export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
     const size = def.size ?? 2;
     for (let i = 0; i < n; i++) {
       const sway = Math.sin(t * 1.4 + i * 1.7) * 22;
-      const px = wrap(i * 379 + 91 + t * vx + sway - ox, W) - 40;
-      const py = wrap(i * 811 + 37 + t * vy - oy, H) - 40;
+      const px = wrap(i * 379 + 91 + dx + sway - ox, W) - 40;
+      const py = wrap(i * 811 + 37 + dy - oy, H) - 40;
       const r = size * (0.7 + 0.6 * (((i * 7) % 5) / 4));
       ctx.globalAlpha = a * (0.55 + 0.45 * Math.sin(t * 2 + i));
       ctx.beginPath();
@@ -296,8 +359,8 @@ export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
     const size = def.size ?? 200;
     for (let i = 0; i < n; i++) {
       const spanX = W + size * 2;
-      const px = wrap(i * 611 + 53 + t * vx - ox, spanX) - size;
-      const py = wrap(i * 149 + Math.sin(t * 0.22 + i) * 40 - oy, H);
+      const px = wrap(i * 611 + 53 + dx - ox, spanX) - size;
+      const py = wrap(i * 149 + dy + Math.sin(t * 0.22 + i) * 40 - oy, H);
       const r = size * (0.7 + 0.5 * (((i * 11) % 6) / 5));
       const g = ctx.createRadialGradient(px, py, 0, px, py, r);
       g.addColorStop(0, withAlpha(color, a));
