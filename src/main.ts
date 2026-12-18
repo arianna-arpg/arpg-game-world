@@ -1679,6 +1679,13 @@ ui.couchPanelEsc = (seatId) => couchPanels.close(seatId);
 ui.couchPanelHideAll = () => couchPanels.closeAll();
 ui.couchPanelRects = () => couchPanels.obstructionRects();
 
+// Controller Back belongs to its own dock, even when another player is
+// typing. Leave the ordinary Escape sweep policy alone.
+padPointer.onCancel = () => {
+  if (!localRoster.active || ui.couchJoinOpen || ui.escapeMenuOpen || !couchPanels.cancelSearch(world.localSeat.id))
+    synthEscape();
+};
+
 function couchActive(): boolean { return localRoster.active; }
 
 function couchGuestSuspended(id: string): boolean {
@@ -1949,6 +1956,7 @@ function couchReset(keepStaged = false): void {
 /** The guest's Ⓑ/cancel cascade — their panels first, then the shared pause. */
 function couchGuestCancel(id: string): void {
   if (ui.couchJoinOpen || coopSetup.open) { closeCouchJoin(); return; }
+  if (couchPanels.cancelSearch(id)) return;
   if (ui.escCascadeFor(id)) return;
   synthEscape();
 }
