@@ -22,9 +22,6 @@
   }
   .character-entrance {
     position:sticky;top:0;height:0;z-index:5;pointer-events:none;
-    --ce-silver:color-mix(in srgb,var(--inv-light) 60%,#e6f0ed);
-    --ce-ivory:color-mix(in srgb,var(--inv-title) 56%,#ffebc0);
-    --ce-edge:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
     --strike:clamp(0,calc((var(--folio-reveal) - .32) * 7.15),1);
     --ease-strike:calc(var(--strike) * var(--strike));
     --settle:clamp(0,calc((var(--folio-reveal) - .46) * 4.1),1);

@@ -39,6 +39,7 @@ import { disposalFittingHtml } from './disposalFittings';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
+import { BagSearch, bagSearchHtml, bagSearchToggleHtml } from './bagSearch';
 import { ArtsEngraving, decorateArtCard } from './artsEngraving';
 import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
@@ -204,7 +205,7 @@ import '../data/menu';
 // in the vestiges' runes; THE OPENING CHOOSER (meta/classkit.ts): the class
 // card's mastery alternates.
 import { encipher } from '../data/runescript';
-import { MU_CFG, MU_SCENE_ID } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
+import { apparitionDefId, MU_CFG, MU_SCENE_ID } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
 import { STATUS_DEFS } from '../engine/status'; // the muOffer marker's own ink lights the card header
 import { kitChoicesFor, kitRungOf } from '../meta/classkit';
 import { MERC_CFG } from '../meta/mercs';
@@ -552,8 +553,9 @@ export class UI {
   private charSheet = document.getElementById('char-sheet')!;
   private inventory = document.getElementById('inventory')!;
   private buildPanel = document.getElementById('skills-panel')!;
-  private artsStateByMeta = new WeakMap<Seat['meta'], { expanded: Set<string>; seen: Set<string> }>();
+  private artsStateByMeta = new WeakMap<Seat['meta'], { expanded: Set<string>; seen: Set<string>; selected?: string }>();
   private artsFlashSkillId: string | null = null;
+  private paintedArtId?: string;
   private readonly artsEngraving = new ArtsEngraving(this.buildPanel);
   private hoveredBagSupportUid: number | null = null;
   private lastHoveredBagTileUid: number | null = null;
@@ -1559,6 +1561,7 @@ export class UI {
     frame: HTMLElement;
     scroll: HTMLElement;
     footer: HTMLElement;
+    search: BagSearch;
     couchLeft: boolean;
     frameMin: number;
     bodyStamp: string;
@@ -3174,6 +3177,11 @@ export class UI {
       },
     });
     this.installArtsMaskListeners();
+    document.addEventListener('keydown', e => {
+      if (this.inventoryOpen && this.folioDrawn(this.inventory) && !this.choicePopup && !this.armedRebind
+        && !this.treeFullWindow && !this.escapeMenuOpen && !this.memoryReveal.isOpen && !this.couchJoinOpen)
+        this.invMountedDom?.search.shortcut(e);
+    });
   }
 
   /** The local seat's GRIMOIRE-capable skill instances (delivery.grimoire),
@@ -5337,6 +5345,8 @@ export class UI {
   private closeInventory(): void {
     if (!this.inventoryOpen) return;
     this.inventoryOpen = false;
+    this.invMountedDom?.search.reset();
+    this.invMountedDom?.search.collapse();
     this.inventoryEntrance.close();
     this.inventory.classList.add('hidden');
     this.endLockHold();
@@ -5984,18 +5994,19 @@ export class UI {
     if (!this.invMountedDom || !this.invMountedDom.scroll.isConnected || this.inventory.firstElementChild !== this.invMountedDom.ribbons) {
       const shellHtml = `<div class="build-ribbons ${couchLeft ? 'build-ribbons-right' : ''}" style="--build-rail:${BUILD_PANEL_CFG.railWidth}px"></div>`
         + `${this.closeGlyphHtml()}<h2 class="inventory-header">`
-        + `<span>${iconSvg('bag','folio-heading-icon')} Inventory</span><span class="inventory-wallet"></span></h2>`
+        + `<span>${iconSvg('bag','folio-heading-icon')} Inventory</span><span class="inventory-wallet"></span>${bagSearchToggleHtml}</h2>`
         + `<div class="bag-frame" style="--bag-frame-min:${frameMin}px">`
-        + `<div class="inv-scroll"></div><footer class="bag-footer"></footer></div>`;
+        + `${bagSearchHtml}<div class="inv-scroll"></div><footer class="bag-footer"></footer></div>`;
       replaceAbilityPanelHtml(this.inventory, shellHtml);
       decorateInventoryPanel(this.inventory);
       this.panelHtml.set(this.inventory, shellHtml);
       this.panelHtmlRev++;
       this.invHtmlRev++;
+      const frame = this.inventory.querySelector<HTMLElement>('.bag-frame')!;
       this.invMountedDom = {
         ribbons: this.inventory.querySelector<HTMLElement>('.build-ribbons')!,
         wallet: this.inventory.querySelector<HTMLElement>('.inventory-wallet')!,
-        frame: this.inventory.querySelector<HTMLElement>('.bag-frame')!,
+        frame, search: new BagSearch(frame, this.inventory.querySelector<HTMLButtonElement>('.bag-find-toggle')!),
         scroll: this.inventory.querySelector<HTMLElement>('.inv-scroll')!,
         footer: this.inventory.querySelector<HTMLElement>('.bag-footer')!,
         couchLeft,
@@ -6223,6 +6234,7 @@ export class UI {
       }
     }
 
+    dom.search.sync(m.items, inventoryChanged);
     const skillsDrawn = this.skillsOpen && this.folioDrawn(this.buildPanel);
     let buildChanged = false;
     if (skillsDrawn) {
@@ -6245,7 +6257,10 @@ export class UI {
     // dragged skill, its event handlers, scroll position or focused control.
     this.refreshSocketReadiness();
     this.syncInventoryPages();
-    if (skillsDrawn) this.artsEngraving.drawArts(invSeat, buildChanged);
+    if (skillsDrawn) {
+      this.artsEngraving.drawArts(invSeat, buildChanged);
+      this.paintSelectedArt(invSeat, buildChanged);
+    }
     if (buildChanged && this.skillsOpen) {
       this.wireLearnedList(this.buildPanel, () => this.refreshInventory());
       this.scheduleArtsMarqueeSync();
@@ -7845,7 +7860,7 @@ export class UI {
           const cls = CLASSES.find(c => c.id === cv.dataset.bclass);
           if (cls) {
             subject = portraitSubjectOf({
-              shape: 'circle', radius: VIS_CFG.portrait.seats.classRadius,
+              id: apparitionDefId(cls.id), shape: 'circle', radius: VIS_CFG.portrait.seats.classRadius,
               color: cls.color, look: cls.look,
             });
           }
@@ -9152,6 +9167,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       return st.expanded;
     }
     const prevSeenCount = st.seen.size;
+    if (st.selected && !idSet.has(st.selected)) delete st.selected;
     for (const id of [...st.expanded]) if (!idSet.has(id)) st.expanded.delete(id);
     for (const id of [...st.seen]) if (!idSet.has(id)) st.seen.delete(id);
     const newlyAdded = ids.filter(id => !st!.seen.has(id));
@@ -9217,6 +9233,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         this.panelHtml.delete(this.buildPanel);
         this.panelHtmlRev++;
         decorateArtCard(newCard, inst.def.name);
+        this.paintSelectedArt(seat, true);
         this.artsEngraving.restoreLive();
         this.wireLearnedList(newCard, () => this.refreshInventory());
         this.paintPortraitsIn(newCard);
@@ -9425,7 +9442,30 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     }
   }
 
+  // More than one Art can be expanded. Only the last one chosen by this
+  // seat keeps its light, on both the rack and the complete entry.
+  private paintSelectedArt(seat: Seat, replaced = false): void {
+    const id = this.artsStateByMeta.get(seat.meta)?.selected;
+    // Two co-op seats can have identical cached markup but different choices.
+    if (!replaced && id === this.paintedArtId) return;
+    this.paintedArtId = id;
+    for (const el of this.buildPanel.querySelectorAll<HTMLElement>('.arts-card, .arts-rack-seat')) {
+      el.classList.toggle('is-art-selected', !!id && el.dataset.skillId === id);
+    }
+  }
+
   private installArtsMaskListeners(): void {
+    // Capture before a chevron or rack jump replaces its own target.
+    this.buildPanel.addEventListener('click', e => {
+      if (dndCarried() || !(e.target instanceof Element) || e.target.closest('[data-rackunbind]')) return;
+      const id = e.target.closest<HTMLElement>('.arts-card, .arts-rack-seat')?.dataset.skillId;
+      if (!id) return;
+      const seat = this.panelSeat(this.inventory);
+      const state = this.artsStateByMeta.get(seat.meta);
+      if (!state || state.selected === id) return;
+      state.selected = id;
+      this.paintSelectedArt(seat);
+    }, true);
     document.addEventListener('dndstart', () => this.syncArtsSupportMask());
     document.addEventListener('dndend', () => this.syncArtsSupportMask());
     this.inventory.addEventListener('mouseover', (e) => {

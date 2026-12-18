@@ -65,12 +65,6 @@
   cursor: var(--cursor-point, pointer);
 }
 
-#skills-panel .arts-rack-seat:hover,
-#skills-panel .arts-rack-seat.tt-anchor {
-  background: color-mix(in srgb, var(--inv-light, #e8d8b0) 10%, var(--inv-raised, #2c2338)) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 232, 176, 0.24);
-}
-
 #skills-panel .arts-rack-top {
   display: flex;
   justify-content: space-between;
@@ -133,9 +127,33 @@
   transition: border-color 0.14s ease, opacity 0.16s ease;
 }
 
-#skills-panel .skill-entry.arts-card:hover,
-#skills-panel .skill-entry.arts-card.tt-anchor {
-  border-color: color-mix(in srgb, var(--inv-light, #b8c8c4) 52%, var(--folio-rule, #5a527a));
+/* Light the whole plate behind its controls. Leave its authored finish,
+   drop-target rings and inscription cues independent of this layer. */
+#skills-panel :is(.arts-card, .arts-rack-seat) {
+  isolation: isolate;
+  --art-light: color-mix(in srgb, var(--art-col) 58%, var(--inv-light, #ffe9b3));
+}
+#skills-panel :is(.arts-card, .arts-rack-seat)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(108deg, color-mix(in srgb, var(--art-light) 22%, transparent),
+    color-mix(in srgb, var(--art-light) 8%, transparent) 58%, color-mix(in srgb, var(--art-light) 15%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--art-light) 72%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--art-light) 24%, transparent);
+  opacity: 0;
+}
+#skills-panel :is(.arts-card, .arts-rack-seat).is-art-selected:not(.is-sup-masked)::before {
+  opacity: .68;
+}
+#skills-panel :is(.arts-card, .arts-rack-seat):is(:hover, :focus-within, .tt-anchor, .is-flash, .is-art-src):not(.is-sup-masked)::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #skills-panel :is(.arts-card, .arts-rack-seat)::before { transition: opacity 140ms ease-out; }
 }
 
 #skills-panel .skill-entry.arts-card.is-flash {
