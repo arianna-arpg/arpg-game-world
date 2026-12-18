@@ -15,6 +15,21 @@
 // ---------------------------------------------------------------------------
 
 import type { DamageType } from './stats';
+import type { Actor } from './actor';
+
+/** Short-lived render data only. No references to the removed actor or its
+ * inventory, AI or skills. A consumed corpse takes the visual with it. */
+export const BODY_FALL_SECONDS = .4;
+export type BodyFall = Pick<Actor, 'defId' | 'look' | 'shape' | 'adorn' | 'material' |
+  'radius' | 'facing' | 'color' | 'tier'> & { at: number; flight?: boolean; mirror?: boolean };
+
+export function bodyFallOf(a: Actor, at: number): BodyFall {
+  return {
+    at, defId: a.defId, look: a.look, shape: a.shape, adorn: a.adorn, material: a.material,
+    radius: a.radius, facing: a.facing, color: a.color, tier: a.tier,
+    flight: a.flying || undefined, mirror: (a.partLink?.def.dy ?? 0) < 0 || undefined,
+  };
+}
 
 export const BODY_VOICE_CFG = {
   /** THE DEATH VOICE by MATERIAL_NATURE id (data/monsters.ts); unknown → `fallback`. */
