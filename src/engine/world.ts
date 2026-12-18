@@ -2,6 +2,7 @@ import { MartialInscriptions } from './martialInscriptions';
 import { projectileBurstVoice } from "../data/projectileBursts";
 import { noteSupportShape, noteSupportFired, noteSupportStat, noteSupportMechanic } from './supportPresentation';
 import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, worldMoment } from '../data/worldMoments';
+import type { SkyView } from '../render/vis/weatherFx';
 import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
@@ -322,7 +323,7 @@ import {
   type EmergeGroundId, type EmergeSpec, type ResolvedEmerge,
 } from './emerge'; // THE EMERGENCE GRAMMAR — the arrival's pure leaf (World.emergeBody)
 import { WritInscriptions } from './writInscriptions';
-import { deathVoiceOf, dominantTypeOf, hitVoiceOf, skillBaseTypeOf } from './bodyVoices'; // THE BODY'S VOICES — a death by material, an impact by type (M-HIT/DEATH)
+import { BODY_FALL_SECONDS, bodyFallOf, type BodyFall, deathVoiceOf, dominantTypeOf, hitVoiceOf, skillBaseTypeOf } from './bodyVoices'; // THE BODY'S VOICES — a death by material, an impact by type (M-HIT/DEATH)
 import { DEATH_PRESENTATION } from '../data/deathPresentation';
 import { deathPresentationPose } from './deathPresentation';
 import { WoundHistory, debitLife } from './deathRecap';
@@ -1883,6 +1884,7 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
 }
 
 interface Flash {
+  fall?: BodyFall;
   meridian?: Meridian;
   taper?: [number, number];
   /** Times the motion of this particular door or lever, including on a co-op client. */
@@ -2084,6 +2086,7 @@ export const REMNANT_COLORS: Record<RemnantElement, string> = {
 
 /** The ephemeral remnant a slain enemy leaves behind, briefly usable. */
 export interface Corpse {
+  fall?: BodyFall;
   pos: Vec2;
   defId: string;
   level: number;
@@ -3375,6 +3378,9 @@ export class World {
    *  construction: the canvas composites under the DOM). */
   pickupFeed: PickupFeedEntry[] = [];
   flashes: Flash[] = [];
+  /** Presentation on a remote client. Undefined for local play and old hosts,
+   * null when the host reports clear skies. The host owns shelter per seat. */
+  mirroredSky?: (SkyView & { wind: Vec2 & { strength: number } | null }) | null;
   /** Clients receive the host's field rows. Hosts expose the actual active objects. */
   mirroredMechanicFields?: MechanicField[];
   mechanicFields(): MechanicField[] {
@@ -6937,6 +6943,7 @@ export class World {
     this.remoteSkillFields = undefined;
     this.remoteSkillTethers = undefined;
     this.remoteCrucibleRims = undefined;
+    this.mirroredSky = undefined;
     this.mirroredMechanicFields = undefined;
     for (const kind of MECHANIC_FIELD_KINDS) this[kind].length = 0;
     this.lightningFlashes = new WeakMap();
@@ -57419,6 +57426,11 @@ export class World {
         }
       }
     }
+    // A real final death has one visual owner. Player downing, recoveries and
+    // undying saves returned above. Silent teardown and expiring summons
+    // keep their own departure effects.
+    let fall = !silent && !departure && !actor.downed && !actor.partLink && !actor.passive
+      ? bodyFallOf(actor, this.time) : undefined;
     if (!silent && actor.team === 'enemy') {
       this.odyssey.killed(actor, credit);
       // THE SPOILS STORY: everything minted below wears this body's story —
@@ -57513,10 +57525,11 @@ export class World {
       if (actor.defId && (!remDef || defLeavesRemains(remDef))) {
         this.corpses.push({
           pos: vec(actor.pos.x, actor.pos.y),
-          defId: actor.defId, level: actor.level,
+          fall, defId: actor.defId, level: actor.level,
           maxLife: actor.maxLife(), remaining: CORPSE_CFG.duration,
           tier: actor.tier, // THE SPOILS STORY: the body lies where it died
         });
+        fall = undefined;
         if (this.corpses.length > CORPSE_CFG.max) this.corpses.shift();
       }
       this.stampSpoils(spoilD0, spoilO0, actor.tier);
@@ -57527,7 +57540,7 @@ export class World {
     // — never the one pale ring.
     this.flashes.push({
       pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 1.6,
-      color: actor.color, life: 0.4, maxLife: 0.4, fx: deathVoiceOf(actor.material),
+      fall, color: actor.color, life: BODY_FALL_SECONDS, maxLife: BODY_FALL_SECONDS, fx: deathVoiceOf(actor.material),
     });
   }
 
@@ -62818,6 +62831,7 @@ export class World {
       for (let i = 0; i < this.corpses.length; i++) {
         const c = this.corpses[i];
         c.remaining -= dt;
+        if (c.fall && this.time - c.fall.at >= BODY_FALL_SECONDS) c.fall = undefined;
         c.tier ??= this.spoilStoryAt(c.pos); // THE SPOILS STORY, settled once
         if (c.remaining > 0) this.corpses[w++] = c;
       }

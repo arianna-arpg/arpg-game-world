@@ -9,6 +9,8 @@ import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type Slo
 import { strikeTimingsOf } from '../engine/strikeTiming';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import type { DamageTextSummary } from '../world/damageText';
+import { BODY_FALL_SECONDS, type BodyFall } from '../engine/bodyVoices';
+import { skyGeoOf, type SkyView } from '../render/vis/weatherFx';
 import { bodyWalkPoseOf } from '../engine/bodyWalk';
 import { meleeReachCueOf } from '../engine/meleeReach';
 import { foresightRowOf, foresightOfRow, type ForesightW } from './foresightWire';
@@ -318,7 +320,7 @@ export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2
 /** kind is an ORB_DEFS registry id — the client renders from the registry. */
 export interface OrbW { motionId?: number; p: Vec2W; bob: number; life: number; kind: string; tier?: number; flowTo?: Vec2W; flowTier?: number; flowFromTier?: number; }
 export interface RemnantW { motionId?: number; p: Vec2W; element?: import('../engine/world').RemnantElement; kind?: string; tier: number; bob: number; life: number; }
-export interface CorpseW { motionId?: number; p: Vec2W; defId: string; level: number; maxLife: number; remaining: number; tier: number; laidAt?: number; from?: Vec2W; }
+export interface CorpseW { fall?: BodyFall; motionId?: number; p: Vec2W; defId: string; level: number; maxLife: number; remaining: number; tier: number; laidAt?: number; from?: Vec2W; }
 export interface TextW { p: Vec2W; life: number; maxLife: number; size: number; color: string; text: string;
   /** INFO-STREAM float kind — ships so each CLIENT gates the draw by its own
    *  Settings.floatKinds (the host mints one truth; every seat curates). */
@@ -337,7 +339,7 @@ export interface PickupW { s: string; l: string; c: string; n: number; born: num
  *  three absent (an old host, an unkeyed flash) = the classic ring, byte-
  *  identical to the pre-wire client. FlashW also carries shape, safe center,
  *  facing, arc and beam so skillBurstVoice and remote hit footprints agree. */
-export interface FlashW { meridian?: import('../engine/meridian').Meridian; taper?: [number, number]; motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
+export interface FlashW { fall?: BodyFall; meridian?: import('../engine/meridian').Meridian; taper?: [number, number]; motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
   summonPactCue?: SummonPactCue;
   doctrineCue?: import('../engine/battleDoctrineSpec').DoctrineCue;
   arcRad?: number; lightning?: LightningTrace;
@@ -358,6 +360,7 @@ export interface DeathBurstW {
 
 /** Per-seat camera + HUD anchor (broadcast for all seats; each client reads its own). */
 export interface SeatW {
+  wind?: NonNullable<ReturnType<World['windAt']>>;
   /** Host Vault and Font state. Older hosts omit it. */
   astrolabe?: boolean | string;
   pos: Vec2W;
@@ -627,6 +630,9 @@ export function applySeatMeta(world: World, seat: Seat, w: SeatMetaW): void {
 
 /** The full render-state replace a client draws each frame. */
 export interface StateSnapshot {
+  /** Project the shared front on the host. A guest mirrors the arena, but
+   * its zone graph may have different node coordinates. */
+  sky?: SkyView | null;
   magneticMarks?: import('../engine/magneticField').MagneticMark[];
   martialMarks?: MartialMark[];
   skillFields?: SkillFieldVisual[];
@@ -1158,8 +1164,10 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     for (const s of world.seats) if (world.metaDirty.has(s.id)) seatMeta[s.id] = serializeSeatMeta(s);
   }
 
+  const sky = world.skyFront();
   return {
     tick, time: world.time, zoneId: world.zone.id,
+    sky: sky && { kind: sky.kind, intensity: sky.intensity, geo: skyGeoOf(sky, world.zone, world.arena.w, world.arena.h) },
     magicPackEffects: world.magicPackEffects.map(v => ({ ...v })),
     eliteEffects: world.eliteEffects.map(v => ({ ...v })),
     satellites: world.satellites.visuals.map(v => ({ ...v })),
@@ -1229,6 +1237,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       tier: r.tier ?? world.spoilStoryAt(r.pos), bob: r.bob, life: r.life,
     })) : undefined,
     corpses: world.corpses.length ? world.corpses.map(c => ({
+      fall: c.fall && world.time - c.fall.at < BODY_FALL_SECONDS ? { ...c.fall } : undefined,
       motionId: visualMotionId(c), p: v2(c.pos), defId: c.defId, level: c.level, maxLife: c.maxLife,
       tier: c.tier ?? world.spoilStoryAt(c.pos), remaining: c.remaining, laidAt: c.laidAt, from: c.from && v2(c.from),
     })) : undefined,
@@ -1239,6 +1248,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     recoveryCues: world.emergences.filter(e => e.recoveryCueTier !== undefined && e.life > 0).map(cloneRecoveryCue),
     mechanicFields: world.mechanicFields(),
     flashes: world.flashes.map(f => ({ meridian: f.meridian, motionId: visualMotionId(f), fieldImpact: copyFieldImpact(f.fieldImpact), statusRelease: f.statusRelease && { ...f.statusRelease }, mechanicLink:f.mechanicLink && {...f.mechanicLink}, combatCue: f.combatCue ? { ...f.combatCue } : undefined, p: v2(f.pos), radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
+      fall: f.fall && { ...f.fall },
       summonPactCue: cloneSummonPactCue(f.summonPactCue),
       doctrineCue: f.doctrineCue && { ...f.doctrineCue },
       shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, taper: f.taper, beam: f.beam,
@@ -1518,6 +1528,7 @@ function seatW(s: Seat, world: World): SeatW {
     }
   }
   return {
+    wind: world.windAt(a.pos, a.tier) ?? undefined,
     astrolabe: s.merc ? undefined : world.starAstrolabeUnlocked(s) && (world.starAstrolabeRefusal(s) ?? true),
     pos: v2(a.pos),
     life: Math.max(0, Math.round(a.life)), maxLife: Math.round(a.maxLife()),
@@ -1701,6 +1712,8 @@ function applyNetEvap(world: World, rows: readonly EvapW[] | undefined): void {
 export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSnapshot | null, alpha = 1): void {
   const currentRoom = !world.appliedZoneId || snap.zoneId === world.appliedZoneId;
   if (currentRoom) {
+    const wind = snap.seats[world.clientSeatId]?.wind;
+    world.mirroredSky = snap.sky ? { ...snap.sky, geo: { ...snap.sky.geo }, wind: wind ? { ...wind } : null } : snap.sky;
     world.syncedGrantedPockets = Object.fromEntries((snap.grantedPockets ?? []).map(r => [r.owner, r.pockets]));
   }
   // The shared clock interpolates exactly like actor positions do: every
@@ -2135,6 +2148,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }));
     world.flashes = sampleSurvivors(snap.flashes, previous?.flashes, alpha, flashPose).map(f => ({ mechanicLink:f.mechanicLink && {...f.mechanicLink,
       from:POOL.get(f.mechanicLink.from)?.id ?? -1, to:POOL.get(f.mechanicLink.to)?.id ?? -1}, statusRelease: f.statusRelease && { ...f.statusRelease }, combatCue: f.combatCue ? { ...f.combatCue } : undefined, pos: { x: f.p[0], y: f.p[1] }, radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
+      fall: f.fall && { ...f.fall },
       summonPactCue: cloneSummonPactCue(f.summonPactCue),
         doctrineCue: f.doctrineCue && { ...f.doctrineCue },
       feedingCue: f.feedingCue ? { ...f.feedingCue, to: { ...f.feedingCue.to } } : undefined,
@@ -2175,6 +2189,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }));
     world.corpses = sampleSurvivors(snap.corpses ?? [], previous?.corpses, alpha, corpsePose).map(c => ({
       pos: { x: c.p[0], y: c.p[1] }, defId: c.defId, level: c.level, maxLife: c.maxLife, tier: c.tier,
+      fall: c.fall && { ...c.fall },
       remaining: c.remaining, laidAt: c.laidAt, from: c.from && { x: c.from[0], y: c.from[1] },
     }));
   }
@@ -2456,6 +2471,7 @@ export function serializeZone(world: World): ZoneMsg {
 /** Client: rebuild the render terrain from a host zone message. */
 export function applyZone(world: World, msg: ZoneMsg): void {
   if (world.appliedZoneId !== msg.zoneId) {
+    world.mirroredSky = null;
     world.drops = []; world.orbs = []; world.remnants = []; world.corpses = [];
     world.deathBursts = []; world.flashes = []; world.projectiles = [];
     for (const actor of world.actors) if (actor.feedingCues) actor.feedingCues = { gains: [] };

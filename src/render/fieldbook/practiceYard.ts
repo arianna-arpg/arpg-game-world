@@ -4,9 +4,9 @@ import type {Brush} from './portraitInk';
 const paint=['#ba8c55','#de5b2a','#66a8d0','#dfbb2e','#9156bf','#969091'];
 const plank='#925838',tie='#d6ae70',oak='#ad7946',iron='#79717a';
 function dummy(d:Brush,i:number){
-  const {t,at,pair,tint,shade,oval,ring,p,l,cord,fleck}=d;
+  const {at,pair,tint,shade,oval,ring,p,l,cord,fleck}=d;
   const col=paint[i],block=i===5,width=[65,57,70,71,62,72][i];
-  at(-29,0,t*.105,()=>{
+  at(-29,0,0,()=>{
     const board=block?iron:plank,h=block?25:16;
     p(board,-h,-width,h,-width,h,width,-h,width);
     l(tint(board),4,-h+5,-width+4,-h+5,width-4);

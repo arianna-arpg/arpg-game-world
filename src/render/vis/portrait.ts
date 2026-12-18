@@ -177,11 +177,13 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
     material: s.material, adorn: s.adorn, look: s.look, demonHorns: s.demonHorns,
     extraParts: s.extraParts,
   };
-  if (fieldDesign(s.id)) {
+  const design = fieldDesign(s.id);
+  if (design) {
     if (shadows) drawShadow(ctx, 0, 0, r, 1);
     ctx.save();
-    ctx.scale(breatheScale, breatheScale);
-    const pose = Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
+    const post = design.family === 'Training';
+    if (!post) ctx.scale(breatheScale, breatheScale);
+    const pose = post ? 0 : Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
     paintFieldPortrait(ctx, s, r, facing, pose);
     if (s.extraParts?.length) {
       ctx.rotate(facing);

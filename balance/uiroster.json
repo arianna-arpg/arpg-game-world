@@ -23,6 +23,7 @@
   {"harness":"auroras-ui.cjs","status":"green"},
   {"harness":"avians-ui.cjs","status":"green"},
   {"harness":"bag-search-ui.cjs","status":"green"},
+  {"harness":"body-motion-ui.cjs","status":"green"},
   {"harness":"bone-golem-ui.cjs","status":"green"},
   {"harness":"bounty-focus-ui.cjs","status":"excluded","excuse":"red","why":"Fails on Windows and CI at 2026-10-31, first swept by the full gate: \"dwell must keep passives active\": the board dwell no longer leaves the passive page open. Harness or folio primacy, undecided."},
   {"harness":"bounty-routes-ui.cjs","status":"green"},
