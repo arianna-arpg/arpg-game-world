@@ -2,7 +2,7 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { startGameServer } = require('../launcher/server.cjs');
-const dir = path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
+const dir = process.env.HOLLOW_WAKE_QA_OUTPUT || path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
 const logfile = path.join(dir, 'impale-cues-ui.log'); fs.writeFileSync(logfile, 'START\n');
 const log = v => fs.appendFileSync(logfile, JSON.stringify(v) + '\n');
 const save = (name, url) => fs.writeFileSync(path.join(dir, 'impale-' + name + '.png'), Buffer.from(url.split(',')[1], 'base64'));
@@ -63,7 +63,8 @@ app.whenReady().then(async () => {
         a.facing=a.facingPrev=0.4+i*0.8; w.actors.push(a);
       }
       __game.settings().afflictionOverlays = 'still'; __game.settings().lowLifePulse = false;
-      window.impaleTime = 20; Object.defineProperty(performance,'now',{value:()=>impaleTime*1000,configurable:true});
+      // Warm the entrance before comparing steady motion on the combat clock.
+      window.advanceRim=()=>{__game.world().time+=.37;__game.renderer.render(__game.world());};
       window.impaleStatus = id => ({id,dps:0,remaining:8,stacks:1,rupture:30,sourceName:'UI probe'});
     })()`);
     const clean = await capture('clean'); assert.equal(clean.edge.energy, 0); assert.equal(clean.body.steel, 0);
@@ -72,13 +73,16 @@ app.whenReady().then(async () => {
     await run("__game.world().player.statuses=[impaleStatus('impaled')];void 0;");
     const active = await capture('active-desktop');
     assert.ok(active.body.steel > 0); assert.ok(active.edge.edges.every(n => n > 0)); assert.equal(active.edge.center, 0);
-    await run('impaleTime+=2;void 0;'); const still = await capture('still'); assert.equal(still.edge.hash, active.edge.hash);
-    await run("__game.settings().afflictionOverlays='gentle';void 0;"); const moving = await capture('gentle');
-    await run('impaleTime+=2;void 0;'); const moved = await capture('gentle-later'); assert.notEqual(moving.edge.hash, moved.edge.hash);
+    await run('advanceRim();'); const still = await capture('still'); assert.equal(still.edge.hash, active.edge.hash);
+    await run("__game.settings().afflictionOverlays='gentle';advanceRim();advanceRim();"); const moving = await capture('gentle');
+    await run('advanceRim();'); const moved = await capture('gentle-later'); assert.notEqual(moving.edge.hash, moved.edge.hash);
     await run("__game.settings().afflictionOverlays='off';void 0;"); const off = await capture('screen-off');
     assert.equal(off.edge.energy, 0); assert.equal(off.body.steel, active.body.steel);
     await run("__game.settings().afflictionOverlays='still';__game.world().player.statuses=['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos'].map(impaleStatus);void 0;");
-    const typed = await capture('all-types'); assert.equal(typed.body.steel, active.body.steel); assert.equal(typed.edge.hash, active.edge.hash);
+    const typed = await capture('all-types'); assert.equal(typed.body.steel, active.body.steel); assert.equal(typed.edge.steel, active.edge.steel, 'variants share a single set of steel points');
+    assert.ok(typed.edge.energy > active.edge.energy, 'more lodged damage strengthens the shared rim');
+    await run('__game.world().player.statuses.reverse();void 0;');
+    assert.equal((await capture('all-types-reversed')).edge.hash, typed.edge.hash, 'status order preserves the rim');
     await run("__game.world().player.statuses.push(...['bleed','burn','poison','doom'].map(id=>({...impaleStatus(id),dps:20})));void 0;");
     const mixed = await capture('mixed'); assert.ok(mixed.body.steel > 0 && mixed.edge.steel > 0);
     await run("__game.world().player.statuses=[impaleStatus('impaled')];void 0;");

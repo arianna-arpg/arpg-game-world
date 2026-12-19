@@ -46,8 +46,8 @@ app.whenReady().then(async () => {
       const w = __game.world(), a = w.player, r = __game.renderer;
       const original = r.drawCombatBodyEdge;
       let frame;
-      r.drawCombatBodyEdge = (actor, world, look) => {
-        if (actor === a) frame = { ...look.field, radius: look.radius };
+      r.drawCombatBodyEdge = (point, look) => {
+        if (point === a.pos) frame = { ...look.field, radius: look.radius };
       };
       const draw = () => { frame = null; r.drawActor(a, w); return frame; };
       const old = { look: a.look, color: a.color, cosmeticLoadout: a.cosmeticLoadout,
