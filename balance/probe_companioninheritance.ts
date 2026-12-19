@@ -27,12 +27,12 @@ try {
     check('Companion remains an owned minion without a summon lifecycle', pet.isMinion() && !pet.summonInst && pet.companion);
     check('Vital Bond passes the real socket gate', supportFitsInstOrCrew(SUPPORTS.vital_bond, inst, w.summonCrewSkills(inst)));
     inst.sockets[0] = { def: SUPPORTS.vital_bond, level: 1 }; refresh();
-    check('Vital Bond forwards flat and percentage regeneration', near(pet.sheet.get('lifeRegen'), 3.6) && near(pet.sheet.get('lifeRegenPct'), .008));
+    check('Vital Bond forwards flat and percentage regeneration', near(pet.sheet.get('lifeRegen'), 3.0) && near(pet.sheet.get('lifeRegenPct'), .008));
     pet.life = 10; step(1);
-    check('Vital Bond actually heals 3.96 life in one second', near(pet.life, 13.96));
+    check('Vital Bond actually heals 3.36 life in one second', near(pet.life, 13.36));
     p.sheet.setSource('probe:regen', [mod('minionRegenRate', 'increased', 1)]); refresh();
     pet.life = 10; step(1);
-    check('Owner regeneration rate doubles both native and gem recovery', near(pet.life, 17.92));
+    check('Owner regeneration rate doubles both native and gem recovery', near(pet.life, 16.72));
     inst.sockets[0] = null; p.sheet.removeSource('probe:regen'); refresh();
     check('Removing grants restores native regen', near(pet.sheet.get('lifeRegen'), .6) && pet.sheet.get('lifeRegenPct') === 0);
     p.sheet.setSource('probe:ownRegen', [mod('lifeRegen', 'flat', 500)]); refresh();
@@ -142,7 +142,7 @@ try {
     w.restoreCompanions([saved]);
     const loaded = w.actors.find(a => a.companion)!;
     check('Load preserves life, rarity size, name and regeneration without double inheritance', near(loaded.maxLife(), before.life)
-      && near(loaded.radius, before.radius) && loaded.name === 'Saved rarity' && near(loaded.sheet.get('lifeRegen'), 3.6));
+      && near(loaded.radius, before.radius) && loaded.name === 'Saved rarity' && near(loaded.sheet.get('lifeRegen'), 3.0));
     w.kill(loaded); loaded.pos.x = p.pos.x + 400; step(1);
     check('Regeneration never revives a downed companion', loaded.downed && loaded.life === 0);
     w.reviveCompanion(loaded); loaded.life = 10; step(1);
@@ -154,7 +154,7 @@ try {
       && near(second.sheet.get('lifeRegen'), .6) && near(second.radius, MONSTERS.shepherds_hound.radius));
     inst.treeNodes = ['swift_claim']; refresh();
     check('Restored capacity re-inherits without reviving by refresh', !second.companionDormant && second.downed
-      && near(second.sheet.get('lifeRegen'), 3.6) && second.life === 0);
+      && near(second.sheet.get('lifeRegen'), 3.0) && second.life === 0);
     w.releaseCompanion(second.id); refresh();
     check('Releasing cleans all bond-owned stat sources', !second.sheet.sourceNames().includes('companionBond')
       && !second.sheet.sourceNames().includes('minionCombat') && !second.sheet.sourceNames().includes('bequest'));

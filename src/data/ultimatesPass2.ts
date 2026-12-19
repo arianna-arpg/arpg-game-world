@@ -502,7 +502,7 @@ export const ULTIMATE_PASS2_SKILLS: Record<string, SkillDef> = {
     tree: ULTIMATE_TREES.aegis_of_the_last_bastion,
     id: 'aegis_of_the_last_bastion', name: 'Aegis of the Last Bastion',
     description: 'Raise a towering 180-degree consecrated bulwark with 650 base shield capacity'
-      + ' for up to 6 seconds, channeling mana into your guard barrier (`3.5 guard per mana`) while'
+      + ' for up to 6 seconds, channeling mana into your guard barrier (3.5 guard per mana) while'
       + ' pulsing mending sanctuary shockwaves every second. Blocks within the first 0.65 seconds'
       + ' trigger a 3.0x counter-parry, and releasing or breaking the shield unleashes a 360-degree'
       + ' stunning shield-bash.',

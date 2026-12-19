@@ -1,10 +1,11 @@
+import { drawRelief } from './skillRelief';
 import './projectileArtVoice';
 import { drawScion } from './artFamilyCues';
 import type { CultivarStrain } from '../../engine/cultivars';
 import '../../data/glyphParts';
 import { paintLook, lookPalette } from './parts';
 import { projectileFlightProfile } from '../../data/projectileArtVisuals';
-import { SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, fieldMarkCount, skillBeamVoice, type SkillFieldProfile } from '../../data/skillFlightVisuals';
+import { BEAM_FOCUS, SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, fieldMarkCount, skillBeamVoice, type SkillFieldProfile } from '../../data/skillFlightVisuals';
 import { SKILL_AREA_PROFILES, fieldProfile, skillFieldImpactVoice } from '../../data/skillAreaVisuals';
 import { skillStrikeProfile } from '../../data/skillStrikeVisuals';
 import { drawSkillStrike } from './skillStrikeVoice';
@@ -447,19 +448,34 @@ function drawNativeSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual
   ctx.lineWidth = Math.max(.65, Math.min(2, r * .014)); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const alpha = (z.exploded ? C.fieldAlpha : .26) * (0.85 + .15 * Math.sin(phase * 2));
   ctx.strokeStyle = withAlpha(z.color, alpha * .52); ctx.fillStyle = withAlpha(z.color, alpha * .6);
+  if (p.relief && !inner && !z.seg && !z.shape) {
+    ctx.save(); ctx.rotate(-z.facing); ctx.globalAlpha *= z.exploded ? .83 : .38;
+    drawRelief(ctx, p.relief, Math.min(16,r*.26), z.color, time*.85);
+    ctx.restore();
+  }
   // Continuous scaffolds give fields a readable structure even at a distance.
   for (let i = 0; i < n; i++) {
     const a = i * TAU / n, wave = (Math.sin(phase + i) + 1) / 2;
     ctx.beginPath();
     if (p.layout === 'roots') {
-      ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - .2) * r * .38, Math.sin(a - .2) * r * .38);
-      ctx.lineTo(Math.cos(a + .1) * r * .63, Math.sin(a + .1) * r * .63);
-      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.save(); ctx.rotate(a);
+      const curl = r * (.06 + .07 * hash01(seed,i));
+      ctx.moveTo(0,0);
+      ctx.bezierCurveTo(r*.35,-curl*2,r*.42,curl*1.3,r*.63,curl*.4);
+      ctx.quadraticCurveTo(r*.78,-curl*.6,r,0);
+      ctx.moveTo(r*.63,curl*.4); ctx.quadraticCurveTo(r*.72,curl*1.2,r*.86,curl*1.35);
+      ctx.moveTo(r*.63,curl*.4); ctx.lineTo(r*.68,-curl*.45); ctx.lineTo(r*.71,-curl*1.3);
+      ctx.restore();
     } else if (p.layout === 'rings') {
       const band = p.rings ? (i % p.rings + 1) / (p.rings + 1) : i / n;
       const rr = r * (.25 + band * .7 + .025 * wave);
       const sweep = p.rings ? Math.min(Math.PI, TAU * p.rings / n * .74) : Math.PI * 1.3;
-      ctx.arc(0, 0, rr, a + phase * .2, a + phase * .2 + sweep);
+      const start = a + phase * .2;
+      ctx.arc(0, 0, rr, start, start + sweep);
+      ctx.save(); ctx.rotate(start); ctx.translate(rr,0);
+      const notch = Math.min(4,r*.05);
+      ctx.moveTo(-notch,0); ctx.lineTo(0,notch*1.4); ctx.lineTo(notch,0); ctx.lineTo(0,-notch); ctx.closePath();
+      ctx.restore();
     } else if (p.layout === 'lattice') {
       const q = -r + (i + .5) * 2 * r / n;
       ctx.moveTo(q, -r); ctx.lineTo(q, r); ctx.moveTo(-r, q); ctx.lineTo(r, q);
@@ -470,8 +486,11 @@ function drawNativeSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual
         if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
       }
     } else if (p.layout === 'spokes') {
-      ctx.moveTo(Math.cos(a) * r * .24, Math.sin(a) * r * .24);
-      ctx.lineTo(Math.cos(a) * r * .96, Math.sin(a) * r * .96);
+      ctx.save(); ctx.rotate(a);
+      ctx.moveTo(r*.22,0); ctx.lineTo(r*.68,0);
+      const barb = Math.min(6,r * (.025 + .03 * wave));
+      ctx.lineTo(r*.76,-barb); ctx.lineTo(r*.96,0); ctx.lineTo(r*.76,barb);
+      ctx.lineTo(r*.68,0); ctx.restore();
     } else {
       const x = (hash01(seed, i * 31) - .5) * r * 1.8, y = (hash01(seed, i * 47 + 9) - .5) * r * 1.8;
       ctx.ellipse(x, y, r * (.09 + wave * .035), r * .06, a, 0, TAU);
@@ -570,11 +589,10 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
     for (const sign of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(0, sign * 1.4); ctx.lineTo(len, sign * 2.2); ctx.stroke();
     }
-    for (let i = 1; i <= 6; i++) {
-      const x = len * i / 7, w = Math.max(1.8, width(x) * .72);
-      ctx.beginPath();
-      ctx.moveTo(x - 4, -w); ctx.lineTo(x + 4, 0); ctx.lineTo(x - 4, w);
-      ctx.stroke();
+    for (let i = 1; i <= 4; i++) {
+      const x = len * i / 5, w = Math.max(1.6, width(x));
+      ctx.beginPath(); ctx.moveTo(x-w, -w); ctx.lineTo(x+w,0); ctx.lineTo(x-w,w);
+      ctx.quadraticCurveTo(x,0,x-w,-w); ctx.fill(); ctx.stroke();
     }
   } else if (kind === 'zenith') {
     for (const sign of [-1, 1]) {
@@ -593,7 +611,7 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
     for (const sign of [-1, 1]) {
       ctx.beginPath();
       for (let i = 0; i <= 20; i++) {
-        const x = len * i / 20, y = ((i % 2 === 0 ? 1 : -0.45) * sign) * width(x) * .82;
+        const x = len * i / 20, y = (i % 2 === 0 ? 1 : -.45) * sign * width(x) * (.74 + .22 * Math.sin(i - age*12));
         if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
       }
       ctx.stroke();
@@ -661,7 +679,13 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
   }
   // Moving focus has a distinct cadence but never extends the reach.
   const x = len * Math.min(.97, age * 1.5);
-  ctx.beginPath(); ctx.ellipse(x, 0, 2, Math.max(.1, width(x)), 0, 0, TAU); ctx.stroke();
+  const extent = kind === 'thread' ? 2 : Math.max(.1, width(x));
+  ctx.translate(x, 0);
+  ctx.fillStyle = withAlpha(shade(f.color,-.55), .84*t);
+  ctx.strokeStyle = withAlpha(shade(f.color,.84), t); ctx.lineWidth = 1.2;
+  const size = Math.max(2.3, extent*1.25);
+  if (kind === 'thread') ctx.scale(1.9,.85);
+  drawSkillMark(ctx, BEAM_FOCUS[kind], size, age);
   ctx.restore();
 }
 for (const [id, kind] of Object.entries(SKILL_BEAMS))

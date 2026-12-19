@@ -7,6 +7,18 @@ import type { ActiveStatus } from '../../engine/status';
 import { STATUS_DEFS } from '../../engine/status';
 import { currentInterfaceTokens } from '../../ui/interfaceStyle';
 
+const pinFaceWidthCache = new Map<string, number>();
+
+function measurePinFace(ctx: CanvasRenderingContext2D, text: string): number {
+  let w = pinFaceWidthCache.get(text);
+  if (w === undefined) {
+    w = ctx.measureText(text).width;
+    if (pinFaceWidthCache.size >= 128) pinFaceWidthCache.delete(pinFaceWidthCache.keys().next().value!);
+    pinFaceWidthCache.set(text, w);
+  }
+  return w;
+}
+
 /** Two live control faces below the feet. Either side may start the escape. */
 export function drawPinPrompt(ctx: CanvasRenderingContext2D, x: number, y: number,
   status: ActiveStatus, settings: Settings, pad: boolean, time=0, quiet=false): void {
@@ -34,7 +46,7 @@ export function drawPinPrompt(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.lineJoin='round';ctx.lineCap='round';
   ctx.font="bold 11px "+colors['--inv-reading-font'];
   ctx.textBaseline='middle';ctx.textAlign='center';
-  const width=Math.max(30,Math.ceil(Math.max(...faces.map(s=>ctx.measureText(s).width)))+21);
+  const width=Math.max(30,Math.ceil(Math.max(...faces.map(s=>measurePinFace(ctx, s))))+21);
   for(const side of [-1,1]){
     const active=side*progress<=0;
     const pulse=active&&!quiet ? .75*Math.sin(time*9):0;

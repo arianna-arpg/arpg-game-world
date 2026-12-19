@@ -22,6 +22,7 @@ export function copyFieldImpact(detail?: FieldImpactDetail): FieldImpactDetail |
  * skill instance, damage, update method or simulated zone is reconstructed. */
 export interface SkillFieldVisual {
   forecastFx?: string;
+  meridian?: import('./meridian').Meridian;
   skillId: string;
   mendPhase?: number; mendAge?: number;
   layoutSeed?: number;
@@ -61,7 +62,7 @@ export function skillFieldVisual(z: World['zones'][number], time: number): Skill
   const motionId = z.follow || z.anchor || z.seek || z.drift ? visualMotionId(z) : undefined;
   return {
     mendPhase: fieldMendPhase(z), mendAge: fieldMendAge(z),
-    skillId: z.skillVisualId ?? z.inst.def.id, forecastFx: z.forecastFx, layoutSeed: fieldLayoutSeed(z), motionId, pos: { ...z.pos }, radius: z.radius, color: z.color,
+    skillId: z.skillVisualId ?? z.inst.def.id, forecastFx: z.forecastFx, meridian: z.meridian, layoutSeed: fieldLayoutSeed(z), motionId, pos: { ...z.pos }, radius: z.radius, color: z.color,
     shape: z.shape, facing: z.facing, delay: z.delay, exploded: z.exploded, foliarElement: z.foliarElement,
     linger: z.linger, strength: z.fieldStrength, tier: z.tier ?? z.caster.tier ?? 0, hitAll: z.hitAll,
     telegraph: (z.inst.def.delivery as { telegraph?: number }).telegraph ?? 1,

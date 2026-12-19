@@ -77,6 +77,7 @@ const STAT_TO_PILLAR: Readonly<Record<string, GatedPillarTag>> = {
   caparisonGain: 'caparison',
   bardingIntercept: 'caparison',
   trampleForce: 'caparison',
+  mountHandling: 'caparison',
   saddleStride: 'caparison',
   stirrupPoise: 'caparison',
   saddleCastMobility: 'caparison',

@@ -19,6 +19,14 @@ exports.bundleCoverage=async function bundleCoverage(server,repo,targets=false) 
     return typeof result==='string'?result:result.code;
   };
   const plugins=[{name:'game-coverage-client',setup(b){
+    // In a single JS bundle import.meta.url points to /src/main.ts. Resolve
+    // worker module URLs from their declaring file and let Vite serve them.
+    b.onLoad({filter:/[/\\](?:atlasPaint|castBarContrast|hostedWorkerBridge)\.ts$/},({path:file})=>{
+      const base=path.relative(repo,path.dirname(file)).replaceAll('\\','/');
+      const source=require('node:fs').readFileSync(file,'utf8');
+      return {contents:source.replace(/new URL\('\.\/([^']+\.worker\.ts)', import.meta.url\)/g,
+        (_,name)=>"new URL('/"+base+"/"+name+"', import.meta.url)"),loader:'ts'};
+    });
     b.onLoad({filter:/\.css$/},({path:file})=>{
       const url='/'+path.relative(repo,file).replaceAll('\\','/')+'?direct';
       return {contents:'const l=document.createElement("link");l.rel="stylesheet";l.href='+JSON.stringify(url)+';document.head.append(l);',loader:'js'};
@@ -52,6 +60,7 @@ exports.bundleCoverage=async function bundleCoverage(server,repo,targets=false) 
       "import {replays} from 'target-encounter-replays';window.targetEncounterReplays=replays;"]:[]),
     ...replays.map(([name])=>"import 'coverage-replay:"+name+"';"),'window.coverage=c;',
   ].join('\n'),resolveDir:repo},bundle:true,platform:'browser',format:'esm',target:'es2022',
+    define:{'import.meta.env.DEV':JSON.stringify(server.config.env.DEV)},
     plugins:targets?[...plugins,require('./targetEncounterReplays.cjs').plugin(repo)]:plugins,write:false,outdir:'coverage',logLevel:'silent'});
   const script=result.outputFiles.find(f=>f.path.endsWith('.js'));
   if (!script) throw Error('Missing game entry');

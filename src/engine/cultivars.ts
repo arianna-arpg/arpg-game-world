@@ -38,7 +38,7 @@ export const CULTIVAR_CFG = {
   /** Maximum span between Espalier Briar stocks for weaving living razor-vine tethers. */
   espalierVineSpan: 150,
   /** Per-caster internal cooldown (seconds) for Epiphyte Seed-Coat (`verdantGraft >= 1`) spore-pod bursts. */
-  epiphytePodIcdSec: 0.95,
+  epiphytePodIcdSec: 1.4,
   /** Base skill-damage scale of an Epiphyte Spore-Pod burst. */
   epiphytePodScale: 0.54,
   /** Base radius of an Epiphyte Spore-Pod burst. */

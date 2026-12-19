@@ -85,13 +85,24 @@ export class CastBarContrast {
   private srcCrestH = -1;
   private srcSampleW = -1;
   private srcSampleH = -1;
+  private downscaleCanvas?: HTMLCanvasElement;
+  private downscaleCtx?: CanvasRenderingContext2D | null;
   private readonly sampleBuf: number[] = [];
 
   count(): number { return Number(!!this.pixels) + Number(!!this.pending); }
   bytes(): number {
     const job = this.pending;
     return (this.pixels?.byteLength ?? 0) + (job?.imageBytes ?? 0)
+      + (this.downscaleCanvas ? this.downscaleCanvas.width * this.downscaleCanvas.height * 4 : 0)
       + (this.worker ? (job?.width ?? this.width) * (job?.height ?? this.height) * 4 : 0);
+  }
+
+  /** Pre-spawn the contrast worker during boot idle slack so the first combat
+   *  cast bar never stalls a live frame compiling/spawning a module Worker. */
+  prewarm(): void {
+    if (!VIS_CFG.castReadout.contrast.enabled || this.worker || this.unavailable) return;
+    if (typeof Worker !== 'function' || typeof createImageBitmap !== 'function') return;
+    this.sampler();
   }
 
   private releaseSnapshots(job = this.pending): void {
@@ -100,6 +111,7 @@ export class CastBarContrast {
 
   invalidate(): void {
     this.releaseSnapshots();
+    this.pending = undefined;
     this.generation++; this.pixels = undefined; this.nextAt = 0;
     this.source = this.crest = undefined;
     this.srcWorldW = this.srcWorldH = this.srcCrestW = this.srcCrestH = this.srcSampleW = this.srcSampleH = -1;
@@ -107,6 +119,12 @@ export class CastBarContrast {
 
   reset(): void {
     this.invalidate(); this.worker?.terminate(); this.worker = undefined;
+    if (this.downscaleCanvas) {
+      this.downscaleCanvas.width = 0;
+      this.downscaleCanvas.height = 0;
+      this.downscaleCanvas = undefined;
+      this.downscaleCtx = undefined;
+    }
     this.pending = undefined; this.unavailable = false;
   }
 
@@ -164,20 +182,61 @@ export class CastBarContrast {
     if (now < this.nextAt) return;
     const worker = this.sampler(); if (!worker) return;
     this.nextAt = now + c.intervalMs;
-    const resizeOpts: ImageBitmapOptions = { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' };
-    const job: SampleJob = { id: ++this.sequence, generation: this.generation, started: now, width, height,
-      imageBytes: width * height * (crest ? 8 : 4), owned: [] };
-    this.pending = job;
     const current = () => this.worker === worker && this.pending === job && job.generation === this.generation;
+    // Browser GPU fast path: composite + downscale `world` (and `crest` when
+    // active) onto a persistent tiny 192×height GPU `<canvas>` via GPU-to-GPU
+    // `drawImage`, then call zero-option `createImageBitmap(downscaleCanvas)`.
+    // Passing `{ resizeWidth, resizeHeight }` to `createImageBitmap(fullCanvas)`
+    // forced Chromium to synchronously flush & read back the full 1080p/1440p
+    // GPU canvas on the main thread every 100ms!
+    const canGpuDownscale = typeof document !== 'undefined' && typeof world.getContext === 'function';
+    let downscaled: HTMLCanvasElement | null = null;
+    if (canGpuDownscale) {
+      let dc = this.downscaleCanvas;
+      if (!dc) {
+        dc = document.createElement('canvas');
+        this.downscaleCanvas = dc;
+        this.downscaleCtx = dc.getContext('2d');
+      }
+      if (dc.width !== width || dc.height !== height) {
+        dc.width = width;
+        dc.height = height;
+        this.downscaleCtx = dc.getContext('2d');
+      }
+      const dctx = this.downscaleCtx;
+      if (dctx) {
+        dctx.globalCompositeOperation = 'source-over';
+        dctx.globalAlpha = 1;
+        dctx.fillStyle = '#000000';
+        dctx.fillRect(0, 0, width, height);
+        dctx.drawImage(world, 0, 0, width, height);
+        if (crest) dctx.drawImage(crest, 0, 0, width, height);
+        downscaled = dc;
+      }
+    }
+    const job: SampleJob = {
+      id: ++this.sequence, generation: this.generation, started: now, width, height,
+      imageBytes: width * height * (downscaled ? 4 : (crest ? 8 : 4)), owned: [],
+    };
+    this.pending = job;
+    const resizeOpts: ImageBitmapOptions | undefined = downscaled
+      ? undefined
+      : { resizeWidth: width, resizeHeight: height, resizeQuality: 'low' };
     const takeSnapshot = (canvas: HTMLCanvasElement): Promise<ImageBitmap> => {
       let promise: Promise<ImageBitmap>;
-      try { promise = createImageBitmap(canvas, resizeOpts); } catch (error) { promise = Promise.reject(error); }
+      try {
+        promise = resizeOpts ? createImageBitmap(canvas, resizeOpts) : createImageBitmap(canvas);
+      } catch (error) {
+        promise = Promise.reject(error);
+      }
       return promise.then(image => { if (current()) job.owned.push(image); else image.close(); return image; });
     };
     // Own each fulfilled bitmap immediately: cancellation or one failed sibling
     // releases it even if another GPU snapshot has not settled. Late bitmaps
     // close on arrival; ownership passes to the worker only after transfer.
-    const snapshots = crest ? [takeSnapshot(world), takeSnapshot(crest)] : [takeSnapshot(world)];
+    const snapshots = downscaled
+      ? [takeSnapshot(downscaled)]
+      : (crest ? [takeSnapshot(world), takeSnapshot(crest)] : [takeSnapshot(world)]);
     void Promise.all(snapshots).then(images => {
       if (!current()) {
         this.releaseSnapshots(job);

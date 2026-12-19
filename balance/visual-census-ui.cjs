@@ -48,6 +48,17 @@ app.whenReady().then(async () => {
         }
         const presses = d.type === 'projectile' && d.caroms ? d.caroms.anchors + (d.caroms.hang ? 1 : 0) : 1;
         for (let i = 0; i < presses; i++) w.executeSkill(p, inst, { x: 1080 + i * 25, y: 700 + i % 2 * 60 });
+        if (inst.def.caparison?.counterUpkeep) {
+          if (w.projectiles.some(s => s.inst === inst)) throw Error('The bow shot before the attack');
+          const attacker = w.createMonster('zombie', 1, 'enemy');
+          attacker.pos = { x: p.pos.x + 28, y: p.pos.y };
+          attacker.aiTargetId = p.id;
+          w.actors.push(attacker);
+          const dodge = p.slipstreamDodgeLeft;
+          p.slipstreamDodgeLeft = 1;
+          w.executeSkill(attacker, attacker.skills.find(s => s?.def.id === 'claw'), { ...p.pos });
+          p.slipstreamDodgeLeft = dodge;
+        }
         const shot = w.projectiles.find(p => p.inst.def.id === row.id);
         if (!shot) throw Error('real flight absent: ' + row.id);
         censusFlights.push({ ...shot, pos: { x: 900, y: 700 }, dir: 0, age: .1 });

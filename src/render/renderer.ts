@@ -6,8 +6,7 @@ import { encounterClockView } from './encounterClockView';
 import { WaymarkLayer } from './vis/waymark';
 import { drawHoldBadge, drawHoldPointer, drawHoldSignal, holdCount } from './vis/holdSignal';
 import { drawAssaultStandard } from './vis/assaultStandard';
-import { drawFocusAxis, drawMartialMark, drawPlantCues, drawRiposteBrace, drawTrackingRoot, drawWeakenedFlight } from './vis/artFamilyCues';
-import { GLASS, glassFace } from '../engine/optics';
+import { drawFocusAxis, drawPlantCues, drawRiposteBrace, drawTrackingRoot, drawWeakenedFlight } from './vis/artFamilyCues';
 import { counterArt } from '../data/thresholdArt';
 import { paintSoulGlass } from './vis/thresholdArt';
 import { FADE_DEFAULTS } from '../meta/modes';
@@ -34,20 +33,27 @@ import { VOYAGE_BEARINGS } from '../data/voyageSignals';
 import { arrivalBodyReveals, arrivalDescents, bodyWorldMoments, raisedWorldMoments, witnessMomentGaps, witnessMomentPoint, trackedGroundMoments, uprightWornArrivals, wornArrivals } from '../data/worldMoments';
 import { descentLift, drawArrivalLight } from './vis/arrivalLight';
 import { drawTrailBed } from './vis/huntSigns';
+import { activeCombatCue, drawInscriptionMotion } from './vis/inscriptionMotion';
+import { INSCRIPTION_COMBAT_CUES, INSCRIPTION_MOTION_STYLE } from '../data/inscriptionMotion';
+import { drawBarding, drawLeydenOrbit, drawOvercharge } from './vis/actorFittings';
+import { drawWritSeal } from './vis/writSeal';
+import { drawFixture, drawPane, drawPrison } from './vis/glassworks';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
 import { CastBarOverlay, prepareCastBar } from './vis/castBars';
 import { CastBarContrast } from './vis/castBarContrast';
+import { acquireTileCanvas, releaseTileCanvas } from './vis/tileCanvasPool';
+import { beginFrameBakeBudget, endFrameBakeBudget, frameBakeBudgetLeft, noteFrameBakeMs } from './vis/bakeGovernor';
 import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
 import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
-import { damageTextRows, damageTextAlpha } from './vis/damageText';
-import { DAMAGE_TEXT_CFG } from '../world/damageText';
+import { damageTextRowsInto, damageTextAlpha } from './vis/damageText';
+import { DAMAGE_TEXT_CFG, type DamageTextPopup } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { visitCastContacts } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
-import { skillBarSupportMarks, supportCaption } from '../engine/supportPresentation';
+import { skillBarSupportMarks, supportCaption, SUPPORT_PULSE_SECONDS } from '../engine/supportPresentation';
 import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
@@ -59,6 +65,11 @@ import { paintGraft, paintStock, stockMs, graftMs } from './vis/homecomingArt';
 import { buffIconRect, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffFlow, drawFlowTile } from './vis/buffFlow';
 import { survivalDials, drawSurvivalDial } from './vis/survivalDials';
+import {
+  HotbarCooldownTracker,
+  drawHotbarCooldownCurtainEdge,
+  drawHotbarCooldownRefresh,
+} from './vis/hotbarRefresh';
 import { buffAddendum } from './vis/buffAddendum';
 import { buffMantleRows, buffRows, buffRowDetails } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
@@ -71,9 +82,11 @@ import { altarInfluences } from '../engine/altarCues';
 import { drawVotiveAltar, drawVotiveGift, votiveKind, votiveWake } from './vis/votive';
 import { drawAltarInfluence } from './vis/altarCueLayer';
 import { CombatMeterLayout } from './vis/combatMeters';
+import { fieldDesign, framePose } from './fieldbook/art';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import { applyBodyActionPose } from './vis/bodyActionLayer';
 import { drawActionParts } from './vis/actionParts';
+import { applyCreatureMotion, motionKind, MOTION, postRecoil } from './vis/bodyMotion';
 import { bodyWalkPoseOf } from '../engine/bodyWalk';
 import { drawWalkParts, applyWalkBodyPose } from './vis/walkParts';
 import { drawBodyContrast } from './vis/bodyContrast';
@@ -109,8 +122,8 @@ import { ASSAULT, assaultOrbitPositions } from '../engine/assault';
 import { cosmeticPortalColor, drawCosmeticPortal, cosmeticProjectileExtent, cosmeticHotbar, drawCosmeticHotbar, hotbarFramePath } from './vis/cosmeticEffects';
 import { HIVECALL } from '../engine/hivecall';
 import { drawProgressRail, rumorFraction } from './vis/rumorRail';
-import { CosmeticTrails, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit } from './vis/cosmetics';
-import { cosmeticSummonSkill, cosmeticSkillPaint } from '../meta/cosmetics';
+import { CosmeticTrails, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit, classModelFor } from './vis/cosmetics';
+import { cosmeticSummonSkill, cosmeticSkillPaint, cosmeticSkillColor } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
 // Canvas renderer: world (camera-following) + HUD. Placeholder geometry art —
@@ -124,7 +137,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instHasCaroms, instanceChargeCost, instanceCultivar, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarPulseRadius, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
@@ -203,7 +216,7 @@ import { DEFENSE_CFG } from '../engine/defense';
 const RENDER_CULL_PAD = 150;
 import { floorStyleOf, roofStyle } from '../data/structures';
 import { paintFloorRect } from './vis/floors';
-import { DEFAULT_KEYBINDS, keyDisplay, resolveBindTokens, type ActionId, type Settings } from '../meta/settings';
+import { DEFAULT_KEYBINDS, keyDisplay, resolveBindTokens, type ActionId, type Settings, resolveSeatPadBinds } from '../meta/settings';
 import { drawRite } from './vis/harvestRite';
 import { HARVEST_SLOT_ACTIONS } from '../engine/harvest';
 import { UI_SCALE_CFG } from '../ui/uiScale';
@@ -282,7 +295,7 @@ import { drawEdgeOverlay, qFrac } from './vis/overlays';
 import { canvasCap, canvasCapsReport } from './vis/canvasCaps';
 import { GroundRenderer } from './vis/ground';
 import { CANOPY_PAINTERS, CANOPY_STATIC, PAINTERS, paintBakedWhole, paintBlendUnderlay, paintGroupShadows, type DoodadVisualDef, type PaintEnv } from './vis/painters';
-import { blitCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
+import { blitBudgetedCrown, CanopySlices, EMPTY_PARAMS } from './vis/canopy';
 import { CanopyEyes, type EyedGroup } from './vis/canopyEyes';
 import { WallEyes } from './vis/wallEyes';
 import { RoomVeil } from './vis/roomVeil';
@@ -295,11 +308,11 @@ import { drawStatusVoices } from './vis/statusVoiceLayer'; // THE STATUS VOICE �
 import './vis/worldMoments';
 import { corpseTumblePose } from './vis/worldVoices'; // THE WORLD'S OWN VOICES (toll / thrum / tune register) + the spilled body's tumble
 import './vis/cryVoices'; // THE CRY VOICES (clash / glint / blur / ward register) — the combat cries' drawn twins (M-CRY)
-import { hitTintOf } from '../engine/bodyVoices'; // THE HIT TINT — the body flash in the blow's own color
+import { BODY_FALL_SECONDS, deathVoiceOf, hitTintOf, type BodyFall } from '../engine/bodyVoices'; // THE HIT TINT — the body flash in the blow's own color
 import { DOODAD_VISUALS } from '../data/doodadVisuals';
 import { paintSurfaceMotion } from './vis/surfaceMotion';
 import { LightLayer } from './vis/lights';
-import { drawSkyField, drawWeatherFx, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
+import { drawSkyField, drawWeatherFx, drawWindLines, WindFlow, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
 import { drawFogLayer } from './vis/fogLayer';
 import { drawCreepLayer } from './vis/creepLayer';
 import { vaporTear } from './vis/vaporTear';
@@ -327,6 +340,10 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
+import { drawMartialMark } from './vis/fieldMarks';
+import type { MagneticMark } from '../engine/magneticField';
+import { drawCompassMark, meridianOutline, shapeMeridian } from './vis/compassInk';
+import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import { fieldMendPhase, fieldMendAge, type SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -341,7 +358,7 @@ import { AOE_SHAPE } from '../engine/skills';
 import { riderSurface as trackRiderSurface, trackPose } from '../engine/tracks';
 import { UnderstoryLayer } from './vis/understory';
 import { CAMERA_CFG, cameraModeOf, couchConfineRect, couchFit, makeCameraLockRelease, placeCamera, resetCameraLockRelease, stepCameraLockRelease } from './camera';
-import { COUCH_CFG } from '../data/couch';
+import { COUCH_CFG, couchBerthFor, couchCameraSpec, couchPlayerInfo, type CouchBerth, type SeatProfileId } from '../data/couch';
 import { drawVoidFrame, voidBaseOf } from './vis/voidFrame';
 import { activePieces } from '../world/shape';
 import { traversalPose, traversalVeil } from '../engine/traversal';
@@ -553,9 +570,10 @@ export class Renderer {
    *  soft-lock, fed by main each frame in the guest's class tint — two
    *  cursors on one screen need two identities. Empty outside couch play. */
   couchAims: { x: number; y: number; lockId: number | null; color: string }[] = [];
-  /** Couch guest seats whose CONTROLLER is currently lost (main.ts identity
-   *  sweep publishes per frame) — their flank HUD says so. Empty solo. */
+  /** Local seats (including P1 when locked to a pad) whose controller is currently lost. */
   couchPadLost: string[] = [];
+  /** P1's active device mode ('auto' solo, 'kbm' or 'pad' in co-op) so P1's bar labels stay honest. */
+  p1DeviceMode: 'auto' | 'kbm' | 'pad' = 'auto';
   /** World→screen scale. >1 zooms in; the bigger zones keep it from cramping.
    *  BASE is the classic constant; the COUCH FRAME (data/couch.ts) widens the
    *  live value by couchStretch — smoothed toward couchFit each frame, hard-
@@ -644,13 +662,58 @@ export class Renderer {
     // mid-fight on the first pall.
     const idle: (f: () => void) => unknown =
       typeof requestIdleCallback !== 'undefined' ? requestIdleCallback : (f) => setTimeout(f, 400);
-    idle(() => { try { canvasCapsReport(); } catch { /* probe failure = default verdicts */ } });
+    idle(() => {
+      try { canvasCapsReport(); } catch { /* probe failure = default verdicts */ }
+      try { this.castBarContrast.prewarm(); } catch { /* ignore */ }
+    });
     // THE LITE TIER's per-kind composite bakes (drawLite) join the cache
     // steward: tiny (a handful of kinds), dropped at every zone boundary.
     registerVisCache({
       id: 'lite',
       count: () => this.liteSprites.size,
-      onZoneSwap: () => this.liteSprites.clear(),
+      bytes: () => {
+        let b = 0;
+        for (const s of this.liteSprites.values()) b += s.img.width * s.img.height * 4;
+        return b;
+      },
+      onZoneSwap: () => {
+        for (const s of this.liteSprites.values()) releaseCanvas(s.img);
+        this.liteSprites.clear();
+      },
+    });
+    registerVisCache({
+      id: 'groundChunks',
+      count: () => this.ground.count(),
+      bytes: () => this.ground.bytes(),
+      onRunSwap: () => this.ground.clearAll(true),
+    });
+    registerVisCache({
+      id: 'canopySlices',
+      count: () => this.canopySlices.count(),
+      bytes: () => this.canopySlices.bytes(),
+      onRegionSwap: () => this.canopySlices.pruneStale(),
+      onZoneSwap: () => this.canopySlices.clear(false),
+      onRunSwap: () => this.canopySlices.clear(true),
+    });
+    registerVisCache({
+      id: 'snowChunks',
+      count: () => this.snowChunks.size,
+      bytes: () => this.snowChunks.size * VIS_CFG.ground.chunk ** 2 * 4,
+      onZoneSwap: () => {
+        for (const e of this.snowChunks.values()) releaseTileCanvas(e.img);
+        this.snowChunks.clear();
+      },
+      onRunSwap: () => {
+        for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+        this.snowChunks.clear();
+      },
+    });
+    registerVisCache({
+      id: 'tierVeilChunks',
+      count: () => this.tierVeilChunks?.size ?? 0,
+      bytes: () => (this.tierVeilChunks?.size ?? 0) * 448 * 448 * 4 + (this.tierVeilLamp ? 460 * 460 * 4 : 0),
+      onZoneSwap: () => this.clearTierVeilChunks(false),
+      onRunSwap: () => this.clearTierVeilChunks(true),
     });
     // THE SPEECH FABRIC's utterance clocks: a handful of live talkers at
     // most; dropped whole at every zone boundary (speakers are zone-local).
@@ -718,14 +781,14 @@ export class Renderer {
 
   /** Bar-slot labels, derived from the live binds: the pad map (RT/LT/Ⓐ…)
    *  while the controller is active, else the keybinds (slots 0/1 fixed to
-   *  mouse). Falls back to the defaults if no settings are wired in.
-   *  `forcePad` — a couch guest IS a pad; its bar always reads pad glyphs. */
-  private slotKeys(forcePad = false): string[] {
+   *  mouse). Falls back to the defaults if no settings are wired in. */
+  private slotKeys(mode: 'auto' | 'kbm' | 'pad' = 'auto', profileKey?: SeatProfileId): string[] {
     const s = this.getSettings?.();
     if (!s) return SLOT_KEYS;
-    if (forcePad || this.getPadActive?.()) {
-      const pb = s.padBinds;
-      const stamp = `${pb.skillSlot0}|${pb.skillSlot1}|${pb.skillSlot2}|${pb.skillSlot3}|${pb.skillSlot4}|${pb.skillSlot5}|${pb.skillSlot6}|${pb.skillSlot7}`;
+    const usePad = mode === 'pad' || (mode === 'auto' && !!this.getPadActive?.());
+    if (usePad) {
+      const pb = resolveSeatPadBinds(s, profileKey);
+      const stamp = `${profileKey ?? ''}|${pb.skillSlot0}|${pb.skillSlot1}|${pb.skillSlot2}|${pb.skillSlot3}|${pb.skillSlot4}|${pb.skillSlot5}|${pb.skillSlot6}|${pb.skillSlot7}`;
       if (this.slotKeysMemoPad?.stamp === stamp) return this.slotKeysMemoPad.keys;
       const keys = [pb.skillSlot0, pb.skillSlot1, pb.skillSlot2, pb.skillSlot3,
         pb.skillSlot4, pb.skillSlot5, pb.skillSlot6, pb.skillSlot7].map(padDisplay);
@@ -972,6 +1035,11 @@ export class Renderer {
     this.speechFocusLines.clear(); this.dialogueVisibleSpeaker = null;
   }
 
+  /** True once `world` has completed at least one render pass (guards occluded-panel render skipping). */
+  hasRenderedWorld(world: World): boolean {
+    return this.stewardWorld === world;
+  }
+
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
     // World-only and cinematic frames skip drawLabels, which normally drains
@@ -983,6 +1051,7 @@ export class Renderer {
     this.raisedMoments.length = 0;
     this.raisedBearers.length = 0;
     this.fieldOrders.length = 0;
+    if (!cooperative) beginFrameBakeBudget();
     this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
@@ -1082,7 +1151,8 @@ export class Renderer {
     if (couchOn && viewOk) {
       // The fit sees the EFFECTIVE base zoom (× pixelScale): buffer dims and
       // zoom scale together, so the stretch math is scale-invariant.
-      const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, COUCH_CFG.camera);
+      const camSpec = couchCameraSpec(couchEyes.length);
+      const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, camSpec);
       this.couchStretch += (fit.stretch - this.couchStretch)
         * Math.min(1, this.frameDt * COUCH_CFG.camera.zoomLerp);
       followFocus = fit.focus;
@@ -1125,7 +1195,7 @@ export class Renderer {
     this.cam.x = camAt.x;
     this.cam.y = camAt.y;
     world.couchConfine = couchOn && viewOk
-      ? couchConfineRect(camAt, vw, vh, COUCH_CFG.camera) : null;
+      ? couchConfineRect(camAt, vw, vh, couchCameraSpec(couchEyes.length)) : null;
     // THE FOURTH WALL's publish (engine/fourthwall.ts): the frame actually
     // drawn, handed back every rendered frame — drawn == tested for every
     // consumer that banks off the edge of vision (the couchConfine idiom,
@@ -1417,7 +1487,7 @@ export class Renderer {
           continue;
         }
         if (!f.projectileEnd && !f.lightning && !f.movement && !f.companionCue && !f.feedingCue) {
-          const basePad = Math.max((f.radius || 0) * 2.5, 96) + 24;
+          const basePad = Math.max((f.radius || 0) * Math.max(2.5, meridianReach(f.meridian)), 96) + 24;
           const padX = basePad + (f.meteor ? 160 : 0);
           const topPad = basePad + (f.bolt || f.meteor || f.fx ? 560 : 0);
           if (f.pos.x + padX < fx0 || f.pos.x - padX > fx1
@@ -1429,7 +1499,15 @@ export class Renderer {
         if (f.lightning?.discharge && f.lightning.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.movement && f.movement.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
-        if (f.fx && counterArt.has(f.fx)) this.fieldOrders.push(f);
+        if (f.fall && this.companionCuePointVisible(f.pos, f.fall.tier, world)) {
+          this.drawBodyFall(f.fall, f.pos, world.time);
+        }
+        if (f.meridian) {
+          ctx.save();
+          shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time,f.color,f.life / f.maxLife);
+          this.drawTerrainFlash(f, world);
+          ctx.restore();
+        } else if (f.fx && counterArt.has(f.fx)) this.fieldOrders.push(f);
         else if (f.fx && raisedWorldMoments.has(f.fx)) this.raisedMoments.push(f);
         else this.drawTerrainFlash(f, world);
       }
@@ -1446,15 +1524,28 @@ export class Renderer {
     if (!VIS_ABLATE.has('actors')) {
       this.drawPackLinks(world);
       drawWardLinks(ctx, world.actors, world.player, world.time);
-      for (const a of world.actors) if (!a.dead) {
-        const hasPlacements = a.payloadCues !== undefined
-          ? a.payloadCues.some(r => r.kind === 'carom' && !!r.points?.length)
-          : ((world.pendingAmbushes.length > 0 && world.pendingAmbushes.some(am => am.caster === a))
-            || a.skills.some(inst => {
-              if (!inst) return false;
-              const d = instanceDelivery(inst);
-              return d.type === 'projectile' && !!d.caroms;
-            }));
+      for (let ai = 0; ai < world.actors.length; ai++) {
+        const a = world.actors[ai];
+        if (a.dead) continue;
+        let hasPlacements = false;
+        if (a.payloadCues !== undefined) {
+          for (let ci = 0; ci < a.payloadCues.length; ci++) {
+            const r = a.payloadCues[ci];
+            if (r.kind === 'carom' && !!r.points?.length) { hasPlacements = true; break; }
+          }
+        } else {
+          if (world.pendingAmbushes.length > 0) {
+            for (let pi = 0; pi < world.pendingAmbushes.length; pi++) {
+              if (world.pendingAmbushes[pi].caster === a) { hasPlacements = true; break; }
+            }
+          }
+          if (!hasPlacements) {
+            for (let si = 0; si < a.skills.length; si++) {
+              const inst = a.skills[si];
+              if (inst && instHasCaroms(inst)) { hasPlacements = true; break; }
+            }
+          }
+        }
         if (hasPlacements) {
           drawPayloadPlacements(ctx, payloadCueRows(a, world), p => this.companionCuePointVisible(p, p.tier, world));
         }
@@ -1468,7 +1559,7 @@ export class Renderer {
       for (const a of world.actors) if (!a.dead && a.worm) this.drawWormTail(a, world.time, world);
       for (const a of world.actors) {
         if (a.dead) continue;
-        this.drawActor(a, world);
+        if (a.mirrorDepth === undefined && a.mirrorHeldBy === undefined) this.drawActor(a, world);
         if ((a.glass || a.bankSight) && a.mirrorHeldBy === undefined && this.companionCuePointVisible(a.pos, a.tier, world))
           this.drawGlassFixture(a, world);
       }
@@ -1515,10 +1606,32 @@ export class Renderer {
             dx: f.pos.x + (cue.dx ?? 0) - actor.pos.x, dy: f.pos.y + (cue.dy ?? 0) - actor.pos.y } }, true);
         }
       }
+      // Draw captives above their pane regardless of actor insertion order. Use the same
+      // pose on either side of release, including the frame that destroys the pane.
+      for (const body of world.actors) if (!body.dead && (body.mirrorDepth !== undefined || body.mirrorHeldBy !== undefined)) {
+        const depth = body.mirrorDepth ?? 1;
+        ctx.save();
+        ctx.translate(body.pos.x, body.pos.y);
+        ctx.scale(1 - .21 * depth, 1 - .16 * depth);
+        ctx.translate(-body.pos.x, -body.pos.y);
+        ctx.globalAlpha *= 1 - .22 * depth;
+        this.drawActor(body, world, true);
+        ctx.restore();
+        const pane = body.mirrorHeldBy === undefined ? undefined : world.actorById(body.mirrorHeldBy);
+        if (pane?.mirror?.prisoner === body.id && !pane.dead && this.companionCuePointVisible(pane.pos,pane.tier,world))
+          this.drawPrisonGlass(pane, world, depth);
+      }
+      this.drawInscriptionEvents(world.player,world);
+      for (const seat of world.seats) if (seat.couch && seat.actor!==world.player) this.drawInscriptionEvents(seat.actor,world);
+      for (const mark of world.magnetism.marks()) {
+        const p = mark.points[0];
+        if (!p || !this.companionCuePointVisible(p,mark.tier,world)) continue;
+        this.drawMagneticMark(mark,world);
+      }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
         if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
-        drawMartialMark(ctx, mark);
+        drawMartialMark(ctx,mark,world.time);
       }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
@@ -1613,7 +1726,10 @@ export class Renderer {
     // overlay (native pixels, the legibility contract) — the scaled mode's
     // stated trade is that text there rides above the washes.
     const crest = this.pixelScale < 1;
-    this.overlay.style.display = crest ? '' : 'none';
+    if (this.lastOverlayCrest !== crest) {
+      this.lastOverlayCrest = crest;
+      this.overlay.style.display = crest ? '' : 'none';
+    }
     if (crest) this.octx.clearRect(0, 0, this.overlay.width, this.overlay.height);
     const wordZ = crest ? z / this.pixelScale : z;
     // The word layer's css↔world mapping, stamped beside the transform it
@@ -1737,6 +1853,7 @@ export class Renderer {
       perfSlabsCommitRen(now - renT0);
     }
     } finally {
+      if (!cooperative) endFrameBakeBudget();
       this.inRenderPass = false;
     }
   }
@@ -1994,6 +2111,8 @@ export class Renderer {
     if (strip.length <= 1) return;
     const { ctx } = this;
     const w = this.uiW; // virtual — this pass runs inside the UI-scale sub-pass
+    // Clear top-left / top-right HUD clusters when 3–4 local players are active on screen.
+    const topLocalClear = world.couchSeats().length >= 2 ? 108 : 0;
     const pillW = 150, gap = 10, barW = 140, barH = 7;
     const total = strip.length * pillW + (strip.length - 1) * gap;
     let x = (w - total) / 2;
@@ -2005,10 +2124,10 @@ export class Renderer {
       ctx.font = 'bold 12px Verdana';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.strokeText(a.name, cx, 16);
+      ctx.strokeText(a.name, cx, 16 + topLocalClear);
       ctx.fillStyle = down ? '#6a6a6a' : a.color;
-      ctx.fillText(a.name, cx, 16);
-      const bx = cx - barW / 2, by = 21;
+      ctx.fillText(a.name, cx, 16 + topLocalClear);
+      const bx = cx - barW / 2, by = 21 + topLocalClear;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(bx, by, barW, barH);
       const frac = clamp(a.life / Math.max(1, a.maxLife()), 0, 1);
@@ -2279,7 +2398,14 @@ export class Renderer {
   /** THE dwell progress ring — every linger-to-act draw goes through here. The
    *  style (radius/width/color/alpha) is the transit KIND's data row
    *  (data/transit.ts); a missing color tints with the zone `accent`. */
-  private drawProgressRing(x: number, y: number, frac: number, kind: string, accent = '#e8e8e8'): void {
+  private drawProgressRing(
+    x: number,
+    y: number,
+    frac: number,
+    kind: string,
+    accent = '#e8e8e8',
+    pips?: ReadonlyArray<{ color: string; near: boolean }>,
+  ): void {
     if (frac <= 0.02) return;
     const s = transitRing(kind);
     const { ctx } = this;
@@ -2289,6 +2415,26 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(x, y, s.radius, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
     ctx.stroke();
+    if (pips && pips.length >= 2) {
+      const py = y - s.radius - 10;
+      const step = 11;
+      for (let i = 0; i < pips.length; i++) {
+        const pip = pips[i];
+        const px = x + (i - (pips.length - 1) / 2) * step;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        if (pip.near) {
+          ctx.fillStyle = pip.color;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(8, 8, 14, 0.85)';
+          ctx.fill();
+          ctx.strokeStyle = pip.color;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -2410,8 +2556,8 @@ export class Renderer {
         const label = s
           ? resolveBindTokens('{bind:pickup}', s, n.offeredPad || (this.getPadActive?.() ?? false))
           : 'F';
+        const cw = Math.max(16, this.measureHudText('bold 11px Verdana', label) + 10);
         ctx.font = 'bold 11px Verdana';
-        const cw = Math.max(16, ctx.measureText(label).width + 10);
         const cx = n.x, cy = n.y - n.r - 16;
         ctx.globalAlpha = 0.82 + 0.12 * Math.sin(t * 4);
         ctx.fillStyle = 'rgba(10,10,14,0.82)';
@@ -3005,6 +3151,9 @@ export class Renderer {
     // and wind streaks toward still air — a roof owns its sky in the FEEL,
     // not just the sim (openAir is exactly 1 anywhere but inside).
     const openAir = 1 - this.roomVeil.frac() * VIS_CFG.roomVeil.dampAtmosphere;
+    const localWind = world.mirroredSky === undefined
+      ? world.windAt(world.player.pos, world.player.tier) : world.mirroredSky?.wind ?? null;
+    const wind = this.windFlow.sample(world.appliedZoneId ?? world.zone.id, world.time, localWind);
     const f = this.smoothWeather(world);
     if (f) {
       const wi = f.intensity * openAir;
@@ -3032,7 +3181,7 @@ export class Renderer {
       }
       // The front's PARTICLES — rain streaks, ash, fog banks (vis/weatherFx.ts),
       // counter-riding the camera through the same sky view.
-      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, sky ?? undefined);
+      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, wind, sky ?? undefined);
     }
     // EVENT ZONE WASH (world/zoneWash.ts): ground HELD by something — a
     // haunting's pale cold — colours the whole air of the zone. Smoothed
@@ -3051,52 +3200,12 @@ export class Renderer {
     for (const fx of world.zone.theme.ambientFx ?? []) {
       drawAmbientFx(ctx, fx, w, h, world.time,
         this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
-        { x: this.cam.x - shakeX, y: this.cam.y - shakeY, w, h, zoom: this.zoom,
+        { x: this.cam.x - shakeX, y: this.cam.y - shakeY, w, h, zoom: this.zoom, wind,
           seed: world.zone.seed ?? 0, bounds: world.arena.boundless ? undefined : world.arenaHull,
           groundAt: (x, y) => (!world.walk || world.walk.isWalkable(x, y))
             && world.roofedStructureAt({ x, y }) === null });
     }
-    // WIND STREAMLINES: thin wisps riding the gale across the screen — the
-    // flow made faintly visible (direction + strength read at a glance).
-    // Confinement stills them with the rest of the sky (openAir above).
-    const rawGale = world.zoneWind();
-    const gale = rawGale && openAir < 1
-      ? { ...rawGale, strength: rawGale.strength * openAir } : rawGale;
-    if (gale && gale.strength > 0.08) {
-      const t = world.time;
-      const ang = Math.atan2(gale.ny, gale.nx);
-      const diag = Math.hypot(w, h);
-      // THE ANCHORED AIR: the camera's scroll projected onto the gale's
-      // (along, across) axes — the wisp lattice hangs in the WORLD, so a
-      // pan sweeps standing streamlines past the frame and running downwind
-      // you pace the air instead of dragging it with you.
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      const wox = this.cam.x * this.zoom, woy = this.cam.y * this.zoom;
-      const along = wox * ca + woy * sa, across = woy * ca - wox * sa;
-      const wwrap = (v: number, span: number): number => ((v % span) + span) % span;
-      ctx.save();
-      ctx.strokeStyle = '#e8f0f8';
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = 'round';
-      const n = Math.round(6 + gale.strength * 10);
-      const speed = 140 + gale.strength * 280;
-      for (let i = 0; i < n; i++) {
-        const s = wwrap(t * speed + i * 227 - along, diag + 220) - 110 - diag / 2;
-        const off = wwrap(i * 349 - across, Math.round(diag)) - diag / 2;
-        const cx = w / 2 + Math.cos(ang) * s - Math.sin(ang) * off;
-        const cy = h / 2 + Math.sin(ang) * s + Math.cos(ang) * off;
-        const wob = Math.sin(t * 2 + i * 1.7) * 6;
-        const L = 24 + gale.strength * 34;
-        ctx.globalAlpha = (0.07 + 0.12 * gale.strength) * (0.5 + 0.5 * Math.sin(t * 1.3 + i * 2.1));
-        ctx.beginPath();
-        ctx.moveTo(cx - Math.cos(ang) * L, cy - Math.sin(ang) * L + wob);
-        ctx.quadraticCurveTo(cx + wob * 0.4, cy + wob,
-          cx + Math.cos(ang) * L, cy + Math.sin(ang) * L - wob * 0.5);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
+    drawWindLines(ctx, wind, w, h, world.time, this.cam.x * this.zoom, this.cam.y * this.zoom, openAir);
     // ARENA WASH: a boss fight recolours the room per phase (intensity is capped at
     // the source so the climax stays readable — drama without blinding the player).
     if (world.arenaWash && world.arenaWash.intensity > 0) {
@@ -3264,8 +3373,12 @@ export class Renderer {
    *  frozenBaseline pins cover on forever. Cover moves slowly, so a bucket
    *  flip re-bakes a visible tile every few seconds at worst; steady state
    *  is a handful of drawImages. */
-  private snowChunks = new Map<string, { img: HTMLCanvasElement; cover: number }>();
+  private snowChunks = new Map<number, { img: HTMLCanvasElement; cover: number }>();
   private snowZoneRef: unknown = null;
+  private lastOverlayCrest: boolean | undefined;
+  private crownBakeBudget = { coldLeft: 0, samplesMinted: 0 };
+  private damageRowsOut: DamageTextPopup[] = [];
+  private damageRowsPool: DamageTextPopup[] = [];
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
@@ -3273,42 +3386,53 @@ export class Renderer {
     if (cover <= 0.02) return;
     if (this.snowZoneRef !== world.zone) {
       this.snowZoneRef = world.zone;
-      for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+      for (const e of this.snowChunks.values()) releaseTileCanvas(e.img);
       this.snowChunks.clear();
     }
     const { ctx } = this;
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
     const x0 = Math.floor(this.cam.x / C), x1 = Math.floor((this.cam.x + vw) / C);
     const y0 = Math.floor(this.cam.y / C), y1 = Math.floor((this.cam.y + vh) / C);
-    // HYSTERESIS + BUDGET: a tile re-bakes only once the live cover has moved
-    // a real step past what it baked (0.06 — wider than any accumulate/melt
-    // equilibrium dither), and only a few tiles per frame; the rest keep
-    // drawing their slightly-stale snow. Without both, a snow front whose
-    // accumulation fights the melt at a threshold FLAPPED every visible tile
-    // every frame — a constant whole-viewport canvas-realloc storm the perf
-    // harness caught as tundra's 54ms floor (and the GPU error log).
+    const maxSnowChunks = Math.max(
+      VIS_CFG.ground.maxChunks,
+      Math.max(1, x1 - x0 + 3) * Math.max(1, y1 - y0 + 3),
+    );
+    const lruThreshold = Math.floor(maxSnowChunks * 0.75);
     let rebakes = 0;
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        const key = `${cx},${cy}`;
-        let e = this.snowChunks.get(key);
-        if (!e || (Math.abs(e.cover - cover) > 0.06 && rebakes < 4)) {
-          if (e) { rebakes++; releaseCanvas(e.img); }
-          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover), cover };
-          this.snowChunks.set(key, e);
-          // Cap rides the floor-chunk cap: it must exceed the largest visible
-          // chunk count or walking evicts live tiles every frame — the
-          // realloc churn read as a hitch storm (and GPU pressure) at 1440p.
-          while (this.snowChunks.size > VIS_CFG.ground.maxChunks) {
+        const snowChunkKey = (cx + 16384) * 32768 + (cy + 16384);
+        let e = this.snowChunks.get(snowChunkKey);
+        const canBakeNow = rebakes < 4 && (rebakes === 0 || frameBakeBudgetLeft());
+        if (!e || (Math.abs(e.cover - cover) > 0.06 && canBakeNow)) {
+          if (!e && !canBakeNow) {
+            const prevA = ctx.globalAlpha;
+            ctx.globalAlpha = prevA * Math.min(1, cover * SNOW_CFG.washAlpha * 0.65);
+            ctx.fillStyle = '#eaf2f7';
+            ctx.fillRect(cx * C, cy * C, C, C);
+            ctx.globalAlpha = prevA;
+            continue;
+          }
+          rebakes++;
+          const bt0 = performance.now();
+          if (e) {
+            this.bakeSnowChunk(cx * C, cy * C, C, cover, e.img);
+            e.cover = cover;
+          } else {
+            e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover), cover };
+            this.snowChunks.set(snowChunkKey, e);
+          }
+          noteFrameBakeMs(performance.now() - bt0);
+          while (this.snowChunks.size > maxSnowChunks) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
             const old = this.snowChunks.get(oldest);
-            if (old) releaseCanvas(old.img);
+            if (old) releaseTileCanvas(old.img);
             this.snowChunks.delete(oldest);
           }
-        } else {
-          this.snowChunks.delete(key); // LRU touch
-          this.snowChunks.set(key, e);
+        } else if (this.snowChunks.size > lruThreshold) {
+          this.snowChunks.delete(snowChunkKey); // lazy LRU touch near cap
+          this.snowChunks.set(snowChunkKey, e);
         }
         ctx.drawImage(e.img, cx * C, cy * C);
       }
@@ -3318,12 +3442,17 @@ export class Renderer {
   /** One snow-wash tile: the per-cell noise loop the old per-frame path ran,
    *  run ONCE per (tile, cover bucket). Cells snap to the GLOBAL wash grid
    *  (not the tile origin) so a cell straddling a tile seam paints the same
-   *  noise on both sides — no seam lines. */
-  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number): HTMLCanvasElement {
+   *  noise on both sides — no seam lines. Reuses `reuse` canvas in place without
+   *  resetting `.width` so cover step transitions never reallocate VRAM! */
+  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, reuse?: HTMLCanvasElement): HTMLCanvasElement {
     VIS_TELEMETRY.snowBakes++;
-    const c = document.createElement('canvas');
-    c.width = C; c.height = C;
+    const c = reuse ?? acquireTileCanvas(C);
+    if (c.width !== C || c.height !== C) { c.width = C; c.height = C; }
     const g = c.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    if (reuse) g.clearRect(0, 0, C, C);
     const cell = SNOW_CFG.washCell;
     g.fillStyle = '#eaf2f7';
     const gx0 = Math.floor(ox / cell) * cell, gy0 = Math.floor(oy / cell) * cell;
@@ -3734,6 +3863,7 @@ export class Renderer {
   }
   /** The dynamic darkness/emissive compositor (vis/lights.ts). */
   private lightLayer = new LightLayer();
+  private readonly windFlow = new WindFlow();
   /** Crossfaded DISPLAYED weather (the raw sample can pop on zone hops and
    *  kind flips; each kind ramps at its own WEATHER_FX.fadeIn). `geo` is THE
    *  ANCHORED SKY: the displayed front's projected world footprint
@@ -3751,7 +3881,7 @@ export class Renderer {
     // skyFront (not the raw node sample): a SHELTERED zone shows no rain,
     // grit or storm-wash — step into the cellar and the sky's business
     // crossfades away at the kind's own ramp.
-    const target = world.skyFront();
+    const target = world.mirroredSky === undefined ? world.skyFront() : world.mirroredSky;
     const dt = this.frameDt;
     const rampOf = (k: WeatherKind | null): number =>
       Math.max(0.05, (k ? WEATHER_FX[k]?.fadeIn : undefined) ?? VIS_CFG.weather.fadeSec);
@@ -3781,11 +3911,12 @@ export class Renderer {
     // holds (a handoff between two live fronts SWEEPS the field); HELD
     // during a drain (a lifted front empties where it stood); snapped on a
     // zone hop (new ground, new frame).
-    if (this.wx.zoneId !== world.zone.id) { this.wx.geo = null; this.wx.zoneId = world.zone.id; }
+    const zoneId = world.appliedZoneId ?? world.zone.id;
+    if (this.wx.zoneId !== zoneId) { this.wx.geo = null; this.wx.zoneId = zoneId; }
     if (target && target.kind === this.wx.kind) {
-      const g = skyGeoOf(target, world.zone, world.arena.w, world.arena.h);
+      const g = 'geo' in target ? target.geo : skyGeoOf(target, world.zone, world.arena.w, world.arena.h);
       const prev = this.wx.geo;
-      if (!prev) this.wx.geo = g;
+      if (!prev) this.wx.geo = { ...g };
       else {
         const k = 1 - Math.exp(-dt / Math.max(0.05, VIS_CFG.weather.anchor.easeSec));
         prev.x += (g.x - prev.x) * k;
@@ -3940,14 +4071,20 @@ export class Renderer {
     gate.minR = VIS_CFG.shadows.minRadiusPx / this.zoom;
     const labelSink = (this.doodadLabelSink ??= (key, probe, x, y, text, color, opts) =>
       this.queueLabelAt(key, probe, x, y, text, color, opts));
+    const viewRect = (this.doodadViewRect ??= { x: 0, y: 0, w: 0, h: 0 });
+    viewRect.x = this.cam.x;
+    viewRect.y = this.cam.y;
+    viewRect.w = this.canvas.width / Math.max(0.01, this.zoom);
+    viewRect.h = this.canvas.height / Math.max(0.01, this.zoom);
     const env = (this.doodadEnv ??= {
-      ctx, theme: world.zone.theme, time: world.time, world, shadowGate: gate, labelSink,
+      ctx, theme: world.zone.theme, time: world.time, world, shadowGate: gate, view: viewRect, labelSink,
     });
     env.ctx = ctx;
     env.theme = world.zone.theme;
     env.time = world.time;
     env.world = world;
     env.shadowGate = gate;
+    env.view = viewRect;
     env.labelSink = labelSink;
 
     const pool = (this.doodadGroupPool ??= []);
@@ -4205,30 +4342,33 @@ export class Renderer {
     }
   }
 
-  private drawTierVeil(world: World, vw: number, vh: number): void {
-    const tiers = world.zone.tiers;
-    if (!tiers || tiers.exposure !== 'covered') return;
-    if ((world.player?.tier ?? 0) !== 1) return;
-    const wf = world.walk;
-    if (!wf?.regionAt) return;
-    const ctx = this.ctx;
-    const cs = (wf as { cell?: number; cellSize?: number }).cell
-      ?? (wf as { cellSize?: number }).cellSize ?? 30;
-    const x0 = this.cam.x, y0 = this.cam.y;
+  private doodadViewRect?: { x: number; y: number; w: number; h: number };
+  private tierVeilZoneKey?: object;
+  private tierVeilChunks?: Map<string, { canvas: HTMLCanvasElement; v: number }>;
+  private tierVeilLamp?: HTMLCanvasElement;
+
+  private paintTierVeilRegion(
+    ctx: CanvasRenderingContext2D,
+    wf: NonNullable<World['walk']>,
+    cs: number,
+    x0: number,
+    y0: number,
+    rw: number,
+    rh: number,
+  ): void {
     ctx.fillStyle = 'rgba(6,8,6,0.82)';
-    ctx.fillRect(x0, y0, vw, vh);
-    const gx0 = Math.floor(x0 / cs), gy0 = Math.floor(y0 / cs);
-    const gx1 = Math.ceil((x0 + vw) / cs), gy1 = Math.ceil((y0 + vh) / cs);
-    // ONE COHERENT TUNNEL, not cell confetti (the sewerworks schema worn by
-    // the drains): duct floors lay flagstone-toned slabs (world-hashed jitter
-    // so the pattern is seam-stable), tunnel WALL FACES bake as coursed
-    // sewer-stone bands wherever the duct meets earth (drawn per boundary
-    // EDGE, so runs read as continuous masonry), crossings glow with the
-    // street-light falling down their stair.
+    ctx.fillRect(x0, y0, rw, rh);
+    const gx0 = Math.floor(x0 / cs) - 1, gy0 = Math.floor(y0 / cs) - 1;
+    const gx1 = Math.ceil((x0 + rw) / cs) + 1, gy1 = Math.ceil((y0 + rh) / cs) + 1;
+    const floorMemo = new Map<string, { rk: ReturnType<typeof regionKind>; link: boolean } | null>();
     const floorAt = (gx: number, gy: number): { rk: ReturnType<typeof regionKind>; link: boolean } | null => {
-      const rk = regionKind(wf.regionAt!(gx * cs + cs / 2, gy * cs + cs / 2));
-      if (!rk || (rk.tier !== 1 && !rk.tierLink)) return null;
-      return { rk, link: !!rk.tierLink };
+      const id = wf.regionAt!(gx * cs + cs / 2, gy * cs + cs / 2);
+      let hit = floorMemo.get(id);
+      if (hit !== undefined) return hit;
+      const rk = regionKind(id);
+      hit = (!rk || (rk.tier !== 1 && !rk.tierLink)) ? null : { rk, link: !!rk.tierLink };
+      floorMemo.set(id, hit);
+      return hit;
     };
     const jit = (gx: number, gy: number): number => {
       const n = Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453;
@@ -4239,19 +4379,16 @@ export class Renderer {
         const f = floorAt(gx, gy);
         if (!f) continue;
         const x = gx * cs, y = gy * cs;
-        // FLOOR: two flagstone tones off the world hash + a wet seam line.
         const h = jit(gx, gy);
         const base = f.rk!.tierVisual?.fill ?? '#1e2620';
         ctx.fillStyle = base;
         ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
         ctx.fillStyle = h > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.14)';
         ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2);
-        if (h > 0.82) { // the odd wet slick catching the dark
+        if (h > 0.82) {
           ctx.fillStyle = 'rgba(120,180,150,0.07)';
           ctx.fillRect(x + cs * 0.2, y + cs * 0.3, cs * 0.6, cs * 0.4);
         }
-        // WALL FACES: every edge against non-tunnel earth is coursed stone —
-        // a band + brick seams, drawn INTO the floor cell so runs join up.
         const wallBand = (dx: number, dy: number): void => {
           const t = Math.max(5, cs * 0.24);
           const wx = dx === 0 ? x : (dx > 0 ? x + cs - t : x);
@@ -4260,13 +4397,13 @@ export class Renderer {
           const wh = dy === 0 ? cs + 0.5 : t;
           ctx.fillStyle = '#26302a';
           ctx.fillRect(wx, wy, ww, wh);
-          ctx.fillStyle = 'rgba(0,0,0,0.4)'; // mortar seams — the coursed read
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
           if (dx === 0) {
-            for (let k = 0; k < 3; k++) ctx.fillRect(x + ((k + (gy % 2) * 0.5) / 3) * cs, wy, 1.4, wh);
+            for (let k = 0; k < 3; k++) ctx.fillRect(x + ((k + ((gy & 1) * 0.5)) / 3) * cs, wy, 1.4, wh);
           } else {
-            for (let k = 0; k < 3; k++) ctx.fillRect(wx, y + ((k + (gx % 2) * 0.5) / 3) * cs, ww, 1.4);
+            for (let k = 0; k < 3; k++) ctx.fillRect(wx, y + ((k + ((gx & 1) * 0.5)) / 3) * cs, ww, 1.4);
           }
-          ctx.fillStyle = '#54745c'; // the waterline highlight where wall meets floor
+          ctx.fillStyle = '#54745c';
           if (dy < 0) ctx.fillRect(x, wy + wh - 1.6, cs + 0.5, 1.6);
           else if (dy > 0) ctx.fillRect(x, wy, cs + 0.5, 1.6);
           else if (dx < 0) ctx.fillRect(wx + ww - 1.6, y, 1.6, cs + 0.5);
@@ -4277,7 +4414,6 @@ export class Renderer {
         if (!floorAt(gx - 1, gy)) wallBand(-1, 0);
         if (!floorAt(gx + 1, gy)) wallBand(1, 0);
         if (f.link) {
-          // The way out: street-light falls down the stair mouth.
           const g2 = ctx.createRadialGradient(x + cs / 2, y + cs / 2, 0, x + cs / 2, y + cs / 2, cs * 1.4);
           g2.addColorStop(0, 'rgba(210,228,238,0.22)');
           g2.addColorStop(1, 'rgba(210,228,238,0)');
@@ -4286,8 +4422,107 @@ export class Renderer {
         }
       }
     }
-    // The hero's own lamp: a soft pool so the near tunnel reads (the light
-    // layer sits under this veil — the pool is the veil's own mercy).
+  }
+
+  private clearTierVeilChunks(releaseLamp = false): void {
+    if (this.tierVeilChunks && this.tierVeilChunks.size > 0) {
+      for (const e of this.tierVeilChunks.values()) {
+        if (releaseLamp) releaseCanvas(e.canvas);
+        else releaseTileCanvas(e.canvas);
+      }
+      this.tierVeilChunks.clear();
+    }
+    if (releaseLamp && this.tierVeilLamp) {
+      releaseCanvas(this.tierVeilLamp);
+      this.tierVeilLamp = undefined;
+    }
+  }
+
+  private drawTierVeil(world: World, vw: number, vh: number): void {
+    const tiers = world.zone.tiers;
+    if (!tiers || tiers.exposure !== 'covered' || (world.player?.tier ?? 0) !== 1) {
+      this.clearTierVeilChunks(false);
+      return;
+    }
+    const wf = world.walk;
+    if (!wf?.regionAt) return;
+    const ctx = this.ctx;
+    const cs = (wf as { cell?: number; cellSize?: number }).cell
+      ?? (wf as { cellSize?: number }).cellSize ?? 30;
+    const x0 = this.cam.x, y0 = this.cam.y;
+    if (typeof document !== 'undefined') {
+      const zKey = world.zone as object;
+      const chunks = (this.tierVeilChunks ??= new Map());
+      if (this.tierVeilZoneKey !== zKey) {
+        this.tierVeilZoneKey = zKey;
+        this.clearTierVeilChunks(false);
+      }
+      const ver = (wf as { version?: number }).version ?? 0;
+      const C = 448;
+      const cx0 = Math.floor(x0 / C), cy0 = Math.floor(y0 / C);
+      const cx1 = Math.floor((x0 + vw) / C), cy1 = Math.floor((y0 + vh) / C);
+      const maxVeilChunks = Math.max(40, Math.max(1, cx1 - cx0 + 3) * Math.max(1, cy1 - cy0 + 3));
+      let bakes = 0;
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const key = `${cx},${cy}`;
+          let entry = chunks.get(key);
+          if (!entry || entry.v !== ver) {
+            if (bakes >= 3 && (!entry || !frameBakeBudgetLeft())) {
+              if (entry) {
+                ctx.drawImage(entry.canvas, cx * C, cy * C);
+              } else {
+                ctx.fillStyle = 'rgba(6,8,6,0.82)';
+                ctx.fillRect(cx * C, cy * C, C, C);
+              }
+              continue;
+            }
+            bakes++;
+            const bt0 = performance.now();
+            const cv = entry?.canvas ?? acquireTileCanvas(C);
+            if (cv.width !== C || cv.height !== C) { cv.width = C; cv.height = C; }
+            const cctx = cv.getContext('2d')!;
+            cctx.setTransform(1, 0, 0, 1, 0, 0);
+            cctx.clearRect(0, 0, C, C);
+            cctx.save();
+            cctx.translate(-cx * C, -cy * C);
+            this.paintTierVeilRegion(cctx, wf, cs, cx * C, cy * C, C, C);
+            cctx.restore();
+            noteFrameBakeMs(performance.now() - bt0);
+            entry = { canvas: cv, v: ver };
+            chunks.delete(key);
+            chunks.set(key, entry);
+            while (chunks.size > maxVeilChunks) {
+              const oldest = chunks.keys().next().value;
+              if (oldest === undefined) break;
+              const old = chunks.get(oldest);
+              if (old) releaseTileCanvas(old.canvas);
+              chunks.delete(oldest);
+            }
+          } else {
+            chunks.delete(key);
+            chunks.set(key, entry);
+          }
+          ctx.drawImage(entry.canvas, cx * C, cy * C);
+        }
+      }
+      if (!this.tierVeilLamp) {
+        const lc = document.createElement('canvas');
+        lc.width = 460;
+        lc.height = 460;
+        const lctx = lc.getContext('2d')!;
+        const lp = lctx.createRadialGradient(230, 230, 0, 230, 230, 220);
+        lp.addColorStop(0, 'rgba(232,220,180,0.14)');
+        lp.addColorStop(1, 'rgba(232,220,180,0)');
+        lctx.fillStyle = lp;
+        lctx.fillRect(0, 0, 460, 460);
+        this.tierVeilLamp = lc;
+      }
+      const pp = world.player!.pos;
+      ctx.drawImage(this.tierVeilLamp, pp.x - 230, pp.y - 230);
+      return;
+    }
+    this.paintTierVeilRegion(ctx, wf, cs, x0, y0, vw, vh);
     const pp = world.player!.pos;
     const lp = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, 220);
     lp.addColorStop(0, 'rgba(232,220,180,0.14)');
@@ -4325,17 +4560,19 @@ export class Renderer {
       }
     }
     const structs = world.structures;
-    for (let i = 0; i < structs.length; i++) {
-      const st = structs[i], roofs = st.roofs;
-      let under = false;
-      for (let j = 0; j < roofs.length; j++) {
-        const r = roofs[j];
-        if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+    if (structs.length > 0) {
+      for (let i = 0; i < structs.length; i++) {
+        const st = structs[i], roofs = st.roofs;
+        let under = false;
+        for (let j = 0; j < roofs.length; j++) {
+          const r = roofs[j];
+          if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
+        }
+        if (!under) continue;
+        const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
+        reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
+        if (reveal <= 0) return 0;
       }
-      if (!under) continue;
-      const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
-      reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
-      if (reveal <= 0) return 0;
     }
     // THE POSITIONAL VEILS (room veil + sight veil) gate text through THE
     // LEGIBILITY KNEE (VIS_CFG.labels.veilLegible/veilConceal), not a linear
@@ -4726,6 +4963,8 @@ export class Renderer {
     const hero = world.player;
     const dt = this.frameDt;
     const env: PaintEnv = { ctx: this.ctx, theme: world.zone.theme, time: world.time, world };
+    this.crownBakeBudget.coldLeft = VIS_CFG.canopy.maxColdCrownsPerFrame;
+    this.crownBakeBudget.samplesMinted = 0;
     this.frameOccluders.length = 0;
     const veils = world.veilIndex();
     const composite = VIS_CFG.canopy.composite && VIS_CFG.canopy.bakeCrowns
@@ -4786,7 +5025,7 @@ export class Renderer {
         // params must be the REGISTRY object (or the shared empty) — a fresh
         // `{}` per frame would mint a fresh bake key per frame and re-bake
         // every crown every frame (it did: 250ms forests).
-        blitCrown(this.ctx, world.zone.theme, o, name, cdef?.params ?? EMPTY_PARAMS, fade);
+        blitBudgetedCrown(this.ctx, world.zone.theme, o, name, cdef?.params ?? EMPTY_PARAMS, fade, this.crownBakeBudget);
       } else {
         const painter = CANOPY_PAINTERS[name] ?? CANOPY_PAINTERS.discCrown;
         painter(env, o, fade, cdef?.params ?? {});
@@ -4891,11 +5130,21 @@ export class Renderer {
     }
   }
 
+  private inWorldView(x: number, y: number, pad: number): boolean {
+    const z = this.zoom;
+    if (!this.canvas || !this.cam || z <= 0 || this.canvas.width <= 0 || this.canvas.height <= 0) return true;
+    const vw = this.canvas.width / z, vh = this.canvas.height / z;
+    return x + pad >= this.cam.x && x - pad <= this.cam.x + vw
+      && y + pad >= this.cam.y && y - pad <= this.cam.y + vh;
+  }
+
   /** Chests use the material grammar; chains, seam light and lid motion carry state. */
   private drawChests(world: World): void {
+    if (!world.chests.length) return;
     const aim=this.padAim??(this.hudMouse.x>=0?this.toWorld(this.hudMouse):null);
     const cue=chestReadout(world,aim);
     for (const c of world.chests) {
+      if (!this.inWorldView(c.pos.x, c.pos.y, 80)) continue;
       if (!this.companionCuePointVisible(c.pos, c.tier ?? world.spoilStoryAt(c.pos), world)) continue;
       const age = c.openedAt === undefined ? Infinity : world.time - c.openedAt;
       const u = Math.max(0, Math.min(1, age / VIS_CFG.chestLid.seconds));
@@ -4916,6 +5165,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const s of world.shrines) {
+      if (!this.inWorldView(s.pos.x, s.pos.y, 96)) continue;
       if (!this.companionCuePointVisible(s.pos, s.tier ?? world.spoilStoryAt(s.pos), world)) continue;
       const seed = ((s.pos.x * 13 + s.pos.y * 7) | 0) >>> 0;
       const ramp = SHRINE_STONE_RAMP;
@@ -4999,26 +5249,56 @@ export class Renderer {
     }
   }
 
+  private altarFieldCache?: Map<string, HTMLCanvasElement>;
+
   /** Altars: a dressed stone slab under the god's cloth runner and a burning
    *  sigil, warden stones marking the quarters of the standing field everyone
    *  inside answers to. */
   private drawAltars(world: World): void {
+    if (!world.altars.length) return;
     const { ctx } = this;
     const t = world.time;
+    const ramp = ALTAR_STONE_RAMP;
+    const wardenFill = shade(ramp.base, -0.1);
+    const footFill = shade(ramp.base, -0.14);
+    const wardenStroke = withAlpha(ramp.outline, 0.8);
     for (const al of world.altars) {
       const { color, radius, name } = al.def;
+      if (!this.inWorldView(al.pos.x, al.pos.y, radius + 64)) continue;
       const kind = votiveKind(al);
       const power = kind ? votiveWake(al,t) : 0;
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
-      const ramp = ALTAR_STONE_RAMP;
       const x = al.pos.x, y = al.pos.y;
-      // The field: a soft-edged wash, brightest at its rim.
-      const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
-      fg.addColorStop(0, withAlpha(color, 0.02));
-      fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
-      fg.addColorStop(1, withAlpha(color, 0));
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+      // The field: a soft-edged wash, brightest at its rim (cached per color).
+      if (typeof document !== 'undefined') {
+        const cache = (this.altarFieldCache ??= new Map());
+        let spr = cache.get(color);
+        if (!spr) {
+          spr = document.createElement('canvas');
+          spr.width = 128;
+          spr.height = 128;
+          const sctx = spr.getContext('2d')!;
+          const fg = sctx.createRadialGradient(64, 64, 64 * 0.4, 64, 64, 64);
+          fg.addColorStop(0, withAlpha(color, 0.025));
+          fg.addColorStop(0.85, withAlpha(color, 0.08));
+          fg.addColorStop(1, withAlpha(color, 0));
+          sctx.fillStyle = fg;
+          sctx.beginPath();
+          sctx.arc(64, 64, 64, 0, Math.PI * 2);
+          sctx.fill();
+          cache.set(color, spr);
+        }
+        ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2);
+        ctx.drawImage(spr, x - radius, y - radius, radius * 2, radius * 2);
+        ctx.globalAlpha = 1;
+      } else {
+        const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
+        fg.addColorStop(0, withAlpha(color, 0.02));
+        fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
+        fg.addColorStop(1, withAlpha(color, 0));
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.globalAlpha = kind ? .26 + .31*power : .4;
       ctx.strokeStyle = color;
       ctx.lineWidth = kind ? 1.4 + .55*power : 2;
@@ -5032,11 +5312,11 @@ export class Renderer {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.6 + (hash01(i, seed) - 0.5) * 0.3;
         const sx = x + Math.cos(a) * radius * 0.94, sy = y + Math.sin(a) * radius * 0.94;
-        ctx.fillStyle = shade(ramp.base, -0.1);
+        ctx.fillStyle = wardenFill;
         ctx.beginPath();
         ctx.ellipse(sx, sy, 4.5, 5.5, a, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = withAlpha(ramp.outline, 0.8);
+        ctx.strokeStyle = wardenStroke;
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = withAlpha(color, 0.5 + 0.3 * Math.sin(t * 2.4 + i));
@@ -5053,7 +5333,7 @@ export class Renderer {
       // The altar itself: foot course, slab, chisel light.
       drawShadow(ctx, x, y + 3, 15, 0.5);
       drawSlabCourse(ctx, x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
-        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, shade(ramp.base, -0.14));
+        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, footFill);
       drawSlabCourse(ctx, x - 12, y - 11, 24, 14, 2.6, ramp.base);
       // The runner: the god's color laid across the stone.
       ctx.fillStyle = withAlpha(shade(color, -0.25), 0.9);
@@ -5181,6 +5461,7 @@ export class Renderer {
     // read); no pointer, no pointer half.
     const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
     for (const e of world.exits) {
+      if (!this.inWorldView(e.pos.x, e.pos.y, e.radius * 2 + 260)) continue;
       const locked = world.isExitLocked(e);
       // A BOUNDARY-GATE exit answers in its enclave's color (the gate row's
       // accent), not the zone's — the crossing reads as somewhere ELSE from
@@ -5283,7 +5564,7 @@ export class Renderer {
     for (const ring of world.dwellRingsView(false)) {
       if (this.liminal.offer(world,ring)) continue;
       if(ring.kind==='corpse_reclaim'){this.memorialRings.push(ring);continue;}
-      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, world.zone.theme.accent);
+      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, world.zone.theme.accent, ring.pips);
     }
     // MAKE LANDFALL — direction follows the streamed shore. Keep its name on inspection.
     if (world.sailing || this.mooringCue.active) {
@@ -5409,7 +5690,7 @@ export class Renderer {
         const tier = rz.tier ?? rz.caster.tier ?? 0;
         if (!rz.hitAll && !this.companionCuePointVisible(rz.pos, tier, world)) continue;
         if (canCull) {
-          const ext = rz.radius * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = rz.radius * meridianReach(rz.meridian) * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = rz.pos.x - ext, maxX = rz.pos.x + ext;
           let minY = rz.pos.y - ext - rz.radius * 0.7, maxY = rz.pos.y + ext;
           if (rz.seg) {
@@ -5434,6 +5715,7 @@ export class Renderer {
         scratch.radius = rz.radius;
         scratch.color = rz.color;
         scratch.foliarElement = rz.foliarElement;
+        scratch.meridian = rz.meridian;
         scratch.shape = rz.shape;
         scratch.facing = rz.facing;
         scratch.delay = rz.delay;
@@ -5460,7 +5742,7 @@ export class Renderer {
       if (remote) {
         if (!z.hitAll && !this.companionCuePointVisible(z.pos, z.tier, world)) continue;
         if (canCull) {
-          const ext = z.radius * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = z.radius * meridianReach(z.meridian) * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = z.pos.x - ext, maxX = z.pos.x + ext;
           let minY = z.pos.y - ext - z.radius * 0.7, maxY = z.pos.y + ext;
           if (z.seg) {
@@ -5532,6 +5814,10 @@ export class Renderer {
         ctx.globalAlpha = 1;
         drawSkillField(ctx, z, world.time);
         continue;
+      }
+      if (z.meridian) {
+        ctx.save();
+        shapeMeridian(ctx,z.pos,z.radius,z.meridian,world.time,z.color);
       }
       ctx.beginPath();
       this.traceAoe(z.pos.x, z.pos.y, z.radius, z.shape, z.facing, z.arcRad);
@@ -5647,21 +5933,6 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       }
-      // ARMED PULSE (GroundDelivery.pulse): dormant ground CHARGES — a
-      // warning ring at the pulse's TRUE reach (radius × radiusMult, the
-      // honest-telegraph rule) stands faint the whole dormancy and
-      // brightens through the last 0.45s before the beat, in the lighter
-      // shade of the skill's own color (the armed-fissure grammar, disc
-      // edition — never a palette hijack).
-      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
-        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
-        ctx.beginPath();
-        this.traceAoe(z.pos.x, z.pos.y, z.radius * z.pulse.radiusMult, z.shape, z.facing, z.arcRad);
-        ctx.strokeStyle = shade(z.color, 0.45);
-        ctx.globalAlpha = 0.14 + 0.55 * g;
-        ctx.lineWidth = 1.5 + 2.5 * g;
-        ctx.stroke();
-      }
       ctx.globalAlpha = 1;
       if (!z.exploded && z.forecastFx && !z.onGround && !z.edgeFrac) {
         const maxLife = Math.max(.001, z.delay0 ?? z.telegraph);
@@ -5682,6 +5953,23 @@ export class Renderer {
         }
         ctx.restore();
       } else drawSkillField(ctx, z, world.time);
+      if (z.meridian) ctx.restore();
+      // Trace the next beat at its own radius, outside the opening slam's ink mask.
+      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
+        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
+        const radius = z.radius * z.pulse.radiusMult;
+        ctx.save();
+        ctx.strokeStyle = shade(z.color, 0.45);
+        ctx.globalAlpha = 0.14 + 0.55 * g;
+        ctx.lineWidth = 1.5 + 2.5 * g;
+        if (z.meridian) ctx.stroke(meridianOutline(z.meridian, world.time, z.pos, radius));
+        else {
+          ctx.beginPath();
+          this.traceAoe(z.pos.x, z.pos.y, radius, z.shape, z.facing, z.arcRad);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -5753,13 +6041,14 @@ export class Renderer {
     const heroes = world.couchHeroes();
     const bc = VIS_CFG.deathBurst;
     for (const b of world.deathBurstsView()) {
-      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // Refuse non-finite work (same contract as drawFlash): the gradient
       // calls below are the ONE canvas surface that THROWS on a bad number
       // (arcs merely no-op), and a single poisoned burst — baked from a dying
       // actor, or snapshot-fed on a co-op client — must skip, not take the
       // whole frame loop down with it.
       if (!Number.isFinite(b.pos.x + b.pos.y + b.radius + b.t + b.coalesce)) continue;
+      if (!this.inWorldView(b.pos.x, b.pos.y, b.radius + 64)) continue;
+      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // The whole burst is drawn in ONE element colour (b.color = DAMAGE_COLOR[type]) so the
       // hue alone tells the player the damage type — and what resistance/armour to dress.
       // Kept deliberately sparse: a danger ring + a core, not a particle storm, so the read
@@ -5844,6 +6133,22 @@ export class Renderer {
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.fx === 'horseshoeCaltrop') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.globalAlpha *= Math.min(1, t * 6);
+      ctx.beginPath(); ctx.moveTo(-6, 3); ctx.lineTo(-1, 0); ctx.lineTo(-2, -6);
+      ctx.lineTo(1, -1); ctx.lineTo(6, 2); ctx.lineTo(1, 2); ctx.lineTo(-2, 5); ctx.closePath();
+      ctx.fillStyle = '#413c37'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = f.color; ctx.stroke();
+      ctx.restore(); return;
+    }
+    if (f.fx === 'courserHoof' || f.fx === 'howdahTread') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.strokeStyle = f.color; ctx.globalAlpha *= t * 0.68; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (f.fx === 'courserHoof') ctx.ellipse(0, 0, f.radius, f.radius * 0.72, 0, -2.2, 2.2);
+      else for (const x of [-2, 1.5]) { ctx.moveTo(x, -f.radius); ctx.lineTo(x + 1, f.radius); }
+      ctx.stroke(); ctx.restore(); return;
+    }
     if (f.taper) {
       ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
       ctx.globalAlpha *= t; ctx.fillStyle = f.color;
@@ -6038,7 +6343,11 @@ export class Renderer {
     if (!this.anatomyCueVisible(a, world)) return;
     const w = a.worm!;
     if (!w.segments.length) return;
-    const half = spriteHalf(a.radius);
+    const def = a.defId ? MONSTERS[a.defId] : undefined;
+    const design = def && def.look === a.look ? fieldDesign(def.id) : undefined;
+    const segmented = design?.section && def ? design : undefined;
+    const bodyR = segmented && def ? a.radius * segmented.radius / def.radius : a.radius;
+    const half = spriteHalf(bodyR);
     const z = this.zoom;
     const canCull = z > 0 && this.canvas.width > 0 && this.canvas.height > 0;
     let minX = -Infinity, maxX = Infinity, minY = -Infinity, maxY = Infinity;
@@ -6060,7 +6369,7 @@ export class Renderer {
     const anatomyState = (w.hittable && w.wounds && w.wounds.cue !== false) || a.anatomyCues !== undefined
       ? anatomyCueState(a) : EMPTY_ANATOMY_CUE;
     const solid = !!w.hittable;
-    const baseLook: BodyLook = { shape: 'circle', radius: a.radius, color: a.color, material: a.material };
+    const baseLook: BodyLook = { shape: 'circle', radius: bodyR, color: a.color, material: a.material };
     // A drift-bound root drifts its whole spine — the head (drawActor) and
     // the tail segments read one color, one sky.
     const rootLook = lookOf(a.look);
@@ -6072,7 +6381,9 @@ export class Renderer {
       const r = segR(a, i);
       const k = r / a.radius;
       const lookId = segLook(w, i);
-      const look: BodyLook = lookId ? { ...baseLook, look: lookId } : baseLook;
+      const look: BodyLook = segmented && def ? {
+        ...baseLook, field: { id: def.id, pose: framePose(timeSec, a.id), segment: i, count: w.segments.length },
+      } : lookId ? { ...baseLook, look: lookId } : baseLook;
       // Feedback: the STRUCK segment flashes (damage-funnel stamped); a
       // fabric-less worm keeps the legacy whole-spine flash off the head.
       const flashing = (w.flash?.[i] ?? 0) > 0 || (!solid && a.hitFlash > 0);
@@ -6081,7 +6392,7 @@ export class Renderer {
       ctx.globalAlpha = solid
         ? (w.wounded?.[i] ? SEG_CFG.woundAlpha : 1)
         : 0.55 + 0.35 * (1 - (i + 1) / (w.segments.length + 1));
-      if (lookId) {
+      if (lookId || segmented) {
         // Plates FACE along the spine: each segment wears the direction to
         // its ahead-neighbor, the way the head wears its facing.
         const ahead = i === 0 ? a.pos : w.segments[i - 1];
@@ -6129,8 +6440,13 @@ export class Renderer {
       shape: def.shape, radius: def.radius, color: def.color,
       material: def.material, look: def.look,
     };
+    const plate = fieldDesign(defId);
+    if (plate) {
+      look.field = { id: defId, pose: 0 };
+      look.radius = plate.radius;
+    }
     const body = bodySprite(look);
-    const half = spriteHalf(def.radius);
+    const half = spriteHalf(look.radius, look.field);
     const cv = document.createElement('canvas');
     cv.width = half * 2;
     cv.height = half * 2 + 4;
@@ -6267,121 +6583,93 @@ export class Renderer {
   private actorAdornLook?: BodyLook;
   private actorBodyCuesBuf?: StatusBodyCue[];
 
-  private drawGlassFixture(a: Actor, world: World): void {
-    const ctx = this.ctx, g = a.glass;
+  /** Event positions are already resolved by the host. An unlocated pulse
+   * stays on the caster's flank, clear of the aiming point and health bar. */
+  private drawMagneticMark(mark: MagneticMark, world: World): void {
+    const ctx=this.ctx, p=mark.points[0];
     ctx.save();
-    if (a.bankSight) {
-      const {hit, exit} = a.bankSight;
-      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1; ctx.setLineDash([4, 5]);
-      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(hit.x, hit.y); ctx.lineTo(exit.x, exit.y); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = '#e7ffff'; ctx.fillRect(hit.x - 2, hit.y - 2, 4, 4);
+    ctx.strokeStyle = ctx.fillStyle = mark.color;
+    ctx.beginPath();
+    if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
+      const radius = mark.size!;
+      shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha = .55;
+      ctx.beginPath();
+      this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
+      ctx.stroke();
+      ctx.globalAlpha = .13; ctx.fill();
+      ctx.globalAlpha = 1;
+      drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
+        facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+        exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+      ctx.restore();
+      return;
     }
-    if (g?.partner) {
-      const rearming = (g.sightReadyAt ?? 0) > world.time;
-      ctx.strokeStyle = rearming ? '#687187' : '#a7cce8'; ctx.lineWidth = 1; ctx.setLineDash(rearming ? [1,8] : [3,5]);
-      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(g.partner.x, g.partner.y); ctx.stroke(); ctx.setLineDash([]);
+    if (mark.kind === 'writSeal' || mark.kind === 'writTally' || mark.kind === 'writInk') {
+      drawWritSeal(ctx, mark, world.time);
+      ctx.restore();
+      return;
     }
-    if (g?.marked !== undefined && !a.mirror?.focus) {
-      const target = world.glassSightTarget(a);
-      if (target && this.companionCuePointVisible(target.pos, target.tier, world)) {
-        drawFocusAxis(ctx, a.pos, target.pos, a.radius, 0);
-      }
-    }
-    if (g?.ember && g.ember.until > world.time) {
-      const e = g.ember, r = GLASS.emberCatch;
-      const remaining = clamp((e.until - world.time) / GLASS.emberLife, 0, 1);
-      ctx.save(); ctx.translate(e.pos.x, e.pos.y); ctx.rotate(e.angle);
-      ctx.strokeStyle = '#f09438'; ctx.fillStyle = '#ffde82';
-      ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*remaining); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -2); ctx.lineTo(r, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.restore();
-    }
-    if (g?.face !== undefined) {
-      const { center, span } = glassFace(a.pos, a.radius, g.face);
-      const dull = world.time < (g.dullUntil ?? 0);
-      ctx.translate(center.x, center.y); ctx.rotate(g.face);
-      ctx.strokeStyle = dull ? '#545e65' : '#d5ffff'; ctx.lineWidth = dull ? 2 : 3;
-      ctx.beginPath(); ctx.moveTo(-2,-span); ctx.lineTo(0,-span * .8); ctx.lineTo(0,span * .8); ctx.lineTo(-2,span); ctx.stroke();
-      if (dull) {
-        const ready = 1 - clamp(((g.dullUntil ?? 0) - world.time) / GLASS.polishRecharge, 0, 1);
-        ctx.strokeStyle = '#a5bdc3'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(-2,-span*.8); ctx.lineTo(-2,span*(1.6*ready-.8)); ctx.stroke();
-      } else {
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0,-4); ctx.lineTo(4,0);
-        ctx.lineTo(0,4); ctx.lineTo(-2,0); ctx.closePath(); ctx.fill();
-      }
-    }
+    drawCompassMark(ctx,mark,world.time);
     ctx.restore();
   }
 
+  private drawInscriptionEvents(actor: Actor, world: World): void {
+    if (actor.dead || actor.downed) return;
+    const cfg=INSCRIPTION_MOTION_STYLE, ctx=this.ctx;
+    // Avoid a second hotbar/census lookup during ordinary movement.
+    if (!actor.supportPresentation) {
+      let live=false;
+      for (const skill of actor.skills) {
+        const pulses=skill?.state?.supportPulses;
+        if (pulses) for (const id in pulses) {
+          const age=world.time-pulses[id].at;
+          if (age>=0 && age<SUPPORT_PULSE_SECONDS && INSCRIPTION_COMBAT_CUES.has(id)) { live=true; break; }
+        }
+        if (live) break;
+      }
+      if (!live) return;
+    }
+    const shown:{x:number;y:number}[]=[];
+    for (const row of skillBarSupportMarks(world,actor)) for (const mark of row) {
+      const p=activeCombatCue(mark,world.time);
+      if (!p) continue;
+      const fixed=p.x!==undefined && p.y!==undefined && p.tier!==undefined;
+      const pt=fixed ? {x:p.x!,y:p.y!} : actor.pos;
+      if (!this.companionCuePointVisible(pt,p.tier??actor.tier,world)) continue;
+      const reach=actor.radius+cfg.offset;
+      let x=fixed?pt.x:pt.x+(shown.length%2===0?-reach:reach);
+      const y=fixed?pt.y-cfg.offset:pt.y+(shown.length>1?cfg.offset:-cfg.offset);
+      // Spread simultaneous pulses just enough to separate their silhouettes.
+      const space=cfg.size*2.35, origin=x;
+      for (let n=0;n<shown.length*2;n++) {
+        if (!shown.some(c=>Math.abs(c.x-x)<space-.01 && Math.abs(c.y-y)<space)) break;
+        x=origin+(n%2===0?-1:1)*Math.ceil((n+1)/2)*space;
+      }
+      ctx.save(); ctx.translate(x,y);
+      if (drawInscriptionMotion(ctx,mark,world.time,cfg.size,false)) shown.push({x,y});
+      ctx.restore();
+      if (shown.length>=cfg.maxWorldCues) return;
+    }
+  }
+
+  private drawGlassFixture(a: Actor, world: World): void {
+    drawFixture(this.ctx, a, world.time);
+  }
+
   private drawMirrorPane(a: Actor, world: World): void {
-    const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
+    const m = a.mirror!, ctx = this.ctx, d = m.depth;
     if (m.focus && m.fireAt !== undefined) {
       const target = world.glassSightTarget(a);
       const aim = target && this.companionCuePointVisible(target.pos, target.tier, world) ? target.pos : m.focus;
       drawFocusAxis(ctx, a.pos, aim, d, m.fireAt - world.time);
     }
-    ctx.save();
-    ctx.translate(a.pos.x, a.pos.y);
-    ctx.rotate(a.facing);
-    ctx.fillStyle = '#16202a';
-    ctx.strokeStyle = a.color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (m.kind === 'prism') {
-      ctx.moveTo(-d, -w); ctx.lineTo(d, 0); ctx.lineTo(-d, w); ctx.closePath();
-    } else if (m.kind === 'lens' || m.kind === 'witness') {
-      ctx.ellipse(0, 0, d, w, 0, 0, Math.PI * 2);
-    } else {
-      ctx.moveTo(-d, -w * .8); ctx.lineTo(-d * .55, -w); ctx.lineTo(d, -w);
-      ctx.lineTo(d, w * .8); ctx.lineTo(d * .55, w); ctx.lineTo(-d, w); ctx.closePath();
-    }
-    ctx.fill(); ctx.stroke(); ctx.clip();
-    ctx.globalAlpha *= .35;
-    ctx.fillStyle = a.color;
-    ctx.fillRect(-d, -w, d * .55, w * 2);
-    ctx.globalAlpha /= .35;
-    ctx.lineWidth = 1.3;
-    if (m.kind === 'prism') {
-      for (const [i, tint] of ['#ffb875', '#a9dce7', '#dcafff'].entries()) {
-        ctx.strokeStyle = tint; ctx.beginPath(); ctx.moveTo(-d, (i - 1) * w * .6); ctx.lineTo(d, 0); ctx.stroke();
-      }
-    } else if (m.kind === 'lens') {
-      for (const offset of [0, .5]) {
-        const t = (world.time * .7 + offset) % 1;
-        ctx.beginPath(); ctx.ellipse(0, 0, d * (.17 + .8*t), w * (.17 + .8*t), 0, 0, Math.PI*2); ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(d * .25, -w * .22); ctx.lineTo(d * .86, 0); ctx.lineTo(d * .25, w * .22); ctx.stroke();
-    } else if (m.kind === 'witness') {
-      ctx.beginPath(); ctx.ellipse(0, 0, d*.65, w*.3, 0, 0, Math.PI*2); ctx.stroke();
-      ctx.fillRect(d * .12, -3, 3, 6);
-    } else if (m.kind === 'focus') {
-      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / GLASS.focusDelay));
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(d * .7, side * w * (.9 - charge * .5));
-        ctx.lineTo(-d * .65, 0);
-        ctx.stroke();
-      }
-    } else {
-      ctx.beginPath(); ctx.moveTo(-d*.55, -w); ctx.lineTo(d*.65, w); ctx.stroke();
-    }
-    if (m.prisoner !== undefined) {
-      const occupant = world.actorById(m.prisoner);
-      if (occupant) {
-        ctx.save(); ctx.rotate(-a.facing); ctx.scale(-.82, .82); ctx.translate(-occupant.pos.x, -occupant.pos.y);
-        this.drawActor(occupant, world, true);
-        ctx.restore();
-        if (m.releaseAt !== undefined) {
-          const held = clamp((m.releaseAt - world.time) / GLASS.captureSeconds, 0, 1);
-          ctx.strokeStyle = '#28293a'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(-d*.65,-w*.66); ctx.lineTo(-d*.65,w*.66); ctx.stroke();
-          ctx.strokeStyle = '#ffe2a6'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.moveTo(-d*.65,w*.66); ctx.lineTo(-d*.65,w*(.66 - 1.32*held)); ctx.stroke();
-        }
-      }
-    }
-    ctx.restore();
+    drawPane(this.ctx, a, world.time);
+  }
+
+  private drawPrisonGlass(pane: Actor, world: World, depth: number): void {
+    drawPrison(this.ctx, pane, world.time, depth);
   }
 
   private drawActor(a: Actor, world: World, reflection = false): void {
@@ -6540,6 +6828,15 @@ export class Renderer {
     // A LIVE TRAVERSAL owns the traveler's pose: the geyser's rise swells the
     // body toward the camera over its pinned, thinning shadow; the fall
     // shrinks and spins it away into the hole (engine/traversal.ts eases).
+    if (a.bracedForStrike()) {
+      ctx.save(); ctx.strokeStyle = '#d8ba74'; ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        const heel = side * a.radius * .7;
+        ctx.beginPath(); ctx.moveTo(heel, a.radius * .45); ctx.lineTo(heel + side * 4, a.radius * .75);
+        ctx.lineTo(heel + side * 9, a.radius * .75); ctx.stroke();
+      }
+      ctx.restore();
+    }
     const tpose = a === world.player && world.traversal ? traversalPose(world.traversal) : null;
     // Grounding: the soft contact shadow under every body — drawn BEFORE the
     // leap swell so an airborne leaper's shadow stays put while the body rises.
@@ -6577,15 +6874,23 @@ export class Renderer {
     // TRUE FLIGHT reads at a glance: the body rides LIFTED and bobbing
     // above its grounded shadow (drawn at the true position before this).
     if (a.flying) {
-      ctx.translate(0, -(7 + Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2));
+      ctx.translate(0, -(7 + (this.quietHud?.matches ? 0 : Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2)));
     }
     // Airborne leapers swell along the arc.
+    const saddle = a.caparisonSteed ? a : a.mountId !== undefined ? world.riddenMountOf(a) : null;
+    if (saddle?.caparisonSteed && (saddle.caparisonSteed.phase === 'approaching' || saddle.caparisonSteed.speed > 5)) {
+      const heavy = saddle.defId === 'cinder_howdah';
+      const beat = Math.sin(world.time * (heavy ? 8 : 15) + saddle.id);
+      const weight = saddle.caparisonSteed.phase === 'approaching' ? 1 : Math.min(1, saddle.caparisonSteed.speed / 150);
+      ctx.translate(0, -(heavy ? 1.5 : 3.4) * weight * Math.max(0, beat));
+    }
     if (a.leap) {
       const t = 1 - a.leap.timer / a.leap.total;
       const s = 1 + 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
       // THE VENT-RIDE (LeapState.vent): the body RIDES THE COLUMN — lifted
       // screen-up along the arc (the traversal rise's lift, combat scale)
       // over its grounded shadow, so the flight reads as a launch, not a hop.
+      if (a.leap.vault) ctx.translate(0, -10 * Math.sin(Math.PI * t));
       if (a.leap.vent) ctx.translate(0, -VIS_CFG.ventRide.lift * Math.sin(Math.PI * Math.min(1, Math.max(0, t))));
       ctx.scale(s, s);
     }
@@ -6689,6 +6994,7 @@ export class Renderer {
       drawCosmeticOrbit(ctx, cosmeticPick(cosmeticLoadout, 'playerEffect')?.paint, a.radius, world.time);
     }
     const baseBodyLook = (this.actorBaseLook ??= { shape: a.shape, radius: a.radius, color: a.color });
+    baseBodyLook.field = undefined;
     baseBodyLook.shape = a.shape;
     baseBodyLook.radius = a.radius;
     baseBodyLook.color = a.color;
@@ -6708,21 +7014,53 @@ export class Renderer {
     const cosmeticAvatar = cosmeticLoadout && !a.owner ? cosmeticPick(cosmeticLoadout, 'avatar')?.paint : undefined;
     if (cosmeticAvatar?.motif) drawCosmeticMotif(ctx, cosmeticAvatar.motif, cosmeticAvatar.color ?? '#c4b2f2',
       a.radius + 8, -a.radius - 8, 5);
-    const half = spriteHalf(a.radius);
+    // Scale the drawing only. Actor geometry, sockets, segment paths, targeting
+    // and simulation radii are authoritative. A swapped model keeps its own art.
+    const playerModel = isSeatedActor && a.cosmeticKind !== 'wisp' ? classModelFor(look.look) : undefined;
+    const model = playerModel ?? (!isSeatedActor && a.defId ? MONSTERS[a.defId] : undefined);
+    const design = model && model.look === look.look ? fieldDesign(model.id) : undefined;
+    const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
+    const sourceLook = lookOf(look.look);
+    const gait = !design || playerModel ? sourceLook?.walk : undefined;
+    const motion = design && model && !playerModel
+      ? motionKind(model.id, design.family, a.flying || a.levitates || !!model.levitates) : 'default';
+    const profile = MOTION[motion];
+    const idlePhase = world.time * profile.rate + a.id * 1.53;
+    const animate = !this.quietHud?.matches && !a.downed;
+    const cycle = gait?.cycle ?? profile.cycle;
+    const walkPose = cycle && animate && !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
+    if (design && model) {
+      look.radius = a.radius * design.radius / model.radius;
+      // The painting already has legs and weapons. Phase the brush with
+      // actual travel, settling into Mu's idle cadence between steps.
+      const stride = walkPose && !actionPose
+        ? { phase: walkPose.travel * 2 * Math.PI / Math.max(.1, cycle), weight: walkPose.weight } : undefined;
+      look.field = {
+        id: model.id, pose: a.downed || motion === 'post' ? 0
+          : framePose(world.time, a.id, actionPose, stride, animate ? profile.idle * Math.sin(idlePhase) : 0),
+        mirror: (a.partLink?.def.dy ?? 0) < 0,
+      };
+    }
+    const half = spriteHalf(look.radius, look.field);
     // THE HIT FLASH (vis/hitFlash.ts): the landed blow's composed overlay,
     // resolved ONCE per body per frame — a silent body pays one field read.
     const flashA = hitFlashAlphaOf(a);
-    const lookDef = lookOf(look.look); // cosmetic model owns its live parts as well as its baked body
+    const lookDef = design ? undefined : sourceLook; // the new painting owns its own limbs, gear and animation
     // THE COLOR DRIFT (vis/colorDrift.ts): a look whose color is weather —
     // the base morphs through its registered palette on the world clock
     // (quantized, so the bake cache meets a bounded set) and every derived
     // tone follows. The per-body seed desyncs a herd within one shared sky.
-    if (lookDef?.drift) look.color = driftColor(lookDef.drift, look.color, world.time, a.id);
-    if (a.tone && lookDef?.toneTint) look.color = mixHex(look.color, toneTint(a.tone), clamp(lookDef.toneTint, 0, 1));
+    if (sourceLook?.drift) look.color = driftColor(sourceLook.drift, look.color, world.time, a.id);
+    if (a.tone && sourceLook?.toneTint) look.color = mixHex(look.color, toneTint(a.tone), clamp(sourceLook.toneTint, 0, 1));
     // TELL TINT rides the same pre-bake color swap (quantized upstream + 1/12
     // step guard so monster windup pulses reuse 13 cached bodySprite steps).
     if (tdress?.tint) look.color = mixHex(look.color, tdress.tint.color, Math.round(tdress.tint.f * 12) / 12);
-    const rot = bodyTracksFacing(a.shape,lookDef) ? a.facing : 0;
+    // Part-grammar portraits are whole-body poses: they ALWAYS track facing.
+    if (look.field && (look.color !== model?.color || tdress?.tint)) {
+      look.field.tint = look.color;
+      look.field.strength = tdress?.tint ? Math.round(tdress.tint.f * 12) / 12 : 0.36;
+    }
+    const rot = design || bodyTracksFacing(a.shape,lookDef) ? a.facing : 0;
     // SURFACE MIRROR (RegionKind.surfaceMirror — ice today): a faded, flipped
     // ghost of the body beneath it — the frozen sheet reflects its crossers.
     // (The mirror reflects the CALM base look even mid-flash — the overlay
@@ -6798,8 +7136,8 @@ export class Renderer {
     }
     // Idle breathing — a live transform over the static bake. Scenery
     // (barrels, spawners) holds still; living things never quite do.
-    if (!a.passive && !a.downed) {
-      const breathe = 1 + VIS_CFG.body.breatheAmp
+    if (!a.passive && animate && profile.breath) {
+      const breathe = 1 + VIS_CFG.body.breatheAmp * profile.breath
         * Math.sin(world.time * VIS_CFG.body.breatheRate + a.id * 1.31);
       ctx.scale(breathe, breathe);
     }
@@ -6828,7 +7166,6 @@ export class Renderer {
     }
     // Native traversal/emergence owns its pose; ordinary attacks move only
     // the painted body/adorn, leaving ground geometry and meters anchored.
-    const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
     let sepAction = false;
     if (lookDef) {
       let cached = this.lookActionMemo.get(lookDef);
@@ -6841,12 +7178,14 @@ export class Renderer {
     look.separateActionParts = sepAction;
     look.separateWalkParts = !!lookDef?.walk;
     if (lookDef?.walk) {
-      const walkPose = !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
       if (rot !== 0) ctx.rotate(rot);
       drawWalkParts(ctx, look, lookDef.walk, a.facing, walkPose);
       if (rot !== 0) ctx.rotate(-rot);
-      // Cast/strike posture owns the torso; mobile skills may still take steps.
-      if (!actionPose) applyWalkBodyPose(ctx, a.radius, lookDef.walk, walkPose);
+    }
+    // Cast/strike posture owns the torso; mobile skills may still take steps.
+    if (gait && !actionPose) applyWalkBodyPose(ctx, a.radius, gait, walkPose);
+    if (animate && !tpose && !epose && !a.leap && !a.passive && a.mountId === undefined && !a.caparisonSteed && motion !== 'default') {
+      applyCreatureMotion(ctx, motion, a.radius, idlePhase, a.flying, actionPose, walkPose);
     }
     applyBodyActionPose(ctx, actionPose, a.radius);
     const ownCastPreparation = a.casting && (a === world.localSeat.actor || (isSeatedActor && world.seats.some(s => s.couch && s.actor === a)))
@@ -6856,6 +7195,12 @@ export class Renderer {
     if (ownCastPreparation) drawCastPreparation(ctx, ownCastPreparation, castPreparationColor, 'behind');
     if (rot !== 0) ctx.rotate(rot);
     if(!reflection)this.drawCombatBodyEdge(a.pos,look);
+    if (motion === 'post' && animate && a.hitFlash > 0) {
+      const pivot = look.radius * .29;
+      ctx.translate(-pivot, 0);
+      ctx.rotate(postRecoil(a.hitFlash, a.material === 'stone'));
+      ctx.translate(pivot, 0);
+    }
     ctx.drawImage(bodySprite(look), -half, -half);
     const raised = wornArrival?.fx && raisedWorldMoments.has(wornArrival.fx);
     if ((a.questBinding || a.writToken || a.quarryCut || a.boneGrafts?.length || raised) && !reflection && !a.dead && this.anatomyCueVisible(a, world)) this.raisedBearers.push(a);
@@ -6924,7 +7269,7 @@ export class Renderer {
       ? cosmeticPick(cosmeticLoadout, a.cosmeticKind === 'wisp' ? 'wispSkin' : a.isMinion() ? 'summonSkin' : 'playerSkin')?.paint.adorn
       : undefined;
     let adornImg: HTMLCanvasElement | null = null;
-    if (cosmeticAdorn || (!lookDef && look.adorn && look.adorn !== 'tentacles')) {
+    if (cosmeticAdorn || (!design && !lookDef && look.adorn && look.adorn !== 'tentacles')) {
       if (cosmeticAdorn) {
         const adornLook = (this.actorAdornLook ??= { shape: look.shape, radius: look.radius, color: look.color });
         adornLook.shape = look.shape;
@@ -7153,9 +7498,12 @@ export class Renderer {
       }
     }
     if (!hudBuffBearer && !a.dead && !a.downed && (a.buffPresentation?.length || a.buffs.size || a.charges.size || a.statuses.length || a.passiveBuffGrants?.gates.length)) {
-      ctx.save(); ctx.globalAlpha = baseAlpha;
-      drawBuffMantle(ctx, buffMantleRows(a), a.radius, a.facing, world.time + a.id * .731);
-      ctx.restore();
+      const mantleRows = buffMantleRows(a);
+      if (mantleRows.length > 0) {
+        ctx.save(); ctx.globalAlpha = baseAlpha;
+        drawBuffMantle(ctx, mantleRows, a.radius, a.facing, world.time + a.id * .731);
+        ctx.restore();
+      }
     }
     const hasAnatomy = a.anatomyCues !== undefined
       ? (a.anatomyCues.weakpoints.length > 0 || a.anatomyCues.parts.length > 0 || a.anatomyCues.segments.length > 0 || !!a.anatomyCues.part)
@@ -7333,7 +7681,7 @@ export class Renderer {
 
     // Ears/horns/spikes/wings bake into the adorn sprite above. TENTACLES
     // stay live — the eldritch writhe is per-frame motion no bake can hold.
-    if (a.adorn === 'tentacles') {
+    if (!design && a.adorn === 'tentacles') {
       const t = world.time;
       ctx.strokeStyle = a.color;
       ctx.lineWidth = 2;
@@ -7452,16 +7800,17 @@ export class Renderer {
     }
     // Cultivars keep the same clock width as their bodies grow.
     const isCultivar = a.construct?.cultivarStage !== undefined;
-    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && getReveal() > .05) {
+    const localRide = a.caparisonSteed?.phase === 'ridden' && a.owner === world.player;
+    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && (localRide || getReveal() > .05)) {
       const bw = isCultivar ? 30 : a.radius * 2.2;
       const fill = bw * clamp(a.remainingLifespan(world.time) / a.lifespanTotal, 0, 1);
       if (useMeterLayout) {
         this.combatMeters.add(a, { x: x - bw / 2, y: meterY - a.radius - 5.5, w: bw, h: 2.5 }, () => {
-          ctx.fillStyle = '#b8a0e0';
+          ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
           ctx.fillRect(x - bw / 2, meterY - a.radius - 5.5, fill, 2.5);
         });
       } else {
-        ctx.fillStyle = '#b8a0e0';
+        ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
         ctx.fillRect(x - bw / 2, meterY - a.radius - 5.5, fill, 2.5);
       }
     }
@@ -7686,32 +8035,6 @@ export class Renderer {
             linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
         }
       }
-      if (a.construct?.terrellaPole && a.summonInst && a.owner) {
-        const tSpec = instanceTelluric(a.summonInst);
-        if (tSpec?.kind === 'terrella') {
-          const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
-          const tExtra = instanceMods(a.summonInst);
-          const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
-          const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
-          const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
-          const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-          const color = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-          const pulse = 0.06 + 0.02 * Math.sin(t * 3.4);
-          ctx.globalAlpha = pulse;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
-          ctx.fill();
-          ctx.globalAlpha = 0.36;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          drawSkillField(ctx, { skillId: a.summonInst.def.id, pos: a.pos, radius: r,
-            color, shape, facing: a.facing, delay: 0, exploded: true,
-            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
-        }
-      }
       if (a.construct?.armillaryPole && a.summonInst && a.owner) {
         const oSpec = instanceSyzygy(a.summonInst);
         if (oSpec?.kind === 'orrery') {
@@ -7782,17 +8105,8 @@ export class Renderer {
         ctx.strokeStyle = ownerElemCol;
         ctx.lineWidth = 1.4;
         ctx.stroke();
-        // Collector rim beads around the Catch-Bell plinth:
-        const beads = 4;
-        const beadR = (a.radius ?? 14) + 7;
-        ctx.globalAlpha = 0.78;
-        for (let bi = 0; bi < beads; bi++) {
-          const bang = -t * 1.4 + (bi / beads) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(a.pos.x + Math.cos(bang) * beadR, a.pos.y + Math.sin(bang) * beadR, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
         ctx.restore();
+        drawLeydenOrbit(ctx, a.pos, a.radius + 7, ownerElemCol, t, { collector: true });
       }
       if (a.leydenWardCatchRadius > 0 || a.leydenCharges > 0) {
         const elemCol = leydenElementColor(a.leydenElement, '#78ecff');
@@ -7809,32 +8123,8 @@ export class Renderer {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (a.leydenCharges > 0) {
-          const n = Math.min(10, a.leydenCharges);
-          const orbitR = (a.radius ?? 14) + 11;
-          ctx.globalAlpha = 0.24;
-          ctx.strokeStyle = elemCol;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, orbitR, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let mi = 0; mi < n; mi++) {
-            const mang = t * 2.1 + (mi / n) * Math.PI * 2;
-            const mx = a.pos.x + Math.cos(mang) * orbitR;
-            const my = a.pos.y + Math.sin(mang) * orbitR;
-            ctx.globalAlpha = 0.88;
-            ctx.fillStyle = elemCol;
-            ctx.beginPath();
-            ctx.arc(mx, my, 2.9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.95;
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(mx, my, 1.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
         ctx.restore();
+        if (a.leydenCharges > 0) drawLeydenOrbit(ctx, a.pos, a.radius + 11, elemCol, t, { charges: a.leydenCharges });
       }
       if (a.ferricHalo && a.ferricHalo.until > t) {
         const hInst = a.ferricHalo.inst;
@@ -7860,17 +8150,7 @@ export class Renderer {
       }
       if (a.construct && (a.construct.armatureOverchargeUntil ?? 0) > t) {
         const ocRem = (a.construct.armatureOverchargeUntil ?? 0) - t;
-        const r = a.radius + 10 + 2 * Math.sin(t * 9);
-        ctx.save();
-        ctx.strokeStyle = '#ffe078';
-        ctx.lineWidth = 2.2;
-        ctx.globalAlpha = Math.min(1, ocRem * 3) * (0.65 + 0.25 * Math.sin(t * 11));
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
+        drawOvercharge(ctx, a.pos, a.radius + 10 + 2 * Math.sin(t * 9), t, ocRem);
       }
       if (a.caparisonSteed && a.owner && !a.owner.dead && a.riderIds?.length) {
         const cInst = a.caparisonSteed.inst;
@@ -7887,12 +8167,23 @@ export class Renderer {
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.globalAlpha = 1;
+        drawBarding(ctx, a.pos, r, a.facing, color, barding);
       }
       const syzNeedle = a.syzygyNeedle ?? 0;
       const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');
-      if (!a.dead && (syzNeedle !== 0 || hasLiveTotality)) {
+      if (!a.dead && a.syzygyStars) {
+        ctx.save();
+        ctx.fillStyle = '#ffdfa2';
+        for (let i=0;i<a.syzygyStars;i++) {
+          const ang=t*.6+i*Math.PI*2/a.syzygyStars;
+          const x=a.pos.x+Math.cos(ang)*(a.radius+6), y=a.pos.y+Math.sin(ang)*(a.radius+6);
+          ctx.beginPath(); ctx.moveTo(x,y-3.6); ctx.lineTo(x+2.1,y); ctx.lineTo(x,y+3.6); ctx.lineTo(x-2.1,y); ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (!a.dead && (syzNeedle !== 0 || a.syzygyOverload || hasLiveTotality || a.buffs?.has('equinox_transit'))) {
         const frac = Math.max(-1, Math.min(1, syzNeedle / 100));
-        const inTot = hasLiveTotality;
+        const inTot = hasLiveTotality || !!a.buffs?.has('equinox_transit');
         const dialR = (a.radius ?? 14) + 11;
         const meridianAng = Math.PI * 0.5;
         const halfSpan = Math.PI * 0.42;
@@ -7905,6 +8196,13 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(a.pos.x, a.pos.y, dialR, meridianAng - halfSpan, meridianAng + halfSpan);
         ctx.stroke();
+        // Each graduation is one unmodified Solar or Lunar spell.
+        for (const point of [-1,-.75,-.5,-.25,.25,.5,.75,1]) {
+          const angle=meridianAng-point*halfSpan, cs=Math.cos(angle), sn=Math.sin(angle);
+          ctx.strokeStyle=point<0?'#92b9ff':'#ffd17b'; ctx.beginPath();
+          ctx.moveTo(a.pos.x+cs*(dialR-2),a.pos.y+sn*(dialR-2));
+          ctx.lineTo(a.pos.x+cs*(dialR+2),a.pos.y+sn*(dialR+2)); ctx.stroke();
+        }
         // Meridian zero notch:
         ctx.beginPath();
         ctx.moveTo(a.pos.x, a.pos.y + dialR - 3);
@@ -8038,6 +8336,46 @@ export class Renderer {
     gates.length = 0;
   }
 
+  /** The body comes to rest over the actual corpse. Inorganic deaths use
+   * the same beat on the existing death flash, without minting remains.
+   * Return how much of the bone glyph should be visible underneath. */
+  private drawBodyFall(fall: BodyFall, pos: Vec2, time: number): number {
+    const t = (time - fall.at) / BODY_FALL_SECONDS;
+    if (t < 0 || t >= 1 || this.quietHud?.matches) return 1;
+    const def = fall.defId ? MONSTERS[fall.defId] : undefined;
+    const design = def && def.look === fall.look ? fieldDesign(def.id) : undefined;
+    const look: BodyLook = { ...fall };
+    const kind = design && def ? motionKind(def.id, design.family, !!fall.flight || !!def.levitates) : 'default';
+    const vapor = deathVoiceOf(fall.material) === 'wisp';
+    const low = kind === 'bound' || kind === 'scuttle' || kind === 'coil';
+    // Brief recoil, an accelerating drop and a short compression on landing.
+    const kick = Math.sin(Math.min(1, t / .42) * Math.PI);
+    const drop = Math.min(1, t / .62) ** 2;
+    const land = Math.sin(clamp((t - .62) / .23, 0, 1) * Math.PI);
+    const fade = clamp((t - .30) / .70, 0, 1);
+    const reveal = fade * fade * (3 - 2 * fade);
+    if (design && def) {
+      look.radius = fall.radius * design.radius / def.radius;
+      look.field = { id: def.id, pose: -Math.round(drop * 4) / 4, mirror: fall.mirror };
+    }
+    const half = spriteHalf(look.radius, look.field);
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha = 1 - reveal;
+    ctx.translate(pos.x, pos.y);
+    const lift = fall.flight ? 7 : kind === 'hover' ? Math.min(5, fall.radius * .25) : 0;
+    ctx.translate(0, -lift * (1 - drop) + fall.radius * (vapor ? -t * .8 : drop * .18 - kick * .08));
+    ctx.translate(-Math.cos(fall.facing) * kick * fall.radius * .14, -Math.sin(fall.facing) * kick * fall.radius * .14);
+    if (vapor) ctx.scale(1 - .7 * t, 1 + .32 * t);
+    else ctx.scale(1 + .08 * land, 1 - (low ? .38 : .56) * drop - .09 * land);
+    const angle = design || bodyTracksFacing(fall.shape, lookOf(fall.look)) ? fall.facing : 0;
+    const sign = Math.cos(fall.facing) < 0 ? -1 : 1;
+    ctx.rotate(angle + sign * ((vapor ? .24 * t : (low ? .33 : .96) * drop) - .13 * kick));
+    ctx.drawImage(bodySprite(look), -half, -half);
+    ctx.restore();
+    return .18 + .82 * reveal;
+  }
+
   /** Corpse remnants — the corpse economy's fuel, drawn as REMAINS: a dark
    *  settle-stain, a rib sweep, a long bone and the skull knuckle, sized by
    *  the fallen kind and sinking as the clock runs out. Cheap vector marks
@@ -8074,8 +8412,10 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(cx, cy + 2, size * 1.25, size * 0.62 * sink, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Consumption removes this row immediately, including any unfinished fall.
+      const bones = c0.fall && !tp ? this.drawBodyFall(c0.fall, c0.pos, world.time) : 1;
       // The remains: ribs, one long bone, the skull.
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = alpha * bones;
       ctx.strokeStyle = '#cfc0a4';
       ctx.lineWidth = Math.max(1.4, size * 0.14);
       ctx.lineCap = 'round';
@@ -8100,7 +8440,7 @@ export class Renderer {
       ctx.fill();
       // The kind's tint, worn faintly — a wolf's ruin differs from a wight's.
       if (def?.color) {
-        ctx.globalAlpha = alpha * 0.3;
+        ctx.globalAlpha = alpha * bones * 0.3;
         ctx.fillStyle = def.color;
         ctx.beginPath();
         ctx.ellipse(cx + size * 0.3, cy, size * 0.5, size * 0.3 * sink, 0.2, 0, Math.PI * 2);
@@ -8315,7 +8655,7 @@ export class Renderer {
       let w = widths.get(row.label);
       if (w === undefined) {
         w = ctx.measureText(row.label).width;
-        if (widths.size >= 512) widths.clear();
+        if (widths.size >= 1024) widths.delete(widths.keys().next().value!);
         widths.set(row.label, w);
       }
       const anchor = { x: row.x, y: row.y - D.labelLift };
@@ -8369,6 +8709,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const f of world.fonts) {
+      if (!this.inWorldView(f.pos.x, f.pos.y, 80)) continue;
       const seed = ((f.pos.x * 13 + f.pos.y * 7) | 0) >>> 0;
       const ramp = FONT_STONE_RAMP;
       const x = f.pos.x, y = f.pos.y;
@@ -8461,6 +8802,7 @@ export class Renderer {
       ctx.setLineDash([]);
       ctx.restore();
     }
+    if (!this.inWorldView(wp.x, wp.y, 140)) return;
     const color = besieged ? '#8a5aa8' : attuned ? '#5ad8d8' : '#3a6a72';
     ctx.save(); ctx.translate(wp.x, wp.y);
     drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
@@ -8703,7 +9045,7 @@ export class Renderer {
       for (const runner of garden.runners) {
         const { from } = runner, to = runnerTip(runner, world.time);
         drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
-          skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
+          bend: runner.bend, skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
       }
       if (garden.tip && this.companionCuePointVisible(garden.tip,body.tier,world)) drawTrackingRoot(ctx,garden.tip,world.time);
     }
@@ -8720,6 +9062,40 @@ export class Renderer {
     }
   }
 
+  private projStreakCache?: Map<string, HTMLCanvasElement>;
+
+  private getProjectileStreakSprite(color: string): HTMLCanvasElement | null {
+    if (typeof document === 'undefined' || typeof HTMLCanvasElement === 'undefined') return null;
+    const cache = (this.projStreakCache ??= new Map());
+    const key = `${color}|${VIS_CFG.fx.streakAlpha}`;
+    let c = cache.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    if (!(c instanceof HTMLCanvasElement)) return null;
+    if (cache.size >= 96) {
+      const oldest = cache.keys().next().value!;
+      const prev = cache.get(oldest);
+      if (prev) releaseCanvas(prev);
+      cache.delete(oldest);
+    }
+    c.width = 40;
+    c.height = 12;
+    const sctx = c.getContext('2d');
+    if (!sctx) return null;
+    const g = sctx.createLinearGradient(6, 6, 34, 6);
+    g.addColorStop(0, withAlpha(color, 0));
+    g.addColorStop(1, withAlpha(color, VIS_CFG.fx.streakAlpha));
+    sctx.strokeStyle = g;
+    sctx.lineWidth = 10;
+    sctx.lineCap = 'round';
+    sctx.beginPath();
+    sctx.moveTo(6, 6);
+    sctx.lineTo(34, 6);
+    sctx.stroke();
+    cache.set(key, c);
+    return c;
+  }
+
   private drawProjectiles(world: World): void {
     const { ctx } = this;
     this.drawTethers(world);
@@ -8732,6 +9108,7 @@ export class Renderer {
     const edgePad = 1 + 2 / this.zoom + Math.max(0, world.shake);
     for (const p of world.projectiles) {
       if (!this.companionCuePointVisible(p.pos, p.tier ?? 0, world)) continue;
+      if (!p.cosmeticProjectile && (p.celestialTrap || p.bodyRest !== undefined || p.heldByDusk || p.skillVisualId === 'meridian_sunder')) continue;
       const reflectedCue = !!p.parryDamage || !!p.reflectedCue;
       const bodyReach = Math.max(p.radius, reflectedCue ? 3 : 0) * Math.max(reachScale, cosmeticProjectileExtent(p.cosmeticProjectile), reflectedCue ? COMBAT_CUE_CFG.reflectedScale : 0);
       const rimSoftened = !!p.inst?.guardRimReduction || !!p.rimSoftenedCue;
@@ -8751,23 +9128,33 @@ export class Renderer {
       const authoredWake = drawSkillFlightWake(ctx, p);
       if (!authoredWake) {
         drawGlow(ctx, p.pos.x, p.pos.y, p.radius * VIS_CFG.fx.glowScale, p.color, VIS_CFG.fx.glowAlpha);
-        const sx = p.pos.x - Math.cos(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const sy = p.pos.y - Math.sin(p.dir) * p.radius * VIS_CFG.fx.streakLen;
-        const streak = ctx.createLinearGradient(sx, sy, p.pos.x, p.pos.y);
-        streak.addColorStop(0, withAlpha(p.color, 0));
-        streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
-        ctx.strokeStyle = streak;
-        ctx.lineWidth = Math.max(2, p.radius * 0.85);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(p.pos.x, p.pos.y);
-        ctx.stroke();
-        ctx.lineCap = 'butt';
       }
       ctx.fillStyle = p.color;
       ctx.save();
       ctx.translate(p.pos.x, p.pos.y);
+      if (!authoredWake) {
+        const slen = p.radius * VIS_CFG.fx.streakLen;
+        const sw = Math.max(2, p.radius * 0.85);
+        const spr = this.getProjectileStreakSprite(p.color);
+        if (spr) {
+          ctx.rotate(p.dir);
+          ctx.drawImage(spr, -slen - sw * 0.5, -sw * 0.5, slen + sw, sw);
+          ctx.rotate(-p.dir);
+        } else {
+          const sx = -Math.cos(p.dir) * slen, sy = -Math.sin(p.dir) * slen;
+          const streak = ctx.createLinearGradient(sx, sy, 0, 0);
+          streak.addColorStop(0, withAlpha(p.color, 0));
+          streak.addColorStop(1, withAlpha(p.color, VIS_CFG.fx.streakAlpha));
+          ctx.strokeStyle = streak;
+          ctx.lineWidth = sw;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(0, 0);
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+        }
+      }
       const r = p.radius;
       if (p.cosmeticMotif) drawCosmeticMotif(ctx, p.cosmeticMotif, p.color, 0, 0, r, p.age);
       // Native form geometry rides PROJ_FORM_GEO, the same factors as collision.
@@ -8966,7 +9353,10 @@ export class Renderer {
       let lastFont = '';
       const summed = settings?.summedDamageText === true;
       const symbolPrefs=world.account.cosmetics.symbolPrefs;
-      const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100, viewer);
+      const rows = damageTextRowsInto(
+        world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100,
+        viewer, this.damageRowsOut, this.damageRowsPool,
+      );
       for (let i = 0; i < rows.length; i++) {
         const t = rows[i];
         const kind = t.damage ? 'dmg' : t.kind;
@@ -8987,7 +9377,8 @@ export class Renderer {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
         const txt = number ? this.resolveText(t.text) : '';
-        const fontSize = t.size * (t.popScale ?? 1);
+        const rawFontSize = t.size * (t.popScale ?? 1);
+        const fontSize = t.popScale !== undefined ? Math.round(rawFontSize * 4) / 4 : rawFontSize;
         const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
         if (font !== lastFont) {
           ctx.font = font;
@@ -9163,6 +9554,7 @@ export class Renderer {
    *  maxLife+maxES. A full, untouched pool always tucks away; an
    *  un-invested one only surfaces the moment it actually acts. */
   private readonly poolWatch = new WeakMap<Actor, PoolHistory>();
+  private readonly hotbarRefresh = new HotbarCooldownTracker();
   private readonly quietHud = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
 
   private poolArcShown(kind: 'poise' | 'insight', p: Actor, world: World): boolean {
@@ -9217,14 +9609,43 @@ export class Renderer {
     // docks to its side of the top edge); the world-level tail — wave banner,
     // boss bar — draws once either way.
     if (!world.couchActive()) {
-      this.drawHudCluster(world, world.localSeat, 'center', false);
+      this.drawHudCluster(world, world.localSeat, 'center', 'auto');
       this.drawHudStatus(world, world.localSeat, 16, 'left', true);
     } else {
-      this.drawHudCluster(world, world.localSeat, COUCH_CFG.join.sides[0], false);
-      this.drawHudStatus(world, world.localSeat, 16, 'left', true);
-      for (const s of world.couchSeats()) {
-        this.drawHudCluster(world, s, s.couch!.side, true);
-        this.drawHudStatus(world, s, this.uiW - 16, 'right', false);
+      const guests = world.couchSeats();
+      const total = 1 + guests.length;
+      const p1KeyMode: 'auto' | 'kbm' | 'pad' =
+        this.p1DeviceMode === 'pad' ? 'pad' : this.p1DeviceMode === 'kbm' ? 'kbm' : 'auto';
+      const p1Info = couchPlayerInfo(1);
+      if (total <= 2) {
+        this.drawHudCluster(world, world.localSeat, COUCH_CFG.join.sides[0], p1KeyMode, 'p1');
+        this.drawHudStatus(world, world.localSeat, 16, 'left', true, 26, p1Info, 'p1', p1KeyMode === 'kbm');
+        for (const s of guests) {
+          const num = s.couch?.playerNum ?? 2;
+          const info = couchPlayerInfo(num);
+          this.drawHudCluster(world, s, s.couch?.side ?? 'right', 'pad', info.profileKey);
+          this.drawHudStatus(world, s, this.uiW - 16, 'right', false, 26, info, info.profileKey);
+        }
+      } else {
+        // 3–4 local players: 4-corner berths (P1 Bottom-Left, P2 Bottom-Right, P3 Top-Left, P4 Top-Right).
+        const p1Berth = couchBerthFor(1, total);
+        this.drawHudCluster(world, world.localSeat, p1Berth, p1KeyMode, 'p1');
+        const p1Rect = this.hudClusterRects[this.hudClusterRects.length - 1];
+        const p1StatusY = p1Rect ? Math.max(170, p1Rect.y / this.uiToCss - 22) : this.uiH - 150;
+        this.drawHudStatus(world, world.localSeat, 16, 'left', false, p1StatusY, p1Info, 'p1', p1KeyMode === 'kbm');
+        for (const s of guests) {
+          const num = s.couch?.playerNum ?? 2;
+          const info = couchPlayerInfo(num);
+          const berth = s.couch?.berth ?? couchBerthFor(num, total);
+          const isRight = berth === 'right' || berth === 'bottom-right' || berth === 'top-right';
+          const isTop = berth === 'top-left' || berth === 'top-right';
+          this.drawHudCluster(world, s, berth, 'pad', info.profileKey);
+          const gRect = this.hudClusterRects[this.hudClusterRects.length - 1];
+          const statusY = isTop ? 22 : (gRect ? Math.max(170, gRect.y / this.uiToCss - 22) : this.uiH - 150);
+          this.drawHudStatus(world, s, isRight ? this.uiW - 16 : 16, isRight ? 'right' : 'left', false, statusY, info, info.profileKey);
+        }
+        // Draw shared world zone/objective banner once, just below Top-Left (P3).
+        this.drawHudWorldBanner(world, 16, 152, 'left');
       }
     }
     this.drawHudTail(world);
@@ -9233,9 +9654,14 @@ export class Renderer {
 
   /** ONE seat's HUD cluster — orbs, arcs, bar, pips, buffs, grammar rows,
    *  possession chip, XP — anchored center (the solo classic) or docked to a
-   *  couch flank. Every widget below derives from bx/by/p, so the anchor is
-   *  the whole difference. */
-  private drawHudCluster(world: World, seat: Seat, anchor: 'center' | 'left' | 'right', padLabels: boolean): void {
+   *  2P flank / 4P corner berth. Every widget below derives from bx/by/p. */
+  private drawHudCluster(
+    world: World,
+    seat: Seat,
+    anchor: 'center' | CouchBerth,
+    keyMode: 'auto' | 'kbm' | 'pad' = 'auto',
+    profileKey?: SeatProfileId,
+  ): void {
     const { ctx } = this;
     // Virtual dims — the whole method runs inside the UI-scale sub-pass, so
     // every widget below grows with the player's dial for free.
@@ -9245,12 +9671,12 @@ export class Renderer {
     const payloadCues = payloadCueRows(p, world);
 
     // Skill-bar geometry — computed FIRST so the resource orbs can flank it.
-    // The cluster sits high enough that its three text strips stay distinct:
-    // slot key labels (by+slot+12), the XP bar (by+slot+18) and the DOM hint
-    // bar hugging the bottom edge — at by = h-78 all three overlapped.
-    const seatWidth = anchor === 'center' ? w : w / 2;
-    const seatLeft = anchor === 'right' ? w / 2 : 0;
-    const inset = anchor === 'center' ? VITAL_DIAL.clearance : COUCH_CFG.hud.sideInset;
+    const isCenter = anchor === 'center';
+    const isRight = anchor === 'right' || anchor === 'bottom-right' || anchor === 'top-right';
+    const isTop = anchor === 'top-left' || anchor === 'top-right';
+    const seatWidth = isCenter ? w : w / 2;
+    const seatLeft = isRight ? w / 2 : 0;
+    const inset = isCenter ? VITAL_DIAL.clearance : COUCH_CFG.hud.sideInset;
     const gap = 6, orbGap = VITAL_DIAL.gap;
     const slots = p.skills.length;
     const slot = Math.min(54, Math.max(1, (seatWidth - 2 * inset - (slots - 1) * gap) / Math.max(1, slots)));
@@ -9258,9 +9684,9 @@ export class Renderer {
     const flankRadius = (seatWidth - totalW - 2 * (inset + orbGap)) / 4;
     const stacked = flankRadius < VITAL_DIAL.compactRadius;
     const orbR = clamp(flankRadius, VITAL_DIAL.compactRadius, VITAL_DIAL.radius);
-    const by = h - 92;
-    const bx = anchor === 'center' || stacked ? seatLeft + (seatWidth - totalW) / 2
-      : anchor === 'left' ? inset + orbR * 2 + orbGap
+    const by = isTop ? (stacked ? 114 : 60) : h - 92;
+    const bx = isCenter || stacked ? seatLeft + (seatWidth - totalW) / 2
+      : !isRight ? inset + orbR * 2 + orbGap
         : w - inset - totalW - orbGap - orbR * 2;
     const procCues = p.downed ? [] : procCueRows(p);
     const allBuffs = buffRows(p,{sharedBuff:studyBuff(world.mireilleXpBuff)});
@@ -9356,7 +9782,7 @@ export class Renderer {
 
     // Skill bar
     ctx.textAlign = 'center';
-    const keyLabels = this.slotKeys(padLabels);
+    const keyLabels = this.slotKeys(keyMode, profileKey);
     const selfBanks = selfBankCuesOf(p, world.time);
     const us = this.uiScale;
     const hasZones = world.zones.length > 0;
@@ -9423,6 +9849,11 @@ export class Renderer {
         || (inst.def.pool !== undefined && poolReadOf(p, inst)?.venting === true)
         || (hasZones && toggledZones.has(inst.def.id))
       ) : false;
+      const slotFace = inst ? world.slotFaceOf(p, inst) : undefined;
+      const cd = slotFace ? p.cooldowns.get(slotFace.id) : undefined;
+      const cdTotal = slotFace ? (p.cooldownTotals.get(slotFace.id) ?? slotFace.cooldown) : 0;
+      const rowelActive = Boolean(inst && slotFace && cd !== undefined && cdTotal > 0 && slotFace === inst.def && p.rowelReady(inst));
+      const isCooling = Boolean(inst && slotFace && cd !== undefined && cd > 0 && cdTotal > 0 && !rowelActive);
       ctx.fillStyle = cosmeticHotbarStyle?.fill ?? 'rgba(10,10,16,0.85)';
       ctx.strokeStyle = runningOn ? '#c8a84b' : cosmeticHotbarStyle?.border ?? '#3a3a52';
       ctx.lineWidth = runningOn ? 2.5 : 1.5;
@@ -9432,6 +9863,7 @@ export class Renderer {
       ctx.restore();
       ctx.save();
       if (!inst) ctx.globalAlpha *= VIS_CFG.hotbar.emptyBorderAlpha;
+      else if (isCooling && !runningOn) ctx.globalAlpha *= VIS_CFG.hotbar.coolingBorderAlpha;
       ctx.stroke();
       ctx.restore();
       // THE PRESSABLE BAR: publish this slot's rect (CSS px) for the press
@@ -9449,32 +9881,38 @@ export class Renderer {
           hotbarFramePath(ctx,cosmeticHotbarStyle,x+1.5,by+1.5,slot-3,slot-3); ctx.stroke();
         }
       }
-      if (inst) {
+      if (inst && slotFace) {
+        const face = slotFace;
         const def = inst.def;
         // THE SLOT'S FACE: a converted skill (SkillDef.convert — a full
         // Tame presses as the Whistle) presents the CONVERTED look: color,
         // shared visual icon, and the cooldown clock a press would actually answer to.
-        const face = world.slotFaceOf(p, inst);
         const cost = p.skillCost(inst);
         // GATED skills grey out hard: no fuel in the pool, no afflicted
         // target in range — the bar tells you before the button does.
         const gated = face === def && !world.skillUsable(p, inst);
+        const displayFace = inst.state?.markPos ? this.recallFaceOf(face) : face;
+        const artColor = cosmeticSkillColor(cosmeticLoadout, face.id) ?? displayFace.color;
+        const affordable = runningOn || (p.mana >= cost.mana && p.life > cost.life);
         ctx.fillStyle = face.color;
         // A toggled-ON contract is always bright: the off-press is free —
         // "unaffordable" dimming would lie about the one press that helps.
-        ctx.globalAlpha = gated ? 0.15
-          : (runningOn || (p.mana >= cost.mana && p.life > cost.life)) ? 0.9 : 0.3;
+        ctx.globalAlpha = gated ? 0.15 : affordable ? 0.9 : 0.3;
         // Recall and converted skills use the same visual vocabulary as Memories.
-        drawSkillIcon(ctx, inst.state?.markPos ? this.recallFaceOf(face) : face, x + 4, by + 4, slot - 8, false, us);
+        drawSkillIcon(ctx, displayFace, x + 4, by + 4, slot - 8, false, us);
         ctx.globalAlpha = 1;
         // Cooldown sweep — measured against the clock actually SET (an
         // Apotheosis-imposed cooldown sweeps too, not just innate ones).
-        const cd = p.cooldowns.get(face.id);
-        const cdTotal = p.cooldownTotals.get(face.id) ?? face.cooldown;
-        if (cd !== undefined && cdTotal > 0) {
+        if (rowelActive) {
+          const remaining = (p.rowelWindows.get(face.id) ?? 0) / 3;
+          ctx.strokeStyle = '#ffdc91'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x + slot / 2, by + slot / 2, slot / 2 - 3, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * remaining);
+          ctx.stroke();
+        } else if (isCooling && cd !== undefined) {
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           const frac = clamp(cd / cdTotal, 0, 1);
           ctx.fillRect(x + 4, by + 4, slot - 8, (slot - 8) * frac);
+          drawHotbarCooldownCurtainEdge(ctx, x, by, slot, frac, artColor, cosmeticHotbarStyle.fill);
         }
         // THE GAUGE (engine/gauge.ts): the bank RISES up the slot as an
         // ether meter — a full gauge wears a bright rim, a locked one reads
@@ -9500,10 +9938,13 @@ export class Renderer {
         // the live button; hollow pips already say why).
         const useCharges=instanceUseCharges(inst);
         const payloadBank = payloadCues.find(row => row.kind === 'ammo' && row.skillId === inst.def.id);
+        let isAmmoDepleted = false;
+        let chargeRechargePeriod = 0;
         if (payloadBank || useCharges) {
           const bank = payloadBank ?? p.skillChargeBank(inst);
           const cap = payloadBank?.cap ?? p.skillChargeCap(inst);
           if (bank.count <= 0 && face === def) {
+            isAmmoDepleted = true;
             ctx.fillStyle = 'rgba(0,0,0,0.6)';
             ctx.fillRect(x + 4, by + 4, slot - 8, slot - 8);
           }
@@ -9515,6 +9956,7 @@ export class Renderer {
             const mag = useCharges?.magazine;
             const period = useCharges?.recharge
               ?? (mag && mag !== true && mag.drip ? face.cooldown : 0);
+            chargeRechargePeriod = period;
             if (bank.count < cap && period > 0 && bank.timer > 0) {
               const rfrac = clamp(bank.timer / period, 0, 1);
               const ly = by + slot - 4 - (slot - 8) * rfrac;
@@ -9526,6 +9968,10 @@ export class Renderer {
           if (grant) {
             if(slot>=VIS_CFG.buffMagazine.minFaceWidth) drawSupportCounter(ctx,grant,{count:bank.count,cap},{x:x+2,y:by+1,w:Math.min(32,slot-14),h:15},cosmeticHotbarStyle);
           } else drawCountSeal(ctx,x+9,by+8,7,bank.count,'#ffe86a',cap);
+        }
+        if (def.telluric?.kind === 'filings') {
+          const count = world.magnetism.count(p);
+          drawCountSeal(ctx,x+9,by+8,7,count,'#e3cb93',6);
         }
         // UNLEASH SEAL tics (World.unleashSealsOf): banked ghost-repeats as
         // small diamonds along the BOTTOM edge — bright = a seal ready to
@@ -9864,7 +10310,22 @@ export class Renderer {
             ctx.strokeRect(x + 3.5, by + 3.5, slot - 7, slot - 7);
           }
         }
-        drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
+        drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us,world.time);
+        const refreshCue = this.hotbarRefresh.observeSlot({
+          seatId: seat.id,
+          actor: p,
+          slotIndex: i,
+          worldTime: world.time,
+          skillId: def.id,
+          faceId: face.id,
+          artColor,
+          isCooling,
+          isAmmoDepleted,
+          blockDuration: isCooling ? cdTotal : chargeRechargePeriod,
+          runningOn,
+          usableNow: !p.dead && !p.downed && !gated && affordable && !isCooling && !isAmmoDepleted,
+        });
+        drawHotbarCooldownRefresh(ctx, refreshCue, cosmeticHotbarStyle, x, by, slot, this.quietHud?.matches === true);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
         if(pours){
           const bank=instanceChargeCost(inst)?.charge;
@@ -9877,6 +10338,8 @@ export class Renderer {
         }
         if (bindings) drawSlotBindings(ctx,bindings,inst,x,by,slot);
         drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, p.skillRefusal?.missing?.length || p.skillRefusal?.doctrine ? world.time : time);
+      } else {
+        this.hotbarRefresh.observeSlot({ seatId: seat.id, actor: p, slotIndex: i, worldTime: world.time });
       }
       if (this.getSettings?.().castSlotHint === true) drawCastSlot(ctx, p, inst, x, by, slot);
       ctx.fillStyle = '#8a8678';
@@ -10068,32 +10531,67 @@ export class Renderer {
       seat===world.localSeat ? rumorFraction(world) : undefined);
   }
 
-  /** ONE seat's top-edge status block: the identity line + mode badge +
-   *  unspent-point nudges, docked left (the solo classic, byte-identical) or
-   *  right (a couch guest, mirrored). `worldInfo` rides only the FIRST
-   *  block: zone banner, living-world line, objective, XP blessing,
-   *  reputation, the font hint — world-level facts drawn exactly once. */
-  private drawHudStatus(world: World, seat: Seat, x: number, align: 'left' | 'right', worldInfo: boolean): void {
+  /** Shared world-level banner (zone + monster lv + stratum, time/weather,
+   *  objective, XP blessing, reputation). Returns the next free Y baseline. */
+  private drawHudWorldBanner(world: World, x: number, startY: number, align: 'left' | 'right'): number {
+    const { ctx } = this;
+    ctx.textAlign = align;
+    ctx.font = '12px Verdana';
+    ctx.fillStyle = world.zone.theme.accent;
+    const atSea = world.sailing || world.appliedZoneId === VOYAGE_ZONE_ID;
+    const lvText = !atSea && world.zone.level > 0 ? ` — Monster Lv ${world.zone.level}` : '';
+    const sceneGround = world.scene?.zoneId === world.zone.id;
+    const caveD = sceneGround ? undefined : world.zone.caveDepth;
+    const stratText = caveD != null
+      ? ` · ${stratumOf(caveD).name} · Depth ${caveD}` : '';
+    ctx.fillText(`${world.zone.name}${lvText}${stratText}`, x, startY);
+    ctx.font = '11px Verdana';
+    ctx.fillStyle = '#9ab0c8';
+    ctx.fillText(sceneGround ? dayCycle(sceneSkyTime(world)).label
+      : world.sim.hudLine(world.zone, world.time), x, startY + 18);
+    ctx.font = '12px Verdana';
+    ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
+    this.drawHoldStatus(world, x, align, startY + 36);
+    return startY + 54;
+  }
+
+  /** ONE seat's status block: the identity line + optional P1..P4 badge +
+   *  mode badge + disconnect warning + unspent-point nudges. Solo passes
+   *  defaults (`baseY = 26`, no playerBadge) for 100% classic output. */
+  private drawHudStatus(
+    world: World,
+    seat: Seat,
+    x: number,
+    align: 'left' | 'right',
+    worldInfo: boolean,
+    baseY = 26,
+    playerBadge?: { label: string; color: string },
+    profileKey?: SeatProfileId,
+    forceKbm = false,
+  ): void {
     const { ctx } = this;
     const p = seat.actor;
     const m = seat.meta;
-    // A guest's hints name PAD glyphs (a couch guest IS a pad); the classic
-    // block keeps the live keyboard/pad arbitration it always had.
-    const hintKey = (id: 'panelTree' | 'panelInv'): string =>
-      worldInfo ? this.actionKey(id) : padDisplay(this.getSettings?.().padBinds[id] ?? '');
+    const s = this.getSettings?.();
+    const hintKey = (id: 'panelTree' | 'panelInv'): string => {
+      if (forceKbm && s) return keyDisplay(s.keybinds[id]);
+      if (seat.couch || (!worldInfo && !forceKbm)) {
+        return padDisplay(s ? resolveSeatPadBinds(s, profileKey)[id] : '');
+      }
+      return this.actionKey(id);
+    };
     ctx.textAlign = align;
     ctx.font = 'bold 14px Verdana';
-    ctx.fillStyle = '#c8a84b';
-    // THE NAME leads; the class rides along only when they differ (an unnamed
-    // "Rogue — Level 5 Rogue" would read as a stutter).
-    const titleLine = m.name !== m.classDef.name
+    ctx.fillStyle = playerBadge ? playerBadge.color : '#c8a84b';
+    const rawTitle = m.name !== m.classDef.name
       ? `${m.name}  —  Level ${p.level} ${m.classDef.name}`
       : `${m.classDef.name}  —  Level ${p.level}`;
+    const titleLine = playerBadge ? `[${playerBadge.label}] ${rawTitle}` : rawTitle;
     if(this.controlShade){
       const span=this.measureHudText('bold 14px Verdana',titleLine)+132;
-      shadeControlReadout(ctx,this.controlShade,x+(align==='left'?1:-1)*span*.35,26,span*.82,82);
+      shadeControlReadout(ctx,this.controlShade,x+(align==='left'?1:-1)*span*.35,baseY,span*.82,82);
     }
-    ctx.fillText(titleLine, x, 26);
+    ctx.fillText(titleLine, x, baseY);
     // CHARACTER-MODE chip (data-driven — any stage that declares a badge shows
     // one): the Immortal's SWORN → UNDYING standing, at a glance, in mode color.
     const stage = world.seatStageDef(seat);
@@ -10103,67 +10601,26 @@ export class Renderer {
       const chipX = align === 'left' ? x + titleW + 12 : x - titleW - 12 - bw;
       const col = world.seatModeDef(seat).color;
       ctx.fillStyle = '#16121c';
-      ctx.fillRect(chipX, 14, bw, 15);
+      ctx.fillRect(chipX, baseY - 12, bw, 15);
       ctx.strokeStyle = col;
       ctx.lineWidth = 1;
-      ctx.strokeRect(chipX, 14, bw, 15);
+      ctx.strokeRect(chipX, baseY - 12, bw, 15);
       ctx.fillStyle = col;
-      ctx.textAlign = 'left'; // the badge keeps its own left edge inside the chip
-      ctx.fillText(stage.badge, chipX + 6, 25);
+      ctx.textAlign = 'left';
+      ctx.fillText(stage.badge, chipX + 6, baseY - 1);
       ctx.textAlign = align;
     }
-    let hintY = worldInfo ? 100 : 46; // a guest's hints start right under its title
-    // A guest whose CONTROLLER left (Bluetooth sleep, device churn): the
-    // flank says so where the hints would sit. Reconnecting the same device
-    // re-binds the seat by itself (the identity sweep) and clears this.
-    if (!worldInfo && this.couchPadLost.includes(seat.id)) {
+    let hintY = baseY + 20;
+    if (worldInfo) {
+      hintY = this.drawHudWorldBanner(world, x, baseY + 20, align);
+    }
+    if (this.couchPadLost.includes(seat.id)) {
       ctx.font = 'bold 12px Verdana';
       ctx.fillStyle = '#e8685a';
       ctx.fillText('CONTROLLER DISCONNECTED — reconnect to rejoin', x, hintY);
       hintY += 18;
     }
-    if (worldInfo) {
-      ctx.font = '12px Verdana';
-      ctx.fillStyle = world.zone.theme.accent;
-      // AT SEA the banner keeps its mouth shut about levels: voyageZoneDef
-      // rebuilds the pseudo-zone carrying the DEPARTURE PORT's level, which is
-      // not the open water's danger at all. It can't simply be zeroed at the
-      // source — beginWraithsailBoarding prices her decks off zone.level (the
-      // floor under the interception's radial coord), so a level-0 sea would
-      // silently cheapen a deep-water fight. The lie dies at the READ instead.
-      // A co-op guest's own world.zone still aliases a node in its local graph
-      // (applyZone patches only name/level/theme), so the id of the terrain it
-      // MIRRORS is the honest tell for a client — hence both reads.
-      const atSea = world.sailing || world.appliedZoneId === VOYAGE_ZONE_ID;
-      const lvText = !atSea && world.zone.level > 0 ? ` — Monster Lv ${world.zone.level}` : '';
-      // Underground, the banner names the BAND (the strata fabric) AND the rung
-      // standing on it: where you are on the world's vertical ladder, and how
-      // far down that is. Both read the ONE caveDepth datum — the number IS the
-      // depth stratumOf was asked about — so band and rung can never disagree.
-      const sceneGround = world.scene?.zoneId === world.zone.id;
-      const caveD = sceneGround ? undefined : world.zone.caveDepth;
-      const stratText = caveD != null
-        ? ` · ${stratumOf(caveD).name} · Depth ${caveD}` : '';
-      ctx.fillText(`${world.zone.name}${lvText}${stratText}`, x, 46);
-      // Living-world status: time of day · weather · who holds this ground.
-      ctx.font = '11px Verdana';
-      ctx.fillStyle = '#9ab0c8';
-      ctx.fillText(sceneGround ? dayCycle(sceneSkyTime(world)).label
-        : world.sim.hudLine(world.zone, world.time), x, 64);
-      ctx.font = '12px Verdana';
-      ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
-      this.drawHoldStatus(world, x, align);
-    }
-    // The kill counter is RUN-END information (credits math, the death
-    // screen) — mid-run it's clutter, so the HUD no longer carries it.
-    // Unspent-point nudges only — carried-gem COUNTS retired (the refreshed
-    // inventory owns that bookkeeping; a tally here was clutter, and its hint
-    // key had already drifted from the binds). Keys read live from settings.
     ctx.font = '12px Verdana';
-    // THE HERO'S NUDGE IS RETIRED (2026-09-05, SHOW not TELL): unspent passive
-    // points show as THE MENU BAR's pip on the Passive Tree page (ui/menubar.ts
-    // menuPip — the tree's tile wears the count, the button rolls it up).
-    // A couch GUEST has no bar of their own, so the line still speaks to them.
     if (m.passivePoints > 0 && !worldInfo) {
       ctx.fillStyle = '#ffd700';
       ctx.fillText(`${m.passivePoints} passive point${m.passivePoints > 1 ? 's' : ''} — press ${hintKey('panelTree')}`, x, hintY);
@@ -10199,15 +10656,15 @@ export class Renderer {
 
   /** The corner keeps precise progress. A small gesture is reserved for
    *  stalled work, lost ground and an actual accelerated build. */
-  private drawHoldStatus(world: World, x:number, align:'left'|'right'): void {
+  private drawHoldStatus(world: World, x:number, align:'left'|'right', y:number): void {
     const c=this.ctx, site=world.holdFocus();
     const replica=world.appliedZoneId || world.clientActionHook;
     const line=replica && site ? holdCount(site)
       : replica && world.netHoldsComplete ? 'Cleared' : world.objectiveText(false);
-    c.fillText(line,x,82);
+    c.fillText(line,x,y);
     if(!site)return;
     const offset=(c.measureText(line).width+14)*(align==='left'?1:-1);
-    c.save();c.translate(x+offset,77);
+    c.save();c.translate(x+offset,y-5);
     drawHoldBadge(c,site,world.time);c.restore();
   }
 
@@ -10294,7 +10751,7 @@ export class Renderer {
     let bossRows=0,bossRise=0;
     if (boss && bar) {
       const info: { pips: number; lit: number; hl: boolean } = bar;
-      const oy = world.party.strip.length > 1 ? 20 : 0;
+      const oy = world.couchSeats().length >= 2 ? 116 : (world.party.strip.length > 1 ? 20 : 0);
       // Use the same side clearance as the target readout, including the
       // portrait and its border. The phase ladder uses the resulting width.
       const portraitSpace=VIS_CFG.portrait.seats.marquee+24;
@@ -10353,6 +10810,7 @@ export class Renderer {
           this.marqueeSubject = {
             actor: boss,
             subject: portraitSubjectOf({
+              id: boss.look === def?.look ? def?.id : undefined,
               shape: boss.shape, radius: boss.radius, color: boss.color,
               material: boss.material, adorn: boss.adorn, look: boss.look,
               demonHorns: stamp(boss),

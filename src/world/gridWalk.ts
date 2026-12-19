@@ -33,7 +33,7 @@ export const WALK_CFG = {
    *  ring flooded routinely and every baked chunk went stale at once. */
   dirtyMax: 192,
   /** LRU slots for BFS distance fields (see distCache field doc). */
-  distCacheMax: 32,
+  distCacheMax: 96,
   /** STALE distance-field refreshes allowed per tick (beginFrame resets).
    *  A repaint no longer clears the path cache — fields go stale and
    *  re-shoot a few per tick, budgeted, while chasers keep steering on the
@@ -291,6 +291,7 @@ export class GridWalkField implements WalkField {
    *  Entries are VERSION-STAMPED, refreshed in place under the per-tick
    *  budget (WALK_CFG.distRefreshPerTick — see beginFrame). */
   private distCache = new Map<number, { d: Int32Array; v: number; t: number; p: PathProfile | null }>();
+  private mruDistKey = -1;
   /** One retired distance field kept for reuse — an eviction hands its array
    *  to the next miss instead of the GC. */
   private spareDist: Int32Array | null = null;
@@ -305,10 +306,12 @@ export class GridWalkField implements WalkField {
   private profIdx = new Map<string, number>();
   /** Dial's bucket ring, reused across weighted shots on this grid. */
   private dialRing: number[][] = [];
-  /** Scratch BFS/flood queue shared by every recompute on this grid. */
-  private scratchQ: number[] = [];
+  /** Scratch typed BFS/flood queue shared by every recompute on this grid. */
+  private bfsQueue: Int32Array | null = null;
   private supportLut: Uint8Array | null = null;
   private supportBuiltLen = 0;
+  private kindDefLut: (ReturnType<typeof regionKind>)[] = [];
+  private kindDefBuiltLen = 0;
   /** Tick counter + per-tick refresh budget (see beginFrame). Un-ticked
    *  grids (generation, headless QA) keep an infinite budget — every stale
    *  query refreshes immediately, the pre-budget behavior. */
@@ -555,6 +558,29 @@ export class GridWalkField implements WalkField {
     return this.#kindList[this.#kind[cy * this.cols + cx]] ?? 'wall';
   }
 
+  /** Fast integer-cell region id lookup (avoids world-coord multiply/divide/floor in grid DDA). */
+  cellKindIdAt(cx: number, cy: number): string {
+    if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) return 'wall';
+    return this.#kindList[this.#kind[cy * this.cols + cx]] ?? 'wall';
+  }
+
+  /** Fast integer-cell RegionKind lookup backed by per-grid byte LUT when unborrowed. */
+  cellKindDefAt(cx: number, cy: number): ReturnType<typeof regionKind> {
+    if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) return regionKind('wall');
+    const kb = this.#kind[cy * this.cols + cx];
+    if (!this.#arraysBorrowed) {
+      const len = this.#kindList.length;
+      if (this.kindDefBuiltLen !== len) {
+        for (let b = this.kindDefBuiltLen; b < len; b++) {
+          this.kindDefLut[b] = regionKind(this.#kindList[b] ?? 'wall');
+        }
+        this.kindDefBuiltLen = len;
+      }
+      return this.kindDefLut[kb];
+    }
+    return regionKind(this.#kindList[kb] ?? 'wall');
+  }
+
   /** Nearest walkable point — a ring search outward from the point's cell,
    *  returning that cell's CENTER (a safe interior point). Falls back to the
    *  point itself if the grid is somehow empty. */
@@ -683,7 +709,10 @@ export class GridWalkField implements WalkField {
     const key = prof ? this.profileEntry(prof).idx * this.cols * this.rows + tCell : tCell;
     const hit = this.distCache.get(key);
     if (hit) {
-      this.distCache.delete(key); this.distCache.set(key, hit); // refresh LRU
+      if (key !== this.mruDistKey) {
+        this.distCache.delete(key); this.distCache.set(key, hit); // refresh LRU
+        this.mruDistKey = key;
+      }
       if (hit.v !== this.version
         && (this.refreshesLeft > 0 || this.tick - hit.t >= WALK_CFG.distMaxStaleTicks)) {
         this.refreshesLeft--;
@@ -700,6 +729,7 @@ export class GridWalkField implements WalkField {
     if (prof) this.dialInto(d, tCell, this.profileEntry(prof).t);
     else this.bfsInto(d, tCell);
     this.distCache.set(key, { d, v: this.version, t: this.tick, p: prof });
+    this.mruDistKey = key;
     if (this.distCache.size > WALK_CFG.distCacheMax) {
       const oldest = this.distCache.keys().next().value as number; // evict oldest
       const old = this.distCache.get(oldest);
@@ -754,20 +784,22 @@ export class GridWalkField implements WalkField {
   private bfsInto(d: Int32Array, tCell: number): void {
     d.fill(-1);
     d[tCell] = 0;
-    const q = this.scratchQ;
-    q.length = 0;
-    q.push(tCell);
-    for (let head = 0; head < q.length; head++) {
-      const c = q[head], cx = c % this.cols, cy = (c / this.cols) | 0, nd = d[c] + 1;
+    const n = this.cols * this.rows;
+    const q = this.bfsQueue && this.bfsQueue.length >= n ? this.bfsQueue : (this.bfsQueue = new Int32Array(n));
+    const cols = this.cols, rows = this.rows;
+    const mask = this.#mask;
+    let tail = 0;
+    q[tail++] = tCell;
+    for (let head = 0; head < tail; head++) {
+      const c = q[head], cx = c % cols, cy = (c / cols) | 0, nd = d[c] + 1;
       for (let dir = 0; dir < 4; dir++) {
         const nx = cx + CARDINAL_DX[dir], ny = cy + CARDINAL_DY[dir];
-        if (nx < 0 || ny < 0 || nx >= this.cols || ny >= this.rows) continue;
-        const nc = ny * this.cols + nx;
-        if (this.#mask[nc] !== 1 || d[nc] >= 0) continue;
-        d[nc] = nd; q.push(nc);
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const nc = ny * cols + nx;
+        if (mask[nc] !== 1 || d[nc] >= 0) continue;
+        d[nc] = nd; q[tail++] = nc;
       }
     }
-    q.length = 0; // don't pin a grid-sized queue between recomputes
   }
 
   /** Connected-component labels (flood-fill), version-stamped and recomputed
@@ -779,24 +811,25 @@ export class GridWalkField implements WalkField {
     const reg = this.region ?? (this.region = new Int32Array(n));
     reg.fill(-1);
     let label = 0;
-    const q = this.scratchQ;
+    const q = this.bfsQueue && this.bfsQueue.length >= n ? this.bfsQueue : (this.bfsQueue = new Int32Array(n));
+    const cols = this.cols, rows = this.rows;
+    const mask = this.#mask;
     for (let start = 0; start < n; start++) {
-      if (this.#mask[start] !== 1 || reg[start] >= 0) continue;
-      q.length = 0;
-      q.push(start); reg[start] = label;
-      for (let head = 0; head < q.length; head++) {
-        const c = q[head], cx = c % this.cols, cy = (c / this.cols) | 0;
+      if (mask[start] !== 1 || reg[start] >= 0) continue;
+      let tail = 0;
+      q[tail++] = start; reg[start] = label;
+      for (let head = 0; head < tail; head++) {
+        const c = q[head], cx = c % cols, cy = (c / cols) | 0;
         for (let dir = 0; dir < 4; dir++) {
           const nx = cx + CARDINAL_DX[dir], ny = cy + CARDINAL_DY[dir];
-          if (nx < 0 || ny < 0 || nx >= this.cols || ny >= this.rows) continue;
-          const nc = ny * this.cols + nx;
-          if (this.#mask[nc] !== 1 || reg[nc] >= 0) continue;
-          reg[nc] = label; q.push(nc);
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          const nc = ny * cols + nx;
+          if (mask[nc] !== 1 || reg[nc] >= 0) continue;
+          reg[nc] = label; q[tail++] = nc;
         }
       }
       label++;
     }
-    q.length = 0;
     this.regionV = this.version;
     return reg;
   }

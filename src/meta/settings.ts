@@ -16,7 +16,8 @@
 // ---------------------------------------------------------------------------
 
 import { type EnemyRankStyle, DEFAULT_ENEMY_RANK, enemyRankStyle } from './enemyDisplay';
-import { PAD_CFG, AIM_ASSIST_MODES, padDisplay, type AimAssistMode } from '../core/gamepad';
+import { PAD_CFG, AIM_ASSIST_MODES, padDisplay, type AimAssistMode, type PadTuning } from '../core/gamepad';
+import type { SeatProfileId } from '../data/couch';
 import { NOTICE_CFG, NOTICE_ANCHORS, PICKUP_FEED_CFG, type NoticeAnchorId } from '../world/bulletins';
 import { normalizeCursorOptions, DEFAULT_CURSOR_OPTIONS, type CursorOptions } from '../core/cursor';
 import { AIM_TICK_STYLES, DEFAULT_AIM_TICK, type AimTickOptions } from '../render/vis/aimtick';
@@ -73,6 +74,18 @@ export interface PadOptions {
   assistMode: AimAssistMode;
 }
 
+/** Optional per-player local co-op overrides ('p1'..'p4') layered atop the
+ *  machine's default padBinds / pad feel settings so couch partners can use
+ *  independent southpaw, deadzone, aim-assist, or button bindings. */
+export interface SeatPadProfile {
+  padBinds?: Partial<Record<PadActionId, string>>;
+  pad?: Partial<PadOptions>;
+  invertMove?: boolean;
+  improvisedStrike?: boolean;
+}
+
+export type SeatProfilesMap = Partial<Record<SeatProfileId, SeatPadProfile>>;
+
 export interface Settings {
   schemaVersion: number;
   /** Wardrobe's composable, device-local Inventory presentation. */
@@ -82,6 +95,8 @@ export interface Settings {
   padBinds: Record<PadActionId, string>;
   /** Controller feel tunables (deadzone, aim reach, pointer speed, swap). */
   pad: PadOptions;
+  /** Per-seat local co-op controller overrides ('p1'..'p4', sparse & additive). */
+  seatProfiles: SeatProfilesMap;
   /** The thematic mouse cursor + pad reticle identity (core/cursor.ts):
    *  a style from the registry and a tint that survives visual clutter. */
   cursor: CursorOptions;
@@ -315,6 +330,7 @@ export interface SettingsSave {
   keybinds: Record<string, string>;
   padBinds?: Record<string, string>;
   pad?: Partial<PadOptions>;
+  seatProfiles?: Record<string, SeatPadProfile | undefined>;
   cursor?: Partial<CursorOptions>;
   lowLifePulse?: boolean;
   afflictionOverlays?: import('../data/afflictionCues').AfflictionOverlayMode;
@@ -513,6 +529,7 @@ export const makeSettings = (): Settings => ({
   keybinds: { ...DEFAULT_KEYBINDS },
   padBinds: { ...DEFAULT_PAD_BINDS },
   pad: { ...DEFAULT_PAD_OPTIONS },
+  seatProfiles: {},
   cursor: { ...DEFAULT_CURSOR_OPTIONS },
   lowLifePulse: true,
   afflictionOverlays: 'gentle',
@@ -579,6 +596,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   keybinds: { ...s.keybinds },
   padBinds: { ...s.padBinds },
   pad: { ...s.pad },
+  seatProfiles: serializeSeatProfiles(s.seatProfiles),
   cursor: { ...s.cursor },
   lowLifePulse: s.lowLifePulse,
   afflictionOverlays: s.afflictionOverlays,
@@ -698,6 +716,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
       assistMode: AIM_ASSIST_MODES.some(m => m.id === s.pad?.assistMode)
         ? s.pad!.assistMode! : d.assistMode,
     },
+    seatProfiles: deserializeSeatProfiles(s.seatProfiles),
     // Cursor identity: unknown styles (a removed mod entry) fall back to the
     // default; the color takes any CSS-safe #rrggbb, else the default tint.
     cursor: normalizeCursorOptions(s.cursor),
@@ -806,4 +825,96 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
       visibility: PORTAL_VISIBILITY.some(v => v.id === s.portalButton?.visibility) ? s.portalButton!.visibility as PortalVisibilityId : PORTAL_BUTTON_CFG.visibilityDefault,
     },
   };
+}
+
+const SEAT_PROFILE_IDS: readonly SeatProfileId[] = ['p1', 'p2', 'p3', 'p4'];
+
+function serializeSeatProfiles(map: SeatProfilesMap | undefined): Record<string, SeatPadProfile> | undefined {
+  if (!map) return undefined;
+  const out: Record<string, SeatPadProfile> = {};
+  let count = 0;
+  for (const id of SEAT_PROFILE_IDS) {
+    const p = map[id];
+    if (!p) continue;
+    const row: SeatPadProfile = {};
+    if (p.padBinds && Object.keys(p.padBinds).length) row.padBinds = { ...p.padBinds };
+    if (p.pad && Object.keys(p.pad).length) row.pad = { ...p.pad };
+    if (typeof p.invertMove === 'boolean') row.invertMove = p.invertMove;
+    if (typeof p.improvisedStrike === 'boolean') row.improvisedStrike = p.improvisedStrike;
+    if (Object.keys(row).length) { out[id] = row; count++; }
+  }
+  return count > 0 ? out : undefined;
+}
+
+function deserializeSeatProfiles(raw: Record<string, SeatPadProfile | undefined> | undefined): SeatProfilesMap {
+  const out: SeatProfilesMap = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of SEAT_PROFILE_IDS) {
+    const p = raw[id];
+    if (!p || typeof p !== 'object') continue;
+    const row: SeatPadProfile = {};
+    if (p.padBinds && typeof p.padBinds === 'object') {
+      const binds: Partial<Record<PadActionId, string>> = {};
+      for (const a of PAD_ACTION_IDS) {
+        if (typeof p.padBinds[a] === 'string') binds[a] = p.padBinds[a];
+      }
+      if (Object.keys(binds).length) row.padBinds = binds;
+    }
+    if (p.pad && typeof p.pad === 'object') {
+      const po: Partial<PadOptions> = {};
+      if (typeof p.pad.deadzone === 'number') po.deadzone = clamp(p.pad.deadzone, 0.02, 0.6);
+      if (typeof p.pad.aimRadius === 'number') po.aimRadius = clamp(p.pad.aimRadius, 100, 1200);
+      if (typeof p.pad.pointerSpeed === 'number') po.pointerSpeed = clamp(p.pad.pointerSpeed, 200, 3000);
+      if (typeof p.pad.swapSticks === 'boolean') po.swapSticks = p.pad.swapSticks;
+      if (typeof p.pad.aimAssist === 'number') po.aimAssist = clamp(p.pad.aimAssist, 0, 1);
+      if (typeof p.pad.aimSensitivity === 'number') po.aimSensitivity = clamp(p.pad.aimSensitivity, 0, 1);
+      if (AIM_ASSIST_MODES.some(m => m.id === p.pad?.assistMode)) po.assistMode = p.pad.assistMode;
+      if (Object.keys(po).length) row.pad = po;
+    }
+    if (typeof p.invertMove === 'boolean') row.invertMove = p.invertMove;
+    if (typeof p.improvisedStrike === 'boolean') row.improvisedStrike = p.improvisedStrike;
+    if (Object.keys(row).length) out[id] = row;
+  }
+  return out;
+}
+
+export function ensureSeatProfile(s: Settings, id: SeatProfileId): SeatPadProfile {
+  return (s.seatProfiles[id] ??= {});
+}
+
+export function resolveSeatPadBinds(s: Settings, id?: SeatProfileId): Record<PadActionId, string> {
+  const over = id ? s.seatProfiles[id]?.padBinds : undefined;
+  if (!over) return s.padBinds;
+  return { ...s.padBinds, ...over } as Record<PadActionId, string>;
+}
+
+export function resolveSeatPadOptions(s: Settings, id?: SeatProfileId): PadOptions {
+  const over = id ? s.seatProfiles[id]?.pad : undefined;
+  if (!over) return s.pad;
+  return { ...s.pad, ...over };
+}
+
+export function resolveSeatPadTuning(s: Settings, id?: SeatProfileId): PadTuning {
+  const sp = resolveSeatPadOptions(s, id);
+  return {
+    deadzone: sp.deadzone,
+    stickCurve: PAD_CFG.stickCurve,
+    aimCurve: PAD_CFG.aimCurve.relaxed
+      + (PAD_CFG.aimCurve.twitchy - PAD_CFG.aimCurve.relaxed) * sp.aimSensitivity,
+    triggerThreshold: PAD_CFG.triggerThreshold,
+    aimMinRadius: PAD_CFG.aim.minRadius,
+    aimMaxRadius: sp.aimRadius,
+    pointerSpeed: sp.pointerSpeed,
+    swapSticks: sp.swapSticks,
+  };
+}
+
+export function resolveSeatInvertMove(s: Settings, id?: SeatProfileId): boolean {
+  const v = id ? s.seatProfiles[id]?.invertMove : undefined;
+  return typeof v === 'boolean' ? v : s.invertMove;
+}
+
+export function resolveSeatImprovisedStrike(s: Settings, id?: SeatProfileId): boolean {
+  const v = id ? s.seatProfiles[id]?.improvisedStrike : undefined;
+  return typeof v === 'boolean' ? v : s.improvisedStrike;
 }

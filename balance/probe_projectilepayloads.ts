@@ -57,6 +57,14 @@ withSeededRandom(4721, () => {
       for (let frame = 0; frame < 120 && w.projectiles.includes(p); frame++) step();
       assert(!w.projectiles.includes(p), def.id + ' should reach the hand');
     }
+    if (p.bodyRest !== undefined) {
+      assert.equal(w.flashes.filter(f => f.fx === fx).length, 0, def.id + ' must hold its burst while resting');
+      assert.equal(ends().length, 0, def.id + ' resting is not expiry');
+      const remaining = p.bodyRest;
+      step(remaining - .001);
+      assert(w.projectiles.includes(p) && target.life === target.maxLife(), def.id + ' must keep its payload to the final instant');
+      step(.002);
+    }
     const bursts = w.flashes.filter(f => f.fx === fx);
     if (d.explode) {
       explosive++;
@@ -161,6 +169,12 @@ withSeededRandom(4721, () => {
       } else if (spent) {
         if (d.plantOnLand) assert.ok(w.actors.some(a => a.construct), def.id);
         else assert.equal(ends()[0]?.projectileEnd?.surface, 'wall', def.id);
+      } else if (p.bodyRest !== undefined) {
+        assert.equal(p.bodyPole, 'solar', def.id + ' may park only a sun at a wall');
+        const atWall = { ...p.pos };
+        step(1 / 60);
+        assert.deepEqual(p.pos, atWall, def.id + ' sun should hang at the wall');
+        assert.equal(ends().length, 0, def.id + ' parked sun is still live');
       } else assert.ok(p.phase || bounces > (p.bounces ?? 0), def.id + ' unexplained wall survival');
       const fx: string = d.explode?.impactFx ?? projectileBurstVoice(def.id) ?? mechanicBurst(`burst_${skillBaseTypeOf(def.baseDamage) ?? 'physical'}`);
       assert.equal(w.flashes.filter(f => f.fx === fx).length,
@@ -223,13 +237,13 @@ withSeededRandom(4721, () => {
     assert.equal(other.life < other.maxLife(), support === 'parting_gift', support);
   }
 
-  // The third body turns the supported shot once its two additional pierces are spent.
+  // The second body turns the supported shot once its one additional pierce is spent.
   const returning = launch('fireball', ['fulminate', 'returning']);
-  const bodies = [45, 100, 155].map(x => bystander(origin.x + x, origin.y));
+  const bodies = [45, 100].map(x => bystander(origin.x + x, origin.y));
   for (let i = 0; i < 60 && !returning.returnPhase; i++) step();
   assert.ok(returning.returnPhase && w.projectiles.includes(returning));
   assert.ok(bodies.every(b => b.life < b.maxLife()));
-  assert.equal(fireBlasts().length, 3, 'the impact that starts the return is also a survived hit');
+  assert.equal(fireBlasts().length, 2, 'the impact that starts the return is also a survived hit');
 
   const orb = launch('rubble_conduit', ['fulminate', 'forking']);
   const stone = bystander(origin.x + 25, origin.y);

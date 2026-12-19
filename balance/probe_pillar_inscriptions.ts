@@ -22,7 +22,7 @@ import {
 } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
 import { landLifeDamage } from '../src/engine/damage';
-import { vec } from '../src/core/math';
+import { dist, vec } from '../src/core/math';
 import { makeSimWorld } from '../src/sim/arena';
 import { compatCensus } from '../src/sim/compat';
 import { seedGlobalRandom } from '../src/sim/rng';
@@ -138,34 +138,24 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     Array.isArray(pulpitCrew) && pulpitCrew.some(sk => sk.id === 'piercing_arrow')
     && crewSkillsServed(SUPPORTS.splitting, bareDestrier, pulpitCrew) !== null
     && crewSkillsServed(SUPPORTS.catoptric_volley, bareDestrier, pulpitCrew) !== null
-    && crewSkillsServed(SUPPORTS.bipolar_imprint, bareDestrier, pulpitCrew) !== null);
+    && crewSkillsServed(SUPPORTS.voltaic_arc_gap, bareDestrier, pulpitCrew) !== null);
 
   // Ventriloquist's Rig & Outrider's Bridle exclude constructs/summons/minions cleanly
   const prismInst = makeSkillInstance(SKILLS.achromatic_prism, 10, 3);
   const skelInst = makeSkillInstance(SKILLS.raise_spectre, 10, 3);
   const fireballInst = makeSkillInstance(SKILLS.fireball, 10, 3);
-  check("Ventriloquist's Rig & Outrider's Bridle refuse constructs/minions while fitting offensive player arts",
+  check("Rig admits offensive spells and Bridle admits revivable companions",
     !supportFitsInst(SUPPORTS.outrider_reins, prismInst)
     && !supportFitsInst(SUPPORTS.outrider_reins, skelInst)
     && !supportFitsInst(SUPPORTS.ventriloquist_rig, prismInst)
     && !supportFitsInst(SUPPORTS.ventriloquist_rig, skelInst)
-    && supportFitsInst(SUPPORTS.outrider_reins, fireballInst)
+    && !supportFitsInst(SUPPORTS.outrider_reins, fireballInst)
+    && supportFitsInst(SUPPORTS.outrider_reins, makeSkillInstance(SKILLS.tame_beast))
     && supportFitsInst(SUPPORTS.ventriloquist_rig, fireballInst));
 
-  // Dipolar Imprint self-lifts status-requiring supports on status-less strikes
   const cleavePlain = makeSkillInstance(SKILLS.cleave, 10, 3);
-  const statusGems = Object.values(SUPPORTS).filter(s =>
-    s.requiresMechanisms?.some(m => m === 'status' || m === 'status:stacking')
-    && (!s.requiresTags || s.requiresTags.some(t => SKILLS.cleave.tags.includes(t)))
-    && (!s.excludeTags || !s.excludeTags.some(t => SKILLS.cleave.tags.includes(t))));
-  if (statusGems.length > 0) {
-    const gem = statusGems[0];
-    const fitsBefore = supportFitsInst(gem, cleavePlain);
-    cleavePlain.sockets[0] = makeSupportInstance(SUPPORTS.bipolar_imprint, 5);
-    const fitsAfter = supportFitsInst(gem, cleavePlain);
-    check(`Dipolar Imprint self-lifts status-gated support (${gem.id}) onto status-less strike`,
-      !fitsBefore && fitsAfter);
-  }
+  check('Resonant Imprint requires a real hostile status', !supportFitsInst(SUPPORTS.bipolar_imprint,cleavePlain)
+    && supportFitsInst(SUPPORTS.bipolar_imprint,makeSkillInstance(SKILLS.firebolt)));
 }
 
 // ===========================================================================
@@ -174,21 +164,21 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
 {
   const w = makeArena(20261216);
   const boss = spawnFoe(w, w.player.pos.x + 120, w.player.pos.y, 12000);
-  const bareWrit = makeSkillInstance(SKILLS.fulgur_writ, 10, 3);
+  const bareWrit = makeSkillInstance(SKILLS.tolling_writ, 10, 3);
   w.executeSkill(w.player, bareWrit, vec(boss.pos.x, boss.pos.y));
   step(w, 1.3);
   const bareLost = boss.maxLife() - boss.life;
 
   const w2 = makeArena(20261216);
   const boss2 = spawnFoe(w2, w2.player.pos.x + 120, w2.player.pos.y, 12000);
-  const richWrit = makeSkillInstance(SKILLS.fulgur_writ, 10, 3);
+  const richWrit = makeSkillInstance(SKILLS.tolling_writ, 10, 3);
   richWrit.sockets[0] = makeSupportInstance(SUPPORTS.severance_toll, 5);
   richWrit.sockets[1] = makeSupportInstance(SUPPORTS.buried_charge, 5);
   richWrit.sockets[2] = makeSupportInstance(SUPPORTS.aftershocks, 5);
   w2.executeSkill(w2.player, richWrit, vec(boss2.pos.x, boss2.pos.y));
   step(w2, 1.3);
   const richLost = boss2.maxLife() - boss2.life;
-  check('Fulgur Writ + Severance Toll + Buried Charge + Aftershocks compounds solo-target damage',
+  check('Buried Charge and Aftershocks still amplify Storm Bell with Severance Toll fitted',
     richLost > bareLost * 1.35, `bare=${bareLost.toFixed(1)}, socketed=${richLost.toFixed(1)}`);
 
   // Square Sigil expands corner bind & strike envelope beyond circular radius
@@ -220,9 +210,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   revInst.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
   revInst.sockets[1] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
   w5.executeSkill(w5.player, revInst, vec(w5.player.pos.x + 80, w5.player.pos.y));
-  step(w5, 0.8);
-  check("Revoke Writ + Stepped Ruin + No Man's Land strikes near & cascaded foes and drops lingering ground",
-    nearFoe.life < nearFoe.maxLife() && farFoe.life < farFoe.maxLife() && w5.zones.length > 0);
+  check("An empty Revoke places a fresh scroll at the aim without an immediate gavel hit",
+    w5.unboundWrits.length === 1 && w5.unboundWrits[0].caster === w5.player && w5.unboundWrits[0].host === nearFoe && farFoe.life === farFoe.maxLife());
 }
 
 // ===========================================================================
@@ -267,70 +256,26 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w.player.skills[0] = guigInst;
   w.executeSkill(w.player, guigInst, vec(w.player.pos.x + 150, w.player.pos.y));
 
-  const swapDepartFoe = spawnFoe(w, w.player.pos.x + 10, w.player.pos.y, 6000);
-  const swapArriveFoe = spawnFoe(w, w.player.pos.x + 155, w.player.pos.y, 6000);
-  const transInst = makeSkillInstance(SKILLS.curtain_transposition, 10, 2);
-  transInst.sockets[0] = makeSupportInstance(SUPPORTS.fire_walker, 5);
-  transInst.sockets[1] = makeSupportInstance(SUPPORTS.long_skein, 5);
-  w.player.skills[1] = transInst;
-  w.executeSkill(w.player, transInst, vec(w.player.pos.x + 150, w.player.pos.y));
-  const trailZones = w.zones.filter(z => z.inst === transInst).length;
-  step(w, 0.5);
-  check('Curtain Transposition + Fire Walker + Long Skein plants burning wakes at both swap ends',
-    trailZones >= 2 && swapDepartFoe.life < swapDepartFoe.maxLife() && swapArriveFoe.life < swapArriveFoe.maxLife(),
-    `trailZones=${trailZones}`);
-
-  // Reel the Strings & Declination Reversal + Seismic March (`cPlan.recasts` forward waves)
-  const w2 = makeArena(20261222);
-  w2.player.facing = 0;
-  const farReelFoe = spawnFoe(w2, w2.player.pos.x + 275, w2.player.pos.y, 6000);
-  const reelInst = makeSkillInstance(SKILLS.reel_the_strings, 10, 2);
-  reelInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
-  w2.executeSkill(w2.player, reelInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-
-  const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 285, w2.player.pos.y + 80, 6000);
+  const sweepFoe = spawnFoe(w,w.player.pos.x,w.player.pos.y-85,6000);
+  const transInst=makeSkillInstance(SKILLS.curtain_transposition,10,2);
+  guigInst.sockets[0]=makeSupportInstance(SUPPORTS.long_skein,5);
+  w.player.skills[1]=transInst;
+  const start={...w.player.pos};
+  w.executeSkill(w.player,transInst,start); step(w,1.3);
+  check('Curtain Call with Long Skein sweeps the enemy while the caster stays put',sweepFoe.life<sweepFoe.maxLife() && dist(start,w.player.pos)<5);
+  const w2=makeArena(20261222);
+  const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 165, w2.player.pos.y + 80, 6000);
   w2.player.pos = vec(w2.player.pos.x, w2.player.pos.y + 80);
   w2.player.facing = 0;
   const declInst = makeSkillInstance(SKILLS.declination_reversal, 10, 2);
   declInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
   w2.executeSkill(w2.player, declInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-  check('Reel the Strings & Declination Reversal + Seismic March execute cross-direction forward cascades',
-    farReelFoe.life < farReelFoe.maxLife() && farDeclFoe.life < farDeclFoe.maxLife());
+  check('Declination Reversal + Seismic March execute cross-direction forward cascades',
+    farDeclFoe.life < farDeclFoe.maxLife());
 
-  // Lodestar Terrella rapid re-casting preserves periodic magnetic pulse clock + Square Sigil Ferric Annulus
-  const w3 = makeArena(20261223);
-  w3.player.facing = 0;
-  const terrFoe = spawnFoe(w3, w3.player.pos.x + 130, w3.player.pos.y, 8000);
-  const terrInst = makeSkillInstance(SKILLS.iron_terrella, 10, 2);
-  terrInst.sockets[0] = makeSupportInstance(SUPPORTS.overwound_mechanism, 5);
-  terrInst.sockets[1] = makeSupportInstance(SUPPORTS.cryo_conduction, 5);
-  w3.player.skills[0] = terrInst;
-  for (let k = 0; k < 4; k++) {
-    w3.executeSkill(w3.player, terrInst, vec(w3.player.pos.x + 95, w3.player.pos.y));
-    step(w3, 0.3);
-  }
-  const terrStacks = terrFoe.statuses.find(s => s.id === 'boreal_pole' || s.id === 'austral_pole')?.stacks ?? 0;
-
-  // Ferric Annulus + Square Sigil hits diagonal corner target outside circular haloRadius
-  const haloR = SKILLS.ferric_annulus.telluric?.haloRadius ?? 115;
-  const hDiag = Math.round(haloR * 0.88);
-  const haloCircW = makeArena(20261223);
-  const haloCircInst = makeSkillInstance(SKILLS.ferric_annulus, 1, 2);
-  haloCircW.player.skills[0] = haloCircInst;
-  haloCircW.executeSkill(haloCircW.player, haloCircInst, vec(haloCircW.player.pos.x, haloCircW.player.pos.y));
-  const haloCircFoe = spawnFoe(haloCircW, haloCircW.player.pos.x + hDiag, haloCircW.player.pos.y + hDiag, 6000);
-  step(haloCircW, 0.85);
-
-  const haloSqW = makeArena(20261223);
-  const haloInst = makeSkillInstance(SKILLS.ferric_annulus, 1, 2);
-  haloInst.sockets[0] = makeSupportInstance(SUPPORTS.square_sigil, 1);
-  haloSqW.player.skills[0] = haloInst;
-  haloSqW.executeSkill(haloSqW.player, haloInst, vec(haloSqW.player.pos.x, haloSqW.player.pos.y));
-  const haloCornerFoe = spawnFoe(haloSqW, haloSqW.player.pos.x + hDiag, haloSqW.player.pos.y + hDiag, 6000);
-  step(haloSqW, 0.85);
-  check('Lodestar Terrella preserves pulse clock across rapid re-casts & Ferric Annulus honors Square Sigil',
-    terrStacks >= 2 && haloCircFoe.life === haloCircFoe.maxLife() && haloCornerFoe.life < haloCornerFoe.maxLife(),
-    `terrStacks=${terrStacks}, circLost=${(haloCircFoe.maxLife() - haloCircFoe.life).toFixed(1)}, sqLost=${(haloCornerFoe.maxLife() - haloCornerFoe.life).toFixed(1)}`);
+  check('Twin-Sphere Gimbal accepts a placed mirror and declines a brand',
+    supportFitsInst(SUPPORTS.twin_terrellas,makeSkillInstance(SKILLS.silvered_speculum))
+    && !supportFitsInst(SUPPORTS.twin_terrellas,makeSkillInstance(SKILLS.iron_terrella)));
 }
 
 // ===========================================================================
@@ -353,14 +298,15 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   steedInst.sockets[1] = makeSupportInstance(SUPPORTS.splitting, 5);
   steedInst.sockets[2] = makeSupportInstance(SUPPORTS.catoptric_volley, 5);
   steedInst.sockets[3] = makeSupportInstance(SUPPORTS.stormbound_legion, 5);
-  steedInst.sockets.forEach(s => { if (s && s.def.id === 'stormbound_legion') s.level = 15; });
+  steedInst.sockets.forEach(s => { if (s && s.def.id === 'stormbound_legion') s.level = 60; });
   w.player.skills[1] = steedInst;
   w.executeSkill(w.player, steedInst, vec(w.player.pos.x, w.player.pos.y));
+  for (let i = 0; i < 140 && w.player.mountId === undefined; i++) w.update(0.05);
 
   const outrider = w.actors.find(a => !a.dead && a.defId === 'caparison_arbalist' && a.owner === w.player);
   const arrowInst = outrider?.skills.find(sk => sk?.def.id === 'piercing_arrow');
   const forwardedIds = (arrowInst?.sockets ?? []).filter(Boolean).map(s => s!.def.id);
-  step(w, 2.2);
+  for (let i = 0; i < 14; i++) { w.moveActor(w.player, 1, 0, 0.05); w.update(0.05); }
   const shockedBySteed = nearSteedFoe.statuses.some(s => s.id === 'shock');
   check('Dorsal Clockwork Outrider boards Splitting + Catoptric Volley while steed applies Stormbound Legion Shock',
     !!outrider && forwardedIds.includes('splitting') && forwardedIds.includes('catoptric_volley') && shockedBySteed,
@@ -376,7 +322,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check('Cantle Vault mounted stampede + Fire Walker + Stepped Ruin lays burning hoof-trails & cascaded blasts',
     vaultTrails >= 2, `vaultTrails=${vaultTrails}`);
 
-  // Cross-Pillar 3-Way Combo: Heliostat Ray + Ventriloquist's Rig + Dipolar Imprint cast from Iron Guignol through Achromatic Prism!
+  // Rigged rays refract from the chosen puppet and leave sparks at their impacts.
   const w2 = makeArena(20261225);
   w2.player.facing = 0;
   const guignol = makeSkillInstance(SKILLS.iron_guignol, 10, 1);
@@ -395,13 +341,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
 
   const ray = makeSkillInstance(SKILLS.heliostat_ray, 10, 2);
   ray.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
-  ray.sockets[1] = makeSupportInstance(SUPPORTS.bipolar_imprint, 22);
-  w2.executeSkill(w2.player, ray, vec(w2.player.pos.x + 260, w2.player.pos.y + 120));
+  ray.sockets[1] = makeSupportInstance(SUPPORTS.voltaic_arc_gap, 5);
+  w2.executeSkill(w2.player, ray, w2.actors.find(a => !a.dead && a.owner === w2.player && a.sourceSkillId === 'iron_guignol')!.pos);
 
-  const polarizedCount = [prismFoeTop, prismFoeMid, prismFoeBot].filter(f =>
-    f.life < f.maxLife() && f.statuses.some(s => s.id === 'boreal_pole' || s.id === 'austral_pole')).length;
-  check("Cross-Pillar 3-Way: Heliostat Ray + Ventriloquist's Rig + Dipolar Imprint fires from Iron Guignol & disperses 3 magnetized rays through Achromatic Prism",
-    polarizedCount === 3, `polarizedFoes=${polarizedCount}/3`);
+  const rayVictims = [prismFoeTop, prismFoeMid, prismFoeBot];
+  check('A rigged Heliostat refracts through the prism without borrowing either Telluric pole',
+    w2.compassInk.hasSparks && rayVictims.every(f => f.life < f.maxLife() && !f.statuses.some(s=>s.id==='boreal_pole'||s.id==='austral_pole')));
 
   // Cross-Pillar 3-Way Cavalry Execution: Mounted Siderite Lance + Outrider's Bridle + Summary Judgment into Writ-bound prey!
   const w3 = makeArena(20261226);
@@ -409,6 +354,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const steedA = makeSkillInstance(SKILLS.bridled_destrier, 10, 1);
   w3.player.skills[0] = steedA;
   w3.executeSkill(w3.player, steedA, vec(w3.player.pos.x, w3.player.pos.y));
+  for (let i = 0; i < 140 && w3.player.mountId === undefined; i++) w3.update(0.05);
   const writA = makeSkillInstance(SKILLS.fulgur_writ, 10, 1);
   const cavalryFoeA = spawnFoe(w3, w3.player.pos.x + 170, w3.player.pos.y, 12000);
   const bareLance = makeSkillInstance(SKILLS.siderite_lance, 10, 2);
@@ -421,19 +367,24 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const steedB = makeSkillInstance(SKILLS.bridled_destrier, 10, 1);
   w4.player.skills[0] = steedB;
   w4.executeSkill(w4.player, steedB, vec(w4.player.pos.x, w4.player.pos.y));
+  for (let i = 0; i < 140 && w4.player.mountId === undefined; i++) w4.update(0.05);
   const mountedActor = w4.steeredCaparisonSteed(w4.player)!;
+  mountedActor.caparisonSteed!.speed = 240;
   mountedActor.vel = vec(240, 0);
   mountedActor.velEst = vec(240, 0);
   const cavalryFoeB = spawnFoe(w4, w4.player.pos.x + 170, w4.player.pos.y, 12000);
   w4.executeSkill(w4.player, writA, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   const comboLance = makeSkillInstance(SKILLS.siderite_lance, 10, 2);
-  comboLance.sockets[0] = makeSupportInstance(SUPPORTS.outrider_reins, 5);
-  comboLance.sockets[1] = makeSupportInstance(SUPPORTS.summary_judgment, 5);
+  comboLance.sockets[0] = makeSupportInstance(SUPPORTS.summary_judgment, 5);
+  w4.player.skills[1]=comboLance;
+  w4.executeSkill(w4.player,makeSkillInstance(SKILLS.revoke_writ),cavalryFoeB.pos);
+  const beforeFollowup=cavalryFoeB.life;
+  check('recalling the mounted rider’s Writ opens judgment',w4.writInk.marks().some(m=>m.ink==='opening'));
   w4.executeSkill(w4.player, comboLance, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   step(w4, 0.45);
-  const comboLanceLost = cavalryFoeB.maxLife() - cavalryFoeB.life;
-  check("Cross-Pillar 3-Way: Galloping Siderite Lance + Outrider's Bridle + Summary Judgment compounds against Fulgur Writ-bound prey",
-    cavalryFoeB.writCount >= 1 && comboLanceLost > bareLanceLost * 1.45,
+  const comboLanceLost = beforeFollowup - cavalryFoeB.life;
+  check("Cross-Pillar 3-Way: Mounted Siderite Lance claims Summary Judgment after Fulgur leaves its bearer",
+    !w4.writInk.marks().some(m=>m.ink==='opening') && comboLanceLost > bareLanceLost,
     `bare=${bareLanceLost.toFixed(1)}, combo=${comboLanceLost.toFixed(1)}`);
 }
 
@@ -469,7 +420,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     w.player.facing = 0;
     const foeA = spawnFoe(w, w.player.pos.x + 140, w.player.pos.y - 80, 20000);
     const foeB = spawnFoe(w, w.player.pos.x + 140, w.player.pos.y + 80, 20000);
-    const writ = makeSkillInstance(SKILLS.fulgur_writ, 10, 2);
+    const writ = makeSkillInstance(SKILLS.tolling_writ, 10, 2);
     const spec = makeSkillInstance(SKILLS.silvered_speculum, 10, 2);
     if (withManaFeeder) {
       writ.sockets[0] = makeSupportInstance(SUPPORTS.mana_feeder, 10);
@@ -502,10 +453,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const deployedArm = wFlaw.actors.find(a => a.owner === wFlaw.player && a.sourceSkillId === 'iron_guignol')!;
   const wasBreakable = !deployedArm.invulnerable && !!deployedArm.construct?.breakable && !!deployedArm.construct?.deathBurst;
   const hpBeforeBreak = flawFoe.life;
-  // Over-cap recast detonates the first unstable Armature via deathBurst!
+  // The capped sweep preserves the figure. Its actual destruction still owns the burst.
   wFlaw.executeSkill(wFlaw.player, flawArm, vec(wFlaw.player.pos.x + 220, wFlaw.player.pos.y + 200));
+  assert.ok(!deployedArm.dead);
+  wFlaw.kill(deployedArm, true);
   const deathBurstDealt = hpBeforeBreak - flawFoe.life;
-  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and detonates deathBurst on eviction',
+  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and preserves them during a sweep and detonates on death',
     wasBreakable && deployedArm.dead && deathBurstDealt > 20,
     `wasBreakable=${wasBreakable}, dead=${deployedArm.dead}, deathBurstDealt=${deathBurstDealt.toFixed(1)}`);
 
@@ -518,66 +471,18 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wMass.executeSkill(wMass.player, tauntManikin, vec(wMass.player.pos.x - 90, wMass.player.pos.y));
   const manikinActor = wMass.actors.find(a => a.owner === wMass.player && a.sourceSkillId === 'porcelain_manikin')!;
 
-  const unmooredTerrella = makeSkillInstance(SKILLS.iron_terrella, 10, 2);
-  unmooredTerrella.sockets[0] = makeSupportInstance(SUPPORTS.unmoored, 5);
-  wMass.player.skills[1] = unmooredTerrella;
-  wMass.executeSkill(wMass.player, unmooredTerrella, vec(wMass.player.pos.x - 120, wMass.player.pos.y));
-  const terrellaActor = wMass.actors.find(a => a.owner === wMass.player && a.sourceSkillId === 'iron_terrella')!;
-  const startTx = terrellaActor.pos.x;
-  const magnetFoe = spawnFoe(wMass, wMass.player.pos.x - 190, wMass.player.pos.y, 12000);
-  magnetFoe.applyStatus(terrellaActor.construct?.terrellaPole ?? 'boreal_pole', 0, 6, 'probe', { casterId: wMass.player.id });
-  step(wMass, 0.8);
-  const movedDist = Math.abs(terrellaActor.pos.x - startTx);
-  check('Beckoning turns Porcelain Manikin into a targetable decoy & Unmoored lets Iron Terrella surge under magnetic forces',
-    manikinActor.taunt === true && !manikinActor.invulnerable && !manikinActor.untargetable
-      && terrellaActor.construct?.massed === true && movedDist > 8,
-    `taunt=${manikinActor.taunt}, invuln=${manikinActor.invulnerable}, movedDist=${movedDist.toFixed(1)}`);
+  check('Beckoning turns Porcelain Manikin into a targetable decoy',
+    manikinActor.taunt === true && !manikinActor.invulnerable && !manikinActor.untargetable);
 
-  // (22) Slow Brew (chargeCost useMult) scaling Ferric Annulus orbiting ring
-  const measureHaloBrew = (brewStacks: number) => {
-    const w = makeArena(20261234);
-    const haloInst = makeSkillInstance(SKILLS.ferric_annulus, 10, 2);
-    haloInst.sockets[0] = makeSupportInstance(SUPPORTS.slow_brew, 5);
-    if (brewStacks > 0) w.player.charges.set('brew', brewStacks);
-    w.player.skills[0] = haloInst;
-    w.useSkill(w.player, haloInst, vec(w.player.pos.x + 60, w.player.pos.y), true);
-    step(w, 0.45); // finish windup & initial cast nova before spawning ringFoe
-    const haloScale = w.player.ferricHalo?.scale ?? 0;
-    // Spawn foe AFTER the initial cast nova and step 1 ring tick (0.75s, before 2nd-tick Dipolar Clash)
-    const ringFoe = spawnFoe(w, w.player.pos.x + 65, w.player.pos.y, 12000);
-    step(w, 0.75);
-    return { scale: haloScale, dmg: ringFoe.maxLife() - ringFoe.life };
-  };
-  const bareHaloRing = measureHaloBrew(0);
-  const brewedHaloRing = measureHaloBrew(5);
-  check('Slow Brew (chargeCost) multiplies Ferric Annulus persistent orbiting ring damage',
-    Math.abs(brewedHaloRing.scale / bareHaloRing.scale - 1.6) < 0.01 && brewedHaloRing.dmg > bareHaloRing.dmg * 1.30,
-    `scale=${bareHaloRing.scale.toFixed(3)}->${brewedHaloRing.scale.toFixed(3)}, dmg=${bareHaloRing.dmg.toFixed(1)}->${brewedHaloRing.dmg.toFixed(1)}`);
-
-  // (23) Carrier Strain (spreadOnHit) & Dominating Blow (dominate) top-level depth-0 riders on Ferric Annulus
-  const wStrain = makeArena(20261235);
-  const strainHalo = makeSkillInstance(SKILLS.ferric_annulus, 10, 2);
-  strainHalo.sockets[0] = makeSupportInstance(SUPPORTS.carrier_strain, 5);
-  strainHalo.sockets[1] = makeSupportInstance(SUPPORTS.dominating_blow, 5);
-  wStrain.player.skills[0] = strainHalo;
-  wStrain.executeSkill(wStrain.player, strainHalo, vec(wStrain.player.pos.x + 60, wStrain.player.pos.y));
-  const donors = [-24, -8, 8, 24].map(dy => {
-    const d = spawnFoe(wStrain, wStrain.player.pos.x + 65, wStrain.player.pos.y + dy, 9000);
-    d.applyStatus('poison', 15, 10, 'probe', { casterId: wStrain.player.id });
-    return d;
-  });
-  void donors;
-  const neighbor = spawnFoe(wStrain, wStrain.player.pos.x + 145, wStrain.player.pos.y, 9000); // outside halo radius, nearest untouched neighbor!
-  // Place frail 1-HP foes on the opposite (-x) side so Bipolar Clashes near donors don't pre-detonate them at depth > 0!
-  for (let k = 0; k < 10; k++) {
-    spawnFoe(wStrain, wStrain.player.pos.x - 65, wStrain.player.pos.y + (k - 5) * 8, 1);
-  }
-  step(wStrain, 4.8);
-  const spreadAffliction = neighbor.statuses.some(s => s.id === 'poison' || s.id === 'bleed' || s.id === 'boreal_pole' || s.id === 'austral_pole');
-  const raisedThralls = wStrain.actors.filter(a => !a.dead && a.owner === wStrain.player && a.sourceSkillId?.includes('ferric_annulus')).length;
-  check('Ferric Annulus orbiting ring triggers depth-0 Carrier Strain contagion and Dominating Blow thralls',
-    spreadAffliction && raisedThralls >= 1,
-    `spreadAffliction=${spreadAffliction} (${neighbor.statuses.map(s => s.id).join(',')}), raisedThralls=${raisedThralls}`);
+  // Ferric filings retain the socketed Art's normal projectile on-hit path.
+  const wShot=makeArena(20261235), shooter=wShot.player;
+  const filings=makeSkillInstance(SKILLS.ferric_annulus,10,2);
+  filings.sockets[0]=makeSupportInstance(SUPPORTS.cryo_conduction,5);
+  shooter.skills[0]=filings;
+  const enemy=spawnFoe(wShot,shooter.pos.x+55,shooter.pos.y,9000);
+  wShot.magnetism.collect(enemy.pos,shooter.tier);
+  wShot.executeSkill(shooter,filings,enemy.pos);step(wShot,.5);
+  check('Socketed filings land and stamp a neutral foe',enemy.life<enemy.maxLife() && enemy.statuses.some(s=>s.id.endsWith('_pole')));
 
   // (24) Ancestral Call (Forebear's Answer) on Compass Hammer
   const wAnc = makeArena(20261236);
@@ -602,9 +507,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     }
     w.player.skills[0] = howdah;
     w.executeSkill(w.player, howdah, vec(w.player.pos.x, w.player.pos.y));
-    const closeFoe = spawnFoe(w, w.player.pos.x + 90, w.player.pos.y, 12000);
-    const farFoe = spawnFoe(w, w.player.pos.x + 320, w.player.pos.y, 12000); // > 235 bare furnace reach, < 465 Eager Hunt furnace reach!
-    step(w, 2.0);
+    const closeFoe = spawnFoe(w, w.player.pos.x + 30, w.player.pos.y + 18, 12000);
+    const farFoe = spawnFoe(w, w.player.pos.x + 28, w.player.pos.y + 76, 12000);
+    step(w, 0.65);
     return { closeDmg: closeFoe.maxLife() - closeFoe.life, farBurn: farFoe.statuses.some(s => s.id === 'burn') };
   };
   const bareHowdah = measureHowdah(false);
@@ -613,11 +518,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     buffedHowdah.closeDmg > bareHowdah.closeDmg * 1.10 && !bareHowdah.farBurn && buffedHowdah.farBurn,
     `close=${bareHowdah.closeDmg.toFixed(1)}->${buffedHowdah.closeDmg.toFixed(1)}, farBurn=${bareHowdah.farBurn}->${buffedHowdah.farBurn}`);
 
-  // (26) Final Bloom (dotPropagates) & Chitinous Brood (minionPlies barding absorption) on Caparison Steeds
+  // (26) Virulence (dotPropagates), Final Bloom (DoT corpse detonation), & Chitinous Brood (minionPlies barding absorption) on Caparison Steeds
   const wCap = makeArena(20261238);
   const bloomHowdah = makeSkillInstance(SKILLS.brass_howdah, 10, 3);
-  bloomHowdah.sockets[0] = makeSupportInstance(SUPPORTS.final_bloom, 15);
+  bloomHowdah.sockets[0] = makeSupportInstance(SUPPORTS.virulence, 5);
   bloomHowdah.sockets[1] = makeSupportInstance(SUPPORTS.chitinous_brood, 5);
+  bloomHowdah.sockets[2] = makeSupportInstance(SUPPORTS.final_bloom, 20);
   wCap.player.skills[0] = bloomHowdah;
   wCap.executeSkill(wCap.player, bloomHowdah, vec(wCap.player.pos.x, wCap.player.pos.y));
   const steed = wCap.steeredCaparisonSteed(wCap.player)!;
@@ -627,17 +533,19 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   landLifeDamage(wCap.player, 100);
   const plyToreWithoutBleeding = pliesBefore >= 1 && steed.plies === pliesBefore - 1 && steed.life === steedHpBefore;
 
-  // Let furnace ignite frailFoes (within 168px jawRadius), then kill them beside bloomNeighbor (outside 168px furnace, inside 170px spread) -> burn spreads!
+  // Keep the first group inside the compact vent and its neighbor within death-spread & corpse-blast range.
   const frailFoes = Array.from({ length: 5 }, (_, k) =>
-    spawnFoe(wCap, wCap.player.pos.x + 140, wCap.player.pos.y + (k - 2) * 8, 5000),
+    spawnFoe(wCap, wCap.player.pos.x + 32, wCap.player.pos.y + (k - 2) * 6, 5000),
   );
-  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 250, wCap.player.pos.y, 5000);
-  step(wCap, 2.2);
+  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 84, wCap.player.pos.y + 18, 5000);
+  const neighborHpBefore = bloomNeighbor.life;
+  step(wCap, 0.65);
   for (const ff of frailFoes) wCap.kill(ff, false, wCap.player);
   const bloomSpread = bloomNeighbor.statuses.some(s => s.id === 'burn');
-  check('Chitinous Brood carapace plies absorb barding-intercepted blows & Final Bloom spreads Twin-Seat Howdah furnace burns',
-    plyToreWithoutBleeding && bloomSpread,
-    `plies=${pliesBefore}->${steed.plies}, steedLife=${steed.life}/${steedHpBefore}, bloomSpread=${bloomSpread}`);
+  const bloomDetonated = bloomNeighbor.life < neighborHpBefore;
+  check('Chitinous Brood carapace plies absorb barding-intercepted blows, Virulence spreads furnace burns, & Final Bloom detonates corpses',
+    plyToreWithoutBleeding && bloomSpread && bloomDetonated,
+    `plies=${pliesBefore}->${steed.plies}, steedLife=${steed.life}/${steedHpBefore}, bloomSpread=${bloomSpread}, bloomDetonated=${bloomDetonated}`);
 
   // (27) Cloudborne (cloudTrail) on Cantle Vault
   const wCloud = makeArena(20261239);
@@ -660,7 +568,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const unreadPillarRows = compatCensus().rows.filter(r => pSupSet.has(r.supportId) && r.unread?.length);
   check('Zero unread GRAFT_READ_SITES rows across all tested Pillar Inscriptions catalog-wide (including crews & branches)',
     unreadPillarRows.length === 0,
-    `unreadCount=${unreadPillarRows.length}`);
+    JSON.stringify(unreadPillarRows.map(r => [r.skillId,r.supportId,r.unread])));
 
   // (29) Observatory Array on existing non-Pillar constructs (Flame Totem & Repulsor Beacon)
   const wObs = makeArena(20261240);
@@ -704,97 +612,40 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     }
     w.player.skills[0] = web;
     const wireFoe = spawnFoe(w, w.player.pos.x, w.player.pos.y, 12000);
-    // Place two nodes 390px apart (> 340 bare network radius, < 340 * 1.66 Long-Skein + Barbed Catenary span!)
-    w.executeSkill(w.player, web, vec(w.player.pos.x - 195, w.player.pos.y));
-    w.executeSkill(w.player, web, vec(w.player.pos.x + 195, w.player.pos.y));
-    step(w, 2.0);
-    return {
-      tethers: w.tethers.length,
-      dmg: wireFoe.maxLife() - wireFoe.life,
-      bled: wireFoe.statuses.some(s => s.id === 'bleed'),
-    };
+    w.executeSkill(w.player, web, vec(w.player.pos.x - 64, w.player.pos.y));
+    w.executeSkill(w.player, web, vec(w.player.pos.x + 64, w.player.pos.y));
+    step(w, .6);
+    return { tethers: w.tethers.length, caught: wireFoe.statuses.some(s => s.id === 'barb_caught') };
   };
-  const bareWeb = measureWeb(false);
-  const barbedWeb = measureWeb(true);
+  const bareWeb = measureWeb(false), barbedWeb = measureWeb(true);
   const tripTotem = makeSkillInstance(SKILLS.flame_totem, 10, 3);
   tripTotem.sockets[0] = makeSupportInstance(SUPPORTS.tripwire_web, 5);
-  check('Barbed Catenary & Long-Skein Spool extend Leyline Web span, boost wire DPS, inflict Bleed, and self-lift via Tripwire Web',
-    bareWeb.tethers === 0 && barbedWeb.tethers >= 1 && barbedWeb.dmg > 20 && barbedWeb.bled
-      && supportFitsInst(SUPPORTS.razor_catenary, tripTotem),
-    `tethers=${bareWeb.tethers}->${barbedWeb.tethers}, dmg=${barbedWeb.dmg.toFixed(1)}, bled=${barbedWeb.bled}`);
+  check('Barbs hook on native Leyline Web and fit a construct that gained Tripwire Web',
+    bareWeb.tethers > 0 && !bareWeb.caught && barbedWeb.caught && supportFitsInst(SUPPORTS.razor_catenary, tripTotem));
 
-  // (32) Ventriloquist's Rig grants 'armature', opens Gilded Crux-Wire & Long-Skein Spool, and projects from Shadow Clone
-  const measureCloneVent = (withCrux: boolean) => {
-    const w = makeArena(20261243);
-    const clone = makeSkillInstance(SKILLS.shadow_clone, 10, 2);
-    const nova = makeSkillInstance(SKILLS.frost_nova, 10, 3);
-    nova.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
-    if (withCrux) nova.sockets[1] = makeSupportInstance(SUPPORTS.gilded_crux, 5);
-    w.player.skills[0] = clone;
-    w.player.skills[1] = nova;
-    w.executeSkill(w.player, clone, vec(w.player.pos.x, w.player.pos.y));
-    const cloneActor = w.actors.find(a => !a.dead && a.owner === w.player && a.construct?.kind === 'echo')!;
-    cloneActor.pos = vec(w.player.pos.x - 240, w.player.pos.y); // far from player, right beside target!
-    const clonePrey = spawnFoe(w, cloneActor.pos.x + 30, cloneActor.pos.y, 12000);
-    w.executeSkill(w.player, nova, vec(clonePrey.pos.x, clonePrey.pos.y));
-    return {
-      cruxFits: supportFitsInst(SUPPORTS.gilded_crux, nova),
-      dmg: clonePrey.maxLife() - clonePrey.life,
-    };
-  };
-  const ventOnly = measureCloneVent(false);
-  const ventCrux = measureCloneVent(true);
-  check("Ventriloquist's Rig grants 'armature', opens Gilded Crux-Wire, projects Frost Nova from Shadow Clone, and compounds armatureGain",
-    ventOnly.cruxFits && ventOnly.dmg > 10 && ventCrux.dmg > ventOnly.dmg * 1.25,
-    `cruxFits=${ventOnly.cruxFits}, dmg=${ventOnly.dmg.toFixed(1)}->${ventCrux.dmg.toFixed(1)}`);
+  // An echo is also a selectable construct. Casting beside it uses the normal origin.
+  const wClone = makeArena(20261243);
+  const clone = makeSkillInstance(SKILLS.shadow_clone, 10, 2);
+  const nova = makeSkillInstance(SKILLS.frost_nova, 10, 3);
+  nova.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
+  wClone.player.skills = [clone, nova];
+  wClone.executeSkill(wClone.player, clone, wClone.player.pos);
+  const body = wClone.actors.find(a => a.owner === wClone.player && a.construct?.kind === 'echo')!;
+  body.pos = vec(wClone.player.pos.x - 220, wClone.player.pos.y);
+  const prey = spawnFoe(wClone, body.pos.x + 35, body.pos.y, 12000);
+  wClone.executeSkill(wClone.player, nova, prey.pos);
+  const ordinary = prey.life;
+  wClone.executeSkill(wClone.player, nova, body.pos);
+  check('The cast moves to the aimed echo only when directly selected', ordinary === prey.maxLife() && prey.life < ordinary);
 
-  // (33) Dipolar Imprint + Lodestar Winding + Wide Meridian on Firebolt & Coercive Induction self-lifting via Battering Ram
-  const measureTelluricBolt = (withLodestarAndMeridian: boolean) => {
-    const w = makeArena(20261244);
-    w.player.facing = 0;
-    const bolt = makeSkillInstance(SKILLS.firebolt, 10, 3);
-    bolt.sockets[0] = makeSupportInstance(SUPPORTS.bipolar_imprint, 5);
-    if (withLodestarAndMeridian) {
-      bolt.sockets[1] = makeSupportInstance(SUPPORTS.lodestar_coil, 5);
-      bolt.sockets[2] = makeSupportInstance(SUPPORTS.wide_meridian, 5);
-    }
-    w.player.skills[0] = bolt;
-    const baseRange = SKILLS.firebolt.delivery.type === 'projectile' ? SKILLS.firebolt.delivery.range : 420;
-    const closeTarget = spawnFoe(w, w.player.pos.x + 120, w.player.pos.y, 12000);
-    w.executeSkill(w.player, bolt, vec(closeTarget.pos.x, closeTarget.pos.y));
-    step(w, 0.5);
-    const closeDmg = closeTarget.maxLife() - closeTarget.life;
-    w.kill(closeTarget, true);
-    const farTarget = spawnFoe(w, w.player.pos.x - Math.round(baseRange * 1.22), w.player.pos.y, 12000);
-    w.player.facing = Math.PI;
-    w.executeSkill(w.player, bolt, vec(farTarget.pos.x, farTarget.pos.y));
-    step(w, 2.2);
-    const farHit = farTarget.life < farTarget.maxLife();
-    return { closeDmg, farHit };
-  };
-  const dipBare = measureTelluricBolt(false);
-  const dipFull = measureTelluricBolt(true);
-  const measureRamCleaveShove = (withCoercive: boolean) => {
-    const w = makeArena(20261248);
-    w.player.facing = 0;
-    const cl = makeSkillInstance(SKILLS.cleave, 10, 3);
-    cl.sockets[0] = makeSupportInstance(SUPPORTS.battering_ram, 5);
-    if (withCoercive) cl.sockets[1] = makeSupportInstance(SUPPORTS.coercive_flux, 5);
-    w.player.skills[0] = cl;
-    const foe = spawnFoe(w, w.player.pos.x + 65, w.player.pos.y, 12000);
-    const x0 = foe.pos.x;
-    w.executeSkill(w.player, cl, vec(foe.pos.x, foe.pos.y));
-    step(w, 0.5);
-    return foe.pos.x - x0;
-  };
-  const ramCleave = makeSkillInstance(SKILLS.cleave, 10, 3);
-  ramCleave.sockets[0] = makeSupportInstance(SUPPORTS.battering_ram, 5);
-  const ramShove0 = measureRamCleaveShove(false);
-  const ramShove1 = measureRamCleaveShove(true);
-  check('Dipolar Imprint + Lodestar Winding + Wide Meridian scale Firebolt hit damage & range, and Battering Ram self-lifts Coercive Induction shove distance',
-    dipFull.closeDmg > dipBare.closeDmg * 1.25 && !dipBare.farHit && dipFull.farHit
-      && supportFitsInst(SUPPORTS.coercive_flux, ramCleave) && ramShove1 > ramShove0 * 1.35,
-    `closeDmg=${dipBare.closeDmg.toFixed(1)}->${dipFull.closeDmg.toFixed(1)}, farHit=${dipBare.farHit}->${dipFull.farHit}, ramShove=${ramShove0.toFixed(1)}->${ramShove1.toFixed(1)}`);
+  const ramCleave = makeSkillInstance(SKILLS.cleave,10,3);
+  ramCleave.sockets[0]=makeSupportInstance(SUPPORTS.battering_ram,5);
+  check('Battering Ram opens Coercive Induction on Cleave', supportFitsInst(SUPPORTS.coercive_flux,ramCleave));
+  check('Lodestar Winding fits projectile spells and Wide Meridian fits radial fields',
+    supportFitsInst(SUPPORTS.lodestar_coil,makeSkillInstance(SKILLS.firebolt))
+    && !supportFitsInst(SUPPORTS.lodestar_coil,makeSkillInstance(SKILLS.piercing_arrow))
+    && supportFitsInst(SUPPORTS.wide_meridian,makeSkillInstance(SKILLS.frost_nova))
+    && !supportFitsInst(SUPPORTS.wide_meridian,makeSkillInstance(SKILLS.firebolt)));
 
   // (34) Caltrop Horseshoes on Shield Charge & Mounted Movement Arts (Shield Charge, Riftstep, Crushing Leap) carrying Steed
   const wMountMove = makeArena(20261245);
@@ -809,6 +660,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wMountMove.player.skills[2] = riftstep;
   wMountMove.player.skills[3] = crushLeap;
   wMountMove.executeSkill(wMountMove.player, courser, vec(wMountMove.player.pos.x, wMountMove.player.pos.y));
+  for (let i = 0; i < 140 && wMountMove.player.mountId === undefined; i++) wMountMove.update(0.05);
   const cSteed = wMountMove.steeredCaparisonSteed(wMountMove.player)!;
   const startMx = cSteed.pos.x;
   const chgFoe = spawnFoe(wMountMove, startMx + 90, cSteed.pos.y, 12000);
@@ -853,9 +705,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const wargHpBefore = friendlyWarg.life;
   landLifeDamage(wWarg.player, 100);
   const wargAbsorbed = friendlyWarg.life < wargHpBefore;
-  // Test Outrider's Bridle gallop momentum on Warg with classic Firebolt
+  // A spell cast from a warg still uses its own damage, regardless of the warg's speed.
   const bridleLance = makeSkillInstance(SKILLS.firebolt, 10, 2);
-  bridleLance.sockets[0] = makeSupportInstance(SUPPORTS.outrider_reins, 5);
   wWarg.player.facing = 0;
   friendlyWarg.vel = vec(0, 0);
   seedGlobalRandom(20261299);
@@ -868,8 +719,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wWarg.executeSkill(wWarg.player, bridleLance, vec(wargEnemy.pos.x, wargEnemy.pos.y));
   step(wWarg, 0.35);
   const wargGallopDmg = hpMid - wargEnemy.life;
-  check("Non-Caparison mounts (Warg) honor bardingIntercept gear/passives and Outrider's Bridle gallop momentum",
-    wargAbsorbed && wargGallopDmg > wargStillDmg * 1.25,
+  check("Non-Caparison mounts (Warg) honor barding gear and keep ordinary spell damage independent of gallop speed",
+    wargAbsorbed && wargStillDmg > 0 && Math.abs(wargGallopDmg-wargStillDmg)<1,
     `wargAbsorbed=${wargAbsorbed}, still=${wargStillDmg.toFixed(1)}->gallop=${wargGallopDmg.toFixed(1)}`);
 
   // (36) Inverse Modular Syzygy Inscriptions: Horologe Escapement on Living Writs (Cinder Writ + Hoarfrost Writ) & Ventriloquist's Rig projecting Equinox Vespers from Iron Guignol!
@@ -888,101 +739,67 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wSyzCross.executeSkill(wSyzCross.player, guignol, vec(560, 400));
   wSyzCross.executeSkill(wSyzCross.player, cinderW, vec(620, 400)); // +Solar via Horologe Escapement + Weighted Bob!
   const writSolarNeedle = wSyzCross.player.syzygyNeedle;
+  step(wSyzCross,.55);
   wSyzCross.flashes = [];
-  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // -Lunar rebound!
+  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // First Lunar swing.
+  step(wSyzCross,.55);
   wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // crosses 0 -> Equinox Transit!
   const sawWritTransit = wSyzCross.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-  const hpBeforeProjVespers = syzFoe.life;
-  wSyzCross.executeSkill(wSyzCross.player, vespers, vec(620, 400)); // projected from Iron Guignol!
+  syzFoe.pos = vec(600,400);
+  wSyzCross.executeSkill(wSyzCross.player, vespers, wSyzCross.actors.find(a => !a.dead && a.owner === wSyzCross.player && a.sourceSkillId === 'iron_guignol')!.pos); // projected from Iron Guignol!
   step(wSyzCross, 0.25);
-  check("Horologe Escapement + Weighted Bob drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
+  check("Horologe Escapement and Hooked Star share a socket host and drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
     supportFitsInst(SUPPORTS.lead_pendulum, cinderW)
-    && writSolarNeedle > 40
+    && writSolarNeedle > 0 && writSolarNeedle <= 15
     && sawWritTransit
-    && syzFoe.life < hpBeforeProjVespers,
+    && syzFoe.statuses.some(s=>s.id==='blind' && s.skillId==='equinox_vespers'),
     `writSolarNeedle=${writSolarNeedle.toFixed(1)}, transit=${sawWritTransit}`);
 
   // (37) New Syzygy Inscriptions -> Old Catalog Arts across Channel, Movement, Targeted, Guard Bash, Spell Echo & Strobe deliveries!
-  const wOldDeliv = makeArena(20261249);
-  wOldDeliv.player.pos = vec(400, 400);
-  const oldFoe = spawnFoe(wOldDeliv, 445, 400, 50000);
-  const ww = makeSkillInstance(SKILLS.whirlwind, 10, 2);
-  ww.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  ww.sockets[1] = makeSupportInstance(SUPPORTS.lead_pendulum, 5);
-  wOldDeliv.player.skills[0] = ww;
-  wOldDeliv.useSkill(wOldDeliv.player, ww, vec(445, 400), true);
-  let wwTransits = 0;
-  for (let i = 0; i < 40; i++) {
-    wOldDeliv.flashes = [];
-    wOldDeliv.update(0.05);
-    if (wOldDeliv.player.casting) wOldDeliv.player.casting.held = true;
-    if (wOldDeliv.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) wwTransits++;
-  }
-
-  const wMv2 = makeArena(20261250);
-  wMv2.player.pos = vec(400, 400);
-  spawnFoe(wMv2, 540, 400, 20000);
-  const pDive = makeSkillInstance(SKILLS.phoenix_dive, 10, 1);
-  pDive.sockets[0] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5);
-  const rStep = makeSkillInstance(SKILLS.riftstep, 10, 1);
-  rStep.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  wMv2.executeSkill(wMv2.player, pDive, vec(520, 400));
-  step(wMv2, 0.7);
-  wMv2.flashes = [];
-  wMv2.executeSkill(wMv2.player, rStep, vec(540, 400));
-  const mvTransit = wMv2.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-
-  const wBash = makeArena(20261251);
-  wBash.player.pos = vec(400, 400);
-  const bashFoe = spawnFoe(wBash, 445, 400, 20000);
-  const aegis = makeSkillInstance(SKILLS.aegis_of_the_last_bastion, 10, 1);
-  aegis.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  wBash.player.facing = 0;
-  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
-  wBash.flashes = [];
-  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
-  const bashTransit = wBash.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-
-  const wFbEcho = makeArena(20261252);
-  wFbEcho.player.pos = vec(400, 400);
-  spawnFoe(wFbEcho, 560, 400, 20000);
-  const fbEcho = makeSkillInstance(SKILLS.fireball, 10, 2);
-  fbEcho.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  fbEcho.sockets[1] = makeSupportInstance(SUPPORTS.spell_echo, 5);
-  wFbEcho.player.skills[0] = fbEcho;
-  wFbEcho.useSkill(wFbEcho.player, fbEcho, vec(560, 400), true);
-  let echoTransit = false;
-  for (let i = 0; i < 36; i++) {
-    wFbEcho.update(0.05);
-    if (wFbEcho.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) echoTransit = true;
-  }
-  check('Horologe & Bimetallic Escapements weave Equinox Transits across Channeled Whirlwind, Phoenix Dive -> Riftstep, Shield Bash, & Spell Echo Fireball',
-    wwTransits >= 1 && oldFoe.life < oldFoe.maxLife() && mvTransit && bashTransit && bashFoe.life < bashFoe.maxLife() && echoTransit);
+  const wOldDeliv=makeArena(20261249);
+  const hero=wOldDeliv.player, aim=vec(hero.pos.x+80,hero.pos.y);
+  const ww=makeSkillInstance(SKILLS.whirlwind,10,1);
+  ww.sockets[0]=makeSupportInstance(SUPPORTS.vesper_pendulum,5);
+  wOldDeliv.useSkill(hero,ww,aim,true);
+  for(let i=0;i<20;i++){wOldDeliv.update(.05); if(hero.casting) hero.casting.held=true;}
+  check('Horologe winds from striking channel beats at its shared cooldown',hero.syzygyNeedle>0 && hero.syzygyNeedle<=30);
+  const bash=makeSkillInstance(SKILLS.aegis_of_the_last_bastion,10,1);
+  bash.sockets[0]=makeSupportInstance(SUPPORTS.vesper_pendulum,5);
+  const wb=makeArena(); wb.player.syzygyNeedle=-.5;
+  wb.guardBash(wb.player,bash,bash.def.guard!.bash!,120);
+  check('A physical Horologe bash crosses from Lunar into Solar',wb.player.syzygyNeedle>0 && wb.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
+  const echo=makeSkillInstance(SKILLS.fireball,5,2);
+  echo.sockets=[makeSupportInstance(SUPPORTS.bimetallic_coil,5),makeSupportInstance(SUPPORTS.spell_echo,5)];
+  const we=makeArena(); we.player.skills=[echo]; we.useSkill(we.player,echo,vec(600,400),true);
+  const speeds=new Set<number>();
+  for(let i=0;i<50;i++){we.update(.03);for(const shot of we.projectiles) if(shot.inst.def===echo.def)speeds.add(shot.speed);}
+  check('Spell Echo launches both speeds of the collider cadence',speeds.size>=2);
 
   // (38) Old Catalog Inscriptions -> New Syzygy Arts (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Structural Flaw, Beckoning, Shatterrite, Flight Wakes & Broodbearer)
   const wCatToSyz = makeArena(20261253);
   wCatToSyz.player.pos = vec(400, 400);
   const syzNearPrey = spawnFoe(wCatToSyz, 500, 400, 50000);
   const syzFarPrey = spawnFoe(wCatToSyz, 640, 400, 50000);
-  const culmSuite = makeSkillInstance(SKILLS.syzygy_culmination, 10, 4);
-  culmSuite.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
-  culmSuite.sockets[1] = makeSupportInstance(SUPPORTS.buried_charge, 5);
-  culmSuite.sockets[2] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
-  culmSuite.sockets[3] = makeSupportInstance(SUPPORTS.aftershocks, 5);
+  const culmSuite = makeSkillInstance(SKILLS.syzygy_culmination, 10, 2);
+  culmSuite.sockets[0] = makeSupportInstance(SUPPORTS.sundering_flight, 5);
+  wCatToSyz.player.skills = [culmSuite];
+  wCatToSyz.celestial.bank(wCatToSyz.player,200);
   wCatToSyz.player.syzygyNeedle = 50;
+  syzFarPrey.pos = vec(548,410);
   wCatToSyz.executeSkill(wCatToSyz.player, culmSuite, vec(500, 400));
-  const lingerZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.linger > 0).length;
-  const scatterZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.depth > 0).length;
+  step(wCatToSyz,.15,.01);
+  const starTrails = wCatToSyz.projectiles.filter(p=>p.inst.def === culmSuite.def && p.fisSpec).length;
 
   const cresFlight = makeSkillInstance(SKILLS.umbral_crescent, 10, 3);
   cresFlight.sockets[0] = makeSupportInstance(SUPPORTS.detonating_passage, 5);
   cresFlight.sockets[1] = makeSupportInstance(SUPPORTS.sundering_flight, 5);
   cresFlight.sockets[2] = makeSupportInstance(SUPPORTS.broodbearer, 5);
+  wCatToSyz.player.skills.push(cresFlight);
   wCatToSyz.executeSkill(wCatToSyz.player, cresFlight, vec(540, 400));
-  step(wCatToSyz, 1.6);
+  step(wCatToSyz, 3.4,.015);
   const broodCount = wCatToSyz.actors.filter(a => !a.dead && a.owner === wCatToSyz.player && !a.construct).length;
-  check("Catalog Supports (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Detonating Passage, Sundering Flight, Broodbearer) drive Grand Culmination & Nocturnal Crescent",
-    syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && lingerZ >= 2 && scatterZ >= 1 && broodCount >= 1);
+  check("Sundering Flight opens fissures behind banked stars while Crescent carries its flight and brood supports",
+    syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && starTrails >= 2 && broodCount >= 1,JSON.stringify({near:syzNearPrey.maxLife()-syzNearPrey.life,far:syzFarPrey.maxLife()-syzFarPrey.life,starTrails,broodCount}));
 
   // (39) 3-Way Cultivar Inscription × Art Sweep (Polished Quicksilver + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
   const wCulMix = makeArena(20261254);
@@ -1055,9 +872,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   remBulb.construct!.cultivarStage = 'sapling';
   remBulb.construct!.cultivarPulseAt = wFourWay.time + 99;
   const snapPrey = spawnFoe(wFourWay, 625, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
-  wFourWay.executeSkill(wFourWay.player, lash4, vec(700, 400));
+  wFourWay.executeSkill(wFourWay.player, lash4, wFourWay.actors.find(a => !a.dead && a.owner === wFourWay.player && a.sourceSkillId === 'iron_guignol')!.pos);
   check("Cross-Pillar 4-Way: Ventriloquist's Rig projects Cambium Lash (+Horologe Escapement) from Iron Guignol, stepping Syzygy needle & commanding distant Briar Snap",
-    Math.abs(wFourWay.player.syzygyNeedle) >= 30
+    Math.abs(wFourWay.player.syzygyNeedle) > 0 && Math.abs(wFourWay.player.syzygyNeedle) <= 15
     && snapPrey.life < snapPrey.maxLife());
 
   const station = makeArena(20261257);

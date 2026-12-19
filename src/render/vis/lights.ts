@@ -16,6 +16,7 @@ import { visibilityRaster, type VisibilityRasterView } from './visibilityRaster'
 // ---------------------------------------------------------------------------
 
 import type { World } from '../../engine/world';
+import { skyOf } from '../../data/zones';
 import { presenceProfile } from '../../data/skillPresenceVisuals';
 import { dayCycle, sceneSkyTime } from '../../world/daynight';
 import type { Doodad } from '../../engine/levelgen';
@@ -28,8 +29,8 @@ import { courtLord } from '../../packages/courts';
 import { registerDoodadFamily } from '../../engine/doodadFamilies';
 import { withAlpha } from './color';
 import { resolveColor } from './painters';
-import { LightSightCache, litPolygon } from './sight';
-import { baked, drawGlow } from './sprites';
+import { LightSightCache, litPolygon, polyMinEnd } from './sight';
+import { baked, drawGlow, glowSprite } from './sprites';
 import { VIS_CFG } from './visConfig';
 import { drawReadableLightMask } from './readableLight';
 import type { CombatRect } from './combatFocus';
@@ -116,17 +117,11 @@ export class LightLayer {
       color: string; intensity: number; flicker?: number;
       radiance?: { at0?: number; at1?: number } };
     const bins = new Map<string, Acc>();
-    for (const d of world.doodads) {
-      if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
+    for (let i = 0; i < world.doodads.length; i++) {
+      const d = world.doodads[i];
       const spec = DOODAD_VISUALS[d.kind]?.light;
-      if (!spec) continue;
-      // A crushed lamp goes dark (the rampage fabric) — the fell/regrow flips
-      // bump the 'light' family, so this cache re-derives on the transition.
-      if (d.felled) continue;
-      // Pooled LIGHTWELLS dim per frame — this cache (keyed on list identity
-      // + length only) cannot see that, so they bypass clustering entirely
-      // and push as live individually-resolved lights in collect().
-      if (d.well) continue;
+      if (!spec || d.felled || d.well) continue;
+      if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
       const lr = spec.radius < 0 ? -spec.radius * d.radius : spec.radius;
       const key = `${d.kind}|${d.tier ?? 0}|${Math.floor(d.pos.x / bin)},${Math.floor(d.pos.y / bin)}`;
       let acc = bins.get(key);
@@ -249,7 +244,7 @@ export class LightLayer {
       const k = f.maxLife > 0 ? f.life / f.maxLife : 0;
       if (0.5 * k < minIntensity) continue;
       if (f.projectileEnd || f.mechanicLink || f.haze || f.departure || f.cosmeticMotif || f.lightning || f.movement
-        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.split(':')[2])?.family === 'storm')
+        || f.fx?.startsWith('skillPresence:') && !(f.fx.startsWith('skillPresence:pulse:') && presenceProfile(f.fx.slice(20))?.family === 'storm')
         || f.fx?.startsWith('skillSelf:') && !f.fx.startsWith('skillSelf:burst:')
         || f.fx?.startsWith('skillMove:') && !f.fx.startsWith('skillMove:impact:')) continue; // decorative trails never displace combat lights
       if (f.recoveryCueTier !== undefined && !storyPointVisible(world, f.pos, f.recoveryCueTier, stacks)) continue;
@@ -447,15 +442,17 @@ export class LightLayer {
     // single sprite replaces a per-light per-frame gradient allocation).
     b.globalCompositeOperation = 'destination-out';
     const punch = this.punchSprite();
-    for (const L of this.lights) {
+    for (let li = 0; li < this.lights.length; li++) {
+      const L = this.lights[li];
       const sx = (L.x - camX) * k, sy = (L.y - camY) * k, sr = Math.max(1, L.r * k);
-      if (L.poly) {
+      const needClip = !!L.poly && polyMinEnd(L.poly) < L.r;
+      if (needClip) {
         b.save();
-        clipScreenPoly(b, L.poly, camX, camY, k);
+        clipScreenPoly(b, L.poly!, camX, camY, k);
       }
       b.globalAlpha = Math.min(1, L.intensity * 1.15);
       b.drawImage(punch, sx - sr, sy - sr, sr * 2, sr * 2);
-      if (L.poly) b.restore();
+      if (needClip) b.restore();
     }
     drawReadableLightMask(b, readable, dark, camX, camY, k);
     b.globalAlpha = 1;
@@ -471,36 +468,59 @@ export class LightLayer {
     }
   }
 
-  /** Additive color bloom on strong sources — the emissive shimmer. */
+  /** Additive color bloom on strong sources — batches unclipped glows into a
+   *  single `'lighter'` pass and skips 1080p polygon clips whenever `L.poly`
+   *  stays beyond the `0.6 * L.r` bloom radius. */
   private bloom(ctx: CanvasRenderingContext2D, camX: number, camY: number,
     zoom: number, strength: number): void {
-    if (strength <= 0.02) return;
-    for (const L of this.lights) {
+    if (strength <= 0.02 || !this.lights.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    let anyClipped = false;
+    for (let i = 0; i < this.lights.length; i++) {
+      const L = this.lights[i];
       if (L.intensity < 0.25) continue;
+      const bloomWorldR = L.r * 0.6;
+      if (L.poly && polyMinEnd(L.poly) < bloomWorldR) {
+        anyClipped = true;
+        continue;
+      }
       const sx = (L.x - camX) * zoom, sy = (L.y - camY) * zoom;
+      const br = bloomWorldR * zoom;
       const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
-      if (L.poly) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(glowSprite(L.color), sx - br, sy - br, br * 2, br * 2);
+    }
+    if (anyClipped) {
+      for (let i = 0; i < this.lights.length; i++) {
+        const L = this.lights[i];
+        if (L.intensity < 0.25) continue;
+        const bloomWorldR = L.r * 0.6;
+        if (!L.poly || polyMinEnd(L.poly) >= bloomWorldR) continue;
+        const sx = (L.x - camX) * zoom, sy = (L.y - camY) * zoom;
+        const alpha = strength * L.intensity * 0.5 * Math.min(1, (L.intensity - 0.25) / 0.1);
         ctx.save();
         clipScreenPoly(ctx, L.poly, camX, camY, zoom);
-        drawGlow(ctx, sx, sy, L.r * zoom * 0.6, L.color, alpha);
+        drawGlow(ctx, sx, sy, bloomWorldR * zoom, L.color, alpha);
         ctx.restore();
-      } else {
-        drawGlow(ctx, sx, sy, L.r * zoom * 0.6, L.color, alpha);
       }
     }
+    ctx.restore();
   }
 
   /** How dark the world is right now: the night curve, lifted by a zone's
    *  own ambient floor (caves are dark at noon), tempered where another
    *  system owns the dark (the Descent's survival vignette). */
   private ambientDark(world: World): number {
+    const sheltered = skyOf(world.zone) === 'sheltered';
     const night = 1 - dayCycle(sceneSkyTime(world)).light;
     // Ease the curve so dusk arrives gently and deep night lands hard.
     // Per-biome depth: a canopied forest's night is not a steppe's
     // (ZoneTheme.nightDark overrides the global lever).
-    let dark = (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark)
-      * night * night * (3 - 2 * night);
-    const floor = world.zone.theme.ambientDark;
+    let dark = sheltered
+      ? 0
+      : (world.zone.theme.nightDark ?? VIS_CFG.lights.nightDark) * night * night * (3 - 2 * night);
+    const floor = world.zone.theme.ambientDark ?? (sheltered ? 0.52 : undefined);
     if (floor !== undefined) dark = Math.max(dark, floor);
     // THE GLOAMING: the dark that EATS light — deeper than any natural hour,
     // even at noon. One eased scalar from the engine (gloom × its ceiling).

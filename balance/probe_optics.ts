@@ -143,6 +143,12 @@ function scene() {
   const direct = spawnFoe(w,156,0);
   cast('heliostat_ray',180);
   check('A stationary 45-degree face banks a ray 90 degrees, clipping the original path',foe.life < foe.maxLife() && direct.life === direct.maxLife());
+  assert.ok(Math.abs(mirror.mirror!.outgoing!-Math.PI/2)<.001 && mirror.mirror!.outputCount===1,
+    'The silver streak follows the actual right-angle exit');
+  const copy=makeArena(); applySnapshot(copy,serializeSnapshot(w,1));
+  const seen=copy.actors.find(a=>a.mirror?.kind==='speculum')?.mirror;
+  assert.equal(seen?.outgoing,mirror.mirror!.outgoing);
+  assert.equal(seen?.contactAt,mirror.mirror!.contactAt);
   assert.equal(mirrorContact(vec(0,40),0,100,vec(60,0),0,30),undefined);
   const other = spawnFoe(w,-100,0);
   w.spawnProjectile(other, makeSkillInstance(SKILLS.firebolt), {x:mirror.pos.x-5,y:mirror.pos.y},0);
@@ -182,16 +188,43 @@ function scene() {
   cast('silvered_speculum',90); const glass=pane();
   const beast=spawnFoe(w,90); beast.radius=glass.mirror!.depth+3; step(w,.04);
   assert.equal(beast.mirrorHeldBy,undefined); beast.pos=at(200,120);
-  const victim=spawnFoe(w,90); step(w,.05);
+  const victim=spawnFoe(w,97); step(w,.05);
+  assert.ok(victim.pos.x>glass.pos.x+2,'The entrance preserves the contact position');
   assert.equal(victim.mirrorHeldBy,glass.id); assert.ok(victim.isStunned());
   const peer=makeArena(); applySnapshot(peer,serializeSnapshot(w,1));
   const peerGlass = peer.actors.find(a => a.mirror)!;
   const peerVictim = peer.actors.find(a => a.mirrorHeldBy === peerGlass.id)!;
   assert.equal(peerGlass.mirror!.prisoner, peerVictim.id);
   step(w,1.8); assert.equal(victim.mirrorHeldBy,undefined); assert.equal(victim.life,victim.maxLife());
-  victim.pos=at(140); step(w,.05); victim.pos=at(90); step(w,.05);
-  w.spawnProjectile(hero,makeSkillInstance(SKILLS.firebolt),at(84),0); step(w,.06,.01);
-  check('Only fitting enemies enter, timeout releases unharmed, and a later shot breaks occupied glass',glass.dead && victim.life<victim.maxLife() && victim.mirrorHeldBy===undefined);
+  victim.pos=at(140); step(w,.05); victim.pos=at(90); step(w,.25,.01);
+  const hits: string[] = [];
+  const resolve = w['resolveHit'].bind(w);
+  w['resolveHit'] = (...args) => {
+    const before = victim.life, result = resolve(...args);
+    if (args[2] === victim && victim.life < before) hits.push(args[1].def.id);
+    return result;
+  };
+  w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), at(84), 0); step(w, .06, .01);
+  assert.deepEqual(hits, ['firebolt', 'silvered_speculum']);
+  assert.ok(victim.mirrorDepth !== undefined && victim.mirrorDepth > 0, 'The freed body retains its exit pose on impact');
+  step(w, .25, .01);
+  assert.equal(victim.mirrorDepth, undefined);
+  check('Only fitting enemies enter, timeout releases unharmed, and a later shot breaks occupied glass', glass.dead && victim.life < victim.maxLife() && victim.mirrorHeldBy === undefined);
+}
+{
+  const { w, cast, pane } = scene();
+  cast('silvered_speculum', 90);
+  const glass = pane(), victim = spawnFoe(w, 90);
+  step(w, .25, .01);
+  const hits: string[] = [];
+  const hit = w['resolveHit'].bind(w);
+  w['resolveHit'] = (...args) => {
+    const before = victim.life, result = hit(...args);
+    if (args[2] === victim && before > victim.life) hits.push(args[1].def.id);
+    return result;
+  };
+  cast('heliostat_ray', 150);
+  check('Heliostat Ray hits its captive once before a separate glass collapse', glass.dead && hits.join(',') === 'heliostat_ray,silvered_speculum');
 }
 {
   const {w,cast,at,pane} = scene(); const victim=spawnFoe(w,110);
@@ -394,6 +427,8 @@ function inscribe(id: string, ...gems: string[]) {
   const bolt = makeSkillInstance(SKILLS.firebolt);
   w.spawnProjectile(hero, bolt, at(12), 0);
   step(w,.2,.01);
+  const pulse=(id:string)=>bulb.state?.supportPulses?.[id];
+  assert.ok(pulse('polished_quicksilver') && !pulse('glint_transom'), 'The blocked shot fires only the face');
   check('The first shot reflects off the lit face and spends no glint',
     w.projectiles.some(p => Math.cos(p.dir) < -.95) && body.glass!.dullUntil! > w.time && !body.glass!.glintAt);
   const before = foe.life;
@@ -401,8 +436,11 @@ function inscribe(id: string, ...gems: string[]) {
   step(w,.17,.01);
   check('A second shot goes through the dull construct and fires a single glint',
     foe.life < before && body.glass!.glintAt! > w.time && w.projectiles.some(p => p.pos.x > body.pos.x && Math.cos(p.dir) > .95));
+  const firstGlint=pulse('glint_transom');
+  assert.equal(firstGlint?.x,body.pos.x);
   const next = body.glass!.glintAt, after = foe.life;
   w.spawnProjectile(hero, bolt, at(40), 0); step(w,.15,.01);
+  assert.equal(pulse('glint_transom'),firstGlint);
   check('Additional shots share the receiving construct’s glint cooldown',body.glass!.glintAt === next && foe.life === after);
   step(w,2.05,.05);
   w.spawnProjectile(hero, bolt, at(40), 0); step(w,.15,.01);
@@ -414,6 +452,7 @@ function inscribe(id: string, ...gems: string[]) {
   w.spawnProjectile(hero, art, at(15), 0);
   step(w,.10,.005);
   const shafts = w.projectiles.filter(p => p.inst === art);
+  assert.ok(art.state?.supportPulses?.birefringent_cut?.x!==undefined);
   check('First pierce replaces the shaft with two parallel, laterally separated 15% impacts',
     front.life < front.maxLife() && shafts.length === 2 && shafts.every(p => p.mult === .15 && !p.parallelReady && p.hits.has(front.id))
     && shafts[0].dir === shafts[1].dir && Math.abs(shafts[0].pos.y - shafts[1].pos.y) >= 10);
@@ -437,6 +476,7 @@ function inscribe(id: string, ...gems: string[]) {
   const peer = makeArena(); applySnapshot(peer, serializeSnapshot(w,1));
   const replica = peer.actors.find(p => p.glass?.marked !== undefined)!;
   assert.equal(peer.glassSightTarget(replica)?.pos.x, foe.pos.x, 'guest can see the actual redirected bearing');
+  assert.ok(focal.state?.supportPulses?.observatory_array);
   check('Crossing a Focal Convergence sightline draws fire before the four mirrors converge',
     foe.life < before && w.actors.some(p => p.glass?.marked === foe.id) && w.actors.some(p => p.mirror?.kind === 'focus' && !p.dead));
 }
@@ -449,6 +489,8 @@ function inscribe(id: string, ...gems: string[]) {
   const foe = spawnFoe(w,110,24);
   w.executeSkill(hero,ray,at(200));
   const ember = body.glass?.ember, beam = w.flashes.find(f => f.taper);
+  assert.ok(ray.state?.supportPulses?.collimated_beam);
+  assert.equal(ray.state?.supportPulses?.solar_aperture?.x,ember?.pos.x);
   check('A single ray primes a visible ember and tapers from base to tip',ember && beam?.taper && beam.taper[0] > beam.taper[1]);
   const peer = makeArena(); applySnapshot(peer, serializeSnapshot(w,1));
   check('A remote player receives the same focal point and beam widths',peer.actors.some(a => a.glass?.ember?.pos.x === ember!.pos.x)
@@ -463,13 +505,16 @@ function inscribe(id: string, ...gems: string[]) {
   w.markDoodadsChanged();
   const art = inscribe('piercing_arrow','catoptric_volley');
   const sight = (w as unknown as { sightTerrainBank: (a: typeof hero, i: typeof art, p: typeof hero.pos) => typeof hero.bankSight }).sightTerrainBank(hero,art,at(220));
+  const previewPulses=art.state?.supportPulses;
+  assert.equal(previewPulses,undefined,'An aim preview cannot fire Catoptric Volley');
   const foe = spawnFoe(w,65);
   w.spawnProjectile(hero,art,at(10),0);
   const p = w.projectiles.at(-1)!;
   for (let i=0;i<80 && !p.bankReturns;i++) step(w,.005,.005);
   const first = foe.maxLife()-foe.life;
+  assert.ok(art.state?.supportPulses?.catoptric_volley);
   check('An aimed wall bank predicts the returning leg and only rearms a pierced victim',
-    sight && sight.exit.x < sight.hit.x && Math.cos(p.dir) < -.9 && first > 0 && p.bankReturns?.has(foe.id));
+    sight && sight[0].exit.x < sight[0].hit.x && Math.cos(p.dir) < -.9 && first > 0 && p.bankReturns?.has(foe.id));
   step(w,.14,.005);
   const second = foe.maxLife()-foe.life-first;
   check('The aligned bank hits the pierced enemy again for reduced damage',second > 0 && second < first && !p.bankReturns?.has(foe.id));
@@ -533,4 +578,32 @@ function inscribe(id: string, ...gems: string[]) {
     !supportFitsInst(SUPPORTS.birefringent_cut, makeSkillInstance(SKILLS.firebolt)));
 }
 
+{
+  const {w,hero,at,cast,pane}=scene();
+  cast('silvered_speculum',85); pane().facing=Math.PI/4;
+  cast('silvered_speculum',85,-75); pane().facing=-Math.PI/4;
+  const art=inscribe('piercing_arrow','catoptric_volley'); hero.skills[0]=art;
+  const input=()=>w.applyInputs(new Map([[w.localSeat.id,{dx:0,dy:0,aim:at(250),edge:[],held:[]}]]),.01);
+  input(); assert.equal(hero.bankSight,undefined);
+  assert.ok(w.useSkill(hero,art,at(250),true)); input();
+  const marks=(hero.bankSight as {hit:{x:number;y:number};exit:{x:number;y:number}}[]|undefined) ?? [];
+  check('Catoptric sights both angled mirrors only while the inscribed arrow is casting',marks.length===2 && marks.every(m=>Math.hypot(m.exit.x-m.hit.x,m.exit.y-m.hit.y)<=20));
+  hero.casting=null; input(); assert.equal(hero.bankSight,undefined);
+}
+{
+  const {w,hero,at,cast,pane}=scene();
+  cast('silvered_speculum',125);
+  pane().facing=0;
+  const art=inscribe('piercing_arrow','catoptric_volley');
+  const target=spawnFoe(w,65);
+  w.spawnProjectile(hero,art,at(10),0);
+  const shot=w.projectiles.at(-1)!;
+  for(let i=0;i<100 && !shot.bankReturns;i++) step(w,.005,.005);
+  const outward=target.maxLife()-target.life;
+  assert.ok(outward>0 && shot.bankReturns?.has(target.id));
+  step(w,.22,.005);
+  const returning=target.maxLife()-target.life-outward;
+  check('A real mirror face returns a pierced arrow onto the same target at reduced strength',
+    returning>0 && returning<outward && !shot.bankReturns?.has(target.id));
+}
 console.log(`\nALL ${passed} OPTIC PROBE CHECKS PASSED!`);

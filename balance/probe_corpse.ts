@@ -71,7 +71,7 @@ const minions = (world: World): number =>
     `left ${world.corpses.length}/4`);
 }
 
-// --- 2) the wagon: one cast, one load (1 + corpseBatch = 3) -----------------
+// --- 2) the wagon: one cast, one load (1 + corpseBatch = 2) -----------------
 {
   const world = mkWorld([
     { id: 'corpse_explosion', level: 3, supports: [{ id: 'corpse_wagon', level: 1 }] },
@@ -80,7 +80,7 @@ const minions = (world: World): number =>
   lay(world, spot, 4);
   press(world, 'corpse_explosion', spot);
   step(world, 1.4); // the wagon is heavier: 15% less cast speed
-  check('wagon CE eats the load of three', world.corpses.length === 1,
+  check('wagon CE eats the load of two', world.corpses.length === 2,
     `left ${world.corpses.length}/4`);
 }
 
@@ -102,7 +102,7 @@ const minions = (world: World): number =>
     return before - victim.life;
   };
   const bare = hit(false), loaded = hit(true);
-  check('wagon blast carries the summed fuel', loaded > bare * 1.6,
+  check('wagon blast carries the summed fuel', loaded > bare * 1.25,
     `bare ${Math.round(bare)} vs loaded ${Math.round(loaded)}`);
 }
 
@@ -113,11 +113,11 @@ const minions = (world: World): number =>
     supports: [{ id: 'corpse_wagon', level: 1 }, { id: 'spell_echo', level: 1 }],
   }]);
   const spot = { x: world.player.pos.x + 200, y: world.player.pos.y };
-  lay(world, spot, 6);
+  lay(world, spot, 4);
   press(world, 'corpse_explosion', spot);
   step(world, 2.0);
-  check('echoed wagon clears the whole pile (3 + 3)', world.corpses.length === 0,
-    `left ${world.corpses.length}/6`);
+  check('echoed wagon clears the whole pile (2 + 2)', world.corpses.length === 0,
+    `left ${world.corpses.length}/4`);
 }
 
 // --- 5) Sacrificial Rites fills a SHORT wagon from the rank -----------------
@@ -137,7 +137,7 @@ const minions = (world: World): number =>
   check('rites rig: three in the rank', minions(world) === 3);
   press(world, 'corpse_explosion', spot);
   step(world, 1.4);
-  check('rites tops the load up: two of the rank paid', minions(world) === 1,
+  check('rites tops the load up: one of the rank paid', minions(world) === 2,
     `standing ${minions(world)}/3`);
   check('rites-fed wagon leaves no bodies', world.corpses.length === 0,
     `left ${world.corpses.length}`);
@@ -171,14 +171,16 @@ const minions = (world: World): number =>
   lay(world, spot, 4);
   press(world, 'revive', spot);
   step(world, 1.6);
-  check('revive stands the row up together (3 raised)', minions(world) === 3,
+  check('revive stands the row up together (2 raised)', minions(world) === 2,
     `standing ${minions(world)}`);
-  check('revive ate only what stood back up', world.corpses.length === 1,
+  check('revive ate only what stood back up', world.corpses.length === 2,
     `left ${world.corpses.length}/4`);
-  lay(world, spot, 2); // 3 on the ground now, 3 free slots (cap 6)
+  lay(world, spot, 2); // 4 on the ground now, 4 free slots (cap 6)
   press(world, 'revive', spot);
   step(world, 1.6);
-  check('second load fills the roster to its cap of 6', minions(world) === 6,
+  press(world, 'revive', spot);
+  step(world, 1.6);
+  check('subsequent loads fill the roster to its cap of 6', minions(world) === 6,
     `standing ${minions(world)}`);
   lay(world, spot, 3);
   press(world, 'revive', spot);
@@ -200,7 +202,7 @@ const minions = (world: World): number =>
     return world.corpses.length;
   };
   check('bare Exhume digs its two', dug(false) === 2);
-  check('wagon Exhume digs the full load of four', dug(true) === 4);
+  check('wagon Exhume digs the full load of three', dug(true) === 3);
 }
 
 // --- 9) Corpse Feast: the banquet feeds by the body --------------------------
@@ -220,7 +222,7 @@ const minions = (world: World): number =>
     return p.life - before;
   };
   const bare = gain(false), banquet = gain(true);
-  check('feast: the wagon banquet feeds harder', banquet > bare * 2,
+  check('feast: the wagon banquet feeds harder', banquet > bare * 1.5,
     `bare +${Math.round(bare)} vs banquet +${Math.round(banquet)}`);
 }
 
@@ -256,7 +258,7 @@ const minions = (world: World): number =>
     return world.projectiles.length;
   };
   check('cinders: one body, one cinder', flights(false) === 1);
-  check('cinders: the wagon looses a flight of three', flights(true) === 3);
+  check('cinders: the wagon looses a flight of two', flights(true) === 2);
 }
 
 // --- 12) the plague cart spills its load (BrittleSpec.corpses) ---------------

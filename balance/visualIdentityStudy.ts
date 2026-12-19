@@ -43,7 +43,7 @@ const silver = '#ccd6df';
 const origin = { x: 0, y: 0 };
 
 /** Standardized scale for comparing artwork. Host footprints and live casts have their own checks. */
-function paintArt(ctx: Brush, id: string, color: string, age: number): void {
+export function paintArt(ctx: Brush, id: string, color: string, age: number): void {
   const def = SKILLS[id], delivery = def.delivery;
   const life = 1 - age;
   const flash = { pos: origin, radius: 34, color, facing: -.12, life, maxLife: 1 };

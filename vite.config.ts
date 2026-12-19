@@ -65,17 +65,18 @@ function diskSavePlugin() {
     const url = req.url ?? '';
     if (!/^\/__dev\/passives(?:\?.*)?$/.test(url)) { next(); return; }
     if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
-    let body = '';
-    req.on('data', (c) => { body += c; });
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer | string) => { chunks.push(typeof c === 'string' ? Buffer.from(c, 'utf8') : c); });
     req.on('end', () => {
-      // Sanity-guard: only accept something that looks like the tree source, so a
-      // stray/empty POST can't blank the file.
-      if (body.length < 200 || !body.includes('PASSIVE_NODES') || !body.includes('const nodes')) {
-        res.statusCode = 400; res.end('{"ok":false,"error":"body does not look like passives.ts"}'); return;
+      const body = Buffer.concat(chunks).toString('utf8');
+      // Sanity-guard: only accept something that looks like the tree source and
+      // carries no UTF-8 replacement characters from broken client/chunk decoding.
+      if (body.length < 200 || !body.includes('PASSIVE_NODES') || !body.includes('const nodes') || body.includes('\uFFFD')) {
+        res.statusCode = 400; res.end('{"ok":false,"error":"body does not look like clean UTF-8 passives.ts"}'); return;
       }
       try {
-        if (existsSync(passivesFile)) writeFileSync(passivesFile + '.bak', readFileSync(passivesFile, 'utf-8'));
-        writeFileSync(passivesFile, body);
+        if (existsSync(passivesFile)) writeFileSync(passivesFile + '.bak', readFileSync(passivesFile, 'utf-8'), 'utf-8');
+        writeFileSync(passivesFile, body, 'utf-8');
         res.statusCode = 200; res.end('{"ok":true}');
       } catch (e) {
         res.statusCode = 500; res.end(JSON.stringify({ ok: false, error: String(e) }));
@@ -89,6 +90,7 @@ function diskSavePlugin() {
     // guard (mirrored in launcher/server.cjs; keep in lockstep).
     const m = /^\/__save\/(\d+|[a-z][a-z0-9_-]{0,31})(?:\?.*)?$/.exec(url);
     if (!m) { next(); return; }
+    res.setHeader('x-hollow-save', '1');
     const file = slotPath(m[1]);
     if (req.method === 'GET') {
       if (!existsSync(file)) { res.statusCode = 404; res.end('{}'); return; }
@@ -100,10 +102,11 @@ function diskSavePlugin() {
       let selected;
       try { selected = saveWriteOrder.select(m[1], url); }
       catch { res.statusCode = 400; res.end('{"ok":false}'); return; }
-      let body = '';
-      req.on('data', (c) => { body += c; });
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer | string) => { chunks.push(typeof c === 'string' ? Buffer.from(c, 'utf8') : c); });
       req.on('end', () => {
-        try { JSON.parse(body); const written = saveWriteOrder.commit(selected, () => writeFileSync(file, body)); res.statusCode = 200; res.end(JSON.stringify({ok:true, written})); }
+        const body = Buffer.concat(chunks).toString('utf8');
+        try { JSON.parse(body); const written = saveWriteOrder.commit(selected, () => writeFileSync(file, body, 'utf-8')); res.statusCode = 200; res.end(JSON.stringify({ok:true, written})); }
         catch { res.statusCode = 400; res.end('{"ok":false}'); }
       });
       return;

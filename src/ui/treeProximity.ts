@@ -4,6 +4,7 @@
 type Candidate = { el: SVGCircleElement; x: number; y: number };
 type FrameBucket = { grid: Map<number, Candidate[]>; all: Candidate[] };
 type Index = Map<SVGGraphicsElement, FrameBucket>;
+type CachedCtm = { key: string; m: DOMMatrix | null };
 
 const CELL_SIZE = 160;
 const CELL_OFFSET = 0x8000;
@@ -14,6 +15,35 @@ function packCell(gx: number, gy: number): number {
 }
 
 const indices = new WeakMap<SVGSVGElement, { selector: string; index: Index | null }>();
+const ctmMemo = new WeakMap<SVGGraphicsElement, CachedCtm>();
+const svgResizeRev = new WeakMap<SVGSVGElement, number>();
+const observedSvgs = new WeakSet<SVGSVGElement>();
+let sharedResizeObserver: ResizeObserver | null = null;
+
+function observeSvgResize(svg: SVGSVGElement): number {
+  if (!observedSvgs.has(svg) && typeof ResizeObserver === 'function') {
+    observedSvgs.add(svg);
+    sharedResizeObserver ??= new ResizeObserver((entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        const target = entries[i].target;
+        if (target instanceof SVGSVGElement) {
+          svgResizeRev.set(target, (svgResizeRev.get(target) ?? 0) + 1);
+        }
+      }
+    });
+    sharedResizeObserver.observe(svg);
+  }
+  return svgResizeRev.get(svg) ?? 0;
+}
+
+function getFrameScreenCTM(svg: SVGSVGElement, frame: SVGGraphicsElement, svgStamp: string): DOMMatrix | null {
+  const key = frame === svg ? svgStamp : `${svgStamp}|${frame.style.transform}`;
+  const hit = ctmMemo.get(frame);
+  if (hit && hit.key === key) return hit.m;
+  const m = frame.getScreenCTM();
+  ctmMemo.set(frame, { key, m });
+  return m;
+}
 
 /** Pre-seed the 2D spatial hash from already-indexed circles so the very first
  *  proximity hover runs in O(1) without walking 51,000+ SVG elements. */
@@ -57,6 +87,7 @@ export function seedTreeProximityCircles(
 
 export function invalidateTreeProximity(svg: SVGSVGElement): void {
   indices.delete(svg);
+  svgResizeRev.set(svg, (svgResizeRev.get(svg) ?? 0) + 1);
 }
 
 function circleIndex(svg: SVGSVGElement, selector: string): Index | null {
@@ -102,8 +133,14 @@ export function nearestTreeTarget(svg: SVGSVGElement, selector: string, point: {
   if (index) {
     const pad = radius / Math.max(.01, stick);
     const svgConnected = svg.isConnected;
+    const resizeRev = observeSvgResize(svg);
+    const docRoot = svg.ownerDocument?.documentElement;
+    const uiScale = docRoot ? docRoot.style.getPropertyValue('--ui-scale') : '';
+    const panelCls = svg.parentElement?.parentElement?.className ?? '';
+    const winDims = typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : '';
+    const svgStamp = `${resizeRev}|${winDims}|${uiScale}|${panelCls}|${svg.getAttribute('viewBox') ?? ''}|${svg.style.transform}`;
     for (const [frame, bucket] of index) {
-      const m = frame.getScreenCTM();
+      const m = getFrameScreenCTM(svg, frame, svgStamp);
       if (!m) continue;
       const det = m.a * m.d - m.b * m.c;
       if (Math.abs(det) > 1e-8) {

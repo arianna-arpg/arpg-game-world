@@ -573,7 +573,7 @@ export const ULTIMATE_TREES_PASS2: Record<string, SkillTreeSpec> = {
   // =========================================================================
   aegis_of_the_last_bastion: tree([
     n('alb_inverted_vengeance', 'Inverted Vengeance',
-      'Invert your shield-bash arming contract (`bashInvert`) so every point of damage soaked by your raised aegis feeds a 3.2x retaliatory shockwave across 210 range, at 20% lower base shield life.',
+      'Invert Shield Bash scaling so every point of damage absorbed by your raised aegis feeds a 3.2× retaliatory shockwave across 210 range, at 20% lower base shield health.',
       [mod('poiseDamage', 'more', 0.45), mod('bashInvert', 'flat', 1)],
       {
         guard: {
@@ -744,7 +744,7 @@ export const ULTIMATE_TREES_PASS2: Record<string, SkillTreeSpec> = {
         [mod('cooldownRecovery', 'increased', 0.25)])],
   ], [
     n('boq_walking_shrine', 'Walking Quill-Shrine',
-      'Mount the taunting quill-obelisk onto your own back (`follows: true`) so enemies swinging at you ring the shrine directly while its thorns aura travels everywhere you step.',
+      'Mount the taunting quill-obelisk onto your own back so enemies swinging at you strike the shrine directly while its thorns aura travels everywhere you step.',
       [mod('effectDuration', 'increased', 0.25), mod('costWard_mana', 'flat', 5)],
       {
         construct: {

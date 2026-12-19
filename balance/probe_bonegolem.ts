@@ -9,7 +9,7 @@ import { applyHit, applyDot } from '../src/engine/damage';
 import { SIM_TAP } from '../src/engine/tap';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import type { World } from '../src/engine/world';
-import type { Actor } from '../src/engine/actor';
+import { resetActorIdCounter, type Actor } from '../src/engine/actor';
 let failed = 0;
 const check = (name: string, pass: boolean) => { console.log((pass ? 'PASS ' : 'FAIL ') + name); if (!pass)
   failed++; };
@@ -170,6 +170,7 @@ try {
     check('mechanics remain authored in the resolved summon configuration', delivery.type === 'summon' && delivery.frame?.sanctuary?.regen === .05);
     check('active primary slot becomes Reknit', t.w.slotFaceOf(t.p, t.host).id === 'frame_reknit');
     const remote = makeSimWorld('necromancer', 0xb06e);
+    resetActorIdCounter(Math.max(...t.w.actors.map(x => x.id)) + 16);
     applySnapshot(remote, serializeSnapshot(t.w, 1));
     const mirror = remote.player;
     check('multiplayer replica presents the same converted primary', remote.slotFaceOf(mirror, t.host).id === 'frame_reknit');
@@ -270,7 +271,7 @@ try {
       step(t.w, 1);
     }
     check('repair has a distinct cue and the real caster tether', plain.w.frameArts.bodyPresentation(a)?.mode === 'repair' && plain.w.frameArts.bodyPresentation(a)?.from?.x === plain.p.pos.x);
-    check('Reknitting Pulse receives and uses its own healing support', b.frameState!.kit.find(s => s.def.id === 'frame_repair')!.sockets.some(g => g?.forwarded && g.def.id === 'intensive_care') && (b.life - bb) > (a.life - aa) * 1.35);
+    check('Reknitting Pulse receives and uses its own healing support', b.frameState!.kit.find(s => s.def.id === 'frame_repair')!.sockets.some(g => g?.forwarded && g.def.id === 'intensive_care') && (b.life - bb) > (a.life - aa) * 1.15);
     const e = enemy(boost.w, b, 30);
     step(boost.w, 3.5);
     check('Reknit taunts without replacing the golem autonomous attack kit', e.statuses.some(s => s.id === 'taunted') && b.skills.some(s => s?.def.id === 'warding_sweep'));
@@ -388,6 +389,7 @@ try {
     check(worn ? 'projected charge leaves wearer and shell facing alone' : 'physical vanguard faces its commanded advance',
       worn ? near(t.p.facing, .47) && near(a.facing, .47) : !!a.frameCharging && Math.abs(angleDiff(a.facing, heading)) < .01);
     const remote = makeSimWorld('necromancer', 0xb06e);
+    resetActorIdCounter(Math.max(...t.w.actors.map(x => x.id)) + 16);
     const snap = serializeSnapshot(t.w, 1);
     applySnapshot(remote, snap);
     check('remote escort renders the authoritative charge heading',

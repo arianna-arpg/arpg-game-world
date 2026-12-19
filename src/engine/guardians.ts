@@ -1,4 +1,4 @@
-import type { SkillTag } from './stats';
+import { markImmutableTagSet, type SkillTag } from './stats';
 import type { Actor } from './actor';
 import type { Vec2 } from '../core/math';
 import { carriedAllegiance, type CarriedEffectContext } from './carriedEffects';
@@ -32,7 +32,7 @@ const GUARDIAN_TAG_SETS = new Map<string, Set<SkillTag>>();
 function guardianTags(id: string): Set<SkillTag> {
   let s = GUARDIAN_TAG_SETS.get(id);
   if (!s) {
-    s = new Set<SkillTag>(['guardian', `guardian:${id}`]);
+    s = markImmutableTagSet(new Set<SkillTag>(['guardian', `guardian:${id}`]));
     GUARDIAN_TAG_SETS.set(id, s);
   }
   return s;
@@ -70,7 +70,7 @@ export class Guardians {
     for (const a of this.states.keys()) if (!present.has(a) || !alive(a) || !ctx.active(a)) this.retire(a);
     this.catches = this.catches.filter(c => {
       c.remaining -= Math.max(0, Math.min(GUARDIAN_CFG.maxFrame, dt));
-      c.visual.progress = 1 - c.remaining / c.duration; return c.remaining > 0;
+      c.visual.progress = Math.max(0, Math.min(1, 1 - c.remaining / c.duration)); return c.remaining > 0;
     });
     const visuals: GuardianVisual[] = [];
     for (const a of actors) {

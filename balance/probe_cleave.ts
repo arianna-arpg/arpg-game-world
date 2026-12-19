@@ -187,7 +187,7 @@ try {
     r.cleave.sockets[0] = { def: SUPPORTS.multistrike, level: 1 };
     check('Multistrike tooltip recognizes the invested melee components', supportCompatibilityHtml(r.cleave.sockets[0], [r.cleave], () => null).includes('data-support-fit="true"'));
     check('Multistrike damage penalty stays on the sweeps, not the thrown axe', near(skillDamageBands(r.p, r.cleave).total.lo, throwDamage)
-      && near(skillDamageBands(r.p, attackSequenceSweepInstances(r.cleave)[0]).total.lo, sweepDamage * 0.75));
+      && near(skillDamageBands(r.p, attackSequenceSweepInstances(r.cleave)[0]).total.lo, sweepDamage * 0.65));
     const execute = r.w.executeSkill.bind(r.w), sweeps = new Map<string, number>(); let throws = 0;
     r.w.executeSkill = (...args: Parameters<typeof r.w.executeSkill>) => {
       const [caster, inst] = args, d = instanceDelivery(inst);
@@ -316,7 +316,7 @@ try {
     const r = thrown(['unbound_cleave', 'long_edge', 'driving_front']);
     r.w.executeSkill(r.p, r.cleave, r.target.pos); step(r, 0.1);
     check('Driving Front emits on outbound flight', r.w.projectiles.some(p => p.inst.sequenceRole === 'payload'));
-    step(r, 0.5); r.w.projectiles = []; step(r, 0.3);
+    step(r, 0.5); r.w.projectiles = []; r.target.pos.x += 600; step(r, 0.3);
     check('Driving Front emits during bounce', r.w.projectiles.some(p => p.inst.sequenceRole === 'payload'));
   }
   {

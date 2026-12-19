@@ -43,7 +43,7 @@
   height: 52px;
   box-sizing: border-box;
   border-radius: 5px;
-  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.16s ease;
 }
 
 #skills-panel .arts-rack-empty {
@@ -63,12 +63,6 @@
   padding: 3px 5px;
   overflow: hidden;
   cursor: var(--cursor-point, pointer);
-}
-
-#skills-panel .arts-rack-seat:hover,
-#skills-panel .arts-rack-seat.tt-anchor {
-  background: color-mix(in srgb, var(--inv-light, #e8d8b0) 10%, var(--inv-raised, #2c2338)) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 232, 176, 0.24);
 }
 
 #skills-panel .arts-rack-top {
@@ -130,12 +124,36 @@
   padding: 8px 9px 8px 13px;
   margin-bottom: 6px;
   overflow: hidden;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.16s ease, filter 0.16s ease;
+  transition: border-color 0.14s ease, opacity 0.16s ease;
 }
 
-#skills-panel .skill-entry.arts-card:hover,
-#skills-panel .skill-entry.arts-card.tt-anchor {
-  border-color: color-mix(in srgb, var(--inv-light, #b8c8c4) 52%, var(--folio-rule, #5a527a));
+/* Light the whole plate behind its controls. Leave its authored finish,
+   drop-target rings and inscription cues independent of this layer. */
+#skills-panel :is(.arts-card, .arts-rack-seat) {
+  isolation: isolate;
+  --art-light: color-mix(in srgb, var(--art-col) 58%, var(--inv-light, #ffe9b3));
+}
+#skills-panel :is(.arts-card, .arts-rack-seat)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(108deg, color-mix(in srgb, var(--art-light) 22%, transparent),
+    color-mix(in srgb, var(--art-light) 8%, transparent) 58%, color-mix(in srgb, var(--art-light) 15%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--art-light) 72%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--art-light) 24%, transparent);
+  opacity: 0;
+}
+#skills-panel :is(.arts-card, .arts-rack-seat).is-art-selected:not(.is-sup-masked)::before {
+  opacity: .68;
+}
+#skills-panel :is(.arts-card, .arts-rack-seat):is(:hover, :focus-within, .tt-anchor, .is-flash, .is-art-src):not(.is-sup-masked)::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #skills-panel :is(.arts-card, .arts-rack-seat)::before { transition: opacity 140ms ease-out; }
 }
 
 #skills-panel .skill-entry.arts-card.is-flash {
@@ -217,8 +235,13 @@
   letter-spacing: 0.03em;
 }
 
-#skills-panel .arts-key-pill[data-drag] {
+#skills-panel .arts-card[data-drag] .arts-key-pill {
   cursor: var(--cursor-grab, grab);
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+#skills-panel .arts-card[data-drag]:hover .arts-key-pill {
+  border-color: color-mix(in srgb, var(--gold, #c8a84b) 56%, var(--folio-rule, #5a527a));
 }
 
 #skills-panel .arts-key-pill.is-unseated {
@@ -302,16 +325,20 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
 }
 
 #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
   opacity: 0;
 }
 
-#skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
+#skills-panel:not(.hidden):not(.folio-shelved) .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
   opacity: 1;
+  will-change: transform;
   animation: arts-name-glide var(--marquee-dur, 7s) ease-in-out infinite;
+}
+
+#skills-panel:is(.hidden, .folio-shelved) .arts-name-glider {
+  animation-play-state: paused;
 }
 
 @keyframes arts-name-glide {
@@ -349,7 +376,7 @@
   overflow: hidden;
   padding: 0;
   margin: 0;
-  cursor: var(--cursor-point, pointer);
+  cursor: var(--cursor-grab, grab);
   box-shadow: 0 0 6px color-mix(in srgb, var(--sup-col, transparent) 32%, transparent);
 }
 
@@ -395,6 +422,10 @@
   align-items: flex-start;
   gap: 7px;
   min-width: 0;
+}
+
+#skills-panel .arts-expanded-head[data-arts-head-collapse] {
+  cursor: var(--cursor-point, pointer);
 }
 
 #skills-panel .arts-expanded-meta {
@@ -570,7 +601,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  cursor: var(--cursor-point, pointer);
+  cursor: var(--cursor-grab, grab);
 }
 
 #skills-panel .gem-chip.arts-sup-capsule:hover {
@@ -647,22 +678,53 @@
 
 /* --- Silent Bag-Carry & Hover Masking (Show, Don't Tell) --- */
 
-#skills-panel[data-sup-mask] .arts-rack-empty,
-#skills-panel[data-sup-mask] .arts-rack-seat.is-sup-masked,
-#skills-panel[data-sup-mask] .arts-card.is-sup-masked {
+@property --sup-mask-col {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #c8a84b;
+}
+
+#skills-panel .arts-rack-empty.is-sup-masked,
+#skills-panel .arts-rack-seat.is-sup-masked,
+#skills-panel .arts-card.is-sup-masked {
   opacity: 0.24;
   filter: brightness(0.56) saturate(0.24);
 }
 
-#skills-panel[data-sup-mask] .arts-card.is-sup-fit {
+#skills-panel .arts-card.is-sup-fit {
   border-color: color-mix(in srgb, var(--sup-mask-col, var(--gold)) 62%, var(--folio-rule, #5a527a));
 }
 
-#skills-panel[data-sup-mask] .arts-card.is-sup-fit .arts-sup-empty {
+#skills-panel .arts-sup-empty.is-sup-fit-slot {
   border-style: solid;
   border-color: var(--sup-mask-col, var(--gold));
   color: var(--sup-mask-col, var(--gold));
   box-shadow: 0 0 9px color-mix(in srgb, var(--sup-mask-col, var(--gold)) 46%, transparent);
+}
+
+/* --- Unified Art Carry & Hot-Swap Highlighting (Rack <-> Collapsible Cards) --- */
+
+#skills-panel .arts-rack-seat.is-art-src,
+#skills-panel .arts-card.is-art-src {
+  opacity: 0.55;
+  outline: 2px dashed rgba(232, 224, 208, 0.8);
+  outline-offset: 1px;
+}
+
+#skills-panel .arts-rack-seat.dnd-over-art,
+#skills-panel .arts-rack-empty.dnd-over-art,
+#skills-panel .arts-card.dnd-over-art {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+  box-shadow: 0 0 12px rgba(200, 168, 75, 0.28), inset 0 0 0 1px rgba(255, 232, 176, 0.22);
+}
+
+#skills-panel .arts-mini-empty.dnd-over {
+  transform: scale(1.08);
+  border-style: solid;
+  border-color: var(--inv-light, var(--gold));
+  color: var(--inv-title, #fff);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.16);
 }
 
 /* --- Stored Arts Inscription Recovery Tray --- */

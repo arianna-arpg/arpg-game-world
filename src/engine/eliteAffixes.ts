@@ -747,11 +747,25 @@ export function eliteAffixLinks(actors: readonly Actor[], view: Vec2, limit: num
 const GRAVITON_CORE_RADIUS = 20;
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 
+const eliteByIdScratch = new Map<number, Actor>();
+const threatByIdScratch = new Map<number, Actor>();
+
 /** Host-authoritative tick across all active EliteAffixes. */
 export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: EliteAffixContext): EliteAffixVisual[] {
   const visuals: EliteAffixVisual[] = [];
-  const byId = new Map<number, Actor>();
-  for (const a of actors) byId.set(a.id, a);
+  const byId = eliteByIdScratch;
+  let byIdBuilt = false;
+  const ensureById = (): Map<number, Actor> => {
+    if (!byIdBuilt) {
+      byId.clear();
+      for (let i = 0; i < actors.length; i++) {
+        const x = actors[i];
+        byId.set(x.id, x);
+      }
+      byIdBuilt = true;
+    }
+    return byId;
+  };
 
   // Clean up follower buffs on orphaned/claimed/story-split followers
   for (const f of actors) {
@@ -782,6 +796,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
     if (!activeElite(a)) {
       if (a.sheet.getSourceMods('eliteAffix:hold')) a.sheet.removeSource('eliteAffix:hold');
       if (a.eliteState) {
+        ensureById();
         for (const ids of Object.values(a.eliteState.propIds)) {
           for (const pid of ids) {
             const p = byId.get(pid);
@@ -800,9 +815,28 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
     st.timers.__clock = ctx.time;
     const isAsleep = !!ctx.dormant?.(a);
     const actorDt = Math.max(0, ctx.elapsed ? ctx.elapsed(a, dt) : dt);
-    const foes = ctx.enemies(a).filter(e => !e.dead && !e.untargetable && sameStory(a, e));
-    const nearest = foes.sort((x, y) => gap(a.pos, x.pos) - gap(a.pos, y.pos))[0];
-    const engaged = !isAsleep && !!nearest && gap(a.pos, nearest.pos) <= ELITE_AFFIX_CFG.engageRadius;
+    const rawEnemies = ctx.enemies(a);
+    let nearest: Actor | undefined;
+    let nearestDist = Infinity;
+    for (let ei = 0; ei < rawEnemies.length; ei++) {
+      const e = rawEnemies[ei];
+      if (e.dead || e.untargetable || !sameStory(a, e)) continue;
+      const d = gap(a.pos, e.pos);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = e;
+      }
+    }
+    let sortedFoes: Actor[] | undefined;
+    const getFoes = (): Actor[] => {
+      if (!sortedFoes) {
+        sortedFoes = rawEnemies
+          .filter(e => !e.dead && !e.untargetable && sameStory(a, e))
+          .sort((x, y) => gap(a.pos, x.pos) - gap(a.pos, y.pos));
+      }
+      return sortedFoes;
+    };
+    const engaged = !isAsleep && !!nearest && nearestDist <= ELITE_AFFIX_CFG.engageRadius;
     const step = engaged ? actorDt : 0;
     const lifeFrac = a.life / Math.max(1, a.maxLife());
     const preMarkCount = st.marks.length;
@@ -979,7 +1013,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         else if (a.isStunned() || isAsleep) {
           if (st.siphonTargetId !== undefined) { st.siphonTargetId = undefined; st.siphonCdLeft = def.siphon.cooldown; }
         } else {
-          let tgt = st.siphonTargetId !== undefined ? byId.get(st.siphonTargetId) : undefined;
+          let tgt = st.siphonTargetId !== undefined ? ensureById().get(st.siphonTargetId) : undefined;
           if (!tgt || tgt.dead || tgt.untargetable || !sameStory(a, tgt) || gap(a.pos, tgt.pos) > def.siphon.breakRange || !ctx.clear(a.pos, tgt.pos, a.tier)) {
             if (st.siphonTargetId !== undefined) { st.siphonTargetId = undefined; st.siphonCdLeft = def.siphon.cooldown; tgt = undefined; }
             else if (nearest && gap(a.pos, nearest.pos) <= def.siphon.range && ctx.clear(a.pos, nearest.pos, a.tier)) {
@@ -1022,7 +1056,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             },
           });
           bombState.actorId = prop.id;
-          byId.set(prop.id, prop);
+          if (byIdBuilt) byId.set(prop.id, prop);
           (st.propIds[id] ??= []).push(prop.id);
           st.bombs.push(bombState);
         }
@@ -1115,7 +1149,8 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
           // Maintain live Ward Totem healing / stun backlash
           if (cyc.kind === 'pylon' && cyc.wardHealFrac) {
             const pids = st.propIds[id] ?? [];
-            const liveTotem = pids.map(pid => byId.get(pid)).find(p => p && !p.dead && sameStory(a, p) && gap(a.pos, p.pos) <= 260);
+            const map = ensureById();
+            const liveTotem = pids.map(pid => map.get(pid)).find(p => p && !p.dead && sameStory(a, p) && gap(a.pos, p.pos) <= 260);
             if (liveTotem) {
               paidRecovery(a, a.healBy(a.maxLife() * cyc.wardHealFrac * Math.max(0, dt)), 'pylon');
               visuals.push({ kind: 'beam', color: def.color, tier: a.tier, x: liveTotem.pos.x, y: liveTotem.pos.y, bx: a.pos.x, by: a.pos.y, width: 2.5, sub: 'totem' });
@@ -1147,7 +1182,8 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
               });
             } else if (cyc.kind === 'pylon') {
               // Retire prior pylon for this affix before planting a fresh one
-              for (const pid of st.propIds[id] ?? []) { const old = byId.get(pid); if (old && !old.dead) ctx.killSilent(old); }
+              const map = ensureById();
+              for (const pid of st.propIds[id] ?? []) { const old = map.get(pid); if (old && !old.dead) ctx.killSilent(old); }
               const ang = Math.atan2(nearest.pos.y - a.pos.y, nearest.pos.x - a.pos.x) + 0.65;
               const spot = ctx.walkable(a.pos.x + Math.cos(ang) * 145, a.pos.y + Math.sin(ang) * 145, 12, a.tier);
               const isTotem = !!cyc.wardHealFrac;
@@ -1163,7 +1199,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
                 },
               });
               st.propIds[id] = [prop.id];
-              byId.set(prop.id, prop);
+              if (byIdBuilt) byId.set(prop.id, prop);
               if (cyc.skill) {
                 st.marks.push({
                   affixId: id, kind: 'sniper', x: spot.x, y: spot.y, radius: 14,
@@ -1247,10 +1283,10 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
               name: 'Chrono Hourglass', pos: spot, radius: 14, color: def.color, plies: 4, anchored: true,
               look: 'construct_relic', material: 'crystal',
             });
-            byId.set(hg.id, hg);
+            if (byIdBuilt) byId.set(hg.id, hg);
             st.propIds[id] = [hg.id];
           }
-          const hg = st.propIds[id]?.[0] !== undefined ? byId.get(st.propIds[id][0]) : undefined;
+          const hg = st.propIds[id]?.[0] !== undefined ? ensureById().get(st.propIds[id][0]) : undefined;
           if (hg && !hg.dead && sameStory(a, hg)) {
             visuals.push({ kind: 'line', color: def.color, tier: a.tier, x: a.pos.x, y: a.pos.y, bx: hg.pos.x, by: hg.pos.y, width: 1.8, warning: true, sub: 'chrono' });
             if (!st.rewindUsed && lifeFrac <= 0.32 && !st.marks.some(m => m.kind === 'rewind')) {
@@ -1287,7 +1323,8 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
           const trigger30 = !st.seals30Used && lifeFrac <= 0.3;
           if (trigger60 || trigger30) {
             if (trigger60) st.seals60Used = true; else st.seals30Used = true;
-            for (const pid of st.propIds[id] ?? []) { const old = byId.get(pid); if (old && !old.dead) ctx.killSilent(old); }
+            const map = ensureById();
+            for (const pid of st.propIds[id] ?? []) { const old = map.get(pid); if (old && !old.dead) ctx.killSilent(old); }
             const spawned: number[] = [];
             for (let k = 0; k < 3; k++) {
               const ang = (Math.PI * 2 * k) / 3 + 0.5;
@@ -1296,14 +1333,15 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
                 name: 'Seal Crystal', pos: pt, radius: 12, color: def.color, plies: 1, anchored: true,
                 look: 'lattice_crystal', material: 'crystal',
               });
-              byId.set(seal.id, seal);
+              map.set(seal.id, seal);
               spawned.push(seal.id);
             }
             st.propIds[id] = spawned;
             st.sealWardLeft = 7.5;
           }
           if (st.sealWardLeft > 0) {
-            const liveSeals = (st.propIds[id] ?? []).map(pid => byId.get(pid)).filter((p): p is Actor => !!p && !p.dead && sameStory(a, p));
+            const map = ensureById();
+            const liveSeals = (st.propIds[id] ?? []).map(pid => map.get(pid)).filter((p): p is Actor => !!p && !p.dead && sameStory(a, p));
             st.sealWardLeft -= Math.max(0, dt);
             if (!liveSeals.length) {
               // Player shattered all 3 Seal Crystals → crack the Champion into Sundered Stagger!
@@ -1359,6 +1397,9 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
     st.lowestLifeFrac = Math.min(st.lowestLifeFrac, lifeFrac);
     st.lastCastCheck = !!a.casting;
 
+    if (st.marks.length > 0 || st.spindles.length > 0 || st.shrines.length > 0 || st.bombs.length > 0) {
+      ensureById();
+      const foes = getFoes();
     // --- Advance Pending Marks (new warnings never consume the frame that created them) ---
     const nextMarks: PendingMark[] = [];
     for (let mi = 0; mi < st.marks.length; mi++) {
@@ -1636,6 +1677,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
       nextBombs.push(b);
     }
     st.bombs = nextBombs;
+    }
 
     if (holdFeet) {
       if (!a.sheet.getSourceMods('eliteAffix:hold')) a.sheet.setSource('eliteAffix:hold', [mod('moveSpeed', 'more', -1)]);
@@ -1644,6 +1686,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
     }
   }
 
+  if (byIdBuilt) byId.clear();
   return visuals;
 }
 
@@ -1658,13 +1701,14 @@ export function eliteAffixThreatTo(
   hostileTo: (caster: Actor, target: Actor) => boolean,
 ): { ref: object; pos: Vec2; radius: number; eta: number; casterPos?: Vec2 } | null {
   let best: { ref: object; pos: Vec2; radius: number; eta: number; casterPos?: Vec2 } | null = null;
-  const byId = new Map<number, Actor>();
-  for (const x of actors) byId.set(x.id, x);
+  let byIdBuilt = false;
 
-  for (const e of actors) {
+  for (let ei = 0; ei < actors.length; ei++) {
+    const e = actors[ei];
     if (e === actor || !activeElite(e) || !e.eliteState || !sameStory(e, actor) || !hostileTo(e, actor)) continue;
     const st = e.eliteState;
-    for (const m of st.marks) {
+    for (let mi = 0; mi < st.marks.length; mi++) {
+      const m = st.marks[mi];
       if (m.left <= 0 || m.left > horizon) continue;
       if (m.kind === 'blink' || m.kind === 'rewind' || m.kind === 'thorn' || (!m.skill && m.pawnId !== undefined) || m.skill?.startsWith('__revive:')) continue;
       if (m.kind === 'rush') {
@@ -1692,9 +1736,18 @@ export function eliteAffixThreatTo(
         best = { ref: m, pos: { x: m.x, y: m.y }, radius: r, eta: m.left, casterPos: { x: e.pos.x, y: e.pos.y } };
       }
     }
-    for (const b of st.bombs) {
+    for (let bi = 0; bi < st.bombs.length; bi++) {
+      const b = st.bombs[bi];
       if (b.punted || b.left <= 0 || b.left > horizon) continue;
-      const prop = byId.get(b.actorId);
+      if (!byIdBuilt) {
+        threatByIdScratch.clear();
+        for (let xi = 0; xi < actors.length; xi++) {
+          const x = actors[xi];
+          threatByIdScratch.set(x.id, x);
+        }
+        byIdBuilt = true;
+      }
+      const prop = threatByIdScratch.get(b.actorId);
       if (!prop || prop.dead) continue;
       const r = b.radius + pad;
       if (gap(actor.pos, prop.pos) <= r && (!best || b.left < best.eta)) {
@@ -1702,6 +1755,7 @@ export function eliteAffixThreatTo(
       }
     }
   }
+  if (byIdBuilt) threatByIdScratch.clear();
   return best;
 }
 

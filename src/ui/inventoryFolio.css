@@ -10,6 +10,14 @@
     linear-gradient(145deg,var(--inv-raised),var(--inv-surface));
 }
 
+/* Mix the entrance metals on their own pane so a Wardrobe change during
+   either opening recolors the blades, nib, ink and glints together. */
+.character-entrance,.arts-scroll-ornament {
+  --ce-silver:color-mix(in srgb,var(--inv-light) 60%,#e6f0ed);
+  --ce-ivory:color-mix(in srgb,var(--inv-title) 56%,#ffebc0);
+  --ce-edge:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
+}
+
 /* One inherited clock survives live bag redraws. The lining is the panel's
    normal Wardrobe material; only the thread and its moving highlight are extra. */
 @property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }
@@ -268,7 +276,8 @@
 .inspect-values { margin:3px 0;font-size:11px; }
 .inspect-values dd { margin:0; }
 .skill-reference-title { display:flex;align-items:center;gap:7px; }
-.skill-reference-title > span { width:24px;height:24px;display:grid;place-items:center;flex:none; }
+.skill-reference-title > span:first-child { width:24px;height:24px;display:grid;place-items:center;flex:none; }
+.skill-reference-title > :last-child { min-width:0;overflow-wrap:anywhere; }
 .skill-reference-source,.skill-reference-values dd small { display:block;color:var(--inv-muted);font:inherit;font-size:11px; }
 .skill-reference-metric { display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--inv-title);border-block-end:1px solid var(--folio-rule);padding:4px 0; }
 .skill-reference-metric strong { font-variant-numeric:tabular-nums; }
@@ -276,19 +285,43 @@
 :is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link { min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:underline dotted var(--inv-light);text-underline-offset:3px;cursor:pointer; }
 :is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link:is(:hover,:focus-visible) { color:var(--inv-title);text-decoration-style:solid; }
 :is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link:focus-visible { outline:1px solid var(--inv-light);outline-offset:2px; }
+#tooltip:not(.tt-interactive) .tt-inspect-only { display:none; }
+#tooltip.tt-inspectable:not(.tt-beside-picker) { max-width:min(348px,calc((100vw - 8px) / var(--ui-scale,1))); }
+#tooltip.tt-inspectable.tt-wide:not(.tt-beside-picker) { max-width:min(410px,calc((100vw - 8px) / var(--ui-scale,1))); }
 #tooltip.tt-interactive { pointer-events:auto;max-height:calc((100dvh - 8px) / var(--ui-scale, 1));overflow:auto;overscroll-behavior:contain; }
 #tooltip[data-inspect-on].tt-linked-source { visibility:hidden;pointer-events:none; }
 [data-inspect-on] .inspect-label { display:none; }
 .inspect-term > button.inspect-link, #tooltip:not([data-inspect-on]) > button.inspect-link { display:none; }
 [data-inspect-on] .inspect-term > button.inspect-link, #tooltip[data-inspect-on] > button.inspect-link { display:inline; }
 .cx-related { margin-block:12px;color:var(--inv-light);line-height:1.6; }
-.inspection-tooltip:popover-open { display:block;position:fixed;inset:auto;box-sizing:border-box;contain:layout style;margin:0;width:min(248px,calc((100vw - 12px) / var(--ui-scale, 1)));max-height:calc((100dvh - 12px) / var(--ui-scale, 1));overflow:auto;padding:11px 13px;background:var(--inv-surface);color:var(--inv-text);border:1px solid var(--inv-edge);border-top:2px solid var(--inv-light);border-radius:3px;box-shadow:0 5px 20px #0008;font:12px/1.45 var(--inv-reading-font);pointer-events:auto; }
-.inspection-tooltip .tt-title { padding-right:20px;color:var(--inv-title);font:600 15px/1.2 var(--inv-heading-font);cursor:grab;touch-action:none;user-select:none; }
+.inspection-tooltip .inspect-label { display:none; }
+.inspection-tooltip .inspect-term > button.inspect-link { display:inline; }
+:is(#tooltip,.inspection-tooltip) button.inspect-link { max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:baseline; }
+.inspection-tooltip:popover-open {
+  display:flex;flex-direction:column;position:fixed;inset:auto;box-sizing:border-box;contain:layout style;margin:0;
+  width:348px;max-width:calc((100vw - 12px) / var(--ui-scale,1));max-height:calc((100dvh - 12px) / var(--ui-scale,1));
+  overflow:hidden;overflow-wrap:anywhere;white-space:normal;text-align:left;padding:0;
+  background:var(--inv-surface);color:var(--inv-text);border:1px solid var(--inv-edge);border-top:2px solid var(--inv-light);
+  border-radius:3px;box-shadow:0 5px 20px #0008;font:13px/1.5 var(--inv-reading-font);pointer-events:auto;
+}
+.inspection-tooltip.tt-wide { width:410px; }
+.inspection-tooltip[inert] { visibility:hidden;pointer-events:none; }
+.inspection-tooltip .inspect-nav { display:flex;align-items:center;flex:none;gap:9px;padding:9px 12px;border-bottom:1px solid var(--inv-edge); }
+.inspection-tooltip .tt-title { flex:1;min-width:0;margin:0;color:var(--inv-title);font:600 16px/1.25 var(--inv-heading-font);cursor:grab;touch-action:none;user-select:none;overflow-wrap:anywhere; }
+.inspection-tooltip [data-inspect-content] { min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:7px 14px 12px; }
+.inspection-tooltip .tt-desc { color:inherit;overflow-wrap:anywhere; }
+.inspection-tooltip :is(.inspect-values,.tt-meta,.inspect-note) { font-size:12px; }
+.inspection-tooltip .inspect-values > div { flex-wrap:wrap;gap:2px 12px;padding-block:5px; }
+.inspection-tooltip .inspect-values :is(dt,dd) { max-width:100%;min-width:0; }
+.inspection-tooltip .inspect-values dd:not(:has(small)) { text-align:left; }
+.inspection-tooltip .inspect-nav button { flex:none;min-height:22px;padding:1px 3px;margin:0;background:none;border:0;box-shadow:none;color:var(--inv-light);font:12px/1.2 var(--inv-reading-font); }
+.inspection-tooltip .inspect-nav button:is(:hover,:focus-visible) { color:var(--inv-title);text-decoration:underline; }
+.inspection-tooltip .inspect-nav [data-inspect-close] { font:19px/1 sans-serif; }
 #tooltip.tt-interactive .tt-title { cursor:grab;touch-action:none;user-select:none; }
 :is(#tooltip,.inspection-tooltip)[data-inspect-drag] .tt-title { cursor:grabbing; }
 #tooltip:not(.tt-interactive) .tt-alt-detail { display:none; }
 #tooltip:is(.tt-interactive,[data-inspect-on]) .tt-alt-hint { display:none; }
-#tooltip.tt-interactive.tt-has-alt-detail { max-width:min(360px,calc((100vw - 8px) / var(--ui-scale, 1))); }
+#tooltip.tt-interactive.tt-has-alt-detail:not(.tt-wide) { max-width:min(360px,calc((100vw - 8px) / var(--ui-scale, 1))); }
 .tt-alt-hint { margin-top:5px;color:var(--text-dim,#8f889a);font-size:10px;font-style:italic; }
 .tt-alt-detail,.tt-passive-detail { margin-top:6px;padding-top:5px;border-top:1px dashed var(--panel-border,#4a4458); }
 .tt-passive-rows { margin:0;font-size:10.5px; }
@@ -298,8 +331,12 @@
 .tt-passive-rows dd { margin:0;color:var(--text,#e6dfd3);text-align:left;line-height:1.35; }
 .tt-passive-rows > div.tt-branch-active dt { color:#ffe29a; }
 .tt-passive-rows > div.tt-branch-muted { opacity:0.64; }
-.inspection-tooltip .tt-meta { margin-top:7px;color:var(--inv-muted); }
-.inspection-tooltip [data-inspect-close] { float:right;padding:1px 5px;border:0;background:transparent;color:var(--inv-muted);font:16px/1 sans-serif; }
+.inspection-tooltip .tt-meta { margin-top:9px;color:var(--inv-muted);border-color:var(--inv-edge); }
+.inspect-related { display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;line-height:1.55;color:var(--inv-light); }
+.inspect-related > .inspect-term { min-width:0;max-width:100%; }
+.inspect-more { margin-top:6px; }
+.inspect-more summary { cursor:pointer;color:var(--inv-title); }
+.inspect-more[open] summary { margin-bottom:5px; }
 .sheet-tab-description { margin:5px 0; }
 .sheet-stat-list .stat-row { gap:8px;padding:2px 3px;border-bottom:1px solid var(--folio-etch); }
 .tree-point-ledger { background:var(--folio-plate);border-block:1px solid var(--folio-rule);padding:5px 6px;margin:0 0 6px; }

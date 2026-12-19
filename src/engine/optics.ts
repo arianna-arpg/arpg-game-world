@@ -20,7 +20,7 @@ export interface GlassFixture {
 }
 
 export const GLASS = {
-  focusDelay: .95, captureSeconds: 1.6,
+  holdTime: 1.6, focusDelay: .95, contactLife: .32,
   polishRecharge: 2, parallelPower: .15, returnPower: .4,
   sightReach: 200, sightRecharge: 1, glintReach: 112, glintRecharge: 1.5,
   emberLife: 2, emberRadius: 25, emberCatch: 8,
@@ -55,6 +55,14 @@ export interface MirrorPane {
   power?: number;
   prisoner?: number;
   releaseAt?: number;
+  /** Short-lived paint only, copied by value in the existing pane snapshot. */
+  contactAt?: number;
+  contactX?: number;
+  contactY?: number;
+  incoming?: number;
+  outgoing?: number;
+  outputStep?: number;
+  outputCount?: number;
 }
 
 // Strike the finite silvered surface. The drawn long axis is perpendicular to its normal.

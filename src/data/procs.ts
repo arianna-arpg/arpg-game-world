@@ -99,7 +99,7 @@ export type ProcEffect =
     } }
   /** HEALS the proc's OWNER — flat and/or a fraction of max life (through
    *  healBy, so healTaken gates it like every heal). */
-  | { type: 'heal'; flat?: number; pctMax?: number }
+  | { type: 'heal'; flat?: number; flatPerLevel?: number; pctMax?: number }
   /** Restores mana, energy shield, or poise on the proc's OWNER (ES flows
    *  through gainEs, poise through gainPoise — so poise restores can crest
    *  into overcharge headroom). `resetEsDelay` also kicks the ES recharge
@@ -369,8 +369,8 @@ export const PROCS: Record<string, ProcDef> = {
   // support is the first grantor; any affix/passive can wear it next.
   parasite_sip: {
     id: 'parasite_sip', name: 'Parasite\'s Sip',
-    color: '#9a72c8', trigger: 'hit', icd: 1.2,
-    effect: { type: 'heal', flat: 4 },
+    color: '#9a72c8', trigger: 'hit', icd: 1.0,
+    effect: { type: 'heal', flat: 3, flatPerLevel: 0.65 },
   },
 
   // THE PATHCUTTER'S STRIDE — the machete-flow reward on the 'surface'
@@ -425,7 +425,7 @@ export const PROCS: Record<string, ProcDef> = {
     // skill, the court's kills erupt FOR THE OWNER — true kills whole, the
     // elite-hit lane normalized by living court size (world.ts carry loop).
     color: '#ff5a2a', trigger: 'kill', minionCarry: true,
-    effect: { type: 'explosion', damageScale: 0.8, radius: 58 },
+    effect: { type: 'explosion', damageScale: 0.45, radius: 58 },
   },
 
   // GUTTERGLOW (the Gloaming's counterplay in gem form — the Gutterglow
@@ -481,7 +481,7 @@ export const PROCS: Record<string, ProcDef> = {
   collision_crush: {
     id: 'collision_crush', name: 'Crushing Impact',
     color: '#ff7040', trigger: 'collision',
-    effect: { type: 'collisionDamage', damageScale: 0.8 },
+    effect: { type: 'collisionDamage', damageScale: 0.4 },
   },
 
   // Fury from wounds: applying a bleed banks a Frenzy charge (the
@@ -510,8 +510,8 @@ export const PROCS: Record<string, ProcDef> = {
     color: '#7ae0c8', trigger: 'hit',
     effect: {
       type: 'buff', buff: {
-        type: 'buff', id: 'tempo', duration: 5, maxStacks: 8, clearOnHit: true,
-        mods: [mod('attackSpeed', 'increased', 0.04), mod('castSpeed', 'increased', 0.04)],
+        type: 'buff', id: 'tempo', duration: 5, maxStacks: 6, clearOnHit: true,
+        mods: [mod('attackSpeed', 'increased', 0.03), mod('castSpeed', 'increased', 0.03)],
       },
     },
   },
@@ -745,7 +745,7 @@ export const PROCS: Record<string, ProcDef> = {
   stalwart_rhythm: {
     id: 'stalwart_rhythm', name: 'Stalwart Rhythm',
     color: '#8ab8d8', trigger: 'block', icd: 1.5,
-    effect: { type: 'cooldown', seconds: 1 },
+    effect: { type: 'cooldown', seconds: 0.8 },
   },
 
   // --- GAIN CHAINS (chargeGain / buffGain): resources begetting resources.
@@ -793,8 +793,8 @@ export const PROCS: Record<string, ProcDef> = {
   // minion-support pass.
   summon_phantasm: {
     id: 'summon_phantasm', name: 'Phantasm',
-    color: '#9ad8e8', trigger: 'hit', ppm: 10, minionCarry: true,
-    effect: { type: 'summon', monsterId: 'phantasm', duration: 8, max: 5 },
+    color: '#9ad8e8', trigger: 'hit', ppm: 8, minionCarry: true,
+    effect: { type: 'summon', monsterId: 'phantasm', duration: 8, max: 4 },
   },
 
   // RUPTURED VEINS — the Hemorrhage loader (see engine/status.ts): steady
@@ -842,7 +842,7 @@ export const PROCS: Record<string, ProcDef> = {
     color: '#ffe8b0', trigger: 'kill', minionCarry: true,
     effect: {
       type: 'delayedBurst', delay: 0.35, radius: 70, at: 'target',
-      damage: { type: 'fire', base: 10, perLevel: 2 },
+      damage: { type: 'fire', base: 8, perLevel: 1.5 },
       healAllies: { base: 6, perLevel: 1.2 },
     },
   },
@@ -916,7 +916,7 @@ export const PROCS: Record<string, ProcDef> = {
       type: 'buff', buff: {
         type: 'buff', id: 'hot_streak', duration: 10,
         storedCue: { profile: 'fire' },
-        mods: [mod('damage', 'more', 0.5, ['spell']), mod('critChance', 'flat', 1, ['spell'])],
+        mods: [mod('critMulti', 'flat', 0.4, ['spell']), mod('critChance', 'flat', 1, ['spell'])],
         consumeOn: { on: 'hit', tags: ['spell'] },
       },
     },
@@ -948,7 +948,7 @@ export const PROCS: Record<string, ProcDef> = {
     effect: {
       type: 'buff', buff: {
         type: 'buff', id: 'overpower', duration: 5,
-        mods: [mod('critChance', 'flat', 0.5, ['melee']), mod('damage', 'more', 0.3, ['melee'])],
+        mods: [mod('critChance', 'flat', 0.35, ['melee']), mod('damage', 'more', 0.2, ['melee'])],
         consumeOn: { on: 'hit', tags: ['melee'] },
       },
     },
@@ -1173,3 +1173,9 @@ export function procRiderStat(id: string): string {
 // (procPower_<id>, base 1). New procs join automatically; procs
 // registered from outside (registerProc) mint theirs at registration.
 for (const def of PROC_LIST) registerProcStats(def);
+for (const rider of PROC_RIDER_LIST) {
+  STAT_DEFS[procRiderStat(rider.id)] = {
+    label: `Chance to trigger ${rider.name}`, base: 0, min: 0, percent: true,
+    grant: { kind: 'proc', name: rider.name },
+  };
+}

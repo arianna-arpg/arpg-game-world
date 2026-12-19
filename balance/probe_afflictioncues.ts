@@ -556,7 +556,18 @@ for(const id of ['sunscorched','beheld']){
   check('only current footing remains after the fade',sample(1.1)!.layers.length===2&&
     !signature(p).some(row=>row[0]==='wading'));
 }
-for(const id of ['brittle','boreal_pole','hoof_trampled']){
+// Polarity strengthens the magnetic force, without imposing a speed penalty.
+for(const id of ['boreal_pole','austral_pole']){
+  const {p}=fixture(),cap=STATUS_DEFS[id].maxStacks!,speed=p.sheet.get('moveSpeed');
+  for(let i=1;i<=cap;i++){
+    p.applyStatus(id,0,1,'pressure');
+    const fx=collectActiveFx(p.statuses).find(f=>f.id===id);
+    check(id+' shows charge without slowing at '+i,fx?.stackFraction===i/cap&&near(p.sheet.get('moveSpeed'),speed));
+  }
+  p.endStatus(id);
+  check(id+' clears on discharge',!collectActiveFx(p.statuses).some(f=>f.id===id));
+}
+for(const id of ['brittle','hoof_trampled']){
   const {p}=fixture(),cap=STATUS_DEFS[id].maxStacks!,speed=p.sheet.get('moveSpeed');
   for(let i=1;i<=cap;i++){
     p.applyStatus(id,0,1,'pressure');

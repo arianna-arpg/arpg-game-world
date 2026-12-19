@@ -18,7 +18,7 @@ exports.inspect = function inspectGlassworks() {
   const game = document.getElementById('game'), failures = [];
   const panel = document.createElement('canvas'); panel.width = 260; panel.height = 150;
   const ink = panel.getContext('2d', {willReadFrequently:true});
-  const sheet = document.createElement('canvas'); sheet.width = 520; sheet.height = 712;
+  const sheet = document.createElement('canvas'); sheet.width = 520; sheet.height = 890;
   const gallery = sheet.getContext('2d');
   const at = (x,y=0) => ({x:owner.pos.x+x,y:owner.pos.y+y});
   function cast(id, gems, pos) {
@@ -96,5 +96,19 @@ exports.inspect = function inspectGlassworks() {
   const sight = w.sightTerrainBank(owner,bank,at(190));
   if (!sight) throw Error('missing bank prediction');
   frame('Catoptric sight',at(63),()=>owner.bankSight=undefined,()=>owner.bankSight=sight);
+  w.actors = [owner]; w.projectiles = []; w.flashes = []; w.doodads=[]; w.markDoodadsChanged();
+  owner.bankSight=undefined;
+  cast('silvered_speculum',[],at(75));
+  const glass=w.actors.find(a=>a.mirror);
+  foe.dead=false; foe.fillResources(); foe.pos=at(82); foe.brain=undefined; w.actors.push(foe);
+  for(let i=0;i<10;i++) w.update(.016);
+  if(foe.mirrorHeldBy!==glass.id || !(foe.mirrorDepth>0)) throw Error('no visible entry into the pane');
+  const depth=foe.mirrorDepth;
+  frame('Entering the mirror',glass.pos,()=>foe.mirrorDepth=0,()=>foe.mirrorDepth=depth);
+  glass.mirror.releaseAt=w.time;
+  w.update(.016);
+  const release=foe.mirrorDepth;
+  if(foe.mirrorHeldBy!==undefined || !(release>0)) throw Error('release skipped its transition');
+  frame('Emerging from glass',foe.pos,()=>foe.mirrorDepth=undefined,()=>foe.mirrorDepth=release);
   return {samples:sheet.toDataURL(), count, failures, fatal:__game.crash().fatal};
 };

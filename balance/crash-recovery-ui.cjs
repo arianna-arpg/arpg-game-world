@@ -122,6 +122,15 @@ app.whenReady().then(async () => {
       return ok;
     })()`);
     assert.deepEqual(edges, {corrupt:true,bounded:true,redacted:true,legacy:true,rotation:true,quota:true,blocked:true});
+    await evaluate(`(() => {
+      for (const ev of [
+        new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.', filename: location.href, lineno: 0, colno: 0, error: null }),
+        new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.', filename: location.href, lineno: 0, colno: 0, error: new Error('ResizeObserver loop completed with undelivered notifications.') }),
+        new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded', filename: location.href, lineno: 0, colno: 0 }),
+      ]) dispatchEvent(ev);
+    })()`);
+    assert.equal(await evaluate('__game.crash().fatal'), null);
+    assert.equal(await evaluate("!!document.querySelector('#crash-overlay')"), false);
     await evaluate("setTimeout(() => dispatchEvent(new ErrorEvent('error',{message:'No stack drill',filename:'https://example.test/skill.js',lineno:41,colno:9})),0); void 0");
     await until("!!document.querySelector('#crash-overlay')");
     assert.match(await evaluate('__hwCrash.history()[0].text'), /skill\.js:41:9/);

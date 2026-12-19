@@ -49,8 +49,8 @@ export function passiveTreeArtSvg(context: PassiveTreeArtContext,
     ${art ? `<image class="passive-tree-art-image" decoding="async" href="${esc(art.url)}" x="${x}" y="${y}" width="${width}" height="${height}"
       preserveAspectRatio="xMidYMid slice" opacity="${opacity}" clip-path="url(#passive-art-clip)" style="filter:saturate(${saturation})"/>
     <ellipse cx="${cx}" cy="${cy}" rx="${rx + 1}" ry="${ry + 1}" fill="url(#passive-art-vignette)"/>` : ''}
-    <circle cx="${start.x}" cy="${start.y}" r="${haloRadius}" fill="url(#passive-art-halo)" opacity="${haloOpacity}"/>
+    <circle cx="${start.x}" cy="${start.y}" r="${haloRadius}" fill="url(#passive-art-halo)" fill-opacity="${haloOpacity}"/>
     <circle cx="${start.x}" cy="${start.y}" r="${ringRadius}" fill="none" stroke="${accent}"
-      stroke-width="1" stroke-dasharray="2 9" opacity="${ringOpacity}"/>
+      stroke-width="1" stroke-dasharray="2 9" stroke-opacity="${ringOpacity}"/>
   </g>`;
 }

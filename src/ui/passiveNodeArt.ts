@@ -91,18 +91,19 @@ export function passiveNodeArt(x: number, y: number, radius: number, visual: Pas
     const rimStrokeW = state.allocated || state.available ? 1.8 : 1.2;
     const innerStrokeBase = style.material === 'luminous' ? 1.1 : .65;
     const innerOpacity = style.material === 'luminous' ? .85 : .45;
+    const innerAlphaAttrs = `stroke-opacity="${innerOpacity}"${metal ? ` fill-opacity="${innerOpacity}"` : ''}`;
     const body = isCircle
       ? `<circle cx="12" cy="12" r="12" fill="${dark}" stroke="#080c13" stroke-width="${outerStrokeW}"/>` +
         `<circle class="passive-node-rim" cx="12" cy="12" r="12" fill="${face}" stroke="${rim}" stroke-width="${rimStrokeW}" ${choice}/>` +
-        `<circle cx="12" cy="12" r="9.96" fill="${metal ? dark : 'none'}" stroke="${inner}" stroke-width="${fmt(innerStrokeBase * .83)}" opacity="${innerOpacity}"/>`
+        `<circle cx="12" cy="12" r="9.96" fill="${metal ? dark : 'none'}" stroke="${inner}" stroke-width="${fmt(innerStrokeBase * .83)}" ${innerAlphaAttrs}/>`
       : `<path d="${shape.path}" fill="${dark}" stroke="#080c13" stroke-width="${outerStrokeW}"/>` +
         `<path class="passive-node-rim" d="${shape.path}" fill="${face}" stroke="${rim}" stroke-width="${rimStrokeW}" ${choice}/>` +
-        `<path d="${shape.path}" transform="translate(12 12) scale(.83) translate(-12 -12)" fill="${metal ? dark : 'none'}" stroke="${inner}" stroke-width="${innerStrokeBase}" opacity="${innerOpacity}"/>`;
+        `<path d="${shape.path}" transform="translate(12 12) scale(.83) translate(-12 -12)" fill="${metal ? dark : 'none'}" stroke="${inner}" stroke-width="${innerStrokeBase}" ${innerAlphaAttrs}/>`;
     const head = `<g class="passive-node-art" data-passive-icon="${esc(visual.icon)}" data-passive-shape="${esc(silhouette)}" data-passive-material="${esc(style.material)}"
     data-passive-theme="${esc(visual.theme ?? 'vocation')}" data-passive-symbol-source="${esc(visual.source ?? 'authored')}"
     data-passive-author="${esc(visual.author)}" data-passive-state="${state.refund ? 'refund' : state.allocated ? 'allocated' : state.available ? 'available' : state.locked ? 'locked' : 'inactive'}"
     pointer-events="none" aria-hidden="true" transform="translate(`;
-    const tail = `)">${body}${style.material === 'enamel' ? `<path d="M7 5Q12 2 17 5L12 7Z" fill="${ink}" opacity=".2"/>` : ''}${inlay ? `<path data-passive-inlay="${visual.inlay}" d="${inlay}" fill="${rim}" stroke="${dark}" stroke-width=".65"/>` : ''}<g transform="translate(12 ${state.allocated ? 11.2 : 12}) scale(${motif ? .65 : state.keystone ? .57 : .6}) translate(-12 -12)" stroke-linejoin="round" stroke-linecap="round">${emblem}</g>${state.allocated ? `<path class="passive-node-earned" d="M9.8 20l1.5 1.4 3-3" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${state.available ? `<path d="M8 2.8L12 1.2L16 2.8" fill="none" stroke="${ink}" stroke-width="1.5"/>` : ''}</g>`;
+    const tail = `)">${body}${style.material === 'enamel' ? `<path d="M7 5Q12 2 17 5L12 7Z" fill="${ink}" fill-opacity=".2"/>` : ''}${inlay ? `<path data-passive-inlay="${visual.inlay}" d="${inlay}" fill="${rim}" stroke="${dark}" stroke-width=".65"/>` : ''}<g transform="translate(12 ${state.allocated ? 11.2 : 12}) scale(${motif ? .65 : state.keystone ? .57 : .6}) translate(-12 -12)" stroke-linejoin="round" stroke-linecap="round">${emblem}</g>${state.allocated ? `<path class="passive-node-earned" d="M9.8 20l1.5 1.4 3-3" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${state.available ? `<path d="M8 2.8L12 1.2L16 2.8" fill="none" stroke="${ink}" stroke-width="1.5"/>` : ''}</g>`;
     tpl = { head, tail };
     if (!bucket) { bucket = new Map(); nodeTemplateMemo.set(visual, bucket); }
     bucket.set(tplKey, tpl);

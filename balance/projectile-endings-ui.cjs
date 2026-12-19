@@ -17,6 +17,10 @@ function finishFlight(world, shot) {
   for (let frame = 0; frame < 120 && shot.returnPhase && world.projectiles.includes(shot); frame++) {
     world.updateProjectiles(1 / 60);
   }
+  if (shot.bodyRest > 0 && world.projectiles.includes(shot)) {
+    // Range ends the outward flight. Paint the terminal burst after the Sun finishes hanging.
+    world.updateProjectiles(shot.bodyRest + 1 / 60);
+  }
   if (world.projectiles.includes(shot)) throw Error(shot.inst.def.id + ' did not finish its flight');
 }
 

@@ -133,7 +133,7 @@ function rig(multiplier: number) {
   const dealt = before - e.life;
   check('spender: the host pays its own price, once', p.charges.get('fury') === 1, `fury ${p.charges.get('fury')}`);
   check('spender: the feast eats its whole bank', (p.charges.get('frenzy') ?? 0) === 0, `frenzy ${p.charges.get('frenzy')}`);
-  check('spender: and pays 15% more per charge eaten', near(dealt, 160), `dealt ${dealt}`);
+  check('spender: and pays 4.5% more per charge eaten', near(dealt, 118), `dealt ${dealt}`);
   check('spender: the pool clock sees a feast as a spender', p.spendsCharge('frenzy') && p.spendsCharge('fury'));
 
   const plain = makeSkillInstance(SKILLS.reckoning, 1);

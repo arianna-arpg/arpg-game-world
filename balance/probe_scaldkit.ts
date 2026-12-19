@@ -74,7 +74,7 @@ import { resolveTell, validateTells, type TellSpec } from '../src/engine/tells';
 import { GEM_FLOORS, gemFloorFor } from '../src/engine/loot';
 import { autoPlace } from '../src/engine/inventory';
 import { memoryGroupKey } from '../src/engine/memories';
-import { STAT_DEFS } from '../src/engine/stats';
+import { mod, STAT_DEFS } from '../src/engine/stats';
 import type { Doodad } from '../src/engine/levelgen';
 import { WEATHER_DEFS, WET_SKY } from '../src/world/weather';
 import { SKILLS, SKILL_LIST } from '../src/data/skills';
@@ -939,10 +939,13 @@ const K2_SUPPORTS = SCALD_KIT_PLAYER_SUPPORTS.map(s => s.support);
   const ally = dummy(w, 'kettleback', vec(p.pos.x + 40, p.pos.y + 30), 'player');
   const inst = makeSkillInstance(SKILLS.scalding_lash, 1);
   inst.sockets[0] = { def: SUPPORTS.mineral_tuning, level: 1 };
+  p.sheet.setSource('probe_tune', [mod('tuneFavor', 'flat', 0.6)]);
   w.useSkill(p, inst, vec(crystal.pos.x, crystal.pos.y));
   step(w, 45);
   const tone = crystal.tone;
-  check('N1 live: MINERAL TUNING\'s host re-tunes the crystalline body to the blow it landed (fire)', tone === 'fire', String(tone));
+  check('N1 live: MINERAL TUNING grants caster & nearby allies Mineral Attunement (+15% fire conversion) and re-tunes crystal',
+    tone === 'fire' && p.buffs.has('mineral_attunement') && ally.buffs.has('mineral_attunement') && !foe.buffs.has('mineral_attunement'),
+    String(tone));
   const worn = (a: Actor): boolean => a.statuses.some(s => s.id === 'attuned_fire');
   check('N2 live: THE FAVORED PULSE — the wash lands on the striker\'s SIDE and SPARES the striker\'s enemies',
     worn(ally) && !worn(foe), `ally ${worn(ally)} foe ${worn(foe)}`);
@@ -1008,7 +1011,7 @@ const K2_SUPPORTS = SCALD_KIT_PLAYER_SUPPORTS.map(s => s.support);
     pressure_seal: g => !!g.useChargeGraft,
     afterspray: g => g.mods.some(m => m.stat === 'departSplash'),
     vaporize: g => g.mods.some(m => m.stat === 'proc_vaporize'),
-    mineral_tuning: g => g.mods.some(m => m.stat === 'tuneFavor'),
+    mineral_tuning: g => g.mods.some(m => m.stat === 'mineralTuningConvert'),
   };
   for (const gem of SCALD_KIT_PLAYER_SUPPORTS) {
     const g = SUPPORTS[gem.support];

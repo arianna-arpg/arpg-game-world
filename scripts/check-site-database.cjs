@@ -36,7 +36,8 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>app.exit(1),
  check('excluded host tags veto a support even with a matching requirement',await js('!document.querySelector(".card[data-id=spell_echo]")'));
  await js('document.querySelector("#clearf").click();true');await query('tag:spell');
  check('tag search uses the same support compatibility rules',await js('!!document.querySelector(".card[data-id=spell_echo]")&&!!document.querySelector(".card[data-id=alacrity]")'));
- await query('Arcane Reprise');await until('document.querySelector(".card[data-id=spell_echo]")');
+ const spellEchoName=supports.find(e=>e.id==='spell_echo').name;
+ await query(spellEchoName);await until('document.querySelector(".card[data-id=spell_echo]")');
  check('cards begin with a compact two-line description',await js('(()=>{const d=document.querySelector(".card .cdesc");return d.clientHeight<45&&d.scrollHeight>d.clientHeight})()'));
  const at=await js('(()=>{const c=document.querySelector(".card");c.scrollIntoView({behavior:"instant",block:"center"});const r=c.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+25)}})()');
  win.webContents.sendInputEvent({type:'mouseMove',...at});await until('document.querySelector(".card.is-reading")&&document.querySelector(".cdesc").clientHeight>=document.querySelector(".cdesc-copy").scrollHeight');
@@ -52,9 +53,13 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>app.exit(1),
  check('unique modifiers can be read on the card',await js('document.querySelectorAll(".cdesc li").length>0&&document.querySelector(".cdesc").clientHeight>=document.querySelector(".cdesc-copy").scrollHeight'));
  await js('document.querySelector(".card").click();true');await until('document.querySelector("#drawer.open")');
  check('click still opens detailed mechanics and authored data',await js('document.querySelector("#drawer-title").textContent==="The Emberbrand"&&document.querySelector("#drawer details.raw")&&new URLSearchParams(location.search).get("id")==="emberbrand"'));
+ await win.loadURL(base+'/database/?type=unique&q=tally_idol');await until('document.querySelector(".card[data-id=tally_idol]")');
+ check('unique cards speak human English without raw gauge or stat tokens',await js('(()=>{const t=document.querySelector(".card[data-id=tally_idol] .cdesc").textContent;return t.includes("for each Relic placed in your Reliquary")&&!t.includes("seated:reliquary")})()'));
+ await win.loadURL(base+'/database/?type=support&q=cast_on_crit');await until('document.querySelector(".card[data-id=cast_on_crit]")');
+ check('support compatibility speaks human English without raw mechanism tokens',await js('(()=>{const t=document.querySelector(".card[data-id=cast_on_crit] .compatibility").textContent;return t.includes("one trigger inscription per art")&&!t.includes("exclusive:trigger")})()'));
  await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
- await win.loadURL(base+'/database/?type=support&q=Arcane%20Reprise');await until('document.querySelector(".card-read")');
+ await win.loadURL(base+'/database/?type=support&q='+encodeURIComponent(spellEchoName));await until('document.querySelector(".card-read")');
  check('touch screens provide an explicit reading control',await js('document.querySelector(".card-read").getBoundingClientRect().height>=32'));
  await js('document.querySelector(".card-read").click();true');await wait(350);
  check('touch expansion leaves the mechanics drawer closed',await js('document.querySelector(".card-read").getAttribute("aria-expanded")==="true"&&document.querySelector("#drawer").hidden&&document.querySelector(".cdesc").clientHeight>=document.querySelector(".cdesc-copy").scrollHeight'));

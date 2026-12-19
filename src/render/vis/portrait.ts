@@ -20,9 +20,10 @@
 // in VIS_CFG.portrait; per-def dials via MonsterDef.portrait (PortraitTune).
 // ---------------------------------------------------------------------------
 
+import { fieldDesign, paintFieldPortrait } from '../fieldbook/art';
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import {
-  adornSprite, bodySprite, drawLiveParts, lookOf, bodyTracksFacing, spriteHalf,
+  adornSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, bodyTracksFacing, spriteHalf,
   type BodyLook,
 } from './body';
 import { registerVisCache } from './caches';
@@ -50,6 +51,8 @@ export interface PortraitTune {
  *  `demonHorns` themselves (it derives from FACTIONS, which this vis-pure
  *  module must not import). */
 export interface PortraitDefLike {
+  /** Stable monster identity. Custom look previews and classes may omit it. */
+  id?: string;
   shape: ActorShape;
   radius: number;
   color: string;
@@ -85,6 +88,7 @@ interface PortraitPart {
 
 /** The resolved drawable — everything the compositor needs, def-free. */
 export interface PortraitSubject {
+  id?: string;
   shape: ActorShape;
   radius: number;
   color: string;
@@ -106,7 +110,7 @@ export function portraitSubjectOf(def: PortraitDefLike, opts?: {
   resolvePart?: (id: string) => PortraitDefLike | undefined;
 }, depth = 0): PortraitSubject {
   const sub: PortraitSubject = {
-    shape: def.shape, radius: def.radius, color: def.color,
+    id: def.id, shape: def.shape, radius: def.radius, color: def.color,
     material: def.material, adorn: def.adorn, look: def.look,
     demonHorns: def.demonHorns, tune: def.portrait, worm: def.worm,
     extraParts: def.extraParts,
@@ -138,7 +142,7 @@ function subjectKey(s: PortraitSubject): string {
     ? 'p[' + s.parts.map(p => `${subjectKey(p.sub)}@${p.dx},${p.dy},${p.rot}`).join(';') + ']'
     : '';
   const tack = s.extraParts?.length ? 'x' + JSON.stringify(s.extraParts) : '';
-  return `${s.shape}|${s.radius}|${s.color}|${s.material ?? ''}|${s.adorn ?? ''}|${s.look ?? ''}|${s.demonHorns ? 'd' : ''}|${tuneKey(s.tune)}|${worm}${parts}${tack}`;
+  return `${s.id ?? ''}|${s.shape}|${s.radius}|${s.color}|${s.material ?? ''}|${s.adorn ?? ''}|${s.look ?? ''}|${s.demonHorns ? 'd' : ''}|${tuneKey(s.tune)}|${worm}${parts}${tack}`;
 }
 
 // --- the compositor ----------------------------------------------------------
@@ -173,6 +177,21 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
     material: s.material, adorn: s.adorn, look: s.look, demonHorns: s.demonHorns,
     extraParts: s.extraParts,
   };
+  const design = fieldDesign(s.id);
+  if (design) {
+    if (shadows) drawShadow(ctx, 0, 0, r, 1);
+    ctx.save();
+    const post = design.family === 'Training';
+    if (!post) ctx.scale(breatheScale, breatheScale);
+    const pose = post ? 0 : Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
+    paintFieldPortrait(ctx, s, r, facing, pose);
+    if (s.extraParts?.length) {
+      ctx.rotate(facing);
+      drawPartSpecs(ctx, bodyLook, s.extraParts, t);
+    }
+    ctx.restore();
+    return;
+  }
   const half = spriteHalf(r);
   const dirX = Math.cos(facing), dirY = Math.sin(facing);
 
@@ -266,6 +285,7 @@ function fitKey(s: PortraitSubject, facing: number): string {
 }
 
 let probeCanvas: HTMLCanvasElement | null = null;
+let probeCtx: CanvasRenderingContext2D | null = null;
 
 /** Measure the composition's opaque bounding box once per geometry: compose
  *  at a probe radius, scan alpha, remember center + half-extent in UNITS OF
@@ -275,12 +295,24 @@ function measureFit(s: PortraitSubject, facing: number): Fit {
   const hit = fitCache.get(key);
   if (hit) return hit;
   const cfg = VIS_CFG.portrait;
-  let probeR = cfg.probeR;
+  const plate = fieldDesign(s.id);
+  const side = plate ? 192 : 128;
+  // A detached end can be completely outside the probe without touching
+  // its edge. Budget for the whole displayed spine before measuring alpha.
+  const extent = s.worm ? trailCount(s) * Math.max(1.1, (s.worm.spacing ?? 0) / s.radius) : 0;
+  let probeR = plate ? Math.min(24, 92 / (3 + extent)) : cfg.probeR * (side / 512);
+  if (!probeCanvas) {
+    probeCanvas = document.createElement('canvas');
+    probeCanvas.width = side;
+    probeCanvas.height = side;
+    probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+  } else if (probeCanvas.width !== side || probeCanvas.height !== side) {
+    probeCanvas.width = side;
+    probeCanvas.height = side;
+    probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = probeCtx!;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const side = 512;
-    if (!probeCanvas) probeCanvas = document.createElement('canvas');
-    probeCanvas.width = side; probeCanvas.height = side;
-    const ctx = probeCanvas.getContext('2d', { willReadFrequently: true })!;
     ctx.clearRect(0, 0, side, side);
     ctx.save();
     ctx.translate(side / 2, side / 2);
@@ -289,8 +321,9 @@ function measureFit(s: PortraitSubject, facing: number): Fit {
     const img = ctx.getImageData(0, 0, side, side).data;
     let minX = side, minY = side, maxX = -1, maxY = -1;
     for (let y = 0; y < side; y++) {
+      const rowOff = y * side * 4 + 3;
       for (let x = 0; x < side; x++) {
-        if (img[(y * side + x) * 4 + 3] > 25) {
+        if (img[rowOff + x * 4] > 25) {
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
           if (y < minY) minY = y;

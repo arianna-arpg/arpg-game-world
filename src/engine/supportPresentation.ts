@@ -11,8 +11,8 @@ import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './support
 import { gateOpen } from './buffPresentation';
 import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
+import { conditionLabel, formatGaugeThreshold, gaugeLabel } from './items';
 import { WRIT_CFG } from './writs';
-import { terrellaCapacity } from './telluric';
 import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
 import type { Actor } from './actor';
@@ -21,7 +21,10 @@ import type { World } from './world';
 import { FIELD_ROLES, PROC_ROLES, SUPPORT_ROLES, visualRoleForStat, type SupportCounter, type SupportRole } from '../data/supportVisuals';
 export { SUPPORT_ROLES, type SupportRole } from '../data/supportVisuals';
 
-const SUPPORT_PULSE_SECONDS = 0.55;
+export const SUPPORT_PULSE_SECONDS = 0.55;
+export const SUPPORT_LINK_SECONDS = .26;
+export interface SupportPulse { at:number; stat?:string; x?:number; y?:number; tier?:number }
+type SupportSite = {pos:{x:number; y:number}; tier:number};
 const rolesByDef = new WeakMap<SupportDef,readonly SupportRole[]>();
 export function supportRoles(d:SupportDef):readonly SupportRole[] {
   const cached=rolesByDef.get(d);
@@ -92,8 +95,15 @@ function fittedView(gem:SupportInstance) {
   const vein=def.rollBase && spawnVeinOf(def.rollBase,rolled), totem=mods.some(m=>m.stat==='castAsTotem');
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
-    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
-  return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
+    mods.some(m=>m.stat==='constructMaxCount' || m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
+  let cut:SupportCut|undefined;
+  if (vein) {
+    cut={kind:'brood',species:vein.monsterId,count:vein.count,hits:vein.hits??1,chance:vein.pct??1};
+  } else if (def.rollBase) {
+    const repeats=mods.find(m=>m.stat==='repeatCount')?.value;
+    if (repeats) cut={kind:'flurry',repeats,speed:1+(mods.find(m=>m.stat==='attackSpeed')?.value??0)};
+  }
+  return {def,rolled,level,mods,banks,populations,vein,cut,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
     lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
 function viewOf(gem:SupportInstance) {
@@ -101,8 +111,17 @@ function viewOf(gem:SupportInstance) {
   if(cached && cached.def===gem.def && cached.level===gem.level && cached.rolled===gem.rolled) return cached;
   const view=fittedView(gem);fittedViews.set(gem,view);return view;
 }
+/** Compact drawing inputs from the actual fitted cut. Copy the resolved
+ * values so remote seats never have to roll or inspect the host's gear. */
+export type SupportCut =
+  | {kind:'brood'; species:string; count:number; hits:number; chance:number}
+  | {kind:'flurry'; repeats:number; speed:number};
 export interface SupportMark {
+  cut?: SupportCut;
   id:string; name:string; color:string; role:SupportRole; graft:boolean; serving:boolean;
+  pulse?:SupportPulse;
+  /** Host release for diagnostics only. This cannot identify which socket fired. */
+  useAt?:number;
   roles?:readonly SupportRole[]; fired?:boolean; routedTo?:'crew'|'component';
   counter?:SupportCounter; useBank?:true; fuelBank?:string;
   readout?:string; meter?:{count:number; cap:number}; lit?:boolean;
@@ -172,6 +191,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
   let needsBodyCensus = false;
   let needsZoneCensus = false;
   let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}:${actor.leydenCharges}|`;
+  for (const [foe,b] of world.magnetism.brands) if (b.caster===actor) s+=foe.id+',';
   if (actor.charges.size > 0) {
     for (const [id, c] of actor.charges) s += `${id}=${c},`;
   }
@@ -231,10 +251,11 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     const st = inst.state;
     if (st) {
       s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:${Math.floor(st.gauge ?? 0)}:${Math.ceil((st.gaugeLock ?? 0) * 10)}:`;
+      if (st.supportUseAt!==undefined && now>=st.supportUseAt && now-st.supportUseAt<SUPPORT_LINK_SECONDS) s += 'U'+st.supportUseAt;
       if (st.supportFiredAt) {
         for (const fid in st.supportFiredAt) {
           const last = st.supportFiredAt[fid];
-          if (last !== undefined && now >= last && now - last < SUPPORT_PULSE_SECONDS) s += `F${fid},`;
+          if (last !== undefined && now >= last && now - last < SUPPORT_PULSE_SECONDS) s += 'F'+fid+'@'+(st.supportPulses?.[fid]?.at??last)+',';
         }
       }
     }
@@ -242,6 +263,8 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     if (includeReadout && instanceUseCharges(inst)) {
       s += `:UC${actor.skillChargeState.get(inst.def.id)?.count ?? -1}`;
     }
+    if (socketSpec(inst,'feveredClause')) s+=':beat'+Math.ceil((actor.cooldowns.get('fevered_clause:'+inst.def.id)??0)*10);
+    if (socketSpec(inst,'codicil')) s+=':fold'+Number(world.writInk.queued(actor,inst));
     if (hasCdRole) {
       const rem = actor.cooldowns.get(world.slotFaceOf(actor, inst).id) ?? 0;
       s += `:CD${rem > 0 ? Math.ceil(rem * 10) : 0}`;
@@ -351,10 +374,10 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
   if (d.curseField?.mode==='ground' && instanceCurseField(inst)===d.curseField)
     population(census('patch',actor,host),1,'Active cursed ground');
   const tags=skillContextTags(inst.def,grantedTags(inst)), extra=instanceMods(inst);
-  if (view.mods.some(m=>m.stat==='writMaxCount')) {
+  if (view.mods.some(m=>m.stat==='writMaxCount' || m.stat==='constructMaxCount')) {
     const wSpec=instanceWrit(inst);
     if (wSpec) {
-      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)));
+      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)+actor.sheet.get('constructMaxCount',tags,extra)));
       const count=world.unboundWrits.reduce((n,b)=>n+(b.caster===actor && b.inst?.def.id===host ? 1 : 0),0);
       population(count,cap,'Active Writs from this art');
     }
@@ -366,18 +389,17 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
       population(census('construct',actor,host),cap,'Active Armatures in this art’s roster');
     }
   }
-  if (view.mods.some(m=>m.stat==='telluricMaxPoles')) {
-    const del=instanceDelivery(inst);
-    if (del.type==='construct' && instanceTelluric(inst)?.kind==='terrella') {
-      const cap=terrellaCapacity(del.maxActive ?? 1,Math.max(0,Math.round(actor.sheet.get('telluricMaxPoles',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
-      population(census('construct',actor,host),cap,'Active Terrellas in this art’s roster');
-    }
+  if (view.mods.some(m=>m.stat==='telluricMaxPoles') && instanceTelluric(inst)?.kind==='terrella') {
+    const cap = Math.max(1,1 + Math.round(actor.sheet.get('telluricMaxPoles',tags,extra)));
+    const count = [...world.magnetism.brands.values()].filter(b=>b.caster===actor && b.inst.def.id===host).length;
+    population(count,cap,'Enemies carrying this Lodestar brand');
   }
   if (d.caparisonOutrider) {
     const cSpec=instanceCaparison(inst);
-    if (cSpec?.kind==='steed') {
-      const cap=(cSpec.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
-      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
+    if (cSpec?.kind==='steed' || hostSockets(inst).some(s=>s.def.revivalBridle)) {
+      const cap=(cSpec?.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
+      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined &&
+        a.sourceSkillId===inst.def.id && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
       population(count,cap,'Mounted outriders');
     }
   }
@@ -410,6 +432,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     if (!gem) continue;
     const d=gem.def, view=viewOf(gem), roles=view.roles, role=roles[0];
     const mark:SupportMark={id:d.id,name:d.name,color:d.color,role,roles,graft:!!inst.grafts?.includes(gem),serving:serving.includes(gem) && (!(d.requiresMechanisms?.length || d.rollBase || inst.def.castPolicy) || supportFitsOwnInst(d,inst,gem.rolled))};
+    if (view.cut) mark.cut=view.cut;
     if (d.presentation?.counter) mark.counter=d.presentation.counter;
     if (!mark.serving) {
       if (supportFitsInst(d,inst,gem.rolled)) mark.routedTo='component';
@@ -419,7 +442,12 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     }
     if (gem===bankOwner) mark.useBank=true;
     const last=inst.state?.supportFiredAt?.[d.id];
-    if (last!==undefined && world.time>=last && world.time-last<SUPPORT_PULSE_SECONDS) mark.fired=true;
+    if (last!==undefined && world.time>=last && world.time-last<SUPPORT_PULSE_SECONDS) {
+      mark.fired=true;
+      mark.pulse=inst.state?.supportPulses?.[d.id]??{at:last};
+    }
+    const use=inst.state?.supportUseAt;
+    if (use!==undefined && world.time>=use && world.time-use<SUPPORT_LINK_SECONDS && gem.forwardScale!==0) mark.useAt=use;
     const facts = includeReadout ? [...view.lines] : null;
     if (facts) {
       for (const bank of view.banks) facts.push(chargeLabel(bank)+' held · '+(actor.charges.get(bank) ?? 0));
@@ -433,6 +461,11 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       mark.readout=held+' / '+cap+' charges';
     }
     const reading=(meter:SupportReading['meter'],readout:string)=>addReading(mark,{meter,readout:includeReadout ? readout : '',counter:d.presentation?.counter});
+    if (d.feveredClause) {
+      const left=actor.cooldowns.get('fevered_clause:'+inst.def.id)??0;
+      reading({count:4-left,cap:4},left>0?'Next advance in '+left.toFixed(1)+'s':'Advance ready');
+    }
+    if (d.codicil) reading({count:Number(world.writInk.queued(actor,inst)),cap:1},'Waiting placement');
     if (d.selfStack && d.selfStack===instanceSelfStack(inst)) {
       const pile=world.selfStacksOf(inst);
       if (pile) reading({count:pile.count,cap:pile.max},'Art stacks');
@@ -514,7 +547,13 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       if (facts) {
         const active=view.gates.filter(m=>gateOpen(actor.sheet,m));
         mark.lit=active.length>0;
-        const conditions=new Set(active.map(m=>m.when ?? (m.unless?'without '+m.unless:m.gauge)).filter(Boolean));
+        const conditions=new Set(active.map(m=>m.when
+          ? conditionLabel(m.when)
+          : m.unless
+            ? 'unless '+conditionLabel(m.unless)
+            : m.gauge
+              ? (m.gaugeAt!==undefined ? formatGaugeThreshold(m.gauge,m.gaugeAt) : gaugeLabel(m.gauge))
+              : '').filter(Boolean));
         facts.push(mark.lit?'Active · '+[...conditions].join(', '):'Condition unmet');
       } else {
         mark.lit=view.gates.some(m=>gateOpen(actor.sheet,m));
@@ -530,8 +569,23 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
   }
   return out;
 }
+/** A contributed property can change the silhouette at birth. Hit, chance
+ * and expiry effects belong at their own later resolution sites. */
+export function noteSupportShape(actor:Actor, inst:SkillInstance, now:number, site:SupportSite,
+    tags:ReadonlySet<SkillTag>, applied:(stat:string)=>boolean):void {
+  if (!inst.grafts?.length && !inst.sockets.some(Boolean)) return;
+  for (const gem of hostSockets(inst)) {
+    if (gem.forwardScale===0) continue;
+    for (const m of viewOf(gem).mods) {
+      if (!m.value || !applied(m.stat) || (m.tags && !m.tags.every(t=>tags.has(t))) || !gateOpen(actor.sheet,m)) continue;
+      noteSupportFired(inst,[gem.def.id],now,site,m.stat);
+      break;
+    }
+  }
+}
+
 /** Attribute a resolved stat-driven effect to its contributing skill-local modifiers. */
-export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, now:number, tags:ReadonlySet<SkillTag>=skillContextTags(inst)):string[]|undefined {
+export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, now:number, tags:ReadonlySet<SkillTag>=skillContextTags(inst),site?:SupportSite):string[]|undefined {
   const ids:string[]=[];
   for (const gem of hostSockets(inst)) {
     if (gem.forwardScale===0) continue;
@@ -541,7 +595,7 @@ export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, no
     ids.push(gem.def.id);
   }
   if (!ids.length) return;
-  noteSupportFired(inst,ids,now);
+  noteSupportFired(inst,ids,now,site,stat);
   return [...new Set(ids)];
 }
 /** A resolved socket mechanic lights the original skill face, including copied projectiles from that socket set. */
@@ -552,17 +606,37 @@ export function noteSocketEffect(owner: Actor, inst: SkillInstance | undefined, 
   const host = owner.skills.find(s => s?.def.id === inst.def.id && s.sockets === inst.sockets) ?? inst;
   noteSupportFired(host, [gem.def.id], now);
 }
-export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number):void {
+export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number, site?:SupportSite, stat?:string):void {
+  if (!ids.length) return;
   const state=inst.state ??= {};
-  // Expire prior pulses so repeated socket swaps cannot grow the history.
   const recent=state.supportFiredAt ??= Object.create(null);
-  for (const id of Object.keys(recent)) if (now-recent[id]>=SUPPORT_PULSE_SECONDS) delete recent[id];
-  for (const id of ids) recent[id]=now;
+  const pulses=state.supportPulses ??= Object.create(null);
+  for (const id of Object.keys(recent)) if (now-recent[id]>=SUPPORT_PULSE_SECONDS) {
+    delete recent[id]; delete pulses[id];
+  }
+  for (const id of ids) {
+    recent[id]=now;
+    // Repeated ticks sustain the socket without constantly restarting its motion.
+    const prev=pulses[id];
+    if (!prev || now<prev.at || now-prev.at>=SUPPORT_PULSE_SECONDS*.65 || (site && prev.x===undefined))
+      pulses[id]=site ? {at:now,x:site.pos.x,y:site.pos.y,tier:site.tier,stat} : {at:now,stat};
+  }
+}
+
+/** At a successful resolution site use the same first-serving rule as socketSpec. */
+export function noteSupportMechanic(inst:SkillInstance|undefined, key:keyof SupportDef, now:number, site?:SupportSite):void {
+  if (!inst) return;
+  for (const socket of hostSockets(inst)) if (socket.def[key]!==undefined) {
+    if (socket.forwardScale!==0) noteSupportFired(inst,[socket.def.id],now,site);
+    return;
+  }
 }
 export type SupportPresentation = Record<string,SupportMark[]>;
 export function copySupportPresentation(rows:SupportPresentation):SupportPresentation {
   return Object.fromEntries(Object.entries(rows).map(([id,marks])=>[id,marks.map(m=>{
     const copy={...m};
+    if (m.pulse) copy.pulse={...m.pulse};
+    if (m.cut) copy.cut={...m.cut};
     if (m.meter) copy.meter={...m.meter};
     if (m.extraReadings) copy.extraReadings=m.extraReadings.map(r=>({...r,meter:{...r.meter}}));
     return copy;

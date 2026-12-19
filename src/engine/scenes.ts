@@ -987,6 +987,7 @@ registerSceneStage('home', {
     if (!(w.account.ledger[sc.def.ledger] ?? 0)) bumpLedger(w.account.ledger, sc.def.ledger);
     w.accountDirty = true;
     w.charDirty = true;
+    w.charSaveUrgent = true;
     sc.fadeTarget = 0;
   },
   update(w, sc) {

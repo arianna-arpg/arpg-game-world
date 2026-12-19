@@ -56,6 +56,7 @@ import type { MonsterRarity } from './rarity';
 import { ATTRIBUTES, STAT_DEFS, type AttributeId, type ConditionId, type ModKind, type SkillTag } from './stats';
 import { RECENT_CONDITION_LABELS } from './recency';
 import { DERIVED_GAUGES } from './gauges';
+import { chargeSingularLabel } from './charges';
 import { STATUS_DEFS } from './status';
 import { victimConditionLabel } from './victim';
 
@@ -801,22 +802,135 @@ const CONDITION_LABELS: Record<ConditionId, string> = {
   strided: 'on your next blow after striding',
 };
 
+export function conditionLabel(id: ConditionId): string {
+  return CONDITION_LABELS[id] ?? id.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+}
+
+const RESERVE_GAUGE_LABELS: Readonly<Record<string, string>> = {
+  wick: 'Taper',
+  breath: 'Breath',
+  sap: 'Sap',
+  ember: 'Ember',
+};
+
 /** The words a gauge id reads in a line: status stacks, banked charges, or
  *  a registered derived gauge's own label. */
-function gaugeLabel(id: string): string {
+export function gaugeLabel(id: string): string {
   if (id.startsWith('status:')) {
     const sid = id.slice('status:'.length);
-    return `per stack of ${STATUS_DEFS[sid]?.label ?? sid}`;
+    return `per stack of ${STATUS_DEFS[sid]?.label ?? titleWords(sid)}`;
   }
-  if (id.startsWith('charge:')) return `per ${id.slice('charge:'.length)} charge`;
+  if (id.startsWith('charge:')) return `per ${chargeSingularLabel(id.slice('charge:'.length))} charge`;
+  if (id.startsWith('reserve:')) {
+    const rid = id.slice('reserve:'.length);
+    return `per unit of ${RESERVE_GAUGE_LABELS[rid] ?? titleWords(rid)} reserve`;
+  }
+  if (id.startsWith('brim:')) return `per ${titleWords(id.slice('brim:'.length))} gauge pip`;
   const derived = DERIVED_GAUGES[id];
-  return derived ? derived.label : `per ${id}`;
+  if (derived) return derived.label;
+  if (id.startsWith('seated:')) {
+    const cid = id.slice('seated:'.length);
+    return cid === 'reliquary'
+      ? 'for every relic seated in your Reliquary'
+      : `for every piece seated in your ${titleWords(cid)}`;
+  }
+  return `per ${titleWords(id.replace(/:/g, ' '))}`;
+}
+
+const CAST_TAG_LABELS: Record<string, string> = {
+  'cast:instant': 'instant-cast',
+  'cast:timed': 'cast-time',
+  'cast:channel': 'channeled',
+  'cast:held': 'held',
+};
+
+const PLAIN_TAG_LABELS: Record<string, string> = {
+  aoe: 'area',
+  dot: 'damage-over-time',
+};
+
+function titleWords(slug: string): string {
+  return slug.split(/[_-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+export function formatSkillTag(tag: string): string {
+  if (CAST_TAG_LABELS[tag]) return CAST_TAG_LABELS[tag];
+  if (PLAIN_TAG_LABELS[tag]) return PLAIN_TAG_LABELS[tag];
+  if (tag.startsWith('body:') || tag.startsWith('minion:')) {
+    const slug = tag.slice(tag.indexOf(':') + 1);
+    return slug === 'skeletal_mage' ? 'Skeleton Mage' : titleWords(slug);
+  }
+  if (tag.startsWith('satellite:') || tag.startsWith('aurora:') || tag.startsWith('creeper:')) {
+    const [prefix, rest] = tag.split(':', 2);
+    return `${titleWords(rest)} ${prefix}`;
+  }
+  if (tag.includes(':')) {
+    const [prefix, rest] = tag.split(':', 2);
+    return `${rest.replace(/_/g, ' ')} ${prefix}`;
+  }
+  return tag.replace(/_/g, ' ');
+}
+
+function pluralizeGaugeUnit(word: string): string {
+  const low = word.toLowerCase();
+  const repl = low === 'enemy' ? 'enemies' : low === 'ally' ? 'allies' : `${low}s`;
+  return word[0] === word[0].toUpperCase() ? repl[0].toUpperCase() + repl.slice(1) : repl;
+}
+
+export function formatGaugeThreshold(id: string, at: number): string {
+  if (id === 'solitary') return gaugeLabel(id);
+  const base = gaugeLabel(id)
+    .replace(/^per /, '')
+    .replace(/\s*\(up to \d+\)$/, '');
+  const stepped = base.match(/^(\d+)(%?)\s+(?:of\s+)?(.+)$/);
+  if (stepped) {
+    const scaled = at * Number(stepped[1]);
+    return `at ${scaled}${stepped[2]} or more ${stepped[3]}`;
+  }
+  if (at === 1) return `at 1 ${base}`;
+  const pluralized = base.replace(
+    /\b(second|stack|charge|enemy|ally|minion|note|swing|cast|hit|rune|round|count|ailment|buff|death|type)\b/i,
+    pluralizeGaugeUnit,
+  );
+  return `at ${at} ${pluralized}`;
+}
+
+const CLAUSE_BOOLEAN_STATS = new Set<string>([
+  'cannotMiss', 'critIgnoreRes', 'minionExpiryIsDeath',
+]);
+
+const EXTENDED_CLAUSE_BOOLEAN_STATS: Readonly<Record<string, string>> = {
+  constructTaunt: 'Constructs Taunt nearby enemies',
+  domeDeflects: 'Domes Deflect enemy projectiles',
+  repeatRetarget: 'Repeats Retarget nearby enemies',
+  thirstless: 'Grants Thirstless (flasks usable at full Life or Mana)',
+};
+
+const GRANTS_BOOLEAN_STATS = new Set<string>([
+  'phasing', 'reflex', 'summonAtCursor', 'castAtCursor', 'sacrificeMinions',
+  'targetMinionFallback', 'projHitDetonate', 'minionGuard', 'guardAegis',
+  'conduction', 'suffusion', 'fireVolley', 'fireSalvo', 'meleeSweep',
+  'knockBuffet', 'bashInvert', 'channelLockAim', 'channelPersist',
+  'channelAutoSpin', 'summonSequence', 'foliarExchange', 'ultOverture',
+  'ultSanctuary', 'projNova', 'projPulse', 'projReShatter',
+  'minionAnchoredInvuln', 'minionSquad', 'highRollShockChain',
+  'dualAilmentApply', 'cloudTrail', 'cloudCharge', 'cloudSalve', 'mimicWitness',
+]);
+
+function singularizeFlatOneLabel(label: string): string {
+  return label
+    .replace(/\s+Count$/, '')
+    .replace(/\bPlies\b/, 'Ply')
+    .replace(/\bWrits(?=\s+per\b|$)/, 'Writ')
+    .replace(/\b(Pockets|Forks|Mirages|Fissures|Satellites|Guardians|Wisps|Souls|Bounces|Rays|Armatures|Terrellas|Cultivars|Pours|Placements|Projectiles|Chains|Targets|Branches|Pulses|Strikes)$/, s => s.slice(0, -1));
 }
 
 export function statLabel(stat: string): string {
   // Attribute grants (+12 Strength) are legal mod lines with no STAT_DEFS
   // entry — their display name lives on the attribute registry instead.
-  return STAT_DEFS[stat]?.label ?? ATTRIBUTES[stat as AttributeId]?.label ?? stat;
+  return STAT_DEFS[stat]?.label
+    ?? ATTRIBUTES[stat as AttributeId]?.label
+    ?? titleWords(stat.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/:/g, '_'));
 }
 
 /** Format a rolled value for a stat: percent-flagged stats (and all
@@ -865,7 +979,18 @@ export function formatModLine(line: ModLineDef, v: number): string {
         const mask = Math.round(v) & 3;
         core = mask === 3 ? 'Grants Leyden projectile capture and charged bursts'
           : mask === 2 ? 'Grants Leyden charged bursts' : 'Grants Leyden projectile capture';
-      } else core = `${v >= 0 ? '+' : '−'}${formatStatValue(line.stat, 'flat', Math.abs(v))} ${label}`;
+      } else if (v === 1 && CLAUSE_BOOLEAN_STATS.has(line.stat)) {
+        core = label;
+      } else if (v === 1 && EXTENDED_CLAUSE_BOOLEAN_STATS[line.stat]) {
+        core = EXTENDED_CLAUSE_BOOLEAN_STATS[line.stat];
+      } else if (v === 1 && GRANTS_BOOLEAN_STATS.has(line.stat)) {
+        core = `Grants ${label}`;
+      } else {
+        const displayLabel = Math.abs(v) === 1 && !STAT_DEFS[line.stat]?.percent
+          ? singularizeFlatOneLabel(label)
+          : label;
+        core = `${v >= 0 ? '+' : '−'}${formatStatValue(line.stat, 'flat', Math.abs(v))} ${displayLabel}`;
+      }
       break;
     case 'increased':
       core = `${formatStatValue(line.stat, 'increased', Math.abs(v))} ${v >= 0 ? 'increased' : 'reduced'} ${label}`;
@@ -885,7 +1010,7 @@ export function formatModLine(line: ModLineDef, v: number): string {
   if (line.tags && line.tags.length) {
     const skillTags = line.tags.filter(t => !t.startsWith('vs:'));
     const vsTags = line.tags.filter(t => t.startsWith('vs:'));
-    if (skillTags.length) core += ` with ${skillTags.join(' ')} arts`;
+    if (skillTags.length) core += ` with ${skillTags.map(formatSkillTag).join(' ')} arts`;
     if (vsTags.length) core += ` ${vsTags.map(t => victimConditionLabel(t.slice(3))).join(' and ')}`;
   }
   if (line.when) core += ` ${CONDITION_LABELS[line.when]}`;
@@ -894,7 +1019,7 @@ export function formatModLine(line: ModLineDef, v: number): string {
     // THE GAUGE GATE reads as a threshold ("at 5 fury charges"), the
     // scaling gauge as a rate ("per second standing still").
     core += line.gaugeAt !== undefined
-      ? ` at ${line.gaugeAt} ${gaugeLabel(line.gauge).replace(/^per /, '')}`
+      ? ` ${formatGaugeThreshold(line.gauge, line.gaugeAt)}`
       : ` ${gaugeLabel(line.gauge)}`;
   }
   if (line.local) core += ITEM_CFG.localLineSuffix;

@@ -2,36 +2,46 @@ import { hash01, mix, shade, withAlpha } from './color';
 import { propSurface } from './propSurface';
 type Brush = CanvasRenderingContext2D;
 
+const fieldStonePx = new Float64Array(8);
+const fieldStonePy = new Float64Array(8);
+const FIELD_STONE_COS = Float64Array.from({ length: 8 }, (_, i) => Math.cos((i + 0.32) * Math.PI * 2 / 8));
+const FIELD_STONE_SIN = Float64Array.from({ length: 8 }, (_, i) => Math.sin((i + 0.32) * Math.PI * 2 / 8));
+
 /** A cleaved stone with a rough crown and a shadowed shear face. */
 export function fieldStone(c: Brush, x: number, y: number, w: number, h: number, tone: string, seed = 1): void {
   c.save();
   c.translate(x, y);
-  const n = 8, points = Array.from({ length: n }, (_, i) => {
-    const a = (i + 0.32) * Math.PI * 2 / n, k = 0.80 + 0.20 * hash01(seed, i);
-    return [Math.cos(a) * w * k, Math.sin(a) * h * k];
-  });
+  const n = 8;
   c.beginPath();
-  points.forEach(([px, py], i) => i ? c.lineTo(px, py) : c.moveTo(px, py));
+  for (let i = 0; i < n; i++) {
+    const k = 0.80 + 0.20 * hash01(seed, i);
+    const px = FIELD_STONE_COS[i] * w * k;
+    const py = FIELD_STONE_SIN[i] * h * k;
+    fieldStonePx[i] = px;
+    fieldStonePy[i] = py;
+    if (i) c.lineTo(px, py);
+    else c.moveTo(px, py);
+  }
   c.closePath();
   c.fillStyle = propSurface(c, tone, 'stone', w);
   c.fill();
   // Large connected planes keep the grain subordinate to the silhouette.
-  const ridge = [-w * 0.18, -h * 0.18];
+  const ridgeX = -w * 0.18, ridgeY = -h * 0.18;
   for (const [index, count, ink] of [[0, 3, shade(tone, -0.30)], [3, 2, shade(tone, -0.12)], [5, 2, shade(tone, 0.18)]] as const) {
     c.beginPath();
-    c.moveTo(ridge[0], ridge[1]);
+    c.moveTo(ridgeX, ridgeY);
     for (let j = 0; j <= count; j++) {
-      const p = points[(index + j) % n];
-      c.lineTo(p[0], p[1]);
+      const idx = (index + j) & 7;
+      c.lineTo(fieldStonePx[idx], fieldStonePy[idx]);
     }
     c.closePath();
     c.fillStyle = withAlpha(ink, 0.83);
     c.fill();
   }
   c.beginPath();
-  c.moveTo(points[4][0], points[4][1]);
-  c.lineTo(points[5][0], points[5][1]);
-  c.lineTo(points[6][0], points[6][1]);
+  c.moveTo(fieldStonePx[4], fieldStonePy[4]);
+  c.lineTo(fieldStonePx[5], fieldStonePy[5]);
+  c.lineTo(fieldStonePx[6], fieldStonePy[6]);
   c.strokeStyle = withAlpha(shade(tone, 0.33), 0.78);
   c.lineWidth = Math.max(0.55, w * 0.055);
   c.stroke();

@@ -142,13 +142,16 @@ export function registerDropTarget(def: DropTargetDef): void {
 // --- live gesture state ------------------------------------------------------
 
 /** A press that may yet become a drag. */
-let armed: { el: HTMLElement; kind: string; arg: string; x: number; y: number } | null = null;
+let armed: { el: HTMLElement; kind: string; arg: string; x: number; y: number; pointerId: number } | null = null;
 /** The payload in the air (either gesture), or null. */
 let carried: DragPayload | null = null;
+/** Pointer ID owning the active carry so other local players' cursors cannot hijack or drop it. */
+let carriedPointerId: number | null = null;
 /** 'drag' = press-glide-release; 'lift' = click-lift (drops on click). */
 let mode: 'drag' | 'lift' = 'drag';
 let ghost: HTMLDivElement | null = null;
 let hoverEl: HTMLElement | null = null;
+let cursorEl: Element | null = null;
 let lastRawHit: Element | null | undefined = undefined;
 let pointerX = 0, pointerY = 0;
 let scrollHoverRaf = 0;
@@ -158,6 +161,8 @@ const markedCan = new Set<HTMLElement>();
 const markedSrc = new Set<HTMLElement>();
 /** Swallow the click the browser fires after a completed/cancelled drag. */
 let swallowClick = false;
+/** Swallow the contextmenu event that trails a right-click carry cancel. */
+let swallowContext = false;
 let installed = false;
 
 /** The payload currently in the air (either gesture), or null — for panels
@@ -199,9 +204,10 @@ function parseAttr(el: Element | null, attr: string): { el: HTMLElement; kind: s
  *  that control, never to the fabric. The source being such a control ITSELF
  *  (a doll-slot button) is fine — then the gesture is unambiguous. */
 const INNER_CONTROLS = 'button, input, select, textarea, a[href]';
-function ownedByInnerControl(target: EventTarget | null, sourceEl: HTMLElement): boolean {
-  const ctl = target instanceof Element ? target.closest(INNER_CONTROLS) : null;
-  return !!ctl && ctl !== sourceEl && sourceEl.contains(ctl);
+function ownedByInnerControl(target: EventTarget | null, sourceEl: HTMLElement, allowPass = false): boolean {
+  const ctl = target instanceof Element ? target.closest<HTMLElement>(INNER_CONTROLS) : null;
+  if (!ctl || ctl === sourceEl || !sourceEl.contains(ctl)) return false;
+  return !(allowPass && ctl.hasAttribute('data-drag-pass'));
 }
 
 /** Deduplicate background marks within a sweep. The hovered target and the drop read live state. */
@@ -222,10 +228,50 @@ function acceptingTarget(t: ReturnType<typeof parseAttr>, committing = false): {
   return def?.accepts(carried, t.arg, committing) ? { def, arg: t.arg, el: t.el } : null;
 }
 
+const PIERCE_BAG_KINDS = new Set([
+  'gearItem', 'relicTile', 'personalStashTile', 'bountyReward',
+  'sockGem', 'bagSockGem', 'rackSeat', 'artCard',
+]);
+const PIERCE_STASH_KINDS = new Set(['gearItem', 'relicTile', 'personalStashTile']);
+
+function isArtCarryPayload(p: DragPayload | null): boolean {
+  if (!p) return false;
+  if (p.kind === 'rackSeat' || p.kind === 'artCard' || p.kind === 'rackGrant') return true;
+  if (p.kind === 'gearItem') return !!(p.data as { isSkillGem?: boolean } | undefined)?.isSkillGem;
+  return false;
+}
+
+function shouldPierceHit(el: Element, p: DragPayload): boolean {
+  if (el.classList.contains('dnd-ghost') || el.closest('.dnd-ghost')) return true;
+  if (PIERCE_BAG_KINDS.has(p.kind) && el.closest('.bag-item-tile')) return true;
+  if (PIERCE_STASH_KINDS.has(p.kind) && el.closest('.stash-item-tile')) return true;
+  if (isArtCarryPayload(p) && el.closest('#skills-panel [data-drop^="gemSlot:"]')) return true;
+  return false;
+}
+
+function resolvePiercedHit(x: number, y: number, topRaw: Element | null): Element | null {
+  if (!carried || !topRaw || !shouldPierceHit(topRaw, carried)) return topRaw;
+  const stack = document.elementsFromPoint(x, y);
+  for (let i = 0; i < stack.length; i++) {
+    if (!shouldPierceHit(stack[i], carried)) return stack[i];
+  }
+  return topRaw;
+}
+
+function syncCursorEl(topRaw: Element | null): void {
+  const candidate = topRaw && !topRaw.classList.contains('panel') && topRaw.childElementCount <= 12
+    ? topRaw
+    : null;
+  if (cursorEl === candidate) return;
+  cursorEl?.removeAttribute('data-dnd-cursor');
+  cursorEl = candidate;
+  cursorEl?.setAttribute('data-dnd-cursor', '');
+}
+
 /** Recheck the live target on release. A preview can predate a new
  * attacker, a removed item, or a change to the destination socket. */
 function landingAt(x: number, y: number) {
-  const under = document.elementFromPoint(x, y);
+  const under = resolvePiercedHit(x, y, document.elementFromPoint(x, y));
   const t = parseAttr(under, 'data-drop');
   const hit = acceptingTarget(t, true);
   if (hit || !carried || !t) return { hit, refused: false };
@@ -253,8 +299,18 @@ function activeDndRoots(): HTMLElement[] {
   return roots;
 }
 
-function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number): void {
+let dndObserver: MutationObserver | null = null;
+const DND_OBSERVE_OPTS: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['class', 'data-drop', 'data-drag'],
+};
+
+function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number, pointerId: number | null = null): void {
   carried = payload;
+  carriedPointerId = pointerId;
+  if (dndObserver && document.body) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = true;
@@ -326,14 +382,19 @@ function markTargets(force: boolean): void {
 
 function hover(x: number, y: number, refresh = false): void {
   pointerX = x; pointerY = y;
-  const raw = document.elementFromPoint(x, y);
+  const topRaw = document.elementFromPoint(x, y);
+  syncCursorEl(topRaw);
+  const raw = resolvePiercedHit(x, y, topRaw);
   if (!refresh && raw === lastRawHit) return;
   lastRawHit = raw;
   const target = parseAttr(raw, 'data-drop');
   const hit = acceptingTarget(target);
-  if (hoverEl && hoverEl !== hit?.el) hoverEl.classList.remove('dnd-over');
+  if (hoverEl && hoverEl !== hit?.el) hoverEl.classList.remove('dnd-over', 'dnd-over-art');
   hoverEl = hit?.el ?? null;
-  hoverEl?.classList.add('dnd-over');
+  if (hoverEl) {
+    hoverEl.classList.add('dnd-over');
+    if (isArtCarryPayload(carried)) hoverEl.classList.add('dnd-over-art');
+  }
   ghost?.classList.toggle('miss', !hit);
   // Include refused targets so grids can paint the footprint that would be blocked.
   document.dispatchEvent(new CustomEvent('dndhover', { detail: target?.el ?? null }));
@@ -344,14 +405,18 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   const p = carried;
   armed = null;
   carried = null;
+  carriedPointerId = null;
+  dndObserver?.disconnect();
   if (scrollHoverRaf) { cancelAnimationFrame(scrollHoverRaf); scrollHoverRaf = 0; }
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = false;
   ghost?.remove();
   ghost = null;
-  hoverEl?.classList.remove('dnd-over');
+  hoverEl?.classList.remove('dnd-over', 'dnd-over-art');
   hoverEl = null;
+  cursorEl?.removeAttribute('data-dnd-cursor');
+  cursorEl = null;
   document.body.classList.remove('dnd-active');
   if (p) document.body.classList.remove(`dnd-kind-${p.kind}`);
   for (const el of markedCan) el.classList.remove('dnd-can');
@@ -386,7 +451,7 @@ function install(): void {
         p.classList.contains('rune-field')
       );
     };
-    new MutationObserver((records) => {
+    dndObserver = new MutationObserver((records) => {
       if (!carried || domDirty) return;
       for (let i = 0; i < records.length; i++) {
         const r = records[i];
@@ -421,48 +486,59 @@ function install(): void {
         domDirty = true;
         return;
       }
-    }).observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'data-drop', 'data-drag'],
     });
+    if (carried) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   }
 
   document.addEventListener('pointerdown', (e) => {
+    if (carried && carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
     swallowClick = false;
+    swallowContext = false;
     if (carried) {
-      // Right-click while carrying = cancel (either gesture).
-      if (e.button === 2) { drop(null); e.preventDefault(); e.stopPropagation(); }
+      // Right-click while carrying = cancel (either gesture) and eat trailing contextmenu.
+      if (e.button === 2) {
+        drop(null);
+        swallowContext = true;
+        window.setTimeout(() => { swallowContext = false; }, 300);
+        e.preventDefault();
+        e.stopPropagation();
+      }
       return;
     }
     if (e.button !== 0 || inspectionGestureHeld()) return;
     const s = parseAttr(e.target as Element, 'data-drag');
-    if (s && SOURCES.has(s.kind) && !ownedByInnerControl(e.target, s.el)) {
-      armed = { ...s, x: e.clientX, y: e.clientY };
+    const src = s ? SOURCES.get(s.kind) : undefined;
+    if (s && src && !ownedByInnerControl(e.target, s.el, !src.clickLift)) {
+      armed = { ...s, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
     }
   }, true);
 
+  const applyCarriedMove = (x: number, y: number): void => {
+    markTargets(false);
+    hover(x, y);
+    moveGhost(x, y);
+  };
+
   document.addEventListener('pointermove', (e) => {
-    if (armed && !carried) {
+    if (armed && !carried && e.pointerId === armed.pointerId) {
       const dx = e.clientX - armed.x, dy = e.clientY - armed.y;
       if (dx * dx + dy * dy >= DND_CFG.threshold * DND_CFG.threshold) {
+        const pid = armed.pointerId;
         const src = SOURCES.get(armed.kind)!;
         const p = armed.el.isConnected ? src.payload(armed.arg, armed.el, { x: armed.x, y: armed.y }) : null;
         armed = null;
-        if (p) lift(p, 'drag', e.clientX, e.clientY);
+        if (p) lift(p, 'drag', e.clientX, e.clientY, pid);
       }
     }
-    if (carried) {
-      markTargets(false);
-      hover(e.clientX, e.clientY);
-      moveGhost(e.clientX, e.clientY);
+    if (carried && (carriedPointerId === null || e.pointerId === carriedPointerId)) {
+      applyCarriedMove(e.clientX, e.clientY);
     }
   }, true);
 
   document.addEventListener('pointerup', (e) => {
-    armed = null;
+    if (armed && e.pointerId === armed.pointerId) armed = null;
     if (!carried || mode !== 'drag') return;
+    if (carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
     // The browser's follow-up click must not re-fire source verbs — but it
     // arrives within the same input burst or not at all (release off-window,
     // synthetic ups), so the swallow DECAYS rather than lying in wait for
@@ -470,6 +546,11 @@ function install(): void {
     swallowClick = true;
     window.setTimeout(() => { swallowClick = false; }, 200);
     drop(landingAt(e.clientX, e.clientY).hit);
+  }, true);
+
+  document.addEventListener('pointercancel', (e) => {
+    if (armed && e.pointerId === armed.pointerId) armed = null;
+    if (carried && mode === 'drag' && (carriedPointerId === null || e.pointerId === carriedPointerId)) drop(null);
   }, true);
 
   document.addEventListener('scroll', () => {
@@ -527,7 +608,12 @@ function install(): void {
   }, true);
 
   document.addEventListener('contextmenu', (e) => {
-    if (carried) { drop(null); e.preventDefault(); }
+    if (carried || swallowContext) {
+      swallowContext = false;
+      if (carried) drop(null);
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }, true);
 
   window.addEventListener('blur', () => drop(null));

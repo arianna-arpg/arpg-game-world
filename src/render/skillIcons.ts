@@ -1,17 +1,19 @@
 import type { SkillDef } from '../engine/skills';
-import { composeSkillIcon, type SkillIcon } from './skillIconArt';
+import { composeSkillIcon, DEFAULT_ABILITY_DRAWING, type SkillIcon } from './skillIconArt';
+import { drawingSvg, escapeIconValue, SKILL_ICON_VIEW } from './skillIconSvg';
 import { SUPPORT_ICON_CATALOG } from './supportIconCatalog';
 import { SKILL_ICON_CATALOG } from './skillIconCatalog';
 import { abilityArtworkUrl, abilityArtworkImage, abilityIconMarkup, finishAbilityIcon, ABILITY_ICON_VIEW, type AbilityIconKind } from './abilityArtwork';
 import { abilityArtworkFailed, peekAbilityArtwork } from './abilityArtworkCache';
 export type { SkillIcon } from './skillIconArt';
+export { SKILL_ICON_VIEW } from './skillIconSvg';
 
 /** One 24-unit vector vocabulary for the canvas bar, Memory tiles and build rack.
  * Explicit artwork overrides registered identities, then semantic fallbacks.
  * Every definition receives
  * a visual face, including future content and unknown legacy icon keys. */
 export const SKILL_ICONS: Record<string, SkillIcon> = {
-  arcane: {source:'hollow-wake/skills/arcane',layers:[{path:'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9ZM8 12H16M12 8V16',stroke:'ink'}]},
+  arcane: DEFAULT_ABILITY_DRAWING,
   projectile: {source:'hollow-wake/skills/projectile',layers:[{path:'M3 18L16 5M9 5H19V15M2 11L6 7M11 22L16 17',stroke:'ink'}]},
   nova: {source:'hollow-wake/skills/nova',layers:[{path:'M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4',stroke:'ink'}]},
   cone: {source:'hollow-wake/skills/cone',layers:[{path:'M3 12L20 3Q14 12 20 21ZM7 12H16',stroke:'ink'}]},
@@ -78,7 +80,7 @@ export const SKILL_ICONS: Record<string, SkillIcon> = {
   ]},
 };
 // Registered identities take their own composition lazily on first lookup,
-// preserving enumerable keys and Object.hasOwn while avoiding ~400 eager builds at boot.
+// preserving enumerable keys and Object.hasOwn without composing the roster at boot.
 for (const [kind, catalogue] of [['skill', SKILL_ICON_CATALOG], ['support', SUPPORT_ICON_CATALOG]] as const) {
   for (const [id, recipe] of Object.entries(catalogue)) {
     const prop = kind + ':' + id;
@@ -99,11 +101,13 @@ const LEGACY_STARTER_ICONS: Readonly<Record<string,string>> = {
   shadow_step:'step', cloak:'veil', shield_up:'guard', backstab:'knife',
   chain_lightning:'chain', life_flask:'lifeFlask', mana_flask:'manaFlask', catalyst_flask:'catalystFlask',
 };
-export const SKILL_ICON_VIEW = {
-  background:'#111820', ink:'#f4ebd7', rim:'#070c12',
-  tintAlpha:.16, lineWidth:1.35, rimWidth:.8, maxBakeSize:192, cacheLimit:384,
-};
 export type SkillIconFace = Pick<SkillDef,'color'> & Partial<Pick<SkillDef,'id'|'name'|'icon'|'tags'|'delivery'|'effects'>> & { kind?: AbilityIconKind };
+const UNKNOWN_FACE: SkillIconFace = { color: '#b8b6c8' };
+// Older save references may have an ID without a surviving definition or tint.
+function drawable(face: SkillIconFace | undefined): SkillIconFace {
+  if (!face) return UNKNOWN_FACE;
+  return face.color ? face : { ...face, color: UNKNOWN_FACE.color };
+}
 const supportFaceWeak = new WeakMap<object, { id: string; name: string; color: string; face: SkillIconFace }>();
 const supportFaceByKey = new Map<string, SkillIconFace>();
 /** Support IDs have their own namespace: Overload is both a skill and a support. */
@@ -144,7 +148,10 @@ export const SKILL_ICON_RULES: {icon:string;tags?:readonly string[];deliveries?:
   {icon:'target',deliveries:['target']}, {icon:'projectile',tags:['projectile'],deliveries:['projectile']},
 ];
 export function skillIconKey(face:SkillIconFace):string {
-  if (iconKind(face) === 'support') return face.id && Object.hasOwn(SUPPORT_ICON_CATALOG,face.id) ? 'support:'+face.id : 'support';
+  if (iconKind(face) === 'support') {
+    if (face.id && Object.hasOwn(SUPPORT_ICON_CATALOG, face.id)) return 'support:' + face.id;
+    return face.icon === 'support' ? 'support' : 'arcane';
+  }
   if (face.icon && Object.hasOwn(SKILL_ICONS,face.icon)
     && (!face.id || face.icon !== LEGACY_STARTER_ICONS[face.id])) return face.icon;
   if (face.id && Object.hasOwn(SKILL_ICON_CATALOG,face.id)) return 'skill:'+face.id;
@@ -153,7 +160,8 @@ export function skillIconKey(face:SkillIconFace):string {
     || rule.effects?.some(type=>face.effects?.some(effect=>effect.type===type)))?.icon ?? 'arcane';
 }
 function definition(face:SkillIconFace):SkillIcon {
-  return SKILL_ICONS[skillIconKey(face)] ?? SKILL_ICONS.arcane;
+  const drawing = SKILL_ICONS[skillIconKey(face)];
+  return drawing?.layers?.length ? drawing : DEFAULT_ABILITY_DRAWING;
 }
 // One live preference for Canvas, rack, vendor, Memory and preparation faces.
 let artworkPreference:()=>boolean=()=>true;
@@ -200,6 +208,7 @@ export function skillIconViewStamp(): string {
 
 /** Identity + live readiness/preference key for downstream composite tile caches. */
 export function skillIconTileKey(face: SkillIconFace, size: number, pixelScale: number): string {
+  face = drawable(face);
   if (!artworkPreference()) return `classic:${skillAcronym(face)}|${face.color}`;
   const c = SKILL_ICON_VIEW;
   const pixels = Math.max(12, Math.min(c.maxBakeSize, Math.max(1, Math.round(size * pixelScale))));
@@ -220,6 +229,20 @@ function bakeGrayscaleIcon(src: HTMLCanvasElement): HTMLCanvasElement {
   const out = document.createElement('canvas');
   out.width = w; out.height = h;
   const octx = out.getContext('2d')!;
+  // Pure-GPU Rec.709 / HSL zero-saturation desaturation + alpha mask: avoids
+  // synchronous `getImageData` GPU->CPU readback stalls when buffs expire or
+  // mana affordability toggles mid-combat.
+  octx.drawImage(src, 0, 0);
+  octx.globalCompositeOperation = 'saturation';
+  if (octx.globalCompositeOperation === 'saturation') {
+    octx.fillStyle = '#808080';
+    octx.fillRect(0, 0, w, h);
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(src, 0, 0);
+    octx.globalCompositeOperation = 'source-over';
+    return out;
+  }
+  octx.globalCompositeOperation = 'source-over';
   if (!grayScratch) {
     grayScratch = document.createElement('canvas');
     grayScratchCtx = grayScratch.getContext('2d', { willReadFrequently: true });
@@ -238,11 +261,11 @@ function bakeGrayscaleIcon(src: HTMLCanvasElement): HTMLCanvasElement {
         const lum = Math.round(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
         d[i] = d[i + 1] = d[i + 2] = lum;
       }
+      octx.clearRect(0, 0, w, h);
       octx.putImageData(img, 0, 0);
       return out;
     }
   }
-  octx.drawImage(src, 0, 0);
   return out;
 }
 
@@ -257,6 +280,7 @@ export function drawSkillIcon(
   grayscale = false,
   pixelScale?: number,
 ): boolean {
+  face = drawable(face);
   if (!artworkPreference()) {
     // Main's classicFallback: the tile takes affordability alpha, the small
     // dark initials stay at full opacity; native cooldowns draw over both.
@@ -331,7 +355,12 @@ export function drawIllustratedSkillIcon(
   if (cache.size >= (limit * 7) >> 3) {
     cache.delete(finalKey);
     cache.set(finalKey, image);
-    while (cache.size > limit) cache.delete(cache.keys().next().value!);
+    while (cache.size > limit) {
+      const oldestKey = cache.keys().next().value!;
+      const old = cache.get(oldestKey);
+      if (old) old.width = old.height = 0;
+      cache.delete(oldestKey);
+    }
   }
   ctx.drawImage(image, x, y, size, size);
   return true;
@@ -359,11 +388,11 @@ function bakeSkillIcon(icon:SkillIcon,color:string,pixels:number,kind:AbilityIco
   finishAbilityIcon(ctx,kind,color);
   return image;
 }
-const escape=(value:string)=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
 const markupCache = new Map<string, string>();
 /** HTML face with the same painting, vector fallback and feather as Canvas.
  * The retained API name describes its SVG fallback; callers own visible labels. */
 export function skillIconSvg(face:SkillIconFace,size=24):string {
+  face = drawable(face);
   if(!artworkPreference()) return classicSkillMarkup(face);
   const c=SKILL_ICON_VIEW;
   const url=artworkUrl(face), kind=iconKind(face);
@@ -375,18 +404,7 @@ export function skillIconSvg(face:SkillIconFace,size=24):string {
     return cached;
   }
   const icon=definition(face);
-  const tint=escape(face.color),ink=escape(c.ink),rim=escape(c.rim);
-  const layers=icon.layers.map(layer=>{
-    const d=escape(layer.path),fill=layer.fill==='tint'?tint:layer.fill==='ink'?ink:layer.fill==='shade'?rim:'none';
-    const width=layer.width??c.lineWidth;
-    return '<g'+(layer.transform?' transform="matrix('+layer.transform.join(' ')+')"':'')+'><path d="'+d+'" fill="'+fill+'"/>'
-      +(layer.stroke?'<path d="'+d+'" fill="none" stroke="'+rim+'" stroke-width="'+(width+c.rimWidth)+'"/>'
-        +'<path d="'+d+'" fill="none" stroke="'+(layer.stroke==='tint'?tint:layer.stroke==='shade'?rim:ink)+'" stroke-width="'+width+'"/>':'')+'</g>';
-  }).join('');
-  const fallback = '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size
-    +'" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="display:block;flex:none;pointer-events:none"'
-    +' stroke-linecap="round" stroke-linejoin="round"><rect width="24" height="24" fill="'+escape(c.background)
-    +'"/><rect width="24" height="24" fill="'+tint+'" opacity="'+c.tintAlpha+'"/>'+layers+'</svg>';
+  const fallback = drawingSvg(icon, face.color, size);
   const markup=abilityIconMarkup(fallback,kind,face.color,size,url);
   markupCache.set(key,markup);
   while(markupCache.size>c.cacheLimit)markupCache.delete(markupCache.keys().next().value!);
@@ -396,6 +414,6 @@ export function skillIconSvg(face:SkillIconFace,size=24):string {
 /** Main's bag, rack, vendor and Memory faces inherit the existing tile's
  * authored color and font. A label marker adds no drawing or layout rules. */
 export function classicSkillMarkup(face:SkillIconFace):string {
-  const label=escape(skillAcronym(face));
+  const label=escapeIconValue(skillAcronym(face));
   return '<span data-skill-acronym="'+label+'">'+label+'</span>';
 }

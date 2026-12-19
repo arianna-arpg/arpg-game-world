@@ -303,8 +303,8 @@ export const COMBO_RULES: Record<string, ComboRuleDef> = {
 
   equinox_cadence: {
     id: 'equinox_cadence', name: 'Equinox Cadence', color: '#ffd98a',
-    blurb: 'Two distinct Syzygy arts wind the horologe — +18% Syzygy Magnitude, +24% Equinox Transit Potency, and +14% Counterweight Rebound for 5s.',
-    detail: 'Trigger: Use two different Syzygy arts within 6s (0.25s cooldown). Effect: Gain 18% increased Syzygy Magnitude, 24% increased Equinox Transit Potency, and +14% Counterweight Rebound Bonus for 5s, up to 2 stacks.',
+    blurb: 'Two distinct Syzygy arts wind the horologe — +18% Syzygy Magnitude, +24% Equinox Transit Potency, and +14% Meridian crossing damage for 5s.',
+    detail: 'Trigger: Use two different Syzygy arts within 6s (0.25s cooldown). Effect: Gain 18% increased Syzygy Magnitude, 24% increased Equinox Transit Potency, and +14% Meridian crossing damage for 5s, up to 2 stacks.',
     vary: { n: 2, by: 'skill' },
     gate: { anyTags: ['syzygy'] },
     within: 6,

@@ -124,6 +124,40 @@ checks safe ground and Wardrobe recoloring, then captures three actual channel s
 Set `SKILL_IMPACT_PREVIEW` to a PNG file to keep the comparison. The test removes
 its temporary game, saves and profile after the window closes.
 
+### Inscription activations and mirrors
+
+Only a confirmed effect lights its own hotbar socket. The 0.26-second
+glint follows the event clock, so a delayed fuse lights on detonation.
+The host's release time (`useAt`) is diagnostic. It gives no visual cue.
+A passive stat, an unmet condition or a failed roll leaves the socket quiet.
+Record the event on the equipped instance after the roll and acceptance check.
+Use `noteSupportStat` for contributions to a resolved stat and
+`noteSupportMechanic` for a first-serving socket rule. Where several links
+can supply distinct effects, pass only the successful IDs to
+`noteSupportFired`. Give the call an actor or a point and tier when the
+effect has a physical location. The snapshot keeps scalar coordinates and
+the simulation time. Repeated ticks share a short animation window.
+
+The motion defaults in `src/data/inscriptionMotion.ts` cover every support role.
+The default is the socket glint alone. Only families in
+`INSCRIPTION_COMBAT_CUES` get a raised engraving and a world gesture
+(the 119 families and 58 preview rolls from the Illustrated Combat Index).
+Rolls inherit the family setting. An accent recipe selects motion and
+material without enabling an extra layer. The world limit applies only
+to these gestures. Projectiles, fields, constructs, and persistent
+socket counters keep their own display rules.
+
+Glass uses the collision plane and its normal. The inlay demonstrates
+reflection locally. On contact the resolved rays take precedence, with
+no connecting stroke between distinct portal mouths. The restraint layer
+is painted after the captive, and uses the simulation release time.
+
+Run `node balance/debuff-coverage.cjs --refraction` for staged animation,
+blank-frame and expiration checks. Use `--glassworks` for combat frames.
+The `supportpresentation`, `supportcoverage` and `optics` probes cover
+activation, placement, attribution and replication. A staged animation
+demonstrates the design independently of whether a given Art can fire it.
+
 ## Visual contract
 
 - Shared alpha, line-width and detail budgets normalize prominence. Radius and
@@ -262,6 +296,51 @@ each burst. Encounter courses exercise multi-element procs, live tethers,
 overlapping projectile releases and their secondary effects among eleven enemies,
 status releases, death interactions and hotbar feedback. Material checks and
 controlled HUD states each carry their own evidence label.
+
+### Inscription and Glassworks coverage
+
+Use these checks together when adding a socket, a new roll dimension, or a
+mechanic with more than one visible state.
+
+- `node --import tsx balance/probe_inscriptionevents.ts` exercises an eligible
+  host per configuration. A host release and a separate event are recorded
+  independently. Direct trigger and collision trials enter the corresponding
+  handler. Guard controls compare a frontal strike with and without the socket,
+  including a parry, unrelated actor effects and a second hit during cooldown.
+  The optional `--report` writes `balance/reports/census-fits.json`.
+- `node --import tsx balance/probe_inscriptiontrials.mjs` replays the 432
+  configurations that originally had only an Art-use signal. The fixed
+  list in `balance/inscriptionReview.mjs` distinguishes 265 independent
+  events, 114 Art modifiers and 53 context-dependent links. These are
+  expectations for the selected encounters. Runtime presentation reads the
+  actual socket and its effects. The probe also checks an appended pulse
+  against its native predecessor, full and depleted guard, full and
+  injured allies in consecrated ground, and a fuse whose target dies early.
+- `node balance/debuff-coverage.cjs --inscription-trials` runs the same
+  encounters with native drawing. It isolates one socket in paired world
+  and hotbar crops. It checks glint bounds, motion and expiry, rejects
+  any extra world cue, and compares Time Fuse, Efficiency and Serrated
+  Edge on a single Cleave at release and detonation. Set
+  `HW_INSCRIPTION_IDS` to a JSON array file for a subset. Set
+  `HW_INSCRIPTION_REPORT` to a local JSON output path for per-row evidence
+  and 12-frame WebP strips. The strips advance the effect clock on a
+  frozen scene. Keep generated reports out of source control.
+  A direct release bypasses input validation. A linked use or a matching
+  stat read alone cannot certify a numerical bonus or secondary trigger.
+- `node balance/debuff-coverage.cjs --refraction` fits and paints every level
+  of every configuration, checks inactive and expired states, compares the
+  rolled designs and stages mirror contacts, held bodies and fixtures. Both
+  checks enable rolled bases on copied definitions only. Availability in the
+  game still follows the production switch. A staged pulse proves the drawing
+  can run. Only the event probe credits a resolved activation.
+- `node balance/debuff-coverage.cjs --arts-after` samples the Art, impact,
+  link, mark and seal painters. Field studies include the guard and magnetic
+  marks and the supported Meridian outlines at a common bearing. Set
+  `HW_ART_FRAMES=1` to retain native strips for the two animation courses.
+- Set `HW_COVERAGE_JSON` to a file path for the release census above to
+  retain the observation behind each entry. Count unique definitions,
+  configurations, levels and staged comparisons separately. An actor with
+  no listed Art can still have scripted actions outside the release census.
 
 ## Following a painter or passive into combat
 

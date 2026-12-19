@@ -8,6 +8,7 @@ import { nearestBody, segsHittable } from './segments';
 import { angleDiff, angleTo, dist } from '../core/math';
 import { LOS_CFG } from './los';
 import { SENSE_CFG, senseReach, watchArcDeg, watchValueOf, WATCH_CFG, WATCH_RUNG } from './watch';
+import { ROUTINE_CFG } from './aiRoutines';
 
 export const PERCEPTION_CFG = {
   exposureSec: 1.25,
@@ -33,12 +34,15 @@ export function perceiveTarget(a: Actor, target: Actor, w: World, tuning: BrainT
   const per = tuning.perception;
   const v = a.watch ? watchValueOf(a, a.watch, w.time) : 0;
   const vision = a.defId ? MONSTERS[a.defId]?.vision : undefined;
-  const arc = watchArcDeg(a.watch, v, per?.arcDeg ?? vision?.arcDeg ?? SENSE_CFG.arcDeg) * Math.PI / 360;
+  const arc = (a.aiAsleep ? 0 : watchArcDeg(a.watch, v, per?.arcDeg ?? vision?.arcDeg ?? SENSE_CFG.arcDeg)) * Math.PI / 360;
   const detect = tuning.target?.relentless && a.aggroed ? Infinity
-    : a.sheet.get('detectionRange') * (tuning.target?.detectMul ?? 1);
-  const reach = senseReach(detect, target.sheet.get('detectability'), concealmentActive(target, w.time),
+    : a.sheet.get('detectionRange') * (tuning.target?.detectMul ?? 1) * (a.aiAsleep ? 0.45 : 1);
+  let reach = senseReach(detect, target.sheet.get('detectability'), concealmentActive(target, w.time),
     w.time < a.alertUntil, Math.abs(angleDiff(a.facing, angleTo(a.pos, target.pos))) < arc,
     per?.rearMul ?? vision?.rearMul ?? SENSE_CFG.rearMul);
+  if (a.aiAsleep && Math.hypot(target.vel.x, target.vel.y) < WATCH_CFG.sleep.stillSpeed) {
+    reach *= ROUTINE_CFG.sleepCreepReachMul;
+  }
   return (segsHittable(target) ? dist(a.pos, nearestBody(target, a.pos).pos) : dist(a.pos, target.pos)) <= reach
     && (!LOS_CFG.perception || per?.xray === true || w.losCached(a, target));
 }

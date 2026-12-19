@@ -102,7 +102,7 @@ export const PASS18_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Inductive Coil', '8% increased lightning damage; +14 maximum mana.', m('damage', 'increased', 0.08, ['lightning']), m('mana', 'flat', 14)),
       n('a', 'small', 'Magnetic Drag', '+10% chance to shock; +12 maximum energy shield.', m('apply_shock', 'flat', 0.10), m('energyShield', 'flat', 12)),
       n('b', 'small', 'Drainage Filaments', '10% increased mana regeneration; 10% increased energy shield recharge rate.', m('manaRegen', 'increased', 0.10), m('esRechargeRate', 'increased', 0.10)),
-      n('', 'keystone', 'Tractor Tethers', 'Automatically tethers nearby enemies with pulling, shocking Lightning beams that siphon Mana & ES; −12% lightning res.', m('tractorTetherPower', 'flat', 1.0), m('lightningRes', 'flat', -0.12)),
+      n('', 'keystone', 'Tractor Tethers', 'Automatically links up to 3 nearby enemies every 0.6s with pulling, shocking Lightning beams that restore 2.5% maximum Mana and Energy Shield per linked enemy; −12% lightning resistance.', m('tractorTetherPower', 'flat', 1.0), m('lightningRes', 'flat', -0.12)),
       n('tailA', 'notable', 'High-Tension Siphon', '+40% Tractor Tethers Lightning damage; +8% lightning penetration; +20 maximum energy shield.', m('tractorTetherPower', 'flat', 0.40), m('lightningPen', 'flat', 0.08), m('energyShield', 'flat', 20)),
       n('tailB', 'notable', 'Packuran Dynamo', '4% increased spell damage and +2% lightning resistance per nearby enemy (up to 10); +20 maximum mana.', g('damage', 'increased', 0.04, 'foes:near', ['spell']), g('lightningRes', 'flat', 0.02, 'foes:near'), m('mana', 'flat', 20)),
     ],

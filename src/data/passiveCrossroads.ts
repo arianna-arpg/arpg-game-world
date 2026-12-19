@@ -98,7 +98,7 @@ export const CROSSROADS_SCHOOLS = [
     option('funeral', 'Tended Pack', 'Minions gain 18% increased damage if you have been healed recently.', mod('minionDamage', 'increased', .18, undefined, 'recentlyHealed')),
     option('bodies', 'Durable Company', '15% increased minion life; 5% increased minion movement speed.', mod('minionLife', 'increased', .15), mod('minionMoveSpeed', 'increased', .05)),
     option('gather', 'Gather the Fallen', 'Corpse arts consume or raise 1 additional corpse.', mod('corpseBatch', 'flat', 1)),
-    option('choir', 'Wakeflame Choir', 'Gain 1 Wakeflame every 15 seconds. Minions deal 2% increased damage per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 1 / 15), gaugeMod('minionDamage', 'increased', .02, 'charge:wakeflame')),
+    option('choir', 'Wakeflame Choir', 'Gain 1 Wakeflame every 15 seconds. Minions deal 2% increased damage per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 10 / 15), gaugeMod('minionDamage', 'increased', .02, 'charge:wakeflame')),
     option('patience', 'Patient Keeper', 'Summon arts cost 15% less mana.', mod('manaCost', 'more', -.15, ['summon'])),
   ]),
   school('guile', 'Guile: Evasive Play and Selective Targets', [
@@ -130,7 +130,7 @@ export const CROSSROADS_SCHOOLS = [
     option('song', 'The Long Verse', '18% increased effect duration for song arts.', mod('effectDuration', 'increased', .18, ['song'])),
     option('renew', 'Breath Between Verses', 'Regenerate 1.5% of maximum mana per second while you have not been hit recently.', mod('manaRegenPct', 'flat', .015, undefined, 'notHurtRecently')),
     option('grace', 'Grace in Motion', 'Regenerate 1% of maximum life per second if you have used a movement art recently.', mod('lifeRegenPct', 'flat', .01, undefined, 'recentlyMoved')),
-    option('choir', 'Sheltering Choir', 'Gain 1 Wakeflame every 15 seconds. Regenerate +0.15 life per second per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 1 / 15), gaugeMod('lifeRegen', 'flat', .15, 'charge:wakeflame')),
+    option('choir', 'Sheltering Choir', 'Gain 1 Wakeflame every 15 seconds. Regenerate +0.15 life per second per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 10 / 15), gaugeMod('lifeRegen', 'flat', .15, 'charge:wakeflame')),
     option('respite', 'Room to Recover', '12% increased evasion and 6% increased movement speed if you have been healed recently.', mod('evasion', 'increased', .12, undefined, 'recentlyHealed'), mod('moveSpeed', 'increased', .06, undefined, 'recentlyHealed')),
   ]),
   school('entropy', 'Entropy: Ailments, Dangerous Reserves and Altered Time', [

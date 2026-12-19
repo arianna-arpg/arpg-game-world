@@ -254,6 +254,15 @@ export interface TellBody {
   aiKiteKeep?: number;
   /** Its temperament (Actor.aiTemper), drawn once from its own die. */
   aiTemper?: { bold: number };
+  /** Anti-backoff Cornered Counter-Stance & elemental harmonic cadence reads (drawn == tested). */
+  aiCorneredTimer?: number;
+  aiHarmonicState?: 'glide' | 'coalesce' | 'ebb';
+  aiHarmonicTimer?: number;
+  /** Snatched world spoils (MonsterDef.looter — bandit/goblin loot-pouch tell). */
+  lootSack?: readonly unknown[];
+  /** Circadian slumber & territorial warning flags (drawn == tested). */
+  aiAsleep?: boolean;
+  aiTerritorialWarn?: boolean;
 }
 
 /** The narrow world view (the clock, the sky's light, the living ground). */
@@ -511,6 +520,22 @@ export const TELL_SOURCES: Record<string, TellSource> = {
     const b = a.aiTemper?.bold ?? 0;
     return arg === 'bold' ? Math.max(0, b) : arg === 'timid' ? Math.max(0, -b) : 0;
   },
+  /** CORNERED COUNTER-STANCE: 1 while a pinned combatant has cancelled retreat to stand and fight. */
+  cornered: a => ((a.aiCorneredTimer ?? 0) > 0 ? 1 : 0),
+  /** HARMONIC COALESCE: 0..1 core energy swell as an elemental decelerates to discharge a cast. */
+  harmonic: a => {
+    if (a.aiHarmonicState !== 'coalesce') return 0;
+    const rem = Math.max(0, Math.min(0.38, a.aiHarmonicTimer ?? 0));
+    return 1 - rem / 0.38;
+  },
+  /** HARMONIC EBB: 1 during the post-cast dimmed anchor window (the guaranteed elemental catch beat). */
+  harmonic_ebb: a => (a.aiHarmonicState === 'ebb' && (a.aiHarmonicTimer ?? 0) > 0 ? 1 : 0),
+  /** LOOT POUCH: 0..1 fill as a looter bandit/goblin pockets ground spoils (full at 3 items). */
+  loot: a => Math.min(1, (a.lootSack?.length ?? 0) / 3),
+  /** CIRCADIAN SLUMBER: 1 while an unalerted creature is resting in its circadian sleep window. */
+  asleep: a => (a.aiAsleep ? 1 : 0),
+  /** TERRITORIAL WARNING: 1 while an unprovoked territorial watcher stands planted and warning an intruder. */
+  territorial: a => (a.aiTerritorialWarn ? 1 : 0),
 };
 
 /** Extend the vocabulary (packages register their own state reads). */
@@ -556,24 +581,115 @@ export function resolveTell(spec: TellSpec, a: TellBody, w: TellWorld): number {
 }
 
 type PhaseArtBrain = { rules?:{ wornPart?:PartSpec }[]; phases?: { wornPart?: PartSpec }[]; script?: { wornPart?: PartSpec }[] };
+const NON_BREATHING_MATERIALS = new Set<string>([
+  'slime', 'verdant', 'bone', 'stone', 'metal', 'wood', 'crystal', 'ice', 'ember',
+  'ethereal', 'void', 'cosmic', 'cloth', 'plant', 'wax', 'fungus', 'mirror', 'glass', 'tar', 'ash',
+]);
 
-/** Authored rows, rolled personality, then the shared retreat vocabulary.
+type ExtraDefTellsProvider = (def: Record<string, unknown>) => TellSpec[] | undefined;
+const extraDefTellsProviders: ExtraDefTellsProvider[] = [];
+let harmonicRetreatProvider: ExtraDefTellsProvider | null = null;
+
+/** Allow the intent/cadence/doctrine layers to contribute derived def tells (e.g. STANCE_TELLS,
+ *  CORNERED_TELLS) directly inside `tellSpecsOf` so `a.tellSpecs` matches `tellSpecsOf(def, variant)`
+ *  everywhere (host, co-op snapshot, and seamless `MassDormancy.nativeTellClockOwned` alike). */
+export function registerExtraDefTells(fn: ExtraDefTellsProvider): void {
+  if (!extraDefTellsProviders.includes(fn)) extraDefTellsProviders.push(fn);
+}
+
+/** Register the non-breathing elemental harmonic retreat-tell family (replaces biological WIND_PUFF). */
+export function registerHarmonicRetreatTells(fn: ExtraDefTellsProvider): void {
+  harmonicRetreatProvider = fn;
+}
+
+function defaultRetreatTells(def: {
+  breathes?: boolean;
+  material?: string;
+  brain?: { tempo?: { kite?: number } | null };
+}): TellSpec[] {
+  if (def.brain?.tempo === null) return [];
+  if (def.brain?.tempo?.kite !== undefined) return WIND_PUFF;
+  const breathes = def.breathes ?? !(def.material && NON_BREATHING_MATERIALS.has(def.material));
+  if (breathes) return WIND_PUFF;
+  const harmonic = harmonicRetreatProvider ? harmonicRetreatProvider(def as Record<string, unknown>) : undefined;
+  return harmonic ?? [];
+}
+
+interface TellSpecsMemoEntry {
+  tells: unknown;
+  retreatTells: unknown;
+  reserves: unknown;
+  providerCount: number;
+  hasHarmonic: boolean;
+  byVariant: Map<number, TellSpec[] | undefined>;
+}
+const TELL_SPECS_MEMO = new WeakMap<object, TellSpecsMemoEntry>();
+
+/** Authored rows, rolled personality, then the shared retreat & stance vocabulary.
  * Defaults apply at mint/adopt, including runtime-added definitions and
- * nonbreathing bodies with an explicit kite budget. Inactive sources read
- * zero, so tireless bodies stay visually quiet. No per-frame allocation. */
+ * nonbreathing bodies with an explicit kite budget. Non-breathing elementals,
+ * constructs, and undead without an explicit biological kite budget omit `WIND_PUFF`
+ * (elementals wear `HARMONIC_TELLS`). Inactive sources read zero, so tireless bodies
+ * stay visually quiet. Memoized per `(def, variantIdx)` for zero allocation and
+ * reference equality (`===`) across `a.tellSpecs`, `bodyTellSpecs`, and seamless `MassDormancy`. */
 export function tellSpecsOf(
   def: { tells?: TellSpec[]; brainVariants?: { tells?: TellSpec[] }[];
-    retreatTells?: TellSpec[]; reserves?: ReserveSpec[] } | undefined,
+    retreatTells?: TellSpec[]; reserves?: ReserveSpec[];
+    breathes?: boolean; material?: string;
+    brain?: { tempo?: { kite?: number } | null } } | undefined,
   variantIdx?: number,
 ): TellSpec[] | undefined {
   if (!def) return undefined;
+  const key = variantIdx ?? -1;
+  const pCount = extraDefTellsProviders.length;
+  const hasHarm = harmonicRetreatProvider !== null;
+  let memo = TELL_SPECS_MEMO.get(def);
+  if (memo
+    && memo.tells === def.tells
+    && memo.retreatTells === def.retreatTells
+    && memo.reserves === def.reserves
+    && memo.providerCount === pCount
+    && memo.hasHarmonic === hasHarm
+    && memo.byVariant.has(key)) {
+    return memo.byVariant.get(key);
+  }
   const vt = variantIdx !== undefined ? def.brainVariants?.[variantIdx]?.tells : undefined;
-  const retreat = def.retreatTells ?? WIND_PUFF;
+  const retreat = def.retreatTells ?? defaultRetreatTells(def);
   const reserveCues = reserveVentTells(def.reserves);
-  if (reserveCues.length) return [...(def.tells ?? []), ...(vt ?? []), ...retreat, ...reserveCues];
-  if (!vt?.length && !def.tells?.length) return retreat.length ? retreat : undefined;
-  if (!vt?.length && !retreat.length) return def.tells?.length ? def.tells : undefined;
-  return [...(def.tells ?? []), ...(vt ?? []), ...retreat];
+  let extra: TellSpec[] | undefined;
+  for (let i = 0; i < pCount; i++) {
+    const rows = extraDefTellsProviders[i](def as Record<string, unknown>);
+    if (rows?.length) extra = extra ? [...extra, ...rows] : rows;
+  }
+  let result: TellSpec[] | undefined;
+  if (reserveCues.length || extra?.length) {
+    const out = [...(def.tells ?? []), ...(vt ?? []), ...retreat, ...reserveCues, ...(extra ?? [])];
+    result = out.length ? out : undefined;
+  } else if (!vt?.length && !def.tells?.length) {
+    result = retreat.length ? retreat : undefined;
+  } else if (!vt?.length && !retreat.length) {
+    result = def.tells?.length ? def.tells : undefined;
+  } else {
+    result = [...(def.tells ?? []), ...(vt ?? []), ...retreat];
+  }
+  if (!memo
+    || memo.tells !== def.tells
+    || memo.retreatTells !== def.retreatTells
+    || memo.reserves !== def.reserves
+    || memo.providerCount !== pCount
+    || memo.hasHarmonic !== hasHarm) {
+    memo = {
+      tells: def.tells,
+      retreatTells: def.retreatTells,
+      reserves: def.reserves,
+      providerCount: pCount,
+      hasHarmonic: hasHarm,
+      byVariant: new Map(),
+    };
+    TELL_SPECS_MEMO.set(def, memo);
+  }
+  memo.byVariant.set(key, result);
+  return result;
 }
 
 // --- the render dress ----------------------------------------------------------

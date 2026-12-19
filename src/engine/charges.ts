@@ -260,6 +260,12 @@ export function chargeLabel(id: string): string {
   return CHARGE_DEFS[id]?.label ?? id;
 }
 
+/** Singular display noun for a charge count ("1 Life Fount charge", "1 Wisp charge"). */
+export function chargeSingularLabel(id: string): string {
+  const raw = chargeLabel(id);
+  return (id === 'wisp' || id === 'soul') ? raw.replace(/s$/, '') : raw;
+}
+
 // Generated per-charge stat families, mirroring remnantDrop_<id>: any
 // modifier source — passive node, support, affix, buff — reaches a
 // SPECIFIC charge through the ordinary stat engine:

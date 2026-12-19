@@ -15,6 +15,7 @@
 // complete glyph roster before the first sprite can enter their bake cache.
 import '../../data/glyphParts';
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
+import { paintFieldFrame, type FieldFrame } from '../fieldbook/art';
 import { LOOKS } from '../../data/looks';
 import { hash01, withAlpha } from './color';
 import { materialOf, rampOf, type MaterialDef, type Ramp } from './materials';
@@ -25,6 +26,8 @@ import { baked } from './sprites';
 import { VIS_CFG } from './visConfig';
 
 export interface BodyLook {
+  /** Optional reviewed monster frame. Unset for the existing part editor, heroes and skins. */
+  field?: FieldFrame;
   shape: ActorShape;
   /** Runtime only: articulated parts draw separately in their native pose. */
   separateActionParts?: boolean;
@@ -123,8 +126,9 @@ export function bodyTracksFacing(shape:ActorShape, look:LookDef | undefined):boo
 }
 
 /** Half-extent of a baked body/adorn sprite for `radius`. */
-export function spriteHalf(radius: number): number {
-  return Math.ceil(radius * VIS_CFG.sprite.padFactor);
+export function spriteHalf(radius: number, field?: FieldFrame): number {
+  const pad = field?.id === 'drake_wingspan' ? 3.65 : VIS_CFG.sprite.padFactor;
+  return Math.ceil(radius * pad);
 }
 
 function polyPath(ctx: CanvasRenderingContext2D, n: number, r: number, rot: number): void {
@@ -454,7 +458,9 @@ export function bodyKey(look: BodyLook): string {
     }
     tack = hit;
   }
-  return `${look.shape}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.outline ?? ''}|${look.look ?? ''}|${tack}|${look.separateActionParts ? 'joints' : ''}|${look.separateWalkParts ? 'walk' : ''}`;
+  const f = look.field;
+  const frame = f ? `field:${f.id}:${f.pose}:${f.segment ?? ''}:${f.count ?? ''}:${f.mirror ? 1 : 0}:${f.tint ?? ''}:${f.strength ?? ''}|` : '';
+  return `${frame}${look.shape}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.outline ?? ''}|${look.look ?? ''}|${tack}|${look.separateActionParts ? 'joints' : ''}|${look.separateWalkParts ? 'walk' : ''}`;
 }
 
 /** Paint the runtime TACK overlay (extraParts) — collars, brands, harnesses
@@ -469,7 +475,7 @@ function paintTack(ctx: CanvasRenderingContext2D, r: number, look: BodyLook): vo
 
 /** The baked, shaded body sprite for a look (facing-0 pose, center origin). */
 export function bodySprite(look: BodyLook): HTMLCanvasElement {
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   return baked(`body|${bodyKey(look)}`, half * 2, half * 2, (ctx) => {
     const r = look.radius;
     // Texture placement is GEOMETRY, not paint: seed it color-blind so a
@@ -479,16 +485,20 @@ export function bodySprite(look: BodyLook): HTMLCanvasElement {
     // PART-GRAMMAR PORTRAIT: a look id composes the whole body from the
     // part kit (skull/ribs/hood/scythe/…) — the legacy shape never draws.
     const lookDef = lookOf(look.look);
-    if (lookDef) {
-      paintLook(ctx, r, look.separateActionParts || look.separateWalkParts ? { ...lookDef,
-        parts: look.separateActionParts ? lookDef.parts.filter(p => !p.action) : lookDef.parts,
-        walk: look.separateWalkParts ? undefined : lookDef.walk } : lookDef,
-        lookPalette(look.color, look.material));
+    if (lookDef || look.field) {
+      if (look.field) {
+        paintFieldFrame(ctx, look.field, r);
+      } else if (lookDef) {
+        paintLook(ctx, r, look.separateActionParts || look.separateWalkParts ? { ...lookDef,
+          parts: look.separateActionParts ? lookDef.parts.filter(p => !p.action) : lookDef.parts,
+          walk: look.separateWalkParts ? undefined : lookDef.walk } : lookDef,
+          lookPalette(look.color, look.material));
+      }
       // A material may declare its texture rides part-grammar bodies too
       // (MaterialDef.textureOverLook — the cosmic starfield): painted
       // source-atop, so the stipple lands exactly on the composed stack.
       const lmat = materialOf(look.material);
-      if (lmat.texture && lmat.textureOverLook) {
+      if (!look.field && lmat.texture && lmat.textureOverLook) {
         ctx.save();
         ctx.globalCompositeOperation = 'source-atop';
         if (lmat.alpha !== undefined) ctx.globalAlpha = lmat.alpha;
@@ -498,7 +508,7 @@ export function bodySprite(look: BodyLook): HTMLCanvasElement {
       paintTack(ctx, r, look);
       if (look.outline) {
         ctx.save(); ctx.globalAlpha *= 0.8;
-        if (lookDef.binding) {
+        if (lookDef?.binding) {
           const pal = lookPalette(look.outline);
           for (const spec of lookDef.binding) PART_PAINTERS[spec.kind]?.(ctx, r, spec, pal);
         } else {
@@ -548,7 +558,7 @@ export function bodySprite(look: BodyLook): HTMLCanvasElement {
 
 /** The white hit-flash silhouette of a body sprite. */
 export function bodyFlashSprite(look: BodyLook): HTMLCanvasElement {
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   return baked(`bodyF|${bodyKey(look)}`, half * 2, half * 2, (ctx) => {
     ctx.drawImage(bodySprite(look), -half, -half);
     ctx.globalCompositeOperation = 'source-in';
@@ -563,7 +573,7 @@ export function bodyFlashSprite(look: BodyLook): HTMLCanvasElement {
 export function adornSprite(look: BodyLook): HTMLCanvasElement | null {
   const adorn = look.adorn;
   if (!adorn || adorn === 'tentacles' || lookOf(look.look)) return null;
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const key = `adorn|${adorn}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.demonHorns ? 'd' : ''}`;
   return baked(key, half * 2, half * 2, (ctx) => {
     const r = look.radius;
@@ -663,7 +673,7 @@ export function adornSprite(look: BodyLook): HTMLCanvasElement | null {
 export function adornFlashSprite(look: BodyLook): HTMLCanvasElement | null {
   const base = adornSprite(look);
   if (!base) return null;
-  const half = spriteHalf(look.radius);
+  const half = spriteHalf(look.radius, look.field);
   const key = `adornF|${look.adorn}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.demonHorns ? 'd' : ''}`;
   return baked(key, half * 2, half * 2, (ctx) => {
     ctx.drawImage(base, -half, -half);

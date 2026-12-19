@@ -169,6 +169,7 @@ export class MenuBar {
   private lastMovable: boolean | null = null;
   private lastCouch: boolean | null = null;
   private lastDockShown: boolean | null = null;
+  private lastDockSig = '';
   private lastBarSeatKey = '';
   private lastAppliedLeft = '';
   private lastAppliedTop = '';
@@ -217,11 +218,17 @@ export class MenuBar {
     document.body.appendChild(root);
     this.root = root;
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => {
+      let roW = -1, roH = -1;
+      const ro = new ResizeObserver((entries) => {
         if (root.classList.contains('hidden')) return;
         this.btnRectDirty = true;
-        const r = root.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && (Math.abs(r.width - this.ownW) > 0.5 || Math.abs(r.height - this.ownH) > 0.5)) {
+        const entry = entries[entries.length - 1];
+        const b = entry?.borderBoxSize?.[0];
+        const w = b ? b.inlineSize : (entry?.contentRect.width ?? 0);
+        const h = b ? b.blockSize : (entry?.contentRect.height ?? 0);
+        if (w > 0 && h > 0 && (Math.abs(w - roW) > 0.5 || Math.abs(h - roH) > 0.5)) {
+          roW = w;
+          roH = h;
           this.ownSizeDirty = true;
           this.btnRectDirty = true;
           this.lastBarSeatKey = '';
@@ -495,15 +502,21 @@ export class MenuBar {
     this.signature = sig;
     this.lastTraySeatKey = '';
     if (dock) {
-      this.dock.innerHTML = fold.entries.map(v => this.tileHtml(v)).join('');
-      this.ownSizeDirty = true;
-      this.btnRectDirty = true;
+      const dockSig = fold.entries.map(v => `${v.def.id}:${v.state}:${v.attention.pips}:${v.attention.lesson ? 1 : 0}:${this.bindLabel(v)}`).join('|');
+      if (dockSig !== this.lastDockSig) {
+        this.lastDockSig = dockSig;
+        this.dock.innerHTML = fold.entries.map(v => this.tileHtml(v)).join('');
+        this.ownSizeDirty = true;
+        this.btnRectDirty = true;
+      }
     }
-    this.tray.innerHTML = hollowWakeMenuHeader() + fold.groups.map(g => `
+    if (this.trayOpen || !this.tray.childElementCount) {
+      this.tray.innerHTML = hollowWakeMenuHeader() + fold.groups.map(g => `
       <div class="menu-group">
         <div class="menu-group-h">${escapeHtml(g.group.label)}</div>
         ${g.group.id === 'town' ? this.stationsHtml(g.entries) : g.entries.map(v => this.rowHtml(v)).join('')}
       </div>`).join('');
+    }
     // The opening/expansion is already visible; seat it before another game tick.
     if (seatNow) this.seatTray();
   }

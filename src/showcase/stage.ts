@@ -124,7 +124,11 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   // Only the stage's skills on the bar: the prep (if any) and the skill.
   for (let i = 0; i < p.skills.length; i++) p.skills[i] = null;
   const inst = seat(world, plan.skillId, level, 2, spec.supports);
+  const tallyRecall = inst.def.writ?.mode.kind === 'tally' ? seat(world, 'revoke_writ', level, 0, []) : null;
+  const rodShot = inst.def.writ?.mode.kind === 'rod' ? seat(world, 'firebolt', level, 0, []) : null;
   const mirrorRay = inst.def.optic && !inst.def.ultimate ? seat(world, 'heliostat_ray', level, 0, []) : null;
+  const syzKind = inst.def.ultimate ? undefined : inst.def.syzygy?.kind;
+  const companionShot = syzKind === 'orrery' || syzKind === 'vespers' ? seat(world, 'heliacal_vesper', level, 0, []) : null;
   const prepInst = plan.prep && SKILLS[plan.prep.skill] ? seat(world, plan.prep.skill, level, 1, []) : null;
   const deep: Modifier[] = [
     { stat: 'accuracy', kind: 'flat', value: 100000 },
@@ -169,6 +173,10 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   const primary = ally ?? foes[0];
   // A gathered swarm (THE THRONG) arrives already claimed, ready to send.
   if (inst.def.throng) world.devThrongMint(inst.def.id, SHOWCASE_CFG.throng);
+  // Give the liquid rim a visible surface to lift on the Codex stage.
+  if (inst.def.id === 'ferrofluid_meniscus') {
+    world.addTempGround({x:p.pos.x+42,y:p.pos.y},'mud',17,SHOWCASE_CFG.lead+SHOWCASE_CFG.act+SHOWCASE_CFG.tail);
+  }
   // Corpse-fed skills find a body lying before each dummy, laid again
   // whenever one is spent.
   const graves = plan.corpse ? dummies.map(m => ({ x: m.pos.x - 34, y: m.pos.y })) : [];
@@ -202,7 +210,30 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && mirrorRay && primary) {
+    if (acting && tallyRecall && primary) {
+      if (idle() && t - lastPress > 1.65) {
+        const bearer = world.unboundWrits.find(b => b.inst === inst && b.host)?.host;
+        press(bearer ? p.skills.indexOf(tallyRecall) : slot, bearer?.pos ?? primary.pos);
+        lastPress = t;
+      }
+    } else if (acting && rodShot && primary) {
+      if (idle() && t - lastPress > 1.1) {
+        const seal = world.unboundWrits.find(b => b.inst === inst);
+        if (!seal) press(slot, primary.pos);
+        else if (seal.stages && seal.host) {
+          const a = Math.atan2(seal.host.pos.y - p.pos.y, seal.host.pos.x - p.pos.x);
+          const offset = seal.host.radius + 17;
+          press(p.skills.indexOf(rodShot), { x: seal.host.pos.x - Math.sin(a) * offset, y: seal.host.pos.y + Math.cos(a) * offset });
+        }
+        lastPress = t;
+      }
+    } else if (acting && companionShot && primary) {
+      if (idle() && t-lastPress>.65) {
+        if (presses++ === 0) press(slot,syzKind === 'orrery' ? at(plan.aim) : primary.pos);
+        else press(p.skills.indexOf(companionShot),primary.pos);
+        lastPress=t;
+      }
+    } else if (acting && mirrorRay && primary) {
       if (idle() && t - lastPress > .5) {
         const pane = world.activeOpticsOf(p)[0];
         if (pane) press(p.skills.indexOf(mirrorRay), { ...pane.pos });
@@ -225,6 +256,38 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
           if (distance < 7) flip = !flip;
           else return { dx: dx / distance, dy: dy / distance, aim, held, edge };
         }
+      }
+    } else if (acting && inst.def.caparison?.counterUpkeep && primary) {
+      if (!presses && idle()) { press(slot, primary.pos); presses++; }
+      if (p.activeAuras.has(inst.def.id) && idle() && !primary.casting && !primary.useLock &&
+        Math.hypot(primary.pos.x - p.pos.x, primary.pos.y - p.pos.y) <= primary.radius + p.radius + 20) {
+        const swing = primary.skills.find(s => s?.def.delivery.type === 'melee');
+        if (swing) { primary.aiTargetId = p.id; world.useSkill(primary, swing, { ...p.pos }); }
+      }
+      if (p.activeAuras.has(inst.def.id) && primary.casting && Math.hypot(primary.pos.x - p.pos.x, primary.pos.y - p.pos.y) < 85) {
+        const angle = primary.facing + Math.PI * 0.5;
+        return { dx: Math.cos(angle), dy: Math.sin(angle), held, edge, aim: primary.pos };
+      }
+    } else if (acting && inst.def.caparison?.kind === 'sabre' && primary) {
+      const sweep = (t - plan.start) * 4.2;
+      aim = { x: p.pos.x + 42 * Math.cos(sweep), y: p.pos.y + 42 * Math.sin(sweep) };
+      if (idle() && t - lastPress > 1.9) { press(slot, aim); lastPress = t; }
+      if (p.casting?.inst === inst) held[slot] = t - lastPress < 1.45;
+    } else if (acting && (inst.def.caparison?.kind === 'steed' || plan.prep?.skill === 'bridled_destrier') && primary) {
+      const mount = world.steeredCaparisonSteed(p);
+      if (!mount && !presses && idle()) { press(prepSlot >= 0 ? prepSlot : slot, primary.pos); presses++; }
+      if (mount) {
+        const dx = primary.pos.x - mount.pos.x, dy = primary.pos.y - mount.pos.y;
+        const gap = Math.hypot(dx, dy);
+        const kind = inst.def.caparison?.kind;
+        if (kind === 'hook' || kind === 'spur') {
+          const age = t - lastPress;
+          if (idle() && gap < 64 && age > 2) { press(slot, primary.pos); lastPress = t; }
+          if (p.casting?.inst === inst && kind === 'hook') held[slot] = age < 0.75;
+          if (age < 1.0) return { dx: 0.35, dy: 1, aim: primary.pos, held, edge };
+        }
+        else if (prepSlot >= 0 && idle() && gap < 74 && t - lastPress > 0.6) { press(slot, primary.pos); lastPress = t; }
+        return { dx: dx / Math.max(1, gap), dy: dy / Math.max(1, gap), aim: primary.pos, held, edge };
       }
     } else if (acting && inst.def.leyden?.kind === 'riposte') {
       const incoming = primary?.casting;
@@ -314,6 +377,10 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
         if ((st.gauge ?? 0) < eff.need) { st.gauge = eff.need; filled = true; }
         if ((st.gaugeLock ?? 0) > SHOWCASE_CFG.cooldownCap) st.gaugeLock = SHOWCASE_CFG.cooldownCap;
       }
+    }
+    if (d.telluric?.kind === 'filings' && !p.casting && !world.magnetism.count(p)) {
+      world.magnetism.collect(p.pos,p.tier);
+      filled=true;
     }
     if ((d.leyden?.kind === 'bolt' || d.leyden?.kind === 'needle') && !p.casting && !p.leydenCharges) {
       p.leydenCharges = 3;

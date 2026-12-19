@@ -432,7 +432,7 @@ export function mountMapForge(ui: UI, getWorld: () => World): { open: (id?: stri
   };
 
   // --- camera + coordinates ----------------------------------------------------------------
-  let cw = 800, ch = 600, dpr = 1;
+  let cw = 800, ch = 600, dpr = 1, resizeRaf = 0;
   const resize = (): void => {
     const r = canvasWrap.getBoundingClientRect();
     cw = Math.max(64, Math.floor(r.width));
@@ -442,7 +442,10 @@ export function mountMapForge(ui: UI, getWorld: () => World): { open: (id?: stri
     canvas.height = Math.round(ch * dpr);
     requestRender();
   };
-  new ResizeObserver(resize).observe(canvasWrap);
+  new ResizeObserver(() => {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; if (canvasWrap.isConnected) resize(); });
+  }).observe(canvasWrap);
   const toMap = (sx: number, sy: number): Vec2 => vec((sx - cw / 2) / st.cam.zoom + st.cam.x, (sy - ch / 2) / st.cam.zoom + st.cam.y);
   const fitView = (): void => {
     if (!st.working) return;

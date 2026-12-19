@@ -125,7 +125,7 @@ export const MAGIC_PACK_SKILLS: Record<string, SkillDef> = {
   },
   magic_pack_ricochet_bolt: {
     id: 'magic_pack_ricochet_bolt', name: 'Prismatic Rebound', color: '#a8f0ff', noDrop: true,
-    description: 'A slow prismatic bolt banks once off stone walls and the edge of the screen.',
+    description: 'A slow prismatic bolt banks once off stone walls and the edge of vision.',
     tags: ['spell', 'projectile', 'cold', 'lightning'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { cold: [4, 6], lightning: [3, 5] }, effects: [{ type: 'damage' }],
     delivery: { type: 'projectile', speed: 235, radius: 7, range: 440, shape: 'triangle', trajectory: { bounce: 1, frameBounce: 1 } },

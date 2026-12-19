@@ -8,6 +8,7 @@ import { SUPPORTS } from '../src/data/supports';
 import '../src/data/commanders';
 import { SKILL_ICON_CATALOG } from '../src/render/skillIconCatalog';
 import { SUPPORT_ICON_CATALOG } from '../src/render/supportIconCatalog';
+import { SKILL_ICONS, skillIconKey, supportIconFace } from '../src/render/skillIcons';
 
 type Kind = 'skill' | 'support';
 type Selection = {
@@ -60,6 +61,8 @@ for (const art of manifest.entries) {
 
 const missing = [], renamed = [], revised = [], added = [];
 const seen = new Set<string>();
+const missingDrawings: string[] = [];
+const drawings = new Map<string, string>();
 const hashes = new Map<string, string>();
 for (const kind of ['skill', 'support'] as const) {
   const definitions = kind === 'skill' ? SKILLS : SUPPORTS;
@@ -67,6 +70,23 @@ for (const kind of ['skill', 'support'] as const) {
   for (const [id, def] of Object.entries(definitions)) {
     const key = kind + ':' + id;
     seen.add(key);
+    // Audit the fallback independently of whether a painting exists. In
+    // particular, include the six commanders installed by startup imports.
+    if (!Object.hasOwn(recipes, id)) missingDrawings.push(key);
+    else {
+      const resolved = skillIconKey(kind === 'skill' ? SKILLS[id] : supportIconFace(SUPPORTS[id]));
+      const drawing = SKILL_ICONS[resolved];
+      if (resolved !== key || drawing?.source !== 'hollow-wake/' + kind + 's/' + id
+        || !drawing.layers.length || drawing.layers.some(layer => !layer.path.trim() || (!layer.stroke && !layer.fill))) {
+        issues.push('Invalid fallback drawing for ' + key);
+      } else {
+        // Skills and supports have different framing. Within each family,
+        // color, name or source alone must not distinguish two drawings.
+        const shape = kind + JSON.stringify(drawing.layers);
+        if (drawings.has(shape)) issues.push('Identical drawing for ' + key + ' and ' + drawings.get(shape));
+        drawings.set(shape, key);
+      }
+    }
     const art = shipped.get(key);
     const old = snapshots.get(key);
     if (baseline && !old) added.push(key);
@@ -88,6 +108,8 @@ for (const kind of ['skill', 'support'] as const) {
     }
     if (art.name !== def.name) issues.push('Stale display name for ' + key);
   }
+  for (const id of Object.keys(recipes))
+    if (!Object.hasOwn(definitions, id)) issues.push('Unregistered drawing for ' + kind + ':' + id);
 }
 
 // Verify the files for every selected identity, including art prepared ahead of a release.
@@ -114,6 +136,7 @@ const pendingRegistration = unregistered.filter(key => preparedKeys.has(key));
 const orphaned = unregistered.filter(key => !preparedKeys.has(key));
 const summary = {
   arts: Object.keys(SKILLS).length, inscriptions: Object.keys(SUPPORTS).length,
+  distinctDrawings: drawings.size, missingDrawings: missingDrawings.length,
   missingArts: missing.filter(entry => entry.kind === 'skill').length,
   missingInscriptions: missing.filter(entry => entry.kind === 'support').length,
   namedVectorRecipes: missing.filter(entry => entry.recipe).length,
@@ -121,5 +144,5 @@ const summary = {
   addedSinceBaseline: added.length, nameChanges: renamed.length, definitionChanges: revised.length,
   pendingRegistration: pendingRegistration.length, orphaned: orphaned.length, integrityIssues: issues.length,
 };
-console.log(JSON.stringify(args.includes('--json') ? { summary, missing, added, renamed, revised, pendingRegistration, orphaned, issues } : summary, null, 2));
-if (issues.length || (args.includes('--strict') && (missing.length || orphaned.length))) process.exitCode = 1;
+console.log(JSON.stringify(args.includes('--json') ? { summary, missing, missingDrawings, added, renamed, revised, pendingRegistration, orphaned, issues } : summary, null, 2));
+if (issues.length || (args.includes('--strict') && (missing.length || missingDrawings.length || orphaned.length))) process.exitCode = 1;

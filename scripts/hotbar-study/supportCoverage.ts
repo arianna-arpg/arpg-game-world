@@ -12,6 +12,7 @@ export function expectedReadings(d:SupportDef,level:number,rolled?:SupportRolled
   const vein=d.rollBase && spawnVeinOf(d.rollBase,rolled);
   const procs=new Set(mods.filter(m=>m.stat.startsWith('proc_')).map(m=>PROCS[m.stat.slice(5)]?.id));
   return [
+    d.feveredClause, d.codicil, d.requiresMechanisms?.includes('constructOrWrit') && mods.some(m=>m.stat==='constructMaxCount'),
     d.munition || d.useChargeGraft, d.selfStack, d.chargeCost, d.overcharge,
     d.trigger && ['damageTaken','statusApply'].includes(d.trigger.on), d.throngSource?.kind==='gauge',
     d.meta && SKILLS[d.meta.skillId]?.chargeCost, d.gather, d.shellGraft, d.corpseSpawn, d.dominate, d.brood,
@@ -29,7 +30,7 @@ function cuts(def:SupportDef) {
 }
 const hosts=[SKILLS.cleave,...Object.values(SKILLS).filter(s=>s!==SKILLS.cleave).sort((a,b)=>Number(!!a.noDrop)-Number(!!b.noDrop))];
 
-export function auditSupports() {
+export function auditSupports(definitions:readonly SupportDef[]=Object.values(SUPPORTS)) {
   const world=makeSimWorld('warrior',0x6518), actor=world.player;
   function fit(def:SupportDef,level:number,rolled:SupportRolled|undefined) {
     const expected=expectedReadings(def,level,rolled);
@@ -62,7 +63,7 @@ export function auditSupports() {
     }
     throw Error('No serving host with '+expected+' readings for '+def.id+' level '+level+' '+JSON.stringify(rolled));
   }
-  return Object.values(SUPPORTS).map(def=>{
+  return definitions.map(def=>{
     const levels=Array.from({length:supportMaxLevel(def)},(_,i)=>i+1);
     const variants=cuts(def).map(rolled=>({rolled,levels:levels.map(level=>({level,...fit(def,level,rolled)}))}));
     if (def.rollBase) {

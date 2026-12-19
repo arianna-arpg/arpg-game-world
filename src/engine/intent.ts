@@ -16,7 +16,8 @@ import { SKILLS } from '../data/skills';
 import type { Actor } from './actor';
 import type { BrainTuning, SkillPolicy } from './brain';
 import type { SkillDef, SkillInstance } from './skills';
-import { tellSpecsOf, type TellSpec } from './tells';
+import { aiRange, aiRoll } from './aiRng';
+import { registerExtraDefTells, tellSpecsOf, type TellSpec } from './tells';
 import type { World } from './world';
 
 const BUCKET_INTENT: IntentSpec = Object.freeze({});
@@ -29,20 +30,14 @@ export function intentOf(tuning: BrainTuning): IntentSpec | undefined {
 }
 
 /** THE BODY'S DIE: a mulberry32 step on the actor's own state, seeded from the run's
- *  seed and the body's id. The id alone would deal every episode the same minds, since
- *  actor ids restart per episode. */
+ *  seed and the body's id (delegated to `aiRng.ts` for seamless host compatibility). */
 export function bodyRoll(actor: Actor, world: World): number {
-  let t = (actor.aiDie ?? ((world.manifest.seed ^ Math.imul(actor.id, 0x9e3779b1) ^ 0x1e7e17) >>> 0)) >>> 0;
-  t = (t + 0x6d2b79f5) >>> 0;
-  actor.aiDie = t;
-  let x = Math.imul(t ^ (t >>> 15), t | 1);
-  x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  return aiRoll(actor, world);
 }
 
 /** A value between lo and hi on the body's die. */
 export const bodyRange = (actor: Actor, world: World, lo: number, hi: number): number =>
-  lo + bodyRoll(actor, world) * (hi - lo);
+  aiRange(actor, world, lo, hi);
 
 /** THE THINK CLOCK: is it time to decide again? The first beat is staggered by an id
  *  hash (the aiRescanAt idiom), and each later gap is drawn on the body's die. */
@@ -139,7 +134,11 @@ export function decideIntent(
   // keeps kiting, as does a body with no stance at all (the plain ring's way).
   let keep = 0;
   for (const inst of fires) keep = Math.max(keep, inst.def.ai!.keepDistance ?? 0);
-  const kiting = keep > 0 && !stance?.closes && fires.some(inst => host.range(inst) < keep);
+  const kiting = keep > 0
+    && a.aiCorneredTimer <= 0
+    && a.aiWindedUntil <= now
+    && !stance?.closes
+    && fires.some(inst => host.range(inst) < keep);
   a.aiKiteKeep = kiting ? keep : 0;
   for (const inst of fires) {
     const ai = inst.def.ai!;
@@ -315,11 +314,12 @@ export function kitKeepChoice(def: Pick<MonsterDef, 'skills'> | undefined): numb
   return keep;
 }
 
-/** The tells a body wears: its kind's own, plus the stance vocabulary when its kit has a
- *  distance choice to make (STANCE_TELLS read zero until it holds a stance and a prey). */
+registerExtraDefTells(def => kitKeepChoice(def as Pick<MonsterDef, 'skills'>) > 0 ? STANCE_TELLS : undefined);
+
+/** The tells a body wears: unified into `tellSpecsOf` so `a.tellSpecs` and `tellSpecsOf`
+ *  agree identically across campaign World, co-op snapshots, and seamless MassDormancy. */
 export function bodyTellSpecs(def: MonsterDef | undefined, variant?: number): TellSpec[] | undefined {
-  const own = tellSpecsOf(def, variant);
-  const base = kitKeepChoice(def) ? (own?.length ? [...own, ...STANCE_TELLS] : STANCE_TELLS) : own;
+  const base = tellSpecsOf(def, variant);
   const brain = (variant === undefined ? undefined : def?.brainVariants?.[variant]?.brain) ?? def?.brain;
   const script = brain?.script?.length ? brain.script : undefined;
   const phases = script ?? brain?.phases;
@@ -414,13 +414,24 @@ function rollStance(
   return last;
 }
 
-/** Nothing can fire: place the body for whichever skill comes back soonest. */
+/** Nothing can fire: place the body for whichever skill comes back soonest (cooldown or active regen). */
 function waitFor(a: Actor, world: World, host: IntentHost): StandingIntent | null {
   let soonest: SkillInstance | undefined, left = Infinity;
+  const manaRegen = a.sheet.get('manaRegen');
   for (const inst of host.options) {
     if (!host.hasTarget(inst)) continue;
     const cd = a.cooldowns.get(inst.def.id) ?? 0;
-    if (cd < left) { left = cd; soonest = inst; }
+    const cost = a.skillCost(inst);
+    let manaWait = 0;
+    if (!a.canAfford(cost)) {
+      if (cost.mana > a.mana && manaRegen > 0 && cost.life < a.life) {
+        manaWait = (cost.mana - a.mana) / manaRegen;
+      } else {
+        continue;
+      }
+    }
+    const eta = Math.max(cd, manaWait);
+    if (eta < left) { left = eta; soonest = inst; }
   }
   if (!soonest) return null;
   return { id: soonest.def.id, until: world.time + Math.max(0.3, Math.min(left, INTENT_CFG.commit.maxSec[0])), scores: [], waiting: true };

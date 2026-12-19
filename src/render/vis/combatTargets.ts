@@ -3,7 +3,7 @@ import type { Actor } from '../../engine/actor';
 import { inAoe, inAoeBody, zoneHoleSpares, type ResolvedTarget, type World } from '../../engine/world';
 import { angleDiff, angleTo, dist, type Vec2 } from '../../core/math';
 import { AOE_SHAPE, bandSwingGeo, grantedTags, instanceAim, instanceEffects, instanceDelivery, instanceMods, instanceTargeting,
-  instanceSizeOver, instanceVariance, resolveSizeOver, skillContextTags } from '../../engine/skills';
+  instanceSizeOver, instanceVariance, instanceCaparison, instanceSyzygy, resolveSizeOver, skillContextTags } from '../../engine/skills';
 import { nearestBody } from '../../engine/segments';
 import { meleeReachCueOf } from '../../engine/meleeReach';
 import { foresightView } from '../../engine/foresight';
@@ -23,6 +23,9 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
     // object at release. A disc at the cursor would predict a fictitious hit.
     const aim=instanceAim(inst);
     if(aim?.sequence||aim?.random||inst.def.writ)return;
+    // A rotating hoof sweeps a narrow moving edge. Contacts come from
+    // the live strike, not the filled melee wedge inside its arc.
+    if(instanceCaparison(inst)?.kind==='spur')return;
     if(!fc.targetInfo&&instanceTargeting(inst)?.target==='corpse')return;
     if(inst.def.delivery.type==='ground'&&instanceEffects(inst).some(f=>f.type==='telluricCommand'))return;
   }
@@ -92,6 +95,9 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
     const range=d.range*area*stat('meleeReach')*span;
     const arc=Math.min(2*Math.PI,d.arcDeg*Math.PI/180*stat('swingArc'));
     const sigil=Math.round(shape);
+    // The unsigiled current chases the cursor. Use its resolved hits and
+    // traces instead of promising the whole cone on the first tick.
+    if(inst.def.id==='amber_discharge'&&sigil!==1&&sigil!==2)return;
     const offset=range/(sigil===2?3:2);
     const center={x:origin.x+Math.cos(facing)*offset,y:origin.y+Math.sin(facing)*offset};
     return {origin,contact(a){
@@ -167,6 +173,9 @@ export function visitCastContacts(world:World,hero:Actor,visit:(a:Actor,point:Ve
     if(!fc.renderOnly&&fc.inst?.def?.delivery&&fc.mode!=='guard'&&!fc.plantChannel&&!fc.plantTotem){
       const d=instanceDelivery(fc.inst);
       if(d.type==='projectile'){
+        // Readying a counter does not shoot. The hostile attack sets its bearing.
+        if(instanceCaparison(fc.inst)?.counterUpkeep ||
+          (instanceSyzygy(fc.inst)?.kind==='stars'&&!hero.syzygyStars))return;
         const aim=fc.lockedAim??fc.aim;
         const angle=fc.mode==='channel'||dist(hero.pos,aim)<2?hero.facing:angleTo(hero.pos,aim);
         visitLaunch(world,hero,fc.inst,d,aim,angle,world.enemiesOf(hero),visit);

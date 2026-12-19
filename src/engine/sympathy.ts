@@ -195,7 +195,7 @@ export const SYMPATHY_RELATIONS: Record<SympathyRelation, RelationGather> = {
   party: (w, holder) =>
     w.seats.filter(s => s.actor !== holder).map(s => s.actor),
   allies: (w, holder) =>
-    w.actors.filter(a => a !== holder && a.team === holder.team && !a.passive),
+    w.actors.filter(a => a !== holder && w.alliedTo(holder, a) && !a.passive),
   npcs: (w, holder) =>
     w.actors.filter(a => a !== holder && a.team === holder.team && SYMPATHY_HOOKS.isNpc(a)),
   pack: (w, holder) =>

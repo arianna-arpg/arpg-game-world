@@ -1,24 +1,21 @@
-// ---------------------------------------------------------------------------
-// THE LIVING WRIT FABRIC — autonomous liturgical spell-scrolls that bind to
-// living hosts, toll at cast-speed cadence, pass sentence onto fresh prey when
-// their bearer falls, and snap home on Revoke Writ.
-//
-// Pure-leaf module (the throng.ts / fog.ts pattern): holds WritSpec, WRIT_CFG,
-// and pure cap/cadence helpers. World.ts owns the live runtime (spawnWrit,
-// updateWrits, revokeWrits) so every toll routes directly through
-// World.resolveHit and inherits all 100+ hit-rider inscriptions, crits,
-// conversions, penetrations, ailments, procs, and leech.
-// ---------------------------------------------------------------------------
+import type { MagneticMark } from './magneticField';
+import type { World } from './world';
+
+/** Living scrolls, their payloads, and their visible seal state. */
+export const COMMON_WRITS = ['fulgur_writ', 'cinder_writ', 'hoarfrost_writ', 'rot_writ', 'arraignment_writ', 'tolling_writ', 'arrester_writ'] as const;
 
 export type WritMode =
-  /** Radial toll wave centered on the writ-bound host (Writ of Hoarfrost, Writ of Putrefaction). */
+  | { kind: 'rod' | 'frost' | 'tally'; radius: number; maxStages: number; hostMult?: number }
+  | { kind: 'wax'; radius: number; delay: number; hostMult?: number }
+  | { kind: 'rot'; radius: number; hostMult?: number }
+  /** Radial toll wave used by specialized Writs. */
   | { kind: 'pulse'; radius: number; hostMult?: number }
-  /** Arcing bolt from the writ-bound host to nearby enemies (Writ of Fulgur). */
+  /** An automatic bell toll arcs from the bearer to nearby enemies. */
   | { kind: 'arc'; chainRange: number; targets: number; hostMult?: number }
-  /** Delayed sky-strike crashing onto the writ-bound host's position (Writ of Cinders). */
+  /** Repeating sky-strike used by specialized Writs. */
   | { kind: 'meteor'; radius: number; delay: number; hostMult?: number }
   /** Accruing indictment stages that detonate in a scaled verdict burst on max
-   *  stages, host death, expiry, eviction, or revocation (Writ of Arraignment). */
+   *  stages, host death, expiry or revocation (Writ of Arraignment). */
   | { kind: 'ramp'; radius: number; maxStages: number; stageBonus: number; burstScale: number; hostMult?: number };
 
 export interface WritSpec {
@@ -42,9 +39,13 @@ export interface WritSpec {
   mode: WritMode;
 }
 
+export function writStageCap(spec?: WritSpec): number {
+  return spec && 'maxStages' in spec.mode ? spec.mode.maxStages : 0;
+}
+
 export const WRIT_CFG = {
-  /** Default global active Writ limit per caster before writMaxCount. */
-  maxActive: 3,
+  /** Default active Writ limit per Art and caster before writMaxCount. */
+  maxActive: 2,
   /** Default Writs bindable to one enemy before writPerTarget. */
   maxPerTarget: 1,
   /** Default waiting lifetime on the ground while unbound (seconds). */
@@ -69,4 +70,23 @@ export const WRIT_CFG = {
 export function writTollInterval(baseInterval: number, castSpeed: number, writTickRate: number): number {
   const rate = Math.max(0.2, castSpeed) * Math.max(0.2, writTickRate);
   return Math.max(WRIT_CFG.minInterval, baseInterval / rate);
+}
+
+/** Emit the same seal geometry for local rendering and remote combat snapshots. */
+export function appendWritMarks(marks: MagneticMark[], scrolls: World['unboundWrits']): void {
+  for (const scroll of scrolls) {
+    if (!scroll.spec || scroll.settled) continue;
+    const mode = scroll.spec.mode;
+    const host = scroll.host;
+    const size = mode.kind === 'frost'
+      ? mode.radius * (scroll.areaScale ?? 1) + (host?.radius ?? 0)
+      : host?.radius ?? 8;
+    marks.push({ kind: 'writSeal', seal: mode.kind, points: [host?.pos ?? scroll.pos],
+      color: scroll.color, tier: scroll.tier, size, stages: scroll.stages, cap: writStageCap(scroll.spec),
+      remaining: Math.max(0, Math.min(1, scroll.remain / scroll.maxBound)) });
+    if (scroll.tallies) for (const [bearer, count] of scroll.tallies) {
+      if (!count || bearer.dead || bearer.tier !== scroll.tier) continue;
+      marks.push({ kind: 'writTally', points: [bearer.pos], color: scroll.color, tier: scroll.tier, size: bearer.radius, stages: count });
+    }
+  }
 }

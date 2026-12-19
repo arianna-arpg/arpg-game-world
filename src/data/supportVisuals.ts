@@ -30,6 +30,13 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
+  feveredClause:['timing','target'], counterseal:['target','hit'], codicil:['field','sequence'], splitSeal:['field'],
+  bailiff:['field','target'], sameWrit:['target'], successor:['target','sequence'], passWire:['field'], verdict:['target','hit'],
+  peytral:['companion','wearer'], rowel:['timing'], castBallast:['wearer','cast'], shoeCaltrops:['field'], revivalBridle:['companion','recovery'],
+  hookedStar:['cast','flight'], vergePause:['flight'], coronaBeads:['field','hit'], fieldSustain:['field'], colliderPair:['sequence','flight'],
+  coilCadence:['sequence','flight'], carryImpulse:['target'], sparkGap:['field','hit'],
+  fieldMorph:['field'], fluxImprint:['target','hit'], railGate:['field','flight'],
+  cordEyelet:['field'], cordBarbs:['field','target'], trailingSkein:['field'], snakeRig:['companion','sequence'], chosenProxy:['cast','companion'],
   inverseStages:['timing'], chargeFloor:['resource'], martialChain:['sequence'], vacuumAperture:['field'],
   guardRim:['field'], lightningWard:['recovery'], chiPoint:['field'],
   polishedFace:['field'], parallelCut:['flight'], sightlineArray:['field'], collimation:['field'],
@@ -50,7 +57,7 @@ export const FIELD_ROLES = {
   targeting:['cast'], turret:['companion'], cascade:['field','sequence'], pulse:['field','sequence'],
   followUp:['sequence'], zoneFollow:['field'], exposure:['target'], zoneGrow:['field'], zoneSizeOver:['field'],
   cadence:['timing'], variance:['cast'], sequel:['sequence'], contagion:['target'], pendulum:['cast'],
-  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], ultimateGauge:['resource'], grantsTags:['cast'],
+  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion','flight'], ultimateGauge:['resource'], grantsTags:['cast'],
 } as const satisfies Record<Exclude<keyof SupportDef,Metadata>,readonly SupportRole[]>;
 
 /** The proc trigger is one fact. Its recipient and payload are separate facts. */
@@ -68,7 +75,7 @@ function register(role:SupportRole, stats:string) {
 }
 register('ammo','skillCharges skillChargeRate reloadSpeed finalRoundDamage');
 register('seals','unleashMax');
-register('timing','overchargeStages sparkWindow sparkBonus');
+register('timing','overchargeStages sparkWindow sparkBonus addedCastTime inverseStageSpeed inverseStageGrace');
 register('trigger','triggerChance triggerThreshold triggerPower');
 register('cooldown','addedCooldown cooldownRecovery');
 register('capacity','chargeCap');
@@ -108,11 +115,38 @@ register('capacity','leydenCap ultGaugeOverflow');
 register('field','catenaryDamage telluricForce fluxDischarge');
 register('recovery','bardingIntercept stirrupPoise spongeMitigation');
 register('hit','trampleForce');
-register('mod','armorPen chaosPen coldPen firePen lightningPen');
+register('mod','armorPen chaosPen coldPen firePen lightningPen artPotency sacrificeCap channelRampMaxTime colliderFusionMult lightningWardPenalty lightningWardRate catoptricReturnMult lingerFieldScale backstabArcBonus telegraphBrawler fowlersPinDamage');
+register('field','zoneScour');
+register('target','uprooterDot bondbreakerStrip quailScatter fowlersPin opportunistStrike');
+register('resource','costToEsShare');
+register('timing','ostinatoTempo repeatScatterDeg');
+register('buff','cutthroatStealth');
+register('wearer','pursuitHaste');
+register('flight','projLinkTether projLinkSpan projPierceBurst projRangeMult crosswindLaser crosswindSpan');
+register('cast','autoLungeIcd terminalPhaseShock');
+register('field','slowWeatherBurst');
+register('hit','viseHoldCrush livingMissileRing exterminatorSplash');
+register('target','crushingHoldBleed');
 register('target','dipolarOnHit');
+register('target','provocationShieldMore looseThreadDps envenomedBankDps offBalanceWeightSap stunTargetIcd hallowedFlameDps hallowedConsumeBurst tormentBackload hemorrhageOnBleed sunbakedPaneDamage aureateWritDamage staticRodDamage finalBloomChance finalBloomFlat pallidSwoonDps grimSentenceDmg hedonismMutualMore witchfireVsCursedMore chargedSpanRamp countermelodyMore hastenedUnwindSpeed');
+register('timing','envenomedCooldown domeDeflectIcd borrowedHasteShave keenStudyCd');
+register('field','emberFanDamage crystalCisternDmg thoughtburnDmg pulsingRampartFlat violentGenesisFlat shatterriteFlat resonantBellowDmg ironTranceHp');
+register('mod','hotStreakCritMulti');
+register('companion','summonImpactFlat minionFocusTaunted minionCohortEqualize minionRecoupPct companionReviveRegenPct longCommunionDrainScale wildResilienceSiphon');
+register('resource','recklessRavenousRate');
+register('sequence','heldNoteDmg resoundingCodaScale lingeringMomentScale');
+register('buff','exertingBellowMore feralMomentumHeal');
 register('field','ultOverture');
 register('sequence','ultCurtainCall ultEchoReplay');
-register('recovery','ultSanctuary');
+register('recovery','ultSanctuary auraSecondaryRecovery overhealCapPct healChainRetention');
+register('resource','overpressureSelfDmg');
+register('timing','quickDrawShave reserveCdrBonus');
+register('mod','quickDrawMore clamorSwapDr clamorSwapMore');
+register('flight','projRicochetCount');
+register('gain','bloodletterBleedPerFury bloodletterFuryOnBleedHit');
+register('target','ringingGaugeDmg');
+register('field','vaporizePuddleChance gutterglowHitChance gutterglowBurnDps remnantConduitDmg remnantHitDropBonus bulwarkPulseDmg bulwarkPulseArmorPct rageRemnantNovaDmg rageRemnantLifeScale waxyShellArmor waxyShellShrapnel');
+register('buff','mineralTuningConvert');
 export function visualRoleForStat(stat:string):SupportRole|undefined {
   if (Object.hasOwn(STAT_ROLES,stat)) return STAT_ROLES[stat];
   if (/^(added(Min_|Max_|[A-Z])|convert_|extraAs_|gainAs_|damageVs_|costDamage_)/.test(stat)) return 'mod';

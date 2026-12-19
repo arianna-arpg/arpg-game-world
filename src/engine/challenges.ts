@@ -6,6 +6,7 @@ import { buffWithSource } from './buffSource';
 import type { World } from './world';
 import { angleTo, dist, type Vec2 } from '../core/math';
 import { mod } from './stats';
+import { constructCapacity } from './supportBanks';
 import { skillDamageBands } from './damage';
 import { instanceMods, makeSkillInstance, skillContextTags, type ConstructDelivery, type SkillInstance, type SkillDef } from './skills';
 import { challengeOf, type ChallengeSpec } from './challengeSpec';
@@ -157,6 +158,9 @@ export class Challenges {
   private plant(landing: Landing): void {
     const { cast, d, at, power } = landing, state = cast.state;
     if (state.retired || state.owner.dead) return;
+    if (this.w.writInk.queue(state.owner,state.host,state.owner.tier,at,
+      ()=>this.w.minionsOfSkill(state.owner,state.host.def.id).length>=constructCapacity(state.owner,state.host,d.maxActive),
+      ()=>this.plant(landing))) return;
     const call = makeSkillInstance({ ...SKILLS.goad_device_call, delivery: { type: 'nova', radius: d.range, affects: 'enemies' } }, 1);
     const body = this.w.spawnConstruct(state.owner, state.host, d, at, call, at); if (!body) return;
     const bands = skillDamageBands(state.owner, cast.inst).total, average = (bands.lo + bands.hi) / 2 * power;

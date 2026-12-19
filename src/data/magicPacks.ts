@@ -327,7 +327,7 @@ export const MAGIC_PACKS: Record<string, MagicPackDef> = {
   },
   ricochet_volley: {
     id: 'ricochet_volley', name: 'Ricochet Volley', minLevel: 63, weight: 3, color: '#a8f0ff',
-    hint: 'One member winds up a prismatic fan that banks once off stone walls and the screen frame.',
+    hint: 'One member winds up a prismatic fan that banks once off stone walls and the edge of vision.',
     activeLabel: 'Prismatic rebound', inactiveLabel: 'Prismatic rebound', rules: [],
     volley: { skill: 'magic_pack_ricochet_bolt', cooldown: 6.5, initialDelay: 2.8, warning: 1.25, count: 3, spread: 0.28, range: 440 },
   },

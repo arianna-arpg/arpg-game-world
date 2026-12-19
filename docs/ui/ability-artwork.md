@@ -36,8 +36,17 @@ insignia shipped with the game), packaged by Vite for offline/relative-base use.
 
 1. Selected painting for the exact kind and ID.
 2. Existing authored in-game vector drawing.
-3. Existing semantic drawing (delivery, tags or effect), then the generic
-   arcane emblem. Supports retain their linked support emblem.
+3. A semantic drawing from the delivery, tags or effect. An unidentified
+   Inscription can still use its linked support emblem.
+4. The permanent Hollow Wake insignia in `render/skillIconArt.ts`. Its ring,
+   core and three lights use built-in paths and a neutral tint when needed.
+
+Every registered Art and Inscription has a drawing recipe, including cohort
+commands, skeletal variants and the six startup commanders. Use a different
+silhouette, movement or secondary symbol to distinguish similar abilities
+even without color. For a group of repeated objects, place the secondary
+symbol once in the space left by that gesture. The renderer fits rotated
+stamps into the 24-unit tile before applying Bloom or Split Identity.
 
 The drawing is present immediately while an image loads and stays present
 if the image is absent, cannot decode or fails to load. Missing build-time
@@ -89,11 +98,10 @@ distinct from the single drum on Chambered Casting even in monochrome.
 
 ## Verification
 
-The December 6 review includes revised Glassworks, Cultivar and Leyden faces,
-Unique equipment portraits for the website, and Sovereign Mint artwork from
-local development. Its independent selection catalogue preserves the previous
-paintings for comparison. Reproduce that selection with
-`node scripts/import-site-icons.mjs "<asset-library-root>" concepts/skill-icons/december-visual-review-20261206/catalog.json`.
+The December 12 review updates Living Writs, Bone Armature, Telluric,
+Caparison and Syzygy, retaining the December 6 selections for other families.
+Reproduce the current selection with
+`node scripts/import-site-icons.mjs "<asset-library-root>" concepts/skill-icons/december-visual-review-20261212/catalog.json`.
 The catalogue and its full-size originals live beside `batch.json` in the
 asset library. `scripts/fixtures/prepared-ability-artwork.json` records the
 exact ability IDs prepared ahead of registration.
@@ -101,12 +109,15 @@ exact ability IDs prepared ahead of registration.
 Run `node --import tsx scripts/audit-ability-icons.ts --strict` after importing
 paintings. It compares both live registries, including commander Arts registered
 at startup, to the selected website and game WebPs. It checks each stable ID,
-display name, file and content hash. A missing or shared painting fails the check.
+display name, file and content hash. The audit also checks that each active
+definition resolves to its own drawing even when its painting is present.
+Strict verification rejects missing drawings and duplicate geometry within
+each kind. The site tests check the tile bounds and the permanent insignia.
 Use `--json` to list the affected IDs and their fallback drawing recipes.
 
 For an art sweep, add `--library "<asset library root>"` to compare local
-selections. The December sweep included 57 Arts and 28 Inscriptions ahead of
-their gameplay release. Their verified IDs are in `scripts/fixtures/ability-artwork-2026-12-02.json`.
+selections. The December sweeps include paintings prepared ahead of
+their gameplay release. Their verified IDs are in `scripts/fixtures/prepared-ability-artwork.json`.
 The audit checks their files and reports them as `pendingRegistration` until
 the live registry supplies the ID. An unexpected extra selection or a missing
 prepared painting fails strict verification. The game and site resolve each

@@ -21,10 +21,18 @@ export function drawDesertFx(ctx: CanvasRenderingContext2D, spec: DesertFx,
   if (spec.kind === 'sandDrift') {
     for (const p of ambientField(view, time, AMBIENT_FIELDS.sand, spec.field)) {
       const lane = hash01(p.seed, 3), len = p.radius * (0.4 + lane * 0.6);
-      const y = p.y + Math.sin(time * 0.7 + p.seed) * 4;
+      const wind = view.wind;
+      const y = wind?.strength ? p.y : p.y + Math.sin(time * 0.7 + p.seed) * 4;
       ctx.globalAlpha = (0.05 + 0.07 * lane) * k * p.fade;
       ctx.lineWidth = 1 + lane * 0.8;
-      ctx.beginPath(); ctx.moveTo(p.x, y); ctx.lineTo(p.x - len, y + len / 3); ctx.stroke();
+      ctx.beginPath();
+      if (wind?.strength) {
+        ctx.moveTo(p.x - len * wind.vx / wind.strength, y - len * wind.vy / wind.strength);
+        ctx.lineTo(p.x, y);
+      } else {
+        ctx.moveTo(p.x, y); ctx.lineTo(p.x - len, y + len / 3);
+      }
+      ctx.stroke();
     }
     if (spec.dustDevils !== false) for (const p of ambientField(view, time, AMBIENT_FIELDS.devil, spec.dustDevils)) {
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.radius / 44, p.radius / 44);
@@ -79,7 +87,6 @@ function tumbleweed(ctx: CanvasRenderingContext2D, p: AmbientParticle, time: num
 
 function heatPatch(ctx: CanvasRenderingContext2D, p: AmbientParticle, time: number, k: number, color: string): void {
   ctx.save(); ctx.translate(p.x, p.y);
-  ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.clip();
   ctx.strokeStyle = withAlpha(color, 0.14 * k); ctx.lineWidth = 1.5;
   for (let i = 0; i < 6; i++) {
     const phase = ((time * 0.14 + hash01(p.seed, i, 31)) % 1 + 1) % 1;

@@ -84,9 +84,9 @@ export const PASS13_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Nimble Recovery', '8% increased evasion; 4% increased movement speed.', m('evasion', 'increased', 0.08), m('moveSpeed', 'increased', 0.04)),
       n('a', 'small', 'Feint & Fade', '10% increased evasion; +8% critical strike multiplier.', m('evasion', 'increased', 0.10), m('critMulti', 'flat', 0.08)),
       n('b', 'small', 'Slippery Footing', '6% increased evasion; 8% increased movement speed after taking a hit.', m('evasion', 'increased', 0.06), m('moveSpeed', 'increased', 0.08, undefined, 'recentlyHurt')),
-      n('', 'keystone', 'Wraith\'s Reflex', 'Taking hit damage triggers 3s of Slipstream (+60% more evasion and evading the next attack within 1.5s, 4s ICD); 20% less armor and maximum energy shield.', m('evadeSurgeOnHurt', 'flat', 0.60), m('armor', 'more', -0.20), m('energyShield', 'more', -0.20)),
+      n('', 'keystone', 'Wraith\'s Reflex', 'Taking hit damage triggers 3s of Slipstream (+60% more evasion and evading the next attack within 1.5s, 4s cooldown); 20% less armor and maximum energy shield.', m('evadeSurgeOnHurt', 'flat', 0.60), m('armor', 'more', -0.20), m('energyShield', 'more', -0.20)),
       n('tailA', 'notable', 'Merciless Execution', '+38% critical strike multiplier; non-critical hits deal 14% less damage.', m('critMulti', 'flat', 0.38), m('nonCritLess', 'flat', 0.14)),
-      procNode('tailB', 'notable', 'ghost_riposte', 'Ghost-Step Riposte', 'Evading an attack grants +25% critical strike chance for 2.5 seconds (2s ICD); +15% additional Slipstream evasion surge.', '#b8bd83', {
+      procNode('tailB', 'notable', 'ghost_riposte', 'Ghost-Step Riposte', 'Evading an attack grants +25% critical strike chance for 2.5 seconds (2s cooldown); +15% additional Slipstream evasion surge.', '#b8bd83', {
         trigger: 'evade', icd: 2,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_ghost_riposte', duration: 2.5, mods: [m('critChance', 'flat', 0.25)] } },
       }, m('evadeSurgeOnHurt', 'flat', 0.15)),
@@ -117,7 +117,7 @@ export const PASS13_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Compound Malady', '+6% ailment chance; 8% increased ailment magnitude.', m('statusChance', 'flat', 0.06), m('statusMagnitude', 'increased', 0.08)),
       n('a', 'small', 'Festering Grain', '10% increased art effect duration; +5% ailment chance.', m('effectDuration', 'increased', 0.10), m('statusChance', 'flat', 0.05)),
       n('b', 'small', 'Layered Scourge', '10% increased ailment magnitude; +8 maximum insight.', m('statusMagnitude', 'increased', 0.10), m('insight', 'flat', 8)),
-      n('', 'keystone', 'Twin-Blight Doctrine', 'Applying an ailment inflicts a second distinct ailment simultaneously (0.3s per-target ICD) and raises stackable ailment caps by +2; 22% less direct hit damage.', m('dualAilmentApply', 'flat', 1)),
+      n('', 'keystone', 'Twin-Blight Doctrine', 'Applying an ailment inflicts a second distinct ailment simultaneously (0.3s cooldown per target) and raises stackable ailment caps by +2; 22% less direct hit damage.', m('dualAilmentApply', 'flat', 1)),
       n('tailA', 'notable', 'Creeping Saturation', '14% increased ailment magnitude; 12% increased art effect duration; +10% chance to inflict poison and burn.', m('statusMagnitude', 'increased', 0.14), m('effectDuration', 'increased', 0.12), m('apply_poison', 'flat', 0.10), m('apply_burn', 'flat', 0.10)),
       n('tailB', 'notable', 'Terminal Virulence', 'Enemies carrying 3 or more distinct active ailments take 18% more damage over time; +8% ailment chance.', m('ailmentMultiDot', 'flat', 0.18), m('statusChance', 'flat', 0.08)),
     ],
@@ -150,7 +150,7 @@ export const PASS13_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Gilded Chalice', '8% increased flask restoration; 8% increased song effect duration.', m('restorePower', 'increased', 0.08, ['flask']), m('effectDuration', 'increased', 0.08, ['song'])),
       n('', 'keystone', 'Covenant of Dawn', '50% of excess healing past full life converts into Ward, and hits add 12% of current Ward as flat fire damage (level-capped); 15% less maximum life.', m('overhealToWard', 'flat', 0.50), m('life', 'more', -0.15)),
       n('tailA', 'notable', 'Radiant Overflow', '+20% additional overheal-to-Ward conversion; 12% slower Ward decay.', m('overhealToWard', 'flat', 0.20), m('wardDecay', 'more', -0.12)),
-      procNode('tailB', 'notable', 'dawnbreaker_hymn', 'Dawnbreaker Hymn', 'Casting a song grants 16% increased fire and lightning damage for 5 seconds (4s ICD); 10% increased ward gained.', '#dca07a', {
+      procNode('tailB', 'notable', 'dawnbreaker_hymn', 'Dawnbreaker Hymn', 'Casting a song grants 16% increased fire and lightning damage for 5 seconds (4s cooldown); 10% increased ward gained.', '#dca07a', {
         trigger: 'cast', tags: ['song'], icd: 4,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_dawnbreaker_hymn', duration: 5, mods: [m('damage', 'increased', 0.16, ['fire']), m('damage', 'increased', 0.16, ['lightning'])] } },
       }, m('wardGain', 'increased', 0.10)),

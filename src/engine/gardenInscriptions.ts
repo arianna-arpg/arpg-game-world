@@ -1,10 +1,11 @@
+import type { StringSpan } from './puppetStrings';
 import { Rng } from '../core/rng';
 import { angleTo, dist, type Vec2 } from '../core/math';
 
 export const GARDEN = { pollenRadius: 56, seedfallRadius: 78, huntRadius: 84, eruptionRadius: 18,
   maxSegments: 8, runnerWidth: 3, contactInterval: 0.9 } as const;
 
-export interface Runner { from: Vec2; to: Vec2; born: number; }
+export interface Runner extends StringSpan { from: Vec2; to: Vec2; born: number; }
 export interface GardenPaint { runners: Runner[]; tip?: Vec2; }
 export interface ObjectGarden extends GardenPaint {
   rng: Rng;

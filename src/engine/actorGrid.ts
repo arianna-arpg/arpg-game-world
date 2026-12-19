@@ -34,7 +34,6 @@ const byGridSeq = (a: Actor, b: Actor): number => a.gridSeq - b.gridSeq;
 export class ActorGrid {
   private buckets = new Map<number, Actor[]>();
   private activeBuckets: Actor[][] = [];
-  private freeBuckets: Actor[][] = [];
   private maxR = 0;
 
   /** Index the live members of `actors` by center cell, stamping each with
@@ -42,12 +41,10 @@ export class ActorGrid {
   build(actors: readonly Actor[]): void {
     const cell = ACTOR_GRID_CFG.cell;
     for (let i = 0; i < this.activeBuckets.length; i++) {
-      const b = this.activeBuckets[i];
-      b.length = 0;
-      this.freeBuckets.push(b);
+      this.activeBuckets[i].length = 0;
     }
     this.activeBuckets.length = 0;
-    this.buckets.clear();
+    if (this.buckets.size > 4096) this.buckets.clear();
     let maxR = 0;
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
@@ -57,10 +54,10 @@ export class ActorGrid {
       const k = keyOf(Math.floor(a.pos.x / cell), Math.floor(a.pos.y / cell));
       let b = this.buckets.get(k);
       if (b !== undefined) {
+        if (b.length === 0) this.activeBuckets.push(b);
         b.push(a);
       } else {
-        b = this.freeBuckets.pop() ?? [];
-        b.push(a);
+        b = [a];
         this.buckets.set(k, b);
         this.activeBuckets.push(b);
       }
@@ -81,12 +78,51 @@ export class ActorGrid {
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         const b = this.buckets.get(keyOf(cx, cy));
-        if (b !== undefined) {
+        if (b !== undefined && b.length > 0) {
           for (let i = 0; i < b.length; i++) out.push(b[i]);
         }
       }
     }
     // Order-stable: consumers iterate exactly as the full array scan did.
+    const len = out.length;
+    if (len <= 1) return out;
+    if (len <= 24) {
+      for (let i = 1; i < len; i++) {
+        const cur = out[i];
+        const seq = cur.gridSeq;
+        let j = i - 1;
+        while (j >= 0 && out[j].gridSeq > seq) {
+          out[j + 1] = out[j];
+          j--;
+        }
+        out[j + 1] = cur;
+      }
+      return out;
+    }
+    out.sort(byGridSeq);
+    return out;
+  }
+
+  /** Symmetric pair-sweep variant of `near`: collects only live actors with
+   *  `gridSeq > minSeq` in ascending `gridSeq` order, cutting candidate copy
+   *  and insertion-sort work in half during `World.separateActors`. */
+  nearAfter(x: number, y: number, r: number, minSeq: number, out: Actor[]): Actor[] {
+    out.length = 0;
+    const cell = ACTOR_GRID_CFG.cell;
+    const reach = r + this.maxR + ACTOR_GRID_CFG.slop;
+    const x0 = Math.floor((x - reach) / cell), x1 = Math.floor((x + reach) / cell);
+    const y0 = Math.floor((y - reach) / cell), y1 = Math.floor((y + reach) / cell);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const b = this.buckets.get(keyOf(cx, cy));
+        if (b !== undefined && b.length > 0) {
+          for (let i = 0; i < b.length; i++) {
+            const cand = b[i];
+            if (cand.gridSeq > minSeq) out.push(cand);
+          }
+        }
+      }
+    }
     const len = out.length;
     if (len <= 1) return out;
     if (len <= 24) {

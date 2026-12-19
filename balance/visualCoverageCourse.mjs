@@ -1,7 +1,7 @@
 import { mechanicStudy } from './mechanicSilhouetteStudy.mjs';
 // Loaded only by the Electron QA entry. Never infer a native cast from a
 // registry swatch. Paint the objects its release and subsequent ticks leave.
-import { arena, prepareSkill } from './skillVisualFixture';
+import { arena, prepareSkill, triggerCountershot } from './skillVisualFixture';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { SKILLS } from '../src/data/skills';
 import { PROCS } from '../src/data/procs';
@@ -134,6 +134,10 @@ function witnessScene(w,base) {
     return ['impact '+flashKind(f),at];
   });
   watch('drawActor', a=>!base.actors.has(a)?['summoned body',a.pos]:a.shellGuard && !base.shells.has(a) && ['directional shell',a.pos]);
+  watch('drawMagneticMark', mark=>{
+    const point=mark.points[0];
+    return point && ['mark '+mark.kind,point];
+  });
   watch('drawZones', ()=>w.zones.length&&w.zones.every(z=>!base.objects.has(z))&&['field',w.zones[0].pos]);
   watch('drawAuras', ()=>{
     const bearer=w.actors.find(a=>[...a.activeAuras.values()].some(aura=>aura.radius>0));
@@ -172,7 +176,13 @@ function observe(w, base) {
     }
     for (const shot of w.projectiles) if (!base.objects.has(shot)) {
       const id = shot.skillVisualId ?? shot.inst?.def.id ?? shot.orbPaint;
-      measure('flight ' + id, shot.pos, 90, () => r.drawProjectiles(only({ projectiles:[shot], tethers:[] })));
+      // Resting celestial bodies deliberately leave the flight layer.
+      // Require the exact same projectile's live pole mark and visible ink.
+      if (!shot.cosmeticProjectile && (shot.celestialTrap || shot.bodyRest!==undefined || shot.heldByDusk)) {
+        const pole=shot.bodyPole==='solar'?'solarBody':'lunarBody';
+        const body=w.magnetism.marks().find(m=>m.kind===pole && m.points[0]===shot.pos);
+        measure('resting body '+id, shot.pos, 90, ()=>{if(body) r.drawMagneticMark(body,w);});
+      } else measure('flight ' + id, shot.pos, 90, () => r.drawProjectiles(only({ projectiles:[shot], tethers:[] })));
     }
     for (const z of w.zones) if (!base.objects.has(z)) {
       measure('field ' + (z.skillVisualId ?? z.inst.def.id), z.pos, z.radius*2.5, () => r.drawZones(only({ zones:[z], actors:[] })));
@@ -263,6 +273,10 @@ function combat(group, id, nodes=[], treeTrial=false) {
       if (!w.executeSkill(p,inst,{x:target.pos.x+i*18,y:target.pos.y})) throw Error('Release refused');
       o.sample();
     }
+    if (def.caparison?.counterUpkeep) {
+      triggerCountershot(w, enemy);
+      if (!w.projectiles.some(s => s.inst === inst)) throw Error('The readied bow failed to counter');
+    }
   }
   o.sample(); o.sampleHud();
   const geometry = [w.projectiles.length, w.tethers.length, ...w.zones.map(z=>z.radius), ...w.projectiles.slice(0,4).map(s=>s.radius),
@@ -273,6 +287,9 @@ function combat(group, id, nodes=[], treeTrial=false) {
     for (const f of w.flashes) f.life-=.1;
     w.flashes=w.flashes.filter(f=>f.life>0);
     w.updatePendingBursts(); w.updateDetonations(.1); w.updateRepeats(.1); w.updateProjectiles(.1);
+    w.cavalry.update(.1);
+    // A called steed begins beyond the camera edge and physically rides in.
+    if (w.actors.some(a=>a.caparisonSteed?.phase==='approaching')) w.updateCaparisons(.1);
     w.updateLeaps(.1); w.updateZones(.1); w.updateAuras(.1); w.updateConstructs(.1);
     if (w.emergences.length) w.updateEmergences(.1);
     if (passiveDelivery) w.updateReplenishment(.1);

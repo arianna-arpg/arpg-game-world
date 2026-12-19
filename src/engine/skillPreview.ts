@@ -1,4 +1,5 @@
 import { summonArtIds } from './summonArtsSpec';
+import { CHARGE_DEFS, chargeSingularLabel } from './charges';
 // ---------------------------------------------------------------------------
 // THE PREVIEW FABRIC — what a skill does FOR THIS BUILD, right now.
 //
@@ -36,7 +37,7 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, hostSockets, instanceAmalgam, instanceArmature, instanceCaparison, instanceCastMode, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceCultivar, instanceCurseField, instanceDischarge, instanceEffects, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instanceLeyden, instanceOptic, instanceOvercharge, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceStrikeTimings, instanceSyzygy, instanceTelluric, instanceTemporalAnchor, instanceTreeOver, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, instanceWrit, poolReadOf, poolVentRead, SUPPORT_MECHANISMS, UNLEASH_CFG, type ConduitPool, type Delivery } from './skills';
+import { CAST_TIMING, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, hostSockets, instanceAmalgam, instanceArmature, instanceBaseUseTime, instanceCaparison, instanceCastMode, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceCultivar, instanceCurseField, instanceDischarge, instanceEffects, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instanceLeyden, instanceOptic, instanceOvercharge, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceSideFeasts, instanceStrikeTimings, instanceSyzygy, instanceTelluric, instanceTemporalAnchor, instanceTreeOver, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, instanceWrit, poolReadOf, poolVentRead, SUPPORT_MECHANISMS, UNLEASH_CFG, type ConduitPool, type Delivery } from './skills';
 import { FOG_BANKS } from './fog';
 import { shoveAuthority } from './mass';
 import { FOURTH_WALL_CFG } from './fourthwall';
@@ -44,8 +45,9 @@ import { possessPowerFactor } from './possess';
 import { WRIT_CFG, writTollInterval } from './writs';
 import { OPTIC_CFG } from './optics';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan } from './armatures';
-import { TELLURIC_CFG, telluricFieldSpan, terrellaCapacity } from './telluric';
-import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
+import { TELLURIC_CFG, telluricFieldSpan } from './telluric';
+import { CAPARISON_CFG, SADDLE_INK, resolveBardingShare } from './caparisons';
+import { starBucket, starCapacity } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
 import { LEYDEN_CFG, kataRoute, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
@@ -300,19 +302,29 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const parts: string[] = [];
     if (cost.mana > 0) parts.push(`${cost.mana} mana`);
     if (cost.life > 0) parts.push(`${cost.life} life`);
-    push('cost', ['rule/skillCost'], 'Cost', parts.join(' + '));
+    const costNote = cost.esShare && cost.mana > 0
+      ? `up to ${pct(cost.esShare)} mana paid from Ward / Energy Shield first`
+      : undefined;
+    push('cost', ['rule/skillCost', ...(cost.esShare ? ['stat/costToEsShare'] : [])] as [string, ...string[]], 'Cost', parts.join(' + '), 'headline', costNote);
   }
-  const cc = instanceChargeCost(inst);
-  if (cc) {
+  const allChargeCosts = [
+    ...(instanceChargeCost(inst) ? [instanceChargeCost(inst)!] : []),
+    ...instanceSideFeasts(inst),
+  ];
+  allChargeCosts.forEach((cc, cci) => {
+    const cName = chargeSingularLabel(cc.charge);
     const ccAmt = cc.amount === 'all'
-      ? `All ${cc.charge} charges${cc.optional ? ' (optional)' : ''}`
-      : `${cc.amount} ${cc.charge} charge${cc.amount === 1 ? '' : 's'}${cc.optional ? ' (optional)' : ''}`;
+      ? `All ${cName} charges${cc.optional ? ' (optional)' : ''}`
+      : `${cc.amount} ${cName} charge${cc.amount === 1 ? '' : 's'}${cc.optional ? ' (optional)' : ''}`;
     const ccNotes: string[] = [];
     if (cc.damagePerCharge) ccNotes.push(`+${pct(cc.damagePerCharge)} more damage per charge`);
     if (cc.projectilesPerCharge) ccNotes.push(`+${cc.projectilesPerCharge} projectile${cc.projectilesPerCharge === 1 ? '' : 's'} per charge`);
     if (cc.repeatsPerCharge) ccNotes.push(`+${cc.repeatsPerCharge} repeat${cc.repeatsPerCharge === 1 ? '' : 's'} per charge`);
-    push('chargeCost', ['stat/chargeCap', 'stat/damage'], 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
-  }
+    const ccTopics: [string, ...string[]] = CHARGE_DEFS[cc.charge]
+      ? ['charge/' + cc.charge, 'stat/chargeCap_' + cc.charge, 'stat/chargeCap', 'stat/damage']
+      : ['stat/chargeCap', 'stat/damage'];
+    push(cci === 0 ? 'chargeCost' : `chargeCost_${cci}`, ccTopics, 'Charge expenditure', ccAmt, 'headline', ccNotes.join(' · ') || undefined);
+  });
   const gSpec = caster.gaugeSpecOf(inst);
   const gEff = caster.gaugeEff(inst);
   if (gSpec && gEff) {
@@ -388,27 +400,30 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       .map(delay => delay === 0 ? 'Immediately on cast' : `${secs(delay)} after cast starts`).join(' · '),
     'detail', 'The throw completes after windup.');
   if (trigger?.on === 'meleeHit') push('trigger', ['rule/meleeRelease'], 'Release', 'Next landed melee attack', 'headline', 'Toggle on to arm; pays this art’s cost each release.');
-  const triggered = !!trigger && def.useTime <= instanceTriggerLimit(inst);
+  const baseUse = instanceBaseUseTime(inst);
+  const triggered = !!trigger && baseUse <= instanceTriggerLimit(inst);
   const gc = !triggered ? gatheredCast(inst) : undefined;
   const oc = !triggered && !gc && !guardCast ? instanceOvercharge(inst) : undefined;
   const castTime = caster.skillUseTime(inst);
   const stamped = skillCooldownSeconds(caster, inst);
   const cd = stamped > 0 ? stamped / caster.cooldownTickRate(def.id) : 0;
   if (gc) {
-    const fillSec = Math.max(0.5, def.useTime * (gc.premium ?? 1.5))
+    const fillSec = Math.max(0.5, baseUse * (gc.premium ?? 1.5))
       / (caster.speedFactor(inst) * Math.max(0.1, get('brimFill')));
     const bPow = get('brimPower');
     push('gatherTime', [speedTopic, 'stat/brimFill'], 'Full gather time', secs(fillSec), 'headline',
       `${pct((gc.minScale ?? 0.25) * bPow)}–${pct((gc.maxScale ?? 1) * bPow)} release power`);
-  } else if (def.useTime > 0 && !replenishing && !triggered && !cfAura) {
+  } else if (baseUse > 0 && !replenishing && !triggered && !cfAura) {
     const speed = caster.speedFactor(inst);
-    const baseUseTime = d.type === 'summon' ? d.arts?.summonTime ?? def.useTime : def.useTime;
+    const baseUseTime = d.type === 'summon' && d.arts?.summonTime !== undefined
+      ? Math.max(0, d.arts.summonTime + get('addedCastTime'))
+      : baseUse;
     push('castTime', [speedTopic], tags.has('attack') ? 'Attack time' : 'Cast time',
       secs(castTime), 'headline',
       Math.abs(speed - 1) > 0.005 ? `base ${secs(baseUseTime)}` : undefined);
   }
   if (oc) {
-    const stageSec = Math.max(0.2, Math.max(oc.time, def.useTime) / (caster.speedFactor(inst) * get('stageProgressRate')));
+    const stageSec = Math.max(0.2, Math.max(oc.time, baseUse) / (caster.speedFactor(inst) * get('stageProgressRate')));
     const maxSt = overchargeStageCap(caster, oc, tags, extra);
     push('overchargeStages', ['stat/overchargeStages', speedTopic], 'Overcharge stages',
       `Up to ${maxSt} (${secs(stageSec)} each)`, 'headline',
@@ -631,8 +646,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       'Beam geometry', `${Math.round(d.range * get('aoeRadius'))} reach · ${Math.round(d.arcDeg)}° arc`, 'headline', turnNote);
   }
   if (d.type === 'dash') {
+    const phases = d.phase || get('terminalPhaseShock') > 0 || get('phasing') > 0;
     push('dashDistance', ['stat/moveSpeed', 'stat/aoeRadius'], 'Dash distance', String(Math.round(d.distance)), 'headline',
-      d.phase ? `phases through foes · width ${Math.round(d.width * get('aoeRadius'))}` : `width ${Math.round(d.width * get('aoeRadius'))}`);
+      phases ? `phases through foes · width ${Math.round(d.width * get('aoeRadius'))}` : `width ${Math.round(d.width * get('aoeRadius'))}`);
     if (d.decoyDuration) {
       push('dashDecoy', ['stat/effectDuration'], 'Taunting decoy', secs(d.decoyDuration * durScale), 'headline');
     }
@@ -659,7 +675,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         Math.abs(durScale - 1) > 0.005 ? `base ${secs(d.duration)}` : undefined);
     }
     if (d.shellGuard) {
-      const sMax = Math.round(d.shellGuard.max * get('guardStrength'));
+      const sMax = Math.round(d.shellGuard.max * get('guardStrength') * get('artPotency'));
       push('auraShellGuard', ['rule/shellGuard', 'stat/guardStrength'], 'Carapace shell',
         `${sMax} (${d.shellGuard.arcDeg ?? 180}° ${d.shellGuard.side ?? 'rear'})`, 'headline',
         `recharges after ${secs(d.shellGuard.regenDelay ?? 3)}`);
@@ -685,10 +701,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         push('channelMaxHold', ['stat/effectDuration', speedTopic], 'Max channel hold', secs(chSpec.maxHold * durScale), 'headline',
           chSpec.move === 'immobile' ? 'stationary' : chSpec.move === 'slowed' ? `${pct(chSpec.moveFactor ?? 0.5)} move speed` : 'full move speed');
       }
-      if (chSpec.ramp && chSpec.ramp.max > 0) {
-        const maxRampBonus = chSpec.ramp.max + (get('channelRamp') > 0 ? 1.5 : 0);
-        push('channelRamp', [speedTopic, 'stat/damage'], 'Channel ramp', `Up to +${pct(maxRampBonus)} more`, 'headline',
-          chSpec.ramp.curve && chSpec.ramp.curve !== 'linear' ? `${chSpec.ramp.curve} growth` : `+${pct(chSpec.ramp.per)}/s held`);
+      const rampStatBonus = get('channelRamp') > 0 ? get('channelRamp') * get('channelRampMaxTime') : 0;
+      if ((chSpec.ramp && chSpec.ramp.max > 0) || rampStatBonus > 0) {
+        const maxRampBonus = (chSpec.ramp?.max ?? 0) + rampStatBonus;
+        const perSec = (chSpec.ramp?.per ?? 0) + (get('channelRamp') > 0 ? get('channelRamp') : 0);
+        push('channelRamp', [speedTopic, 'stat/damage', ...(rampStatBonus > 0 ? ['stat/channelRamp', 'stat/channelRampMaxTime'] : [])] as [string, ...string[]], 'Channel ramp', `Up to +${pct(maxRampBonus)} more`, 'headline',
+          chSpec.ramp?.curve && chSpec.ramp.curve !== 'linear' ? `${chSpec.ramp.curve} growth` : `+${pct(perSec)}/s held`);
       }
       if (chSpec.release?.dmgRamp) {
         push('channelRelease', ['stat/damage', ...(chSpec.release.aoeRamp ? ['stat/aoeRadius'] : [])] as [string, ...string[]],
@@ -826,9 +844,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
   const disSpec = instanceDischarge(inst);
   if (disSpec) {
-    push('discharge', ['rule/staticDischarge', 'stat/chargeCap', 'stat/aoeRadius'], 'Static discharge',
+    const disTopics: [string, ...string[]] = CHARGE_DEFS[disSpec.charge]
+      ? ['rule/staticDischarge', 'charge/' + disSpec.charge, 'stat/chargeCap_' + disSpec.charge, 'stat/chargeCap', 'stat/aoeRadius']
+      : ['rule/staticDischarge', 'stat/chargeCap', 'stat/aoeRadius'];
+    push('discharge', disTopics, 'Static discharge',
       `${pct(disSpec.damageScale ?? 0.6)} every ${secs(disSpec.interval)}`, 'headline',
-      `spends 1 ${disSpec.charge} · range ${Math.round(disSpec.range * get('aoeRadius'))}${disSpec.intervalPerCharge ? ` (−${secs(disSpec.intervalPerCharge)}/charge)` : ''}`);
+      `spends 1 ${chargeSingularLabel(disSpec.charge)} · range ${Math.round(disSpec.range * get('aoeRadius'))}${disSpec.intervalPerCharge ? ` (−${secs(disSpec.intervalPerCharge)}/charge)` : ''}`);
   }
 
   // ---- statuses this cast can inflict --------------------------------------
@@ -900,15 +921,23 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   const writ = instanceWrit(inst);
   if (writ) {
     const baseMax = writ.maxActive ?? WRIT_CFG.maxActive;
-    const maxActive = Math.max(1, baseMax + Math.round(get('writMaxCount')));
-    push('writCap', ['rule/livingWrit', 'stat/writMaxCount'], 'Active writs', String(maxActive), 'headline',
+    const maxActive = Math.max(1, baseMax + Math.round(get('writMaxCount')+get('constructMaxCount')));
+    push('writCap', ['rule/livingWrit', 'stat/writMaxCount'], 'Scrolls per Art', String(maxActive), 'headline',
       maxActive !== baseMax ? `base ${baseMax}` : undefined);
     const perHost = Math.max(1, (writ.maxPerTarget ?? WRIT_CFG.maxPerTarget) + Math.round(get('writPerTarget')));
     if (perHost > 1) {
       push('writPerHost', ['stat/writPerTarget', 'rule/livingWrit'], 'Writs per host', String(perHost), 'headline');
     }
     const tollSec = writTollInterval(writ.interval, caster.speedFactor(inst), get('writTickRate'));
-    push('writInterval', [speedTopic, 'stat/writTickRate'], 'Toll interval', secs(tollSec), 'headline',
+    const mode = writ.mode;
+    if (mode.kind === 'wax') {
+      push('writFuse', ['stat/effectDuration'], 'Seal melts in', secs(writ.boundDuration * durScale), 'headline',
+        'Meteor lands ' + secs(mode.delay) + ' later');
+    } else if ('maxStages' in mode && mode.kind !== 'ramp') {
+      const label = mode.kind === 'rod' ? 'Stored sparks' : mode.kind === 'frost' ? 'Inward shards' : 'Stamps per bearer';
+      push('writStages', ['rule/livingWrit'], label, String(mode.maxStages), 'headline');
+    }
+    if (mode.kind !== 'wax') push('writInterval', [speedTopic, 'stat/writTickRate'], 'maxStages' in mode ? 'Stage interval' : 'Toll interval', secs(tollSec), 'headline',
       Math.abs(tollSec - writ.interval) > 0.005 ? `base ${secs(writ.interval)}` : undefined);
     if (writ.mode.kind === 'ramp') {
       push('writVerdict', ['rule/livingWrit'], 'Indictment verdict', `At ${writ.mode.maxStages} stages`, 'headline',
@@ -985,7 +1014,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       cap !== baseMax ? `base ${baseMax}` : undefined);
     const gainMult = Math.max(0.2, get('armatureGain'));
     const effRelay = armature.relayGain * gainMult;
-    push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
+    if (armature.puppet) push('armatureRelay', ['rule/boneArmature'], 'Cast origin', armature.kind === 'manikin' ? 'Next spell' : 'Attacks', 'headline', 'from the puppet');
+    else push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
       Math.abs(gainMult - 1) > 0.005 ? `base ${pct(armature.relayGain)}` : 'projects direct casts');
     const arrScale = (armature.arrivalScale ?? 1) * gainMult;
     const arrRad = Math.round((armature.arrivalRadius ?? ARMATURE_CFG.arrivalRadius) * get('aoeRadius'));
@@ -996,17 +1026,21 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const catScale = (armature.catenaryScale ?? ARMATURE_CFG.catenaryScale) * catMult * gainMult;
     const catInt = Math.max(0.16, (armature.catenaryInterval ?? ARMATURE_CFG.catenaryInterval) / Math.max(0.4, get('constructCastRate')));
     const catWid = Math.round((armature.catenaryWidth ?? ARMATURE_CFG.catenaryWidth) * Math.max(0.5, get('aoeRadius')) * Math.max(0.5, get('tetherWidth')));
-    push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
+    if (!armature.puppet) push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
       `width ${catWid}`);
     const rangeMult = Math.max(0.25, get('armatureRange'));
     const leash = Math.round(armatureLeashSpan(armature, rangeMult));
     const placeReach = d.type === 'construct' && d.placeRange ? Math.round(d.placeRange * rangeMult) : undefined;
-    push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
+    if (armature.puppet) push('armatureSpan', ['stat/armatureRange'], 'Placement range', String(placeReach), 'detail');
+    else push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
       placeReach !== undefined ? `places up to ${placeReach}` : undefined);
-    if (armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
+    if (!armature.puppet && armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
       const pInt = Math.max(0.25, armature.pulseInterval / Math.max(0.4, get('constructCastRate')));
       push('armaturePulse', ['stat/armatureGain', 'stat/constructCastRate'], 'Stage pulse', `${pct((armature.pulseScale ?? 0.4) * gainMult)} / ${secs(pInt)}`, 'detail');
     }
+  } else if (socketSpec(inst, 'chosenProxy')) {
+    push('armatureOrigin', ['rule/boneArmature'], 'Cast origin', 'Aimed construct', 'headline',
+      'Aim at your construct to cast there at 80% damage. Other Manikins repeat a spell at that spot.');
   } else if (!def.tags.includes('armature') && get('armatureOrigin') > 0) {
     push('armatureOrigin', ['stat/armatureOrigin', 'rule/boneArmature'], 'Cast origin', 'Active Armature / Proxy', 'headline',
       'projects from active Armature or Echo proxy; falls back to caster');
@@ -1018,19 +1052,16 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const poleLabel = telluric.pole === 'boreal_pole' ? 'Boreal (+)'
       : telluric.pole === 'austral_pole' ? 'Austral (−)'
       : 'Alternating (+/−)';
-    push('telluricPole', ['rule/telluricMagnetism', 'status/boreal_pole', 'status/austral_pole'], 'Pole stamp', poleLabel, 'headline');
+    push('telluricPole', ['rule/telluricMagnetism', 'status/boreal_pole', 'status/austral_pole'], telluric.kind === 'terrella' ? 'Excitation' : 'Pole stamp', telluric.kind === 'filings' || telluric.kind === 'maul' ? 'Random on uncharged' : telluric.kind === 'terrella' ? 'Full-strength pole' : poleLabel, 'headline');
     if (telluric.kind === 'terrella') {
-      const baseMax = d.type === 'construct' ? (d.maxActive ?? 1) : 1;
-      const cap = terrellaCapacity(baseMax, get('telluricMaxPoles'), get('constructMaxCount'));
-      push('telluricCap', ['stat/telluricMaxPoles', 'stat/constructMaxCount', 'rule/telluricMagnetism'], 'Active terrellas', String(cap), 'headline',
-        cap > 1 ? 'auto-alternates Boreal/Austral pinch gate' : undefined);
-      const fieldRad = Math.round(telluricFieldSpan(telluric.fieldRadius ?? 150, rangeMult) * Math.max(0.4, get('aoeRadius')));
-      const railMult = 1 + (TELLURIC_CFG.terrellaRailDmgMult - 1) * gainMult;
-      push('telluricField', ['stat/telluricRange', 'stat/aoeRadius', 'rule/telluricMagnetism'], 'Field span', String(fieldRad), 'detail',
-        `rail-accelerates projectiles ×${Number(railMult.toFixed(2))}`);
-      const pInt = Math.max(0.25, (telluric.pulseInterval ?? 1.15) / Math.max(0.4, get('constructCastRate')));
-      const pScale = (telluric.pulseScale ?? 0.5) * gainMult;
-      push('telluricPulse', ['stat/telluricGain', 'stat/constructCastRate'], 'Inductive pulse', `${pct(pScale)} / ${secs(pInt)}`, 'detail');
+      const cap = 1 + Math.max(0, Math.round(get('telluricMaxPoles')));
+      push('telluricCap', ['stat/telluricMaxPoles','rule/telluricMagnetism'], 'Branded enemies', String(cap), 'headline');
+      push('telluricField', ['stat/telluricRange','stat/aoeRadius'], 'Projectile pull radius',
+        String(Math.round((telluric.fieldRadius ?? 66)*rangeMult*get('aoeRadius'))),'detail');
+      push('telluricPulse',['stat/constructCastRate'],'Brand tick',secs((telluric.pulseInterval ?? 1)/Math.max(.4,get('constructCastRate'))),'detail');
+    } else if (telluric.kind === 'filings') {
+      push('telluricHalo', ['rule/telluricMagnetism'], 'Stored filings','Up to 6','headline','Each nearby impact banks one aimed projectile.');
+      push('telluricHaloSplinter',['stat/telluricRange'],'Collection radius',String(Math.round((telluric.fieldRadius ?? 140)*rangeMult)),'detail');
     } else if (telluric.kind === 'halo') {
       const hDur = (telluric.haloDuration ?? 5.5) * durScale;
       const hInt = Math.max(0.2, (telluric.haloInterval ?? 0.65) / Math.max(0.5, caster.speedFactor(inst)));
@@ -1043,12 +1074,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('telluricLanceSeek', ['stat/telluricRange', 'rule/telluricMagnetism'], 'Opposite-pole homing', String(Math.round(telluricFieldSpan(TELLURIC_CFG.lorentzSpan, rangeMult))), 'detail',
         'curves onto opposite-pole prey');
     } else if (telluric.kind === 'maul') {
-      const imp = Math.round(115 * (telluric.impulseScale ?? 1) * Math.max(0.2, get('telluricForce')));
+      const imp = Math.round(300 * (telluric.impulseScale ?? 1) * Math.max(0.2, get('telluricForce')));
       push('telluricMaulForce', ['stat/telluricForce', 'stat/impactDamage', 'rule/telluricMagnetism'], 'Magnetic impulse', String(imp), 'detail',
         'pulls opposite pole, launches like pole');
     }
     const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
-    push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+    push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
       'on opposite-pole flip');
   } else {
     const poleFx = effects.find((e): e is Extract<typeof effects[number], { type: 'status' }> =>
@@ -1058,19 +1089,37 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
       push('telluricPole', ['rule/telluricMagnetism', 'status/' + poleFx.status], 'Pole stamp',
         poleFx.status === 'boreal_pole' ? 'Boreal (+)' : 'Austral (−)', 'headline');
-      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
         'on opposite-pole flip');
     } else if (get('dipolarOnHit') > 0) {
       const gainMult = Math.max(0.2, get('telluricGain'));
       const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
       push('dipolarImprint', ['stat/dipolarOnHit', 'stat/fluxDischarge', 'rule/telluricMagnetism'], 'Pole stamp', 'Alternating (+/−)', 'headline',
-        'detonates Flux Collapse on flip');
-      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+        'deals dissonance on flip');
+      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
         'on opposite-pole flip');
     }
   }
   const syzygy = instanceSyzygy(inst);
-  if (syzygy) {
+  if (syzygy && !def.ultimate) {
+    const rule = ['rule/syzygyEquilibrium'] as const;
+    if (syzygy.kind === 'ray') {
+      push('syzygySunHang', ['stat/effectDuration'], 'Sun hang time', secs(SYZYGY_CFG.sunHang * get('effectDuration')), 'detail', 'Begins when the sun finishes its outward flight.');
+    }
+    if (syzygy.swing) {
+      const amount = Math.round(syzygy.swing*get('syzygySwing'));
+      const pole = syzygy.kind === 'blade' ? 'current pole' : syzygy.aspect === 'equinox' ? 'opposing pole' : syzygy.aspect;
+      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Casting across zero into the opposite pole releases a small shockwave at your feet. At either pole, bank Equinox Transit.');
+      push('syzygyTransitRow',rule,'Equinox Transit','8% max Mana + 10% spent','detail','Your next corona spell releases a shockwave around you and refunds 10% of Mana spent over the last 5s on top of the base recovery. The overloaded dial returns to neutral over 3s.');
+    } else if (syzygy.kind === 'orrery') {
+      push('syzygyOrreryCap',rule,'Active orreries',String(armillaryCapacity(syzygy.maxOrreries??1,get('constructMaxCount'))),'headline');
+      push('syzygyWell',rule,'Gravity well',Math.round((syzygy.wellRadius??70)*get('aoeRadius'))+' radius','detail','Enter the well to orbit, even after launch. Faster shots penetrate deeper.');
+    } else if (syzygy.kind === 'vespers') {
+      push('syzygyDusk',rule,'Corona per enemy',((syzygy.feed??3)*get('syzygySwing')).toFixed(1)+'/s','headline','The first body held selects the pole. Up to four enemies contribute.');
+    } else if (syzygy.kind === 'stars') {
+      push('syzygyStars',rule,'Mana per star',String(starBucket(inst)),'headline','Bank up to '+starCapacity(inst)+' stars while equipped. Full corona grants 60% more volley damage.');
+    }
+  } else if (syzygy) {
     const syzGain = Math.max(0.2, get('syzygyGain'));
     const swingMult = Math.max(0.25, get('syzygySwing'));
     const eqMult = Math.max(0, get('equinoxBurst'));
@@ -1101,14 +1150,10 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         pct(transitVal), 'detail', `+${Math.round(SYZYGY_CFG.transitWardBase * eqMult)} ward on crossing 0`);
     }
   } else if (!instanceEffects(inst).some(fx => fx.type === 'syzygyCommand') && get('escapementBridge') > 0) {
-    const bMode = get('escapementBridge');
-    const swingMult = Math.max(0.25, get('syzygySwing'));
-    const eqMult = Math.max(0, get('equinoxBurst'));
-    const syzGain = Math.max(0.2, get('syzygyGain'));
-    const swingPts = Math.round(SYZYGY_CFG.bridgeSwing * swingMult);
-    push('syzygyBridgeRow', ['stat/escapementBridge', 'stat/syzygySwing', 'rule/syzygyEquilibrium'], 'Escapement swing',
-      bMode >= 1.5 ? `Alternating (±${swingPts})` : `Elemental (±${swingPts})`, 'headline',
-      `Equinox transit ${pct(SYZYGY_CFG.transitBaseScale * eqMult * syzGain)}`);
+    const master = get('escapementBridge') >= 1.5;
+    const amount = master ? Math.round(SYZYGY_CFG.bridgeSwing*get('syzygySwing')) : Math.max(1,Math.min(15,Math.round(castTime*20)));
+    push('syzygyBridgeRow',['stat/escapementBridge','rule/syzygyEquilibrium'],'Corona per cast',String(amount),'headline',
+      master ? 'Master Escapement alternates Solar and Lunar.' : 'Once per half second. Cold or chaos winds Lunar. Other dominant damage types wind Solar.');
   }
   const cultivar = instanceCultivar(inst);
   if (cultivar) {
@@ -1321,6 +1366,20 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     }
   }
   const capSpec = instanceCaparison(inst);
+  if (socketSpec(inst, 'revivalBridle')) push('revivalRide', ['rule/caparisonMounts'], 'Ride after revival',
+    secs(SADDLE_INK.revivalRide), 'headline', 'begins when your companion reaches you');
+  if (!capSpec && socketSpec(inst, 'peytral')) push('bondPlate', ['rule/caparisonMounts'], 'Companion interception', '10%', 'detail', '20% less companion life');
+  if (socketSpec(inst,'feveredClause')) push('feveredClock',['rule/livingWrit'],'Advance next beat','4s separate cooldown','detail');
+  if (socketSpec(inst,'codicil')) push('writQueue',['rule/livingWrit'],'Waiting placements','1','detail');
+  if (socketSpec(inst,'sameWrit')) push('concurrentWrit',['rule/livingWrit'],'Extra matching scroll per bearer','1','detail');
+  if (socketSpec(inst,'counterseal')) push('writShare',['rule/livingWrit'],'Damage sent to the other bearer','25%','detail');
+  if (socketSpec(inst, 'rowel')) push('rowelWindow', ['rule/caparisonMounts'], 'Extra use', 'First 3s of cooldown', 'detail');
+  if (socketSpec(inst, 'castBallast')) push('castWeight', ['stat/weight'], 'Weight during windup', '×2', 'detail');
+  for (const gem of hostSockets(inst)) {
+    if (gem.def.shoeCaltrops) push('hoofSpikes', ['rule/caparisonMounts'], 'Caltrop', `${SADDLE_INK.caltropDamage(gem.level)} physical`, 'detail', 'lasts 4s and slows the first foe by 25% for 0.9s');
+    if (gem.def.caparisonOutrider && capSpec?.kind !== 'steed') push('outriderBolt', ['rule/caparisonMounts'], 'Supporting bolt',
+      `${SADDLE_INK.boltDamage(gem.level)} physical`, 'detail', '25% chance per completed projectile attack, including arrow storms');
+  }
   if (capSpec) {
     const capGain = Math.max(0.2, get('caparisonGain'));
     const trampleF = Math.max(0.2, get('trampleForce'));
@@ -1331,9 +1390,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         ? (caster.sheet.hasCondition('mounted') ? [] : (instanceTreeMods(inst) ?? []))
         : instanceMods(inst);
       const bardingBonus = caster.sheet.get('bardingIntercept', tags, saddleLocal);
-      const share = resolveBardingShare(capSpec.bardingShare ?? 0.25, bardingBonus);
+      const share = resolveBardingShare(capSpec.bardingShare ?? 0.25, bardingBonus + (socketSpec(inst, 'peytral') ? SADDLE_INK.woundShare : 0));
       push('caparisonBarding', ['stat/bardingIntercept', 'rule/caparisonMounts'], 'Barding interception', pct(share), 'headline',
-        `diverts rider life wounds onto steed (cap ${pct(CAPARISON_CFG.maxBardingIntercept)})`);
+        `trades ride time for protection (cap ${pct(CAPARISON_CFG.maxBardingIntercept)})`);
       const strideMult = Math.max(0.25, caster.sheet.get('saddleStride', tags, saddleLocal));
       const stride = ((1 + (capSpec.saddleStrideBonus ?? 0.12)) * strideMult) - 1;
       push('caparisonStride', ['stat/saddleStride', 'rule/caparisonMounts'], 'Saddle stride bonus', `${stride >= 0 ? '+' : ''}${pct(stride)}`, 'detail');
@@ -1363,23 +1422,29 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
           MONSTERS[outriderId].name, 'headline', `${extraSeats} turret seat${extraSeats === 1 ? '' : 's'}`);
       }
     } else if (capSpec.kind === 'charge') {
-      push('caparisonTilt', ['stat/caparisonGain', 'stat/saddleStride', 'status/hoof_trampled'], 'Mounted tilt', '+18% more damage, +15% distance', 'headline',
-        'drives steed without dismounting');
+      push('caparisonCharge', ['rule/caparisonMounts'], 'Mounted charge', '+15% distance', 'headline', 'drives your steed forward');
+    } else if (capSpec.kind === 'lance') {
+      push('caparisonTilt', ['stat/meleeReach', 'rule/caparisonMounts'], 'Lowered lance', '32% hit during windup', 'headline', 'once per enemy while riding, then a sweeping thrust');
     } else if (capSpec.kind === 'sweep' && capSpec.steedSyncScale) {
       const syncMult = capSpec.steedSyncScale * capGain * (1 + Math.max(0, trampleF - 1) * 0.5);
       push('caparisonSync', ['stat/caparisonGain', 'stat/trampleForce', 'rule/caparisonMounts'], 'Synchronized hoof-quake',
         pct(syncMult), 'headline',
         `radius ${Math.round((capSpec.steedSyncRadius ?? 90) * get('aoeRadius'))} around owned steeds`);
-    } else if (capSpec.kind === 'volley') {
-      push('caparisonMomentum', ['stat/saddleStride', 'stat/saddleCastMobility', 'rule/caparisonMounts'], 'Gallop momentum',
-        `+${pct(CAPARISON_CFG.momentumPer100Speed)} per 100 speed`, 'detail', 'up to +60% while riding');
+    } else if (capSpec.kind === 'hook') {
+      push('caparisonHook', ['stat/trampleForce'], 'Hook and throw', '1 foe', 'headline', 'release to throw along your mount’s heading, or trip on foot');
+    } else if (capSpec.kind === 'spur') {
+      push('caparisonBank', ['rule/caparisonMounts'], 'Banked turn', '60% of current speed spent', 'headline', 'a faster approach buys a sharper turn');
+    } else if (capSpec.kind === 'sabre') {
+      push('caparisonStroke', ['stat/meleeReach'], 'Drawn cut', '1 hit per foe per stroke', 'headline', 'the edge follows your aim while you move');
+    } else if (capSpec.counterUpkeep) {
+      push('caparisonCounter', ['rule/caparisonMounts'], 'Counter stance', `${capSpec.counterUpkeep} mana/s`, 'headline', 'shoot back in any direction after avoiding an aimed melee attack');
     }
     const saddleMob = get('saddleCastMobility');
     if (saddleMob > 0) {
       push('caparisonSaddleMob', ['stat/saddleCastMobility', 'rule/caparisonMounts'], 'Saddle cast mobility',
         pct(Math.min(1, 0.35 + saddleMob)), 'detail', 'steers steed during cast bars');
     }
-  } else if (tags.has('caparison')) {
+  } else if (tags.has('caparison') && !inst.def.tags.includes('caparison')) {
     push('caparisonMomentum', ['stat/caparisonGain', 'stat/saddleStride', 'rule/caparisonMounts'], 'Gallop momentum',
       `+${pct(CAPARISON_CFG.momentumPer100Speed)} per 100 speed`, 'detail', 'up to +60% while riding');
     const saddleMob = get('saddleCastMobility');
@@ -1391,10 +1456,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
 
   for (const fx of effects) {
     if (fx.type === 'writRevoke') {
-      push('writRevokeRefresh', ['rule/livingWrit'], 'Restored duration', pct(fx.refreshFraction ?? WRIT_CFG.revokeRefresh), 'headline');
-      if ((fx.triggerPulse ?? 1) > 0) {
-        push('writRevokePulse', ['rule/livingWrit', 'stat/aoeRadius'], 'Arrival toll', pct(fx.triggerPulse ?? 1), 'headline',
-          'fires each revoked writ immediately');
+      if (def.id === 'revoke_writ') {
+        push('writRecall', ['rule/livingWrit'], 'Aim at a scroll', 'Recall one', 'headline', 'Aim at empty ground to recall all. With none active, place a random scroll.');
+      }
+      if ((fx.refreshFraction ?? WRIT_CFG.revokeRefresh) > 0) push('writRevokeRefresh', ['rule/livingWrit'], 'Restored duration', pct(fx.refreshFraction ?? WRIT_CFG.revokeRefresh), 'headline');
+      if ((fx.triggerPulse ?? 1) > 0 && (def.id !== 'revoke_writ' || fx.triggerPulse !== 1)) {
+        push('writRevokePulse', ['rule/livingWrit', 'stat/aoeRadius'], def.ultimate ? 'Arrival toll' : 'Recalled payload', pct(fx.triggerPulse ?? 1), 'headline');
       }
     }
     if (fx.type === 'opticConvergence') {
@@ -1407,7 +1474,11 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (fx.type === 'armatureCommand') {
       const cmdGain = Math.max(0.2, get('armatureGain'));
       const cmdReach = Math.round(fx.range * Math.max(0.25, get('armatureRange')));
-      if (fx.mode === 'reel') {
+      if (!def.ultimate && fx.mode !== 'dismiss') {
+        const label = fx.mode === 'volt' ? 'Traveling spark' : fx.mode === 'reel' ? 'Whip contact' : fx.mode === 'transpose' ? 'Outward sweep' : 'Puppet spin';
+        push('armatureCmdBurst', ['rule/boneArmature','stat/armatureGain'], label, pct(fx.damageScale * cmdGain), 'headline');
+        if (fx.overchargeSec) push('armatureCmdOvercharge', ['stat/effectDuration'], 'Charged wire', secs(fx.overchargeSec * durScale), 'detail', 'only the section inside the spin');
+      } else if (fx.mode === 'reel') {
         push('armatureCmdBurst', ['rule/boneArmature', 'stat/armatureGain'], 'Scissor burst', pct(fx.damageScale * cmdGain), 'headline',
           `+${pct(ARMATURE_CFG.scissorBonusPerExtra)} per extra Armature`);
         if (fx.pullDistance) {
@@ -1433,7 +1504,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         : fx.mode === 'converge' ? 'Singularity collapse'
         : 'Expulsion wave';
       push('telluricCmdBurst', ['rule/telluricMagnetism', 'stat/telluricGain'], modeLabel, pct(fx.damageScale * cmdGain), 'headline',
-        fx.mode === 'invert' ? 'flips all poles & detonates Flux Collapses'
+        fx.mode === 'invert' ? 'reverses marked enemies and seeds uncharged enemies'
           : fx.mode === 'converge' ? 'drags polarized foes into focal center'
           : 'rail-launches nearby foes into walls');
       push('telluricCmdRange', ['rule/telluricMagnetism', 'stat/telluricRange'], 'Command reach', String(cmdReach), 'detail');
@@ -1443,8 +1514,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const modeLabel = fx.mode === 'spur' ? 'Clarion spur shockwave' : 'Cantle vault slam';
       push('caparisonCmdBurst', ['rule/caparisonMounts', 'stat/caparisonGain', 'status/hoof_trampled'], modeLabel,
         pct(fx.damageScale * cmdGain), 'headline',
-        fx.mode === 'spur' ? 'keeps saddle, spurs Cavalcade Rush & resets steed strike' : 'dismount-stampedes or whistle-remounts');
-      push('caparisonCmdRange', ['rule/caparisonMounts', 'stat/aoeRadius'], 'Vault reach / blast',
+        fx.mode === 'spur' ? 'keeps saddle, spurs Cavalcade Rush & resets steed strike' : 'vaults backward and sends the mount forward');
+      push('caparisonCmdRange', ['rule/caparisonMounts', 'stat/aoeRadius'], 'Stampede reach / blast',
         `${Math.round(fx.range)} / ${Math.round(fx.burstRadius * get('aoeRadius'))}`, 'detail');
     }
     if (fx.type === 'syzygyCommand') {
@@ -1503,7 +1574,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const rBase = fx.amount
         + (fx.amountPerLevel ?? 0) * Math.max(0, effectiveSkillLevel(inst) - 1)
         + rPct * maxPool;
-      const rTotal = rBase * get('restorePower') * (fx.lane ? get('pourPower_' + fx.lane) : 1);
+      const rTotal = rBase * get('restorePower') * get('artPotency') * (fx.lane ? get('pourPower_' + fx.lane) : 1);
       const rDur = Math.max(0.2, fx.duration * durScale);
       const resLabel = fx.resource === 'es' ? 'energy shield' : fx.resource;
       const oh = fx.resource === 'life' ? get('overheal') : 0;
@@ -1607,7 +1678,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const extraNotes: string[] = [`${shatterDmg} ${fx.damageType} shatter (${sRad} radius)`];
       const cageMechs: [string, ...string[]] = ['rule/glassCage', 'status/glassbound', 'stat/absorbPower', 'stat/aoeRadius'];
       if (fx.shatterHealPct) {
-        extraNotes.push(`heals ${pct(fx.shatterHealPct * get('healPower'))} max life`);
+        extraNotes.push(`heals ${pct(fx.shatterHealPct * get('healPower') * get('artPotency'))} max life`);
         cageMechs.push('stat/healPower');
       }
       if (fx.shatterLitePour) extraNotes.push(`pours ${fx.shatterLitePour.count[0]}–${fx.shatterLitePour.count[1]} ${MONSTERS[fx.shatterLitePour.monsterId]?.name ?? fx.shatterLitePour.monsterId}`);
@@ -1621,7 +1692,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
       if (fx.pullRadius) gNotes.push(`pulls within ${Math.round(fx.pullRadius * get('aoeRadius'))}`);
       if (fx.healAlliesPct) {
-        gNotes.push(`heals ${pct(fx.healAlliesPct * get('healPower'))} max life`);
+        gNotes.push(`heals ${pct(fx.healAlliesPct * get('healPower') * get('artPotency'))} max life`);
         gMechs.push('stat/healPower');
       }
       push('gestaltConduct', gMechs, 'Gestalt array',
@@ -1647,7 +1718,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
       if (mergedG.pullRadius) gNotes.push(`pulls within ${Math.round(mergedG.pullRadius * get('aoeRadius'))}`);
       if (mergedG.healAlliesPct) {
-        gNotes.push(`heals ${pct(mergedG.healAlliesPct * get('healPower'))} max life`);
+        gNotes.push(`heals ${pct(mergedG.healAlliesPct * get('healPower') * get('artPotency'))} max life`);
         gMechs.push('stat/healPower');
       }
       push('gestaltConduct', gMechs, 'Gestalt array',
@@ -1748,7 +1819,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('replenish', ['rule/replenishment'], 'Passive replenishment', `${per} every ${secs(shape.interval)}`, 'headline', 'free while on your bar; pauses at the cap');
     } else if (per !== 1) push('minionPer', ['stat/summonCount'], d.channelFormation ? 'Summoned per pulse' : 'Summoned per cast', String(per), 'detail',
       d.fromCorpse ? 'Limited by nearby corpses and free minion slots.' : undefined);
-    push('minionDuration', ['rule/minionLifespan'], 'Minion lifespan', d.duration ? secs(d.duration * durScale) : 'Until destroyed', 'detail');
+    const rideScale = capSpec?.kind === 'steed' && socketSpec(inst, 'peytral') ? SADDLE_INK.platedCapacity : 1;
+    push('minionDuration', ['rule/minionLifespan'], capSpec?.kind === 'steed' ? 'Ride duration' : 'Minion lifespan', d.duration ? secs(d.duration * durScale * rideScale) : 'Until destroyed', 'detail');
     const plies = Math.round(get('minionPlies'));
     if (plies > 0) push('minionPlies', ['stat/minionPlies'], 'Minion plies', `+${plies}`, 'detail',
       'each ply eats one landed blow whole');
@@ -1785,7 +1857,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const instant = castTime <= CAST_TIMING.instantThreshold;
       const windup = instant ? 0 : Math.max(CAST_TIMING.minBar, castTime);
       const lock = instant ? CAST_TIMING.afterInstant : CAST_TIMING.afterBar;
-      cycle = def.cooldownAt === 'press' ? Math.max(windup + lock, def.cooldown > 0 ? cd : 0)
+      cycle = def.cooldownAt === 'press' ? Math.max(windup + lock, cd > 0 ? cd : 0)
         : windup + Math.max(lock, cd);
     } else if (mode === 'channel' && get('channelPersist') <= 0) {
       const ch = instanceChannel(inst);

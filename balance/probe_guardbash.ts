@@ -251,8 +251,8 @@ step(0.1);
   p.poise = 0;
   step(0.6);
   const rate = mp > 0 ? p.poise / 0.6 / mp : 0;
-  check('stance: …and doubles the recovery (rate/max ≈ 0.5)',
-    Math.abs(rate - 0.5) < 0.06, `rate/max=${rate.toFixed(3)}`);
+  check('stance: …and accelerates the recovery (+50%, rate/max ≈ 0.375)',
+    Math.abs(rate - 0.375) < 0.06, `rate/max=${rate.toFixed(3)}`);
 }
 
 // Shieldwall Doctrine blocks rear strikes the guard arc never covers.

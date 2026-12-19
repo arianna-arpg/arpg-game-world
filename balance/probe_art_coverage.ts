@@ -7,7 +7,7 @@ import { verifyAftercast } from './artAftercast';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { SKILLS } from '../src/data/skills';
-import { instanceDelivery, makeSkillInstance } from '../src/engine/skills';
+import { instanceDelivery, instanceCaparison, instanceSyzygy, makeSkillInstance } from '../src/engine/skills';
 import { visitCastContacts } from '../src/render/vis/combatTargets';
 import { deliveryCoverage } from '../src/render/vis/flightContacts';
 
@@ -60,7 +60,15 @@ for(const def of index){
       }finally{Math.random=old;}
       return [...actors].sort().join(',');
     };
+    const counter=instanceCaparison(inst)?.counterUpkeep;
+    const spur=instanceCaparison(inst)?.kind==='spur';
+    const lash=def.id==='amber_discharge';
+    if(instanceSyzygy(inst)?.kind==='stars'){
+      assert.equal(scan(),'','an empty pendulum cannot shoot');
+      p.syzygyStars=1;
+    }
     const first=scan();
+    if(counter||lash||spur)assert.equal(first,'',def.id+' advertised a premature hit');
     assert.equal(scan(),first,def.id+' unstable');
     if(first)forecasted++;
     p.casting=null;
@@ -81,14 +89,31 @@ for(const def of index){
 
     const caroms=d.type==='projectile'?d.caroms:undefined;
     const sites=caroms?caroms.anchors+(caroms.hang?1:0):1;
-    for(let j=0;j<sites;j++){
+    if(lash){
+      p.skills=[inst];
+      p.aimPos=aim;
+      assert.ok(w.useSkill(p,inst,aim));
+    }else for(let j=0;j<sites;j++){
       const pos=caroms?{x:p.pos.x+40+j*50,y:p.pos.y}:aim;
       const targetInfo=areaPass?resolved:def.targeting?w.resolveTargeting(p,inst,pos)??undefined:undefined;
       w.executeSkill(p,inst,pos,{noCooldown:true,noRepeat:true,targetInfo});
     }
+    if(counter){
+      assert.ok(p.activeAuras.has(def.id)&&!w.projectiles.length);
+      w['fireParthianCounter'](p,targets[0]);
+    }
     if(!areaPass&&!w.projectiles.length){inactive.push(def.id);continue;}
     launches++;
     const shown=new Set(first?first.split(',').map(Number):[]);
+    // A held current grows over several ticks, and a kick sweeps after release.
+    if(lash||spur){
+      for(let i=0;i<(lash?80:15);i++){
+        if(lash)w.update(1/60);
+        else{ w.time+=1/60; w['cavalry'].update(1/60); }
+        visitCastContacts(w,p,a=>shown.add(targets.indexOf(a)));steps++;
+      }
+      assert.ok(got.size>0,def.id+' made no contacts after windup');
+    }
     const flying=()=>areaPass?(w.zones.length||p.leap||p.dash):w.projectiles.length;
     for(let i=0;i<240&&flying();i++){
       visitCastContacts(w,p,a=>shown.add(targets.indexOf(a)));steps++;

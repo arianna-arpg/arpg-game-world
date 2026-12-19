@@ -32,7 +32,7 @@
 
 import type { Actor } from './actor';
 import type { Modifier, SkillTag, StatSheet } from './stats';
-import { modReadsVictim } from './stats';
+import { extraModVsRefs, modReadsVictim } from './stats';
 import { STANCE_MOVE_WINDOW, STANCE_PLANT_TIME } from './actor';
 import { STATUS_DEFS, WET_STAND_STATUSES } from './status';
 import { angleDiff, angleTo } from '../core/math';
@@ -46,7 +46,7 @@ export interface VictimCtx {
 export interface VictimConditionDef {
   /** Player-facing words ("against low-life enemies"). */
   label: string;
-  test: (victim: Actor, attacker: Actor, ctx: VictimCtx) => boolean;
+  test: (victim: Actor, attacker: Actor, ctx: VictimCtx, extra?: readonly Modifier[]) => boolean;
 }
 
 export const VICTIM_CONDITIONS: Record<string, VictimConditionDef> = {};
@@ -98,11 +98,14 @@ export function victimConditionLabel(id: string): string {
 }
 
 /** THE ARMING READ: does anything the attacker brings to this hit name a
- *  vs: tag? The sheet's half is derived once per source generation; the
- *  striking instance's skill-local mods are scanned per call (a handful). */
+ *  vs: tag? The sheet's half is derived once per source generation; indexed
+ *  `instanceMods` resolve in O(1), and ad-hoc arrays scan linearly. */
 export function victimScopeArmed(sheet: StatSheet, extra?: readonly Modifier[]): boolean {
   if (sheet.hasVsMods()) return true;
-  if (extra) for (const m of extra) if (modReadsVictim(m)) return true;
+  if (!extra || extra.length === 0) return false;
+  const exRefs = extraModVsRefs(extra);
+  if (exRefs !== undefined) return exRefs.size > 0;
+  for (let i = 0; i < extra.length; i++) if (modReadsVictim(extra[i])) return true;
   return false;
 }
 
@@ -110,13 +113,57 @@ export function victimScopeArmed(sheet: StatSheet, extra?: readonly Modifier[]):
  *  attacker right now — registered conditions plus one per carried
  *  status. Returns undefined when nothing holds (no allocation on the
  *  common path). */
-export function victimTags(victim: Actor, attacker: Actor, ctx: VictimCtx): SkillTag[] | undefined {
+export function victimTags(victim: Actor, attacker: Actor, ctx: VictimCtx, extra?: readonly Modifier[]): SkillTag[] | undefined {
   let out: SkillTag[] | undefined;
   for (const id in VICTIM_CONDITIONS) {
-    if (VICTIM_CONDITIONS[id].test(victim, attacker, ctx)) (out ??= []).push(vsTag(id));
+    if (VICTIM_CONDITIONS[id].test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
   }
   for (const s of victim.statuses) {
     if (s.stacks > 0) (out ??= []).push(vsTag(s.id));
+  }
+  return out;
+}
+
+/** Demand-filtered hot-path twin of `victimTags`: evaluates ONLY the `vs:`
+ *  conditions and carried statuses actually referenced on `attacker.sheet` or
+ *  `extra` (or `alsoInclude`), avoiding combinatorial StatSheet tag-cache
+ *  shattering and unused condition/status scans on every hit. */
+export function victimTagsFor(
+  victim: Actor, attacker: Actor, ctx: VictimCtx,
+  extra?: readonly Modifier[], alsoInclude?: string,
+): SkillTag[] | undefined {
+  const sheetRefs = attacker.sheet.vsTagIds();
+  const extraRefs = extraModVsRefs(extra);
+  if (extraRefs === undefined) {
+    // Unindexed ad-hoc `extra` array: fall back to full scan for exactness.
+    return victimTags(victim, attacker, ctx, extra);
+  }
+  if (sheetRefs.size === 0 && extraRefs.size === 0 && alsoInclude === undefined) return undefined;
+  let out: SkillTag[] | undefined;
+  // Test only referenced registered conditions (typically 1-2 O(1) checks instead of ~28).
+  if (sheetRefs.size > 0) {
+    for (const id of sheetRefs) {
+      const cond = VICTIM_CONDITIONS[id];
+      if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
+    }
+  }
+  if (extraRefs.size > 0) {
+    for (const id of extraRefs) {
+      if (sheetRefs.has(id)) continue;
+      const cond = VICTIM_CONDITIONS[id];
+      if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(id));
+    }
+  }
+  if (alsoInclude !== undefined && !sheetRefs.has(alsoInclude) && !extraRefs.has(alsoInclude)) {
+    const cond = VICTIM_CONDITIONS[alsoInclude];
+    if (cond !== undefined && cond.test(victim, attacker, ctx, extra)) (out ??= []).push(vsTag(alsoInclude));
+  }
+  const statuses = victim.statuses;
+  for (let i = 0; i < statuses.length; i++) {
+    const s = statuses[i];
+    if (s.stacks > 0 && (sheetRefs.has(s.id) || extraRefs.has(s.id) || s.id === alsoInclude)) {
+      (out ??= []).push(vsTag(s.id));
+    }
   }
   return out;
 }
@@ -208,8 +255,17 @@ registerVictimCondition('aegisSheared', {
 });
 registerVictimCondition('behind', {
   label: 'when striking from behind',
-  // The backstab geometry the skill-side backstabMult already uses.
-  test: (v, a) => Math.abs(angleDiff(v.facing, angleTo(v.pos, a.pos))) > 2.0,
+  // The backstab geometry the skill-side backstabMult already uses, widened by backstabArcBonus.
+  test: (v, a, _ctx, extra) => {
+    const bonusDeg = a.sheet.get('backstabArcBonus', undefined, extra);
+    const thresh = Math.max(0.35, 2.0 - (bonusDeg * Math.PI / 360));
+    return Math.abs(angleDiff(v.facing, angleTo(v.pos, a.pos))) > thresh;
+  },
+});
+registerVictimCondition('buffed', {
+  label: 'against buffed or enraged enemies',
+  test: v => v.buffs.size > 0 || !!v.bondHeld
+    || v.statuses.some(s => s.stacks > 0 && (!!STATUS_DEFS[s.id]?.beneficial || s.id === 'enraged' || s.id === 'frenzy' || s.id === 'enrage')),
 });
 registerVictimCondition('unaware', {
   label: 'against enemies that have not noticed you',

@@ -106,9 +106,9 @@ const NOON = 48, MIDNIGHT = 168; // the dayCycle anchors (probe_radiance's const
   check('A7 the meadow ships the dial ("occasionally" — flagged number)',
     mp?.underTier === 'mere' && typeof mp?.underTierChance === 'number'
     && (mp.underTierChance as number) > 0 && (mp.underTierChance as number) < 0.5);
-  const span = (TILESETS.meadow.theme as { spans?: { region: string; when?: { phases?: string[] }; voidRegion?: string; fadeRegion?: string }[] }).spans?.[0];
+  const span = TILESETS.meadow.theme.spans?.[0];
   check('A8 the ephemerality is the theme\'s span row (condition-held, ratified)',
-    !!span && span.region === 'mere_water' && span.voidRegion === 'mere_bed'
+    !!span && span.region === 'mere_water' && span.bedRegion === 'mere_bed'
     && span.fadeRegion === 'mere_water_fading'
     && !!span.when?.phases?.includes('night') && !!span.when?.phases?.includes('dusk'));
   const lair = lairOf('mere_court');

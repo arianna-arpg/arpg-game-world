@@ -211,7 +211,7 @@ export const PASSIVE_STAT_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = Obje
   ...rows('horse','chorus','caparisonGain'),
   ...rows('plate','bastion','bardingIntercept'),
   ...rows('buckler','bastion','stirrupPoise'),
-  ...rows('boot','guile','saddleStride saddleCastMobility'),
+  ...rows('boot','guile','mountHandling saddleStride saddleCastMobility'),
   ...rows('horns','impact','trampleForce apply_hoof_trampled'),
   ...rows('clockworkMetronome','time','syzygyGain syzygySwing escapementBridge'),
   ...rows('sun','fire','equinoxBurst counterweightBonus'),

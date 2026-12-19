@@ -126,16 +126,16 @@ module.exports=async function captureSocketArtwork() {
       }
       if(stage==='solo') {
         for(let i=0;i<3;i++) cast();
-        capture(0,'Building Rhythm alone','3 of 6 beats · full-width staff');
+        capture(0,'Building Rhythm alone','3 of 5 beats · full-width staff');
       } else {
-        for(let i=0;i<5;i++) cast();
+        for(let i=0;i<4;i++) cast();
         for(const [i,n] of [14,15].entries()) {
           if(i) cast();
           actor.gainCharge('frenzy',n,3,other);
           const rhythm=world.selfStacksOf(host), drum=actor.skillChargeBank(host);
-          if(rhythm.count!==5+i || actor.charges.get('frenzy')!==n || actor.skillChargeCap(host)!==12)
+          if(rhythm.count!==4+i || actor.charges.get('frenzy')!==n || actor.skillChargeCap(host)!==12)
             throw Error('Unexpected native high-capacity balances');
-          capture(i+1,i?'Full staff':'One beat to go',rhythm.count+'/6 beats · '+n+'/15 Frenzy · '+drum.count+'/12 rounds');
+          capture(i+1,i?'Full staff':'One beat to go',rhythm.count+'/5 beats · '+n+'/15 Frenzy · '+drum.count+'/12 rounds');
         }
       }
     });

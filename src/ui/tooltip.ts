@@ -75,6 +75,15 @@ let placeMovedCard: (() => void) | undefined;
 let invalidateTipCache: (() => void) | undefined;
 let movedCard: TooltipPosition | undefined;
 let lastTipLeft = NaN, lastTipTop = NaN;
+
+function setTipPosition(tip: HTMLElement, left: number, top: number): void {
+  const rx = Math.round(left);
+  const ry = Math.round(top);
+  if (rx === lastTipLeft && ry === lastTipTop) return;
+  lastTipLeft = rx;
+  lastTipTop = ry;
+  tip.style.transform = `translate3d(${rx}px, ${ry}px, 0) scale(var(--ui-scale, 1))`;
+}
 let lastTipHtml = '';
 let tipAutoScrollRaf = 0;
 let tipAutoScrollDist = 0;
@@ -116,13 +125,13 @@ function stopTipAutoScroll(tip: HTMLElement | null, resetTop = true): void {
   if (resetTop && tip) tip.scrollTop = 0;
 }
 
-function syncTipAutoScroll(tip: HTMLElement, premeasuredDist?: number): void {
+function syncTipAutoScroll(tip: HTMLElement, precomputedDist?: number): void {
   if (document.hidden || heldCard || tip.contains(document.activeElement) || tip.matches('.hidden,.tt-beside-picker,[data-inspect-drag]') ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     stopTipAutoScroll(tip, false);
     return;
   }
-  const dist = premeasuredDist ?? (tip.scrollHeight - tip.clientHeight);
+  const dist = precomputedDist ?? (tip.scrollHeight - tip.clientHeight);
   if (dist < 2) { stopTipAutoScroll(tip); return; }
   if (scrollingTip === tip && tipAutoScrollDist === dist) return;
   reading.activity();
@@ -164,7 +173,13 @@ function enableCardInteraction(tip: HTMLElement): void {
   tip.tabIndex = -1;
   enableTooltipMove(tip,position => { movedCard = position; (placeMovedCard ?? updateActiveMode)?.(); },
     () => tip.classList.contains('tt-interactive') && !tip.classList.contains('hidden'));
-  window.addEventListener('resize',() => { if (movedCard) { invalidateTipCache?.(); updateActiveMode?.(); } });
+  const reflow = () => {
+    if (!tip.classList.contains('tt-interactive')) return;
+    invalidateTipCache?.();
+    placeMovedCard?.();
+  };
+  window.addEventListener('resize',reflow);
+  tip.addEventListener('toggle',reflow,true);
   tip.addEventListener('pointerenter',cancelLeave);
   tip.addEventListener('pointerleave',() => leaveCard(tip));
   tip.addEventListener('wheel', () => reading.activity(), { passive:true });
@@ -246,7 +261,7 @@ const HINT_SKIP_CLASSES = [
   'inv-frame-chrome', 'inv-heading-ornament', 'inv-ribbon-inset',
 ];
 function shouldSkipHintScan(el: Element): boolean {
-  if (el.id === 'hotbar-tooltip') return true;
+  if (el.id === 'hotbar-tooltip' || el.id === 'tooltip' || el.classList.contains('inspection-tooltip')) return true;
   for (let i = 0; i < HINT_SKIP_CLASSES.length; i++) {
     if (el.classList.contains(HINT_SKIP_CLASSES[i])) return true;
   }
@@ -286,6 +301,7 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
   const observer = new MutationObserver(records => {
     converted = false;
     for (const r of records) {
+      if (r.target instanceof SVGElement) continue;
       if (r.type === 'attributes') {
         if (r.target instanceof HTMLElement && !(r.target instanceof SVGElement) && !shouldSkipHintScan(r.target)) convert(r.target);
       } else {
@@ -441,8 +457,7 @@ function placeBesidePicker(tip: HTMLElement, row: DOMRect, picker: DOMRect): { w
   }
   const nextLeft = clamp(x, width - card.width);
   const nextTop = clamp(y, height - finalHeight);
-  if (nextLeft !== lastTipLeft) { lastTipLeft = nextLeft; tip.style.left = `${nextLeft}px`; }
-  if (nextTop !== lastTipTop) { lastTipTop = nextTop; tip.style.top = `${nextTop}px`; }
+  setTipPosition(tip, nextLeft, nextTop);
   return { width: card.width, height: finalHeight };
 }
 
@@ -463,9 +478,15 @@ export function bindTooltips(
       px = e.clientX; py = e.clientY;
       reading.activity();
     }, { passive: true, capture: true });
+    let roSyncRaf = 0;
     const sync = () => { if (activeAnchor) syncTipAutoScroll(tip); };
+    const scheduleRoSync = () => {
+      invalidateTipCache?.();
+      if (roSyncRaf) return;
+      roSyncRaf = requestAnimationFrame(() => { roSyncRaf = 0; sync(); });
+    };
     document.addEventListener('visibilitychange', sync);
-    new ResizeObserver(sync).observe(tip);
+    new ResizeObserver(scheduleRoSync).observe(tip);
     window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', sync);
   }
   const owner = {};
@@ -501,21 +522,30 @@ export function bindTooltips(
     }
   };
 
+  let autoScrollPending = false;
+  const finishPlaceAutoScroll = (dist?: number): void => {
+    if (!autoScrollPending) return;
+    autoScrollPending = false;
+    syncTipAutoScroll(tip, dist);
+  };
+
   const place = (e: { clientX: number; clientY: number }): void => {
     lastPt = { clientX: e.clientX, clientY: e.clientY };
     if (activeTooltipOwner !== owner) return;
     if (movedCard && tip.classList.contains('tt-interactive')) {
       placedAnchor = null;
       placedInteractive = false;
+      let dist: number | undefined;
       if (!cachedTipW || !cachedTipH) {
         const r = tip.getBoundingClientRect();
+        if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
         recordTipDims(r.width, r.height);
       }
       const edge = TIP_CFG.edge;
       const left = Math.round(Math.max(edge, Math.min(movedCard.x, innerWidth - edge - cachedTipW)));
       const top = Math.round(Math.max(edge, Math.min(movedCard.y, innerHeight - edge - cachedTipH)));
-      if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
-      if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      setTipPosition(tip, left, top);
+      finishPlaceAutoScroll(dist);
       return;
     }
     if (opts?.placement === 'besidePicker' && cur) {
@@ -528,15 +558,18 @@ export function bindTooltips(
         cachedTipW = dims.width;
         cachedTipH = dims.height;
       }
+      finishPlaceAutoScroll(0);
       return;
     }
     if (cur && tip.classList.contains('tt-interactive')) {
-      if (placedAnchor === cur && placedInteractive) return;
+      if (placedAnchor === cur && placedInteractive) { finishPlaceAutoScroll(); return; }
       placedAnchor = cur;
       placedInteractive = true;
       const row = cur.getBoundingClientRect();
+      let dist: number | undefined;
       if (!cachedTipW || !cachedTipH) {
         const r = tip.getBoundingClientRect();
+        if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
         recordTipDims(r.width, r.height);
       }
       const edge = TIP_CFG.edge;
@@ -559,23 +592,25 @@ export function bindTooltips(
         left = Math.max(edge, Math.min(row.left - cachedTipW, maxLeft));
         top = Math.max(edge, Math.min(row.top, maxTop));
       }
-      if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
-      if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      setTipPosition(tip, left, top);
+      finishPlaceAutoScroll(dist);
       return;
     }
     placedAnchor = null;
     placedInteractive = false;
     const pad = TIP_CFG.pad, vw = window.innerWidth, vh = window.innerHeight;
+    let dist: number | undefined;
     if (!cachedTipW || !cachedTipH) {
       const r = tip.getBoundingClientRect();
+      if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
       recordTipDims(r.width, r.height);
     }
     let x = e.clientX + pad, y = e.clientY + pad;
     if (x + cachedTipW > vw) x = e.clientX - cachedTipW - pad;
     if (y + cachedTipH > vh) y = vh - cachedTipH - 6;
     const left = Math.max(4, x), top = Math.max(4, y);
-    if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = `${left}px`; }
-    if (top !== lastTipTop) { lastTipTop = top; tip.style.top = `${top}px`; }
+    setTipPosition(tip, left, top);
+    finishPlaceAutoScroll(dist);
   };
 
   const render = (el: HTMLElement, c: TooltipContent): void => {
@@ -598,13 +633,32 @@ export function bindTooltips(
     lastTipTop = NaN;
     if (html !== lastTipHtml || !tip.firstChild) {
       lastTipHtml = html;
+      const existingShowcase = html.includes('data-skill-showcase=')
+        ? tip.querySelector<HTMLElement>('.skill-showcase[data-skill-showcase]')
+        : null;
       if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
       else tip.innerHTML = html;
+      if (existingShowcase) {
+        const incoming = tip.querySelector<HTMLElement>('.skill-showcase[data-skill-showcase]');
+        if (incoming && incoming !== existingShowcase) {
+          existingShowcase.className = incoming.className;
+          const styleAttr = incoming.getAttribute('style');
+          if (styleAttr !== null) existingShowcase.setAttribute('style', styleAttr);
+          else existingShowcase.removeAttribute('style');
+          for (const attr of ['data-skill-showcase', 'data-showcase-level', 'data-showcase-supports']) {
+            const val = incoming.getAttribute(attr);
+            if (val !== null) existingShowcase.setAttribute(attr, val);
+            else existingShowcase.removeAttribute(attr);
+          }
+          incoming.replaceWith(existingShowcase);
+        }
+      }
     }
     const hasRolls = html.includes('tt-roll-range') && !!tip.querySelector('.tt-roll-range');
     tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
+    tip.classList.toggle('tt-inspectable', inspectable);
     tip.classList.toggle('tt-interactive', interactive);
     tip.classList.toggle('tt-has-alt-detail', html.includes('tt-alt-detail'));
     if (inspectable) enableCardInteraction(tip);
@@ -616,15 +670,7 @@ export function bindTooltips(
     if (besidePicker) tip.style.setProperty('--tt-space', `${window.innerHeight - 2 * TIP_CFG.edge}px`);
     else tip.style.removeProperty('--tt-space');
     tip.classList.remove('hidden');
-    if (!besidePicker) {
-      // Single layout read pass for both placement bounds and overflow auto-scroll.
-      const r = tip.getBoundingClientRect();
-      const scrollDist = tip.scrollHeight - tip.clientHeight;
-      recordTipDims(r.width, r.height);
-      syncTipAutoScroll(tip, scrollDist);
-    } else {
-      syncTipAutoScroll(tip);
-    }
+    autoScrollPending = true;
     activeTooltipOwner = owner;
     invalidateTipCache = () => {
       cachedTipW = 0; cachedTipH = 0;
@@ -716,6 +762,10 @@ export function bindTooltips(
     if (activeTooltipOwner === owner) {
       stopTipAutoScroll(tip);
       tip.classList.add('hidden');
+      if (tip.querySelector('.skill-showcase')) {
+        tip.replaceChildren();
+        lastTipHtml = '';
+      }
       activeTooltipOwner = null;
       updateActiveMode = undefined;
       placeMovedCard = undefined;
@@ -738,15 +788,22 @@ export function bindTooltips(
         : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);
       if (!c) { hide(); return; }
       if (activeTooltipOwner && activeTooltipOwner !== owner) activeHide?.();
-      if (cur !== el) {
-        cur?.classList.remove(TIP_ANCHOR_CLASS);
-        cur = el;
-        el.classList.add(TIP_ANCHOR_CLASS);
-        opts?.onAnchor?.(el);
-      }
+      const prevAnchor = cur;
+      const anchorChanged = prevAnchor !== el;
+      cur = el;
       stopTipAutoScroll(tip);
       setActiveAnchor(el, hide);
       render(el, c);
+      // Measure & place `#tooltip` BEFORE mutating `.tt-anchor` / `.route-neighbor`
+      // inside the 55,000-element `#tree-svg` so `getBoundingClientRect` never triggers
+      // a forced synchronous SVG style & layout pass!
+      place(e);
+      if (anchorChanged) {
+        prevAnchor?.classList.remove(TIP_ANCHOR_CLASS);
+        el.classList.add(TIP_ANCHOR_CLASS);
+        opts?.onAnchor?.(el);
+      }
+      return;
     }
     place(e);
   };

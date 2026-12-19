@@ -1,14 +1,18 @@
 import {COMBO_RULES} from '../data/combos';
 import {PROCS, type ProcDef, type ProcEffect} from '../data/procs';
 import {SKILLS} from '../data/skills';
+import {chargeSingularLabel} from './charges';
 import {STATUS_DEFS} from './status';
 import {compileItemMods} from './itemgen';
-import {formatModLine, type ItemInstance} from './items';
+import {conditionLabel, formatModLine, formatSkillTag, type ItemInstance} from './items';
+import {victimConditionLabel} from './victim';
 import type {Modifier} from './stats';
 
 /** Reference limits affect inspection only, never a proc's execution. */
 export const PROC_REFERENCE_CFG = {maxEntries:6,maxCharacters:640,maxNameCharacters:80};
 const n=(v:number)=>String(Math.round(v*100)/100), pct=(v:number)=>n(v*100)+'%';
+const sec=(v:number)=>n(v)+(v===1?' second':' seconds');
+const poolName=(r:string)=>r==='es'?'energy shield':words(r);
 const words=(s:string)=>s.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase();
 const clipped=(s:string,max:number)=>{const chars=[...s];return chars.length>max?chars.slice(0,max-1).join('')+'…':s;};
 const amount=(flat?:number,fraction?:number,pool='maximum life')=>
@@ -39,38 +43,42 @@ function computeProcEffectReference(e:ProcEffect):string{
  switch(e.type){
   case 'extraHit':return 'Repeats the hit on its target at '+pct(e.damageScale)+' art damage.';
   case 'explosion':return 'The hit explodes around its target at '+pct(e.damageScale)+' art damage (radius '+n(e.radius)+').';
-  case 'arc':return 'The hit chains to '+n(e.hops)+' fresh targets at '+pct(e.damageScale)+' art damage (range '+n(e.range)+').';
+  case 'arc':return 'The hit chains to '+n(e.hops)+' fresh target'+(e.hops===1?'':'s')+' at '+pct(e.damageScale)+' art damage (range '+n(e.range)+').';
   case 'displace':return (e.force<0?'Pulls the target toward you':'Pushes the target away')+' with '+n(Math.abs(e.force))+' force.';
   case 'collisionDamage':return 'A target stopped by a wall takes '+pct(e.damageScale)+' art damage.';
-  case 'gainCharge':return 'Grants '+n(e.amount)+' '+words(e.charge)+' charge'+(e.amount===1?'':'s')+' (up to '+n(e.max)+').';
+  case 'gainCharge':return 'Grants '+n(e.amount)+' '+chargeSingularLabel(e.charge)+' charge'+(e.amount===1?'':'s')+' (up to '+n(e.max)+').';
   case 'buff':{
    const b=e.buff,mods=(b.mods??[]).map(m=>formatModLine(m,m.value));
-   return (mods.join('; ')||'Grants '+words(b.id))+'. Lasts '+n(b.duration)+' seconds.'
-    +(b.maxStacks?' Up to '+n(b.maxStacks)+' stacks.':'')
-    +(b.consumeOn?' A stack is spent on '+words(b.consumeOn.on)+(b.consumeOn.tags?.length?' with '+b.consumeOn.tags.map(words).join(', ')+' arts':'')+'.':'');
+   return (mods.join('; ')||'Grants '+words(b.id))+'. Lasts '+sec(b.duration)+'.'
+    +(b.maxStacks?' Up to '+n(b.maxStacks)+' stack'+(b.maxStacks===1?'':'s')+'.':'')
+    +(b.consumeOn?' A stack is spent on '+words(b.consumeOn.on)+(b.consumeOn.tags?.length?' with '+b.consumeOn.tags.map(formatSkillTag).join(', ')+' arts':'')+'.':'');
   }
   case 'status':return 'Applies '+(STATUS_DEFS[e.status]?.label??words(e.status))+' to the target.';
   case 'heal':return 'Heals you for '+amount(e.flat,e.pctMax)+'.';
-  case 'restore':return 'Restores '+amount(e.flat,e.pctMax,'maximum '+words(e.resource))+' '+(e.resource==='es'?'energy shield':words(e.resource))+'.'+(e.resetEsDelay?' Starts energy-shield recharge immediately.':'');
+  case 'restore':{
+   const p=poolName(e.resource);
+   const body=e.pctMax?amount(e.flat,e.pctMax,'maximum '+p):(n(e.flat??0)+' '+p);
+   return 'Restores '+body+'.'+(e.resetEsDelay?' Starts energy-shield recharge immediately.':'');
+  }
   case 'burst':return 'Deals '+scale(e.base,e.perLevel)+' '+e.damage+' damage around you (radius '+n(e.radius)+').';
-  case 'delayedBurst':return 'After '+n(e.delay)+' seconds, a burst at '+(e.at==='self'?'your position':'the target')+' (radius '+n(e.radius)+')'
+  case 'delayedBurst':return 'After '+sec(e.delay)+', a burst at '+(e.at==='self'?'your position':'the target')+' (radius '+n(e.radius)+')'
     +(e.damage?' deals '+scale(e.damage.base,e.damage.perLevel)+' '+e.damage.type+' damage':'')
     +(e.healAllies?(e.damage?' and':'')+' heals allies for '+scale(e.healAllies.base,e.healAllies.perLevel):'')+'.';
   case 'ward':return e.sacrificeCurrentLifeFrac
     ? 'Sacrifices '+pct(e.sacrificeCurrentLifeFrac)+' of current life to grant '+n(e.sacrificeWardMult??1)+'× that much ward'+(e.flat||e.pctMaxLife?' plus '+amount(e.flat,e.pctMaxLife):'')+'.'
     : 'Grants ward equal to '+amount(e.flat,e.pctMaxLife)+'.';
   case 'fortify':return 'Grants endurance equal to '+amount(e.flat,e.pctMaxLife)+'.';
-  case 'summon':return 'Summons a companion for '+n(e.duration)+' seconds (up to '+n(e.max)+').';
+  case 'summon':return 'Summons a companion for '+sec(e.duration)+' (up to '+n(e.max)+').';
   case 'birth':return 'Calls offspring '+(e.at==='self'?'at your position':'at the landing point')+'.'
     +(e.birth.cap!==undefined?' Base capacity: '+n(e.birth.cap)+'.':'')
-    +(e.birth.duration!==undefined?' Summoned lifespan: '+n(e.birth.duration)+' seconds.':'');
-  case 'vent':return 'Creates '+words(e.bank)+' for '+n(e.duration)+' seconds (radius '+n(e.radius)+').';
+    +(e.birth.duration!==undefined?' Summoned lifespan: '+sec(e.birth.duration)+'.':'');
+  case 'vent':return 'Creates '+words(e.bank)+' for '+sec(e.duration)+' (radius '+n(e.radius)+').';
   case 'kindle':return 'Creates a '+words(e.kind)+' lightwell.';
   case 'cooldown':{
    const scope=e.skills?.length?'for '+e.skills.map(id=>SKILLS[id]?.name??words(id)).join(', ')
-    :e.tags?.length?'for '+e.tags.map(words).join(', ')+' arts':'for active arts';
+    :e.tags?.length?'for '+e.tags.map(formatSkillTag).join(', ')+' arts':'for active arts';
    return e.reset?'Resets cooldowns '+scope+'.'
-    :'Reduces cooldowns '+scope+' by '+[e.seconds?n(e.seconds)+' seconds':'',e.fraction?pct(e.fraction)+' of remaining time':''].filter(Boolean).join(' and ')+'.';
+    :'Reduces cooldowns '+scope+' by '+[e.seconds?sec(e.seconds):'',e.fraction?pct(e.fraction)+' of remaining time':''].filter(Boolean).join(' and ')+'.';
   }
   case 'cleanse':return 'Cleanses '+[e.hardCC?'hard crowd control':'',e.afflictions?'damaging ailments':'',e.statuses?.length?e.statuses.map(s=>STATUS_DEFS[s]?.label??words(s)).join(', '):''].filter(Boolean).join(', ')+'.';
   case 'removeBuff':return 'Removes '+[e.buff].flat().map(words).join(', ')+'.';
@@ -87,25 +95,36 @@ export function procReference(def:ProcDef):string{
  const cached = procRefMemo.get(def);
  if (cached && cached.stamp === stamp) return cached.text;
  const effect=def.description??procEffectReference(def.effect);
+ const statusNames=def.status?[def.status].flat().map(s=>STATUS_DEFS[s]?.label??words(s)).join(' or '):'';
+ const chargeNames=def.charge?[def.charge].flat().map(chargeSingularLabel).join(' or '):'';
+ const buffNames=def.buff?[def.buff].flat().map(words).join(' or '):'';
+ const orbNames=def.orb?[def.orb].flat().map(words).join(' or '):'';
+ const head=def.trigger==='pulse'?'Every '+sec(def.every??0)
+  :def.trigger==='condition'?'When '+(def.condition?conditionLabel(def.condition):'the required condition')+' begins'
+  :def.trigger==='statusApply'&&statusNames?'When you apply '+statusNames
+  :def.trigger==='chargeGain'&&chargeNames?'When you gain '+chargeNames+' charges'
+  :def.trigger==='buffGain'&&buffNames?'When you gain '+buffNames
+  :def.trigger==='orbPickup'&&orbNames?'When you collect a '+orbNames+' orb'
+  :triggers[def.trigger];
  const scope=[
-  def.trigger==='pulse'?'Every '+n(def.every??0)+' seconds':def.trigger==='condition'?'When '+words(def.condition??'the required condition')+' begins':triggers[def.trigger],
+  head,
   def.skills?.length?'only '+def.skills.map(id=>SKILLS[id]?.name??words(id)).join(', '):'',
-  def.tags?.length?'with '+def.tags.map(words).join(', ')+' arts':'',
-  def.when?'while '+words(def.when):'',def.unless?'unless '+words(def.unless):'',
+  def.tags?.length?'with '+def.tags.map(formatSkillTag).join(', ')+' arts':'',
+  def.when?conditionLabel(def.when):'',def.unless?'unless '+conditionLabel(def.unless):'',
   def.requireStatus?'requires '+[def.requireStatus].flat().map(s=>STATUS_DEFS[s]?.label??words(s)).join(' or '):'',
   def.requireBuff?'requires '+[def.requireBuff].flat().map(words).join(' or '):'',
-  def.vs?.length?'against '+def.vs.map(words).join(', '):'',
+  def.vs?.length?def.vs.map(v=>victimConditionLabel(v)).join(' and '):'',
   def.noCrit?'non-critical hits only':'',def.crit?'critical hits only':'',
-  def.status?'status: '+[def.status].flat().map(s=>STATUS_DEFS[s]?.label??words(s)).join(' or '):'',
-  def.charge?'charge: '+[def.charge].flat().map(words).join(' or '):'',
-  def.buff?'buff: '+[def.buff].flat().map(words).join(' or '):'',
-  def.orb?'orb: '+[def.orb].flat().map(words).join(' or '):'',
+  statusNames&&def.trigger!=='statusApply'?'status: '+statusNames:'',
+  chargeNames&&def.trigger!=='chargeGain'?'charge: '+chargeNames:'',
+  buffNames&&def.trigger!=='buffGain'?'buff: '+buffNames:'',
+  orbNames&&def.trigger!=='orbPickup'?'orb: '+orbNames:'',
   def.bracket!==undefined?'poise threshold: '+[def.bracket].flat().map(pct).join(' or '):'',
   def.rollTop?'damage rolls in the top '+pct(def.rollTop):'',
   def.hitType?'dominant '+def.hitType+' damage':'',
   def.receivedTypes?.length?'incoming '+def.receivedTypes.join(', ')+' damage':'',
  ].filter(Boolean).join(' · ');
- const text = scope+'. '+effect+(def.icd?' Cooldown: '+n(def.icd)+' seconds.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
+ const text = scope+'. '+effect+(def.icd?' Cooldown: '+sec(def.icd)+'.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
  procRefMemo.set(def, { stamp, text });
  return text;
 }

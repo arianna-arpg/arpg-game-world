@@ -1,6 +1,9 @@
 import type { Account } from '../meta/account';
+import { skillMechanics, skillReferenceKey, supportReferenceKey } from '../meta/mechanics';
 import type { Settings } from '../meta/settings';
 import { MEMORY_UNLOCK_CFG, type MemoryKind, type MemoryUnlockDef } from '../data/memoryUnlocks';
+import { SKILLS } from '../data/skills';
+import { SUPPORTS } from '../data/supports';
 import {
   activeMemoryBanners,
   bannerFeaturedLookup,
@@ -27,8 +30,9 @@ import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { skillIconSvg } from '../render/skillIcons';
 import { skillShowcaseMarkup } from '../showcase/host';
 import { memoryBannerMotifSvg } from './memoryBannersView';
-import { clearInspection, inspectionOpen } from './inspectableTooltips';
+import { clearInspection, inspectionLink, inspectionOpen } from './inspectableTooltips';
 import { syncInspectHost } from './inspectionMode';
+import { mechanicProse, supportDescription } from './mechanicReference';
 import { hideTooltip } from './tooltip';
 import { Z_LADDER } from './zorder';
 import { MEMORY_REVEAL_CFG as CFG } from './memoryRevealConfig';
@@ -37,6 +41,18 @@ import { memoryChanceLabel, memoryPoolOdds, memoryPresentation, memoryRevealReel
 
 const esc = (s: string | number): string => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function memoryDescriptionHtml(kind: MemoryKind, id: string, fallback: string): string {
+  if (kind === 'support' && SUPPORTS[id]) return supportDescription(SUPPORTS[id]);
+  if (kind === 'skill' && SKILLS[id]) return mechanicProse(SKILLS[id].description, skillMechanics(SKILLS[id]));
+  return esc(fallback);
+}
+
+function memoryRefLinkHtml(kind: MemoryKind, id: string): string {
+  if (kind === 'support' && SUPPORTS[id]) return ` · ${inspectionLink(supportReferenceKey(id), 'Inscription reference')}`;
+  if (kind === 'skill' && SKILLS[id]) return ` · ${inspectionLink(skillReferenceKey(id), 'Art reference')}`;
+  return '';
+}
 
 /** Live quote for continuing to unlock or partially invest from a Memory receipt. */
 export interface MemoryRevealOffer {
@@ -363,9 +379,9 @@ export class MemoryReveal {
       <div class="memory-result-grid"><div class="memory-result-art">
         <div class="memory-emblem${receipt.featured ? ' featured' : ''}" style="--card-color:${esc(face.color)}" aria-hidden="true">${skillIconSvg(face.face, 94)}</div>
         <div data-memory-preview></div></div><div class="memory-result-copy">
-        <div class="memory-kind">${receipt.kind === 'skill' ? 'ART' : 'INSCRIPTION'}${receipt.spotlight ? ' · ★ HEADLINER' : receipt.featured ? ' · ✦ FEATURED' : ''}</div>
+        <div class="memory-kind">${receipt.kind === 'skill' ? 'ART' : 'INSCRIPTION'}${receipt.spotlight ? ' · ★ HEADLINER' : receipt.featured ? ' · ✦ FEATURED' : ''}${memoryRefLinkHtml(receipt.kind, receipt.id)}</div>
         <h1 id="memory-reveal-title">${esc(face.name)}</h1>
-        <p class="memory-description">${esc(face.description)}</p>
+        <p class="memory-description">${memoryDescriptionHtml(receipt.kind, receipt.id, face.description)}</p>
         <div class="memory-tags">${face.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
         <div class="memory-benefit"><span aria-hidden="true">✦</span><p>${esc(tier.benefit)}</p></div>
         <p class="memory-note">${esc(tier.note)}</p>
@@ -591,9 +607,9 @@ export class MemoryReveal {
           <div data-memory-preview></div>
         </div>
         <div class="memory-result-copy">
-          <div class="memory-kind">${kind === 'skill' ? 'ART' : 'INSCRIPTION'}${ref?.spotlight ? ' · ★ BANNER HEADLINER' : ref ? ' · ✦ FEATURED RATE-UP' : ''}</div>
+          <div class="memory-kind">${kind === 'skill' ? 'ART' : 'INSCRIPTION'}${ref?.spotlight ? ' · ★ BANNER HEADLINER' : ref ? ' · ✦ FEATURED RATE-UP' : ''}${memoryRefLinkHtml(kind, id)}</div>
           <h1 id="memory-reveal-title">${esc(face.name)}</h1>
-          <p class="memory-description">${esc(face.description)}</p>
+          <p class="memory-description">${memoryDescriptionHtml(kind, id, face.description)}</p>
           <div class="memory-tags">${face.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
           <div class="memory-benefit">
             <span aria-hidden="true">${owned ? '✓' : '✦'}</span>
@@ -1011,9 +1027,9 @@ export class MemoryReveal {
         `<article class="memory-pool-row${c.featured ? ' is-featured' : ''}">
           <div aria-hidden="true">${skillIconSvg(c.face.face, 36)}</div>
           <div>
-            <b>${esc(c.name)}</b>${c.spotlight ? ' <span class="memory-pool-badge">★ Headliner</span>' : c.featured ? ' <span class="memory-pool-badge">✦ Featured</span>' : ''}
+            <b>${c.kind === 'support' && SUPPORTS[c.id] ? inspectionLink(supportReferenceKey(c.id), c.name) : c.kind === 'skill' && SKILLS[c.id] ? inspectionLink(skillReferenceKey(c.id), c.name) : esc(c.name)}</b>${c.spotlight ? ' <span class="memory-pool-badge">★ Headliner</span>' : c.featured ? ' <span class="memory-pool-badge">✦ Featured</span>' : ''}
             <small>${c.kind === 'skill' ? 'Art' : 'Inscription'}</small>
-            <p>${esc(c.face.description)}</p>
+            <p>${memoryDescriptionHtml(c.kind, c.id, c.face.description)}</p>
           </div>
           <strong>${memoryChanceLabel(c.chance)}</strong>
         </article>`).join(''));

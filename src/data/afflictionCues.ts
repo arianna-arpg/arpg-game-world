@@ -41,6 +41,18 @@ export interface AfflictionMotif {
 // Authored positions are preferred heights. Terrain contact lives lower down,
 // outside the main read and with a short reach even at high pressure.
 export const RIM_MATERIALS = {
+  scouring_grit_debuff: { form:'abrasion', seats:[0.285,0.550], period:1.36, depth:0.053 },
+  uprooted_rot: { form:'rootRot', seats:[0.415,0.620], period:2.6, depth:0.061 },
+  pin_wing: { form:'pinion', seats:[0.355,0.690], period:2.3, depth:0.059 },
+  aggravated: { form:'rend', seats:[0.295,0.550], period:1.45, depth:0.06 },
+  venom_coat: { form:'venomFilm', seats:[0.425,0.620], period:2.9, depth:0.058 },
+  off_balance: { form:'tiltingScales', seats:[0.365,0.690], period:1.8, depth:0.055 },
+  hallowed_flame: { form:'censer', seats:[0.305,0.550], period:1.8, depth:0.06 },
+  aureate_judgment: { form:'verdict', seats:[0.435,0.620], period:1.41, depth:0.065 },
+  scent_drawn: { form:'nectar', seats:[0.375,0.690], period:2.7, depth:0.058 },
+  hastened_unwinding: { form:'fastDial', seats:[0.315,0.550], period:1.63, depth:0.06 },
+  winded_airborne: { form:'updraft', seats:[0.445,0.620], period:0.64, depth:0.061 },
+  barb_caught: { form:'fishhook', seats:[0.385,0.690], period:1.55, depth:0.055 },
   soul_frost:  { form:'crystal',  seats:[.26,.53,.73], period:3.2, depth:.055 },
   soul_shock:  { form:'relay',    seats:[.36,.635],    period:1.9, depth:.052 },
   soul_venom:  { form:'fang',     seats:[.24,.54],     period:2.2, depth:.052 },

@@ -1,3 +1,4 @@
+import { writStageCap } from '../engine/writs';
 // ---------------------------------------------------------------------------
 // GRAFT READ-SITES — the one registry of "where the engine actually reads a
 // support payload". A support's only socket gate is its tag lists, but many
@@ -106,7 +107,7 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     site: 'area-shape queries (novas, ground zones, storms, auras, linger fields, melee swings)',
     inertOk: [
       { support: 'square_sigil', why: `the 'aoe' theme gate admits deliveries that never run a drawn shape query (plain flights, target zaps, self bursts) — the radius rider still lands; partial by design`, since: '2026-07-28' },
-      { support: 'triangle_sigil', why: `same broad 'aoe' gate as square_sigil — no shape query on the remaining fits; the 15% more damage still lands (partial by design)`, since: '2026-07-28' },
+      { support: 'triangle_sigil', why: `same broad 'aoe' gate as square_sigil — no shape query on the remaining fits; the 10% increased area of effect still lands (partial by design)`, since: '2026-07-28' },
     ],
   },
   {
@@ -164,7 +165,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile', 'cone', 'leap'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -181,7 +181,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile', 'cone', 'leap', 'storm'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -197,7 +196,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -327,10 +325,12 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   { kind: 'stat', key: 'telluricForce', deliveries: [], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.tags.includes('throw') || def.effects.some(e => e.type === 'knockback' || e.type === 'pull' || e.type === 'grabThrow' || e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.resolveHit / updateTelluricPhysics / executeTelluricCommand / knockback / pull / grabThrow (magnetic & shove impulse)' },
   { kind: 'stat', key: 'telluricRange', deliveries: [], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.effects.some(e => e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateTerrellaConstruct / steerProjectileInTelluricField / updateTelluricPhysics / updateFerricHalos / executeTelluricCommand (field & cast span)' },
   { kind: 'stat', key: 'fluxDischarge', deliveries: ['summon'], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.effects.some(e => e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerFluxCollapse / detonateBipolarClash (opposite-pole discharge burst)' },
-  { kind: 'stat', key: 'telluricMaxPoles', deliveries: [], defReads: def => def.telluric?.kind === 'terrella', site: 'World.deployTerrella (active Lodestar Terrella capacity)' },
+  { kind: 'stat', key: 'telluricMaxPoles', deliveries: [], defReads: def => def.telluric?.kind === 'terrella', site: 'MagneticField.brand (simultaneously branded enemies)' },
   // REINS OF THE CAPARISON (engine/caparisons.ts): caparison* stats & outrider grafts read on Caparison arts,
   // bridled steeds, howdah-colossi, mounted riders, movement charges/slams, and Outrider's Bridle hosts.
-  { kind: 'graft', key: 'caparisonOutrider', deliveries: ['summon'], defReads: def => def.caparison?.kind === 'steed', site: 'World.setupCaparisonSteed (dorsal Clockwork Outrider crew seat)' },
+  { kind: 'graft', key: 'caparisonOutrider', deliveries: ['projectile'], defReads: def => def.caparison?.kind === 'steed'
+    || def.effects.some(e => e.type === 'tame') || (def.tags.includes('attack') && def.tags.includes('projectile') && !def.tags.includes('spell')),
+    site: 'SaddleInscriptions.crossbow / World.updateCaparisons (supporting bolt or mounted crew)' },
   { kind: 'stat', key: 'caparisonGain', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateCaparisons / executeCaparisonCommand' },
   { kind: 'stat', key: 'trampleForce', deliveries: ['dash', 'leap', 'carom'], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.tags.includes('movement') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.updateCaparisons / triggerCaparisonSyncSlams / executeCaparisonCommand / updateDashes / updateLeaps / carom shove' },
   { kind: 'stat', key: 'saddleCastMobility', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.castMoveFactor / channelMobility while mounted' },
@@ -338,15 +338,15 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   // Equinox Transits, Corona/Umbra Totality eruptions, Armillary Orreries, Culminations, and Escapement-bridged hosts.
   { kind: 'stat', key: 'syzygyGain', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / triggerEquinoxTransit / triggerSyzygyTotality / deployArmillaryOrrery / updateArmillaryConstruct / executeSyzygyCommand' },
   { kind: 'stat', key: 'syzygySwing', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateArmillaryConstruct / executeSyzygyCommand (pendulum swing amplitude)' },
-  { kind: 'stat', key: 'equinoxBurst', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerEquinoxTransit / fireSynchronizedArmillaryBeams (0-crossing shockwave & Meridian beam)' },
-  { kind: 'stat', key: 'counterweightBonus', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / executeSyzygyCommand (opposing-needle Counterweight Rebound bonus)' },
-  { kind: 'stat', key: 'totalityDuration', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerSyzygyTotality (Corona/Umbra Syzygy Totality duration & haste)' },
+  { kind: 'stat', key: 'equinoxBurst', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'CelestialArts.drive / ultimate Equinox commands (crossing and banked shockwaves)' },
+  { kind: 'stat', key: 'counterweightBonus', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'CelestialArts.drive / World.executeSyzygyCommand (crossing wave and ultimate excursion bonus)' },
+  { kind: 'stat', key: 'totalityDuration', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'CelestialArts.drive / World.triggerSyzygyTotality (Transit readiness and ultimate Totality duration)' },
   { kind: 'stat', key: 'escapementBridge', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill (Horologe elemental pendulum & Bimetallic alternating escapement bridge)' },
   // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): cultivar* & verdantGraft stats read on Cultivar flora,
   // Seed-Volleys, Cambium Lashes, Sovereign Harvests, periodic constructs, and Seed-Graft bridged hosts.
   { kind: 'stat', key: 'cultivarGain', deliveries: ['construct'], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / deployCultivarFlora / updateCultivarConstruct / resolveHit / executeCultivarCommand' },
-  { kind: 'stat', key: 'stageProgressRate', deliveries: ['construct'], defReads: def => !!def.overcharge || def.writ?.mode.kind === 'ramp', site: 'World.advanceObjectStage' },
-  { kind: 'stat', key: 'stageEffect', deliveries: ['construct'], defReads: def => !!def.overcharge || def.writ?.mode.kind === 'ramp', site: 'World.pulseCultivar / kill' },
+  { kind: 'stat', key: 'stageProgressRate', deliveries: ['construct'], defReads: def => !!def.overcharge || !!writStageCap(def.writ), site: 'World.advanceObjectStage' },
+  { kind: 'stat', key: 'stageEffect', deliveries: ['construct'], defReads: def => !!def.overcharge || !!writStageCap(def.writ), site: 'World.pulseCultivar / kill' },
   { kind: 'stat', key: 'stolonDamage', deliveries: ['construct'], site: 'World.updateGardenObject' },
   { kind: 'stat', key: 'heartwoodHeal', deliveries: ['construct'], site: 'World.gardenPulse' },
   { kind: 'stat', key: 'foliarExchange', deliveries: ['projectile'], site: 'World.exchangeFieldElements' },

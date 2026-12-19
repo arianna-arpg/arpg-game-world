@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "sourceCatalogue": "Hollow Wake Assets/concepts/skill-icons/december-visual-review-20261206/catalog.json",
-  "sourceUpdatedAt": "2026-12-07T00:31:30.681Z",
-  "sourceSha256": "ed608eb8d69ff456bdec6afbb488f10c878939abf053d7e85afc41e332128b37",
+  "sourceCatalogue": "Hollow Wake Assets/concepts/skill-icons/december-visual-review-20261212/catalog.json",
+  "sourceUpdatedAt": "2026-12-13T02:19:10.571Z",
+  "sourceSha256": "a9bf2cd03ab9d315959f796bb90971fb238b85863fd41a6b5867a17adfa9cac8",
   "note": "Selected artwork and review status follow the catalogue. Original paintings and editable prompts remain in the asset library. This manifest is build-time provenance, never a page request.",
   "canonicalSources": {
     "c6c180ee7850f1f6f4f2435cda2c2afae501f3adff00129ecbd7facf7912a633": {
@@ -4975,6 +4975,11 @@
         "src/world/dimensions.ts": "85db02b10e0f5950dc8460b92d14e73362172db0d8526ea799df520132549764"
       }
     },
+    "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631": {
+      "mainRevision": "88cf5ec0f8f2e39d152555b388702026f007a85d",
+      "sourceFile": "src/data/skills.ts",
+      "sourceFileSha256": "a30effc9937a42d7e5e185b24437add0fc16ccd2688970cdb8d0ba21b37015dc"
+    },
     "8b522e38a060a31985967bf095dc17ef83cfd159a9fd0683a312432dcca53d4b": {
       "inventoryCapturedAt": "2026-11-11T20:01:08.444Z",
       "hashes": {
@@ -9253,6 +9258,11 @@
       "checkout": "main",
       "sourceFile": "src/data/supports.ts",
       "sourceFileSha256": "3e82ee44830018feaee5be7376c448af0cdbe0a1017f7bfb2c4c614455bd50e1"
+    },
+    "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601": {
+      "mainRevision": "88cf5ec0f8f2e39d152555b388702026f007a85d",
+      "sourceFile": "src/data/supports.ts",
+      "sourceFileSha256": "bba08268b71c610e0749a57c71f67668362055c497b150ffa9dc3f8579619d32"
     },
     "6bdd153547d1143705bc2f701ce17140cac5fb68a24fab399bd637ab4cccdeb3": {
       "inventoryCapturedAt": "2026-11-11T05:27:27.806Z",
@@ -24701,15 +24711,15 @@
       "kind": "skill",
       "id": "cantle_vault",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-097",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/cantle_vault/icon-256.webp",
-      "imageSha256": "e3d2c56db22da2c5061a79713cb3fd44ada5c543add54fc9713aaf3ea7975d7c",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/cantle_vault/original.png",
-      "originalSha256": "22542629183c7995e469d0a4566be0902454bf140126a6c5e4d10da26e83fc40",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/cantle_vault/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/cantle_vault/icon-256.webp",
+      "imageSha256": "5b010bc461ad4fe51668503ef1352a808db5862fbb323e3a8d55d101a332a562",
+      "original": "concepts/skill-icons/december-visual-review-20261212/cantle_vault/original.png",
+      "originalSha256": "ee00fde7b3d29d314568d1ee7aff7e6092c641359df059663d87317c7d38d617",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/cantle_vault/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -24717,15 +24727,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A dismounting figure vaults above the two horses.",
+        "notes": "The rider and the single continuing mount move in opposite directions.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Cantle Vault",
-      "src": "assets/art/icons/skill/cantle_vault.e3d2c56db22d.webp",
+      "src": "assets/art/icons/skill/cantle_vault.5b010bc461ad.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:capacitor_rebound",
@@ -26437,15 +26447,15 @@
       "kind": "skill",
       "id": "curtain_transposition",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-089",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/curtain_transposition/icon-256.webp",
-      "imageSha256": "9d5c5bd0b2ee6829e5c505419246c584320382231b6ed1888d01806f75f7469b",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/curtain_transposition/original.png",
-      "originalSha256": "b53be91b327aba2b5f81a2c50c2509489288b8acdccb2bc608d93980eed21e1b",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/curtain_transposition/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/curtain_transposition/icon-256.webp",
+      "imageSha256": "51c6276bc3949a363200536170c007acccaa7441fd5ff057f69b5ed2ce2bb91d",
+      "original": "concepts/skill-icons/december-visual-review-20261212/curtain_transposition/original.png",
+      "originalSha256": "9560b16328cd200cff5fcc06ebe17e92800abec777794cedcb61c90d1e3587c9",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/curtain_transposition/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -26453,15 +26463,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The violet curtain curls between two figures at opposite corners.",
+        "notes": "A circular sweep of puppets replaces the old position swap.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Curtain Transposition",
-      "src": "assets/art/icons/skill/curtain_transposition.9d5c5bd0b2ee.webp",
+      "name": "Curtain Call",
+      "src": "assets/art/icons/skill/curtain_transposition.51c6276bc394.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "d63ff344ffb0ee17ad8562e5366dfd25e1962287225b4707bb368cc7dead5afc"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:dead_mans_hand",
@@ -27367,15 +27377,15 @@
       "kind": "skill",
       "id": "equinox_vespers",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-105",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/equinox_vespers/icon-256.webp",
-      "imageSha256": "6ed106a8a32349181b7bdba1c0b2b4ac913ab1d4e6b173be9e44ee89baef065b",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/equinox_vespers/original.png",
-      "originalSha256": "d2a078b2b9efd5ab634b455525afd038b8bd5cac49e332847722c6a0f7114da9",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/equinox_vespers/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/equinox_vespers/icon-256.webp",
+      "imageSha256": "7e16d0c5c723e889512a1d93e67a4dde81368a93f520c708a3246c81737816c1",
+      "original": "concepts/skill-icons/december-visual-review-20261212/equinox_vespers/original.png",
+      "originalSha256": "1201a9db87b0f6505b8fd9b4589644b6304f4955921dfe526444bc7ec132f067",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/equinox_vespers/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -27383,15 +27393,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A tall stack of dark and bright solar rings aligns beside the robed figure.",
+        "notes": "The suspended sun rests on the edge of one dusk ring.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Equinox Vespers",
-      "src": "assets/art/icons/skill/equinox_vespers.6ed106a8a323.webp",
+      "src": "assets/art/icons/skill/equinox_vespers.7e16d0c5c723.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:eruption",
@@ -27708,15 +27718,15 @@
       "kind": "skill",
       "id": "ferric_annulus",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-089",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/ferric_annulus/icon-256.webp",
-      "imageSha256": "7edfddea069ff2138364bf2db74f2a321c85972ff36cb922b83495b292aa52bf",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/ferric_annulus/original.png",
-      "originalSha256": "7ae12947135678ab421ad8f26c64f9791aa5f494d81f8e2e65652a91dbf5ddf4",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/ferric_annulus/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/ferric_annulus/icon-256.webp",
+      "imageSha256": "4433b5d5d7c67cc7e4d190ee4124953a89c3296cbdc7d045815f368b53d1c591",
+      "original": "concepts/skill-icons/december-visual-review-20261212/ferric_annulus/original.png",
+      "originalSha256": "9102a442219b804e0047e14615f0542e07184d7f8889a8891b4eef6c51f882e8",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/ferric_annulus/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -27724,15 +27734,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A pale ring of iron shavings cuts across the twisting dark silhouette.",
+        "notes": "Separate iron filings spread into the new aimed fan.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Ferric Annulus",
-      "src": "assets/art/icons/skill/ferric_annulus.7edfddea069f.webp",
+      "src": "assets/art/icons/skill/ferric_annulus.4433b5d5d7c6.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "d63ff344ffb0ee17ad8562e5366dfd25e1962287225b4707bb368cc7dead5afc"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:fire_siege",
@@ -29568,15 +29578,15 @@
       "kind": "skill",
       "id": "syzygy_culmination",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-105",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/syzygy_culmination/icon-256.webp",
-      "imageSha256": "9404123ee22954086f3a8ec4fe7cd6c29027f45d8689fbcec1d2a7debc21826b",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/syzygy_culmination/original.png",
-      "originalSha256": "c7c37cfee3455315ac70e2794e2ee29f48b77eb2a5a7a1b9f397ac820776a821",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/syzygy_culmination/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/syzygy_culmination/icon-256.webp",
+      "imageSha256": "bf55244c6b35f447f0ae1b54a31b5711e92d079592b92cdc1937cd879b8dd91a",
+      "original": "concepts/skill-icons/december-visual-review-20261212/syzygy_culmination/original.png",
+      "originalSha256": "8cde3f1d45d29169af01cb5b093c0d2cab3708f9f64ebc294f49cee378b09c80",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/syzygy_culmination/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -29584,15 +29594,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A brilliant conjunction sits within clearly overlapping arcs.",
+        "notes": "A staggered star volley replaces the expanding conjunction.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Grand Culmination",
-      "src": "assets/art/icons/skill/syzygy_culmination.9404123ee229.webp",
+      "src": "assets/art/icons/skill/syzygy_culmination.bf55244c6b35.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:grand_guignol_catenary",
@@ -29785,15 +29795,15 @@
       "kind": "skill",
       "id": "declination_reversal",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-089",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/declination_reversal/icon-256.webp",
-      "imageSha256": "a921c33bc4095eabe13f570ef18e0c4ccc41e72b6ddc599c5ae08a297fc945b9",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/declination_reversal/original.png",
-      "originalSha256": "e37fe863fd5c9988d012edb32b717edfed94a8e4818d787151d9ddd24e81bbf0",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/declination_reversal/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/declination_reversal/icon-256.webp",
+      "imageSha256": "c4b75a635f2a38773487e89f39807cf56321912fee2985b9021f880db8a44f21",
+      "original": "concepts/skill-icons/december-visual-review-20261212/declination_reversal/original.png",
+      "originalSha256": "8d6898f75b3dcfa2fe2a41c5718dce118ad57d6904032034190d320541355d6c",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/declination_reversal/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -29801,15 +29811,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Both figures face a brilliant branching arc in the centre.",
+        "notes": "Opposing blue and amber poles read inside the shockwave.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Great Declination",
-      "src": "assets/art/icons/skill/declination_reversal.a921c33bc409.webp",
+      "src": "assets/art/icons/skill/declination_reversal.c4b75a635f2a.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "d63ff344ffb0ee17ad8562e5366dfd25e1962287225b4707bb368cc7dead5afc"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:great_hunt_stampede",
@@ -30467,15 +30477,15 @@
       "kind": "skill",
       "id": "heliacal_vesper",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-097",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/heliacal_vesper/icon-256.webp",
-      "imageSha256": "968e3931b264bc70628f3592ec4069b4374ee1877d220cd8d4adb7a80bb672f6",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/heliacal_vesper/original.png",
-      "originalSha256": "60fb7179ea554e1990269423f4c85f5acb169a21c0f9ba44bd2852b1e7f3bc70",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/heliacal_vesper/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/heliacal_vesper/icon-256.webp",
+      "imageSha256": "61b90951e7324e3f6eb43b2c6144a1634016b41c12e26582795b008d2a0d69ac",
+      "original": "concepts/skill-icons/december-visual-review-20261212/heliacal_vesper/original.png",
+      "originalSha256": "c8eb80fe78c540c96214ad5517f7649acc8053179b3a9b8abfd1658caa3d4f7d",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/heliacal_vesper/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -30483,15 +30493,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two warm curved bands spiral around the brilliant ray.",
+        "notes": "A hovering sun replaces the ray and shows where the burst will happen.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Heliacal Ray",
-      "src": "assets/art/icons/skill/heliacal_vesper.968e3931b264.webp",
+      "name": "Heliacal Sun",
+      "src": "assets/art/icons/skill/heliacal_vesper.61b90951e732.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:helios_panopticon_array",
@@ -32451,15 +32461,15 @@
       "kind": "skill",
       "id": "iron_terrella",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-089",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/iron_terrella/icon-256.webp",
-      "imageSha256": "92add4e7bfb260dad9963b7bd1b65f31cc3bcf4439380d6088aacbcca8f064de",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/iron_terrella/original.png",
-      "originalSha256": "ba1ca6fb70d070193fb2ebf68b1e88330b98c30269386630df57357afd84d763",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/iron_terrella/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/iron_terrella/icon-256.webp",
+      "imageSha256": "17bdcb2b01fcb3967fbd941d628ba31dd7376121034928eb55d978c72b124cdf",
+      "original": "concepts/skill-icons/december-visual-review-20261212/iron_terrella/original.png",
+      "originalSha256": "90a88113a210e59e6078377f74b2f785f95120322703b8545cfaa714a55a41c7",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/iron_terrella/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -32467,15 +32477,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A blue magnetic field spirals around an upright brass terrella.",
+        "notes": "The field now sits on the marked foe and bends an incoming shot.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Lodestar Terrella",
-      "src": "assets/art/icons/skill/iron_terrella.92add4e7bfb2.webp",
+      "src": "assets/art/icons/skill/iron_terrella.17bdcb2b01fc.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "d63ff344ffb0ee17ad8562e5366dfd25e1962287225b4707bb368cc7dead5afc"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:lodestone",
@@ -33784,15 +33794,15 @@
       "kind": "skill",
       "id": "umbral_crescent",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-097",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/umbral_crescent/icon-256.webp",
-      "imageSha256": "467216b0f0cc68e2eeed5d3676964f604683050780b1a690f2a2dde255a4aad0",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/umbral_crescent/original.png",
-      "originalSha256": "6e495c8e130c84997e146f3d554ee6247dfce1007baedc6c08d03a799c1b51cf",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/umbral_crescent/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/umbral_crescent/icon-256.webp",
+      "imageSha256": "0fafb3dbbda89431b19636d48a6fb2b427a2601e9ed6242fedb9e24a7d7c4957",
+      "original": "concepts/skill-icons/december-visual-review-20261212/umbral_crescent/original.png",
+      "originalSha256": "c636209fa8d5191b5ccca29d0995e4ff6587887ef31aa73ce52fbcaa5719ad22",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/umbral_crescent/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -33800,15 +33810,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two thin blue crescent blades connect a star to the armored hand.",
+        "notes": "A single returning crescent crosses a sun to trigger the eclipse.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Nocturnal Crescent",
-      "src": "assets/art/icons/skill/umbral_crescent.467216b0f0cc.webp",
+      "src": "assets/art/icons/skill/umbral_crescent.0fafb3dbbda8.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:null_lance",
@@ -34342,15 +34352,15 @@
       "kind": "skill",
       "id": "parthian_salvo",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-097",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/parthian_salvo/icon-256.webp",
-      "imageSha256": "17d0368746c0b57cf8cbbade4e832076469f192c00ac0a17d33c438843a1543d",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/parthian_salvo/original.png",
-      "originalSha256": "0c98800683809bdc0b8afb77318e9accbdcef8fe9f2902ffbae6552277be7b9e",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/parthian_salvo/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/parthian_salvo/icon-256.webp",
+      "imageSha256": "3bb3389faca1b2623020629132dd4cf2e9615e7b7b4be9cdad90cbd29f200072",
+      "original": "concepts/skill-icons/december-visual-review-20261212/parthian_salvo/original.png",
+      "originalSha256": "676ec4595cbaa1e9217bd38b22eb3dc97cf5a9a20c07b9e4285a54fee8b2f11d",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/parthian_salvo/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -34358,30 +34368,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Arrows spread away from the bow as the mounted archer turns.",
+        "notes": "The rider holds a single drawn shot ready for a counter.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Parthian Salvo",
-      "src": "assets/art/icons/skill/parthian_salvo.17d0368746c0.webp",
+      "src": "assets/art/icons/skill/parthian_salvo.3bb3389faca1.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:meridian_sunder",
       "kind": "skill",
       "id": "meridian_sunder",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-105",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/meridian_sunder/icon-256.webp",
-      "imageSha256": "68d0ebd189f49efeff1f62f839af453438981007c147b293ec8fe07811b50a34",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/meridian_sunder/original.png",
-      "originalSha256": "cf385b31543a1e4b4c2a9b7186aeb84db3c860ca6838ecc584336af91098c976",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-105/meridian_sunder/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/meridian_sunder/icon-256.webp",
+      "imageSha256": "b9c8bdca0f4a171eb79ef6f930eacc35c9fd42e505efb25dd19925ba9709cf2b",
+      "original": "concepts/skill-icons/december-visual-review-20261212/meridian_sunder/original.png",
+      "originalSha256": "802c8a91a8787ec3adac231cf8acb6a02ba14616ba1fac3ee76b53146633590b",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/meridian_sunder/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -34389,15 +34399,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The violet and gold cleave wraps around the small central sun.",
+        "notes": "The straight incision holds a line of lingering celestial bodies.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Perihelion Cleave",
-      "src": "assets/art/icons/skill/meridian_sunder.68d0ebd189f4.webp",
+      "name": "Ecliptic Crosscut",
+      "src": "assets/art/icons/skill/meridian_sunder.b9c8bdca0f4a.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:pestilent_nova",
@@ -35427,15 +35437,15 @@
       "kind": "skill",
       "id": "reel_the_strings",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-081",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/reel_the_strings/icon-256.webp",
-      "imageSha256": "6bf833050cc56b4fca14ea38c05649201b54c545e4232b38681ad756a0413af9",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/reel_the_strings/original.png",
-      "originalSha256": "a67301cf80379a79ca8a8e96ba442bdd80c33c9a0f8e4068a45011367b895a7f",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/reel_the_strings/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/reel_the_strings/icon-256.webp",
+      "imageSha256": "a94b42fe3898e0da5df4a516efdf02bf67c575ef19e5679c7375fdb115a6832f",
+      "original": "concepts/skill-icons/december-visual-review-20261212/reel_the_strings/original.png",
+      "originalSha256": "a44fd2479357bba132f62fa3bec570151d44178fb25caa08cd0a3c07316770aa",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/reel_the_strings/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -35443,15 +35453,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Several clearly separated strings run taut between hands and puppet.",
+        "notes": "Bowing strings show the wire pulling the rest of the rig toward it.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Reel the Strings",
-      "src": "assets/art/icons/skill/reel_the_strings.6bf833050cc5.webp",
+      "src": "assets/art/icons/skill/reel_the_strings.a94b42fe3898.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "cc0a7295e9a7fbc33cfb1924f4c8eccea80efcceeb01bc772bffb757d4a521df"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:renew",
@@ -35613,15 +35623,15 @@
       "kind": "skill",
       "id": "revoke_writ",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-073",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/revoke_writ/icon-256.webp",
-      "imageSha256": "850fdb4f303a65d383005f9d930bcd76dba2f7d658aa86e7884d0eaa06094461",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/revoke_writ/original.png",
-      "originalSha256": "23c3ba64bd976bdf9c653999dc5d094e92124a758b11fc703aaf9a9294050474",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/revoke_writ/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/revoke_writ/icon-256.webp",
+      "imageSha256": "7fdb65ec77f149bf0fd7ae2059321e8c231467a510979154952cf0e452683e54",
+      "original": "concepts/skill-icons/december-visual-review-20261212/revoke_writ/original.png",
+      "originalSha256": "d1852d0d0a12eecbdddeae44fbab35b0001b502432802ca793b393ab64bd1a07",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/revoke_writ/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -35629,15 +35639,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A gavel breaks through the circular purple chains beneath it.",
+        "notes": "A beckoning hand recalls loose scrolls and releases their seals.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Revoke Writ",
-      "src": "assets/art/icons/skill/revoke_writ.850fdb4f303a.webp",
+      "src": "assets/art/icons/skill/revoke_writ.7fdb65ec77f1.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "38340f0f2b9a677d8bbb64a6709f727beaf83507cb2f36343449712e960cce29"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:riftstep",
@@ -36946,15 +36956,15 @@
       "kind": "skill",
       "id": "siderite_lance",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-089",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/siderite_lance/icon-256.webp",
-      "imageSha256": "7cfca2e376601a76b8c2c871a3b165ee132e63625dc44ed952bc06000657930f",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/siderite_lance/original.png",
-      "originalSha256": "9c8ad99129a0279bb30f146ebf82576712d4dfb8a70ede7b47f9877ebd7c3d36",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-089/siderite_lance/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/siderite_lance/icon-256.webp",
+      "imageSha256": "5ef1466b3897eb206a5f59e4f7e2c3597242d99d7eb97d196e8b65a954270f87",
+      "original": "concepts/skill-icons/december-visual-review-20261212/siderite_lance/original.png",
+      "originalSha256": "2af14869096818a5f9b6aeeb23af040bdd58d6d8818498b5f9eeca9ac67d86ed",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/siderite_lance/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -36962,15 +36972,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A narrow blue lance drops from the star toward a dark armored target.",
+        "notes": "Embedded Boreal needles show what remains after impact.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Siderite Lance",
-      "src": "assets/art/icons/skill/siderite_lance.7cfca2e37660.webp",
+      "src": "assets/art/icons/skill/siderite_lance.5ef1466b3897.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "d63ff344ffb0ee17ad8562e5366dfd25e1962287225b4707bb368cc7dead5afc"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:silvered_speculum",
@@ -38403,15 +38413,15 @@
       "kind": "skill",
       "id": "peytral_cleave",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-097",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/peytral_cleave/icon-256.webp",
-      "imageSha256": "81f560f66339285829a1522fba0757d091fcfec4aa2ac9eb099ec59b1d9259ae",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/peytral_cleave/original.png",
-      "originalSha256": "486fe9bf8780aff81825aafb25b1fa638ca3778fee576edf7eeeb4a6b384da40",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-097/peytral_cleave/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/peytral_cleave/icon-256.webp",
+      "imageSha256": "f7082ea2d65ec7758862b515a4d8c036956a119795adfe18c791f3f9e44e035a",
+      "original": "concepts/skill-icons/december-visual-review-20261212/peytral_cleave/original.png",
+      "originalSha256": "0d37161471083909d04d2793bcc1a282961400e42a1f1a5c4a5dc5af59af1a92",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/peytral_cleave/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -38419,15 +38429,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The curved blade trail sweeps broadly past the stirrup and horse.",
+        "notes": "A low flank hook replaces the old mounted cleave.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Stirrup Cleave",
-      "src": "assets/art/icons/skill/peytral_cleave.81f560f66339.webp",
+      "name": "Cantle Hook",
+      "src": "assets/art/icons/skill/peytral_cleave.f7082ea2d65e.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:gather_cinderkin",
@@ -41464,15 +41474,15 @@
       "kind": "skill",
       "id": "voltaic_caryatid",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-081",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/voltaic_caryatid/icon-256.webp",
-      "imageSha256": "7d721ce94759cdd3613be1a6271d682fded7ec78ac6c840f0e0c87ef39cc3089",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/voltaic_caryatid/original.png",
-      "originalSha256": "49e9fa59e926c34c2c2bd45f2ccb805cd24215be82b8a476b336976c3b54bb39",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-081/voltaic_caryatid/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/voltaic_caryatid/icon-256.webp",
+      "imageSha256": "f95e7b6574dca8134999d132b3cd1e1bc866c855ca2c862c33e74e6de992b864",
+      "original": "concepts/skill-icons/december-visual-review-20261212/voltaic_caryatid/original.png",
+      "originalSha256": "30c11110f83e63e725d56d11cf7afcb498fa3554de7f20cd5775ec2764b6bf5e",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/voltaic_caryatid/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -41480,15 +41490,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Gold electricity joins the raised hand to a distant standing effigy.",
+        "notes": "A traveling spark runs along the whole rig instead of ending at one statue.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Voltaic Caryatid",
-      "src": "assets/art/icons/skill/voltaic_caryatid.7d721ce94759.webp",
+      "name": "Voltaic Filament",
+      "src": "assets/art/icons/skill/voltaic_caryatid.f95e7b6574dc.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "cc0a7295e9a7fbc33cfb1924f4c8eccea80efcceeb01bc772bffb757d4a521df"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:voltaic_orb",
@@ -42270,15 +42280,15 @@
       "kind": "skill",
       "id": "cinder_writ",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-073",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/cinder_writ/icon-256.webp",
-      "imageSha256": "15b79d81037d3f21b4cee00b2abd3bf3aea8357f169b97004cf220483df810ee",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/cinder_writ/original.png",
-      "originalSha256": "f5280a3f97f00849c8b215587b18fd092fa9ef38281269d6561245025dc91b02",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/cinder_writ/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/cinder_writ/icon-256.webp",
+      "imageSha256": "caaba82df474e4c58871feb9392d2ee238b44b15c55aa1d1587731de46c33e1a",
+      "original": "concepts/skill-icons/december-visual-review-20261212/cinder_writ/original.png",
+      "originalSha256": "90ec82a8335b5eb25d9ab260071528a80d54670638c2fdd9c9c6e6f081831148",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/cinder_writ/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -42286,30 +42296,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Glowing cinders arc down on the dark armored target.",
+        "notes": "Melting wax and a single meteor replace the shower of cinders.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Writ of Cinders",
-      "src": "assets/art/icons/skill/cinder_writ.15b79d81037d.webp",
+      "src": "assets/art/icons/skill/cinder_writ.caaba82df474.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "38340f0f2b9a677d8bbb64a6709f727beaf83507cb2f36343449712e960cce29"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:fulgur_writ",
       "kind": "skill",
       "id": "fulgur_writ",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-073",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/fulgur_writ/icon-256.webp",
-      "imageSha256": "78109a33345e2672944ad1e23bf2bfb6209e29889a50a393ab49a80834423ee3",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/fulgur_writ/original.png",
-      "originalSha256": "a10ecbef711debfab316e46fe4d145703e1f1615a6499602b7245327ec81263d",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/fulgur_writ/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/fulgur_writ/icon-256.webp",
+      "imageSha256": "f0ceea391b97f59e8b1077e0351eefe6f1e77fe0b25c7e62b0abbc364a2b9d64",
+      "original": "concepts/skill-icons/december-visual-review-20261212/fulgur_writ/original.png",
+      "originalSha256": "8f738b14a6e85a2832bbc2f7dcbbb663350567b899f031afb45f39bb8e362b24",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/fulgur_writ/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -42317,30 +42327,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Golden electrical lines connect the bound figure and the raised hand.",
+        "notes": "Lightning now runs between two marked figures, showing where the discharge lands.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Writ of Fulgur",
-      "src": "assets/art/icons/skill/fulgur_writ.78109a33345e.webp",
+      "src": "assets/art/icons/skill/fulgur_writ.f0ceea391b97.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "38340f0f2b9a677d8bbb64a6709f727beaf83507cb2f36343449712e960cce29"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:hoarfrost_writ",
       "kind": "skill",
       "id": "hoarfrost_writ",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-073",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/hoarfrost_writ/icon-256.webp",
-      "imageSha256": "004b725ff2a3ce2aec59bc8bced2b6719ea5c5b2635aba9ba9f603d0715a0ac9",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/hoarfrost_writ/original.png",
-      "originalSha256": "f832c8978de607a1b517652ad5899fcec65b7dd94a0ad3225016752650323678",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/hoarfrost_writ/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/hoarfrost_writ/icon-256.webp",
+      "imageSha256": "ef2feb36496e5d4f43efe847ee54246e4664856b36dd2b78dbccdb84e44f3e20",
+      "original": "concepts/skill-icons/december-visual-review-20261212/hoarfrost_writ/original.png",
+      "originalSha256": "c8cb4735fd93fdd11d1d06d2a6e208d5e82f73b0d9bd6a2d3dca5e478c4c2fc1",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/hoarfrost_writ/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -42348,30 +42358,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A frozen blue chain wraps tightly across the dark silhouette.",
+        "notes": "The inward shards show where the freezing ring closes.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Writ of Hoarfrost",
-      "src": "assets/art/icons/skill/hoarfrost_writ.004b725ff2a3.webp",
+      "src": "assets/art/icons/skill/hoarfrost_writ.ef2feb36496e.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "38340f0f2b9a677d8bbb64a6709f727beaf83507cb2f36343449712e960cce29"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:rot_writ",
       "kind": "skill",
       "id": "rot_writ",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-073",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/rot_writ/icon-256.webp",
-      "imageSha256": "376780b90ffa354d7a17fbf7d6dfeac3a4657b5a94ca7ce92dc3616660636993",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/rot_writ/original.png",
-      "originalSha256": "f5ec29e33cabb821af2b8962d266fb655a8268319e8f151e3dbc95acde8f4b29",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-073/rot_writ/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/rot_writ/icon-256.webp",
+      "imageSha256": "bfcd39f7bae4449db478dc1def8d43fa35f414fc59e13f8d0201a4aa8b4be394",
+      "original": "concepts/skill-icons/december-visual-review-20261212/rot_writ/original.png",
+      "originalSha256": "97c0d65092afad3c3243a9cc9477c077f4c605763f89b37b617fc1d600bdcac1",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/rot_writ/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -42379,15 +42389,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Violet corruption travels up the marked chest and open mouth.",
+        "notes": "A living knot crosses between sleeves to show how the poison spreads.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Writ of Putrefaction",
-      "src": "assets/art/icons/skill/rot_writ.376780b90ffa.webp",
+      "src": "assets/art/icons/skill/rot_writ.bfcd39f7bae4.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "38340f0f2b9a677d8bbb64a6709f727beaf83507cb2f36343449712e960cce29"
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
     },
     {
       "key": "skill:zealots_cadence",
@@ -43262,15 +43272,15 @@
       "kind": "support",
       "id": "bailiffs_hand",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-345",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/bailiffs_hand/icon-256.webp",
-      "imageSha256": "72b2f3ad59d099ccf718e417edb0d76e3e96d8bb34c5b1056f96183d7331e967",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/bailiffs_hand/original.png",
-      "originalSha256": "d3db1dac9e05748cf3ef73afb22c696c8f99bb50e5c4e23fff25a5dbc40deaaf",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/bailiffs_hand/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/bailiffs_hand/icon-256.webp",
+      "imageSha256": "31a9a97a639626ea4cf223f55b8e60813d07e055c4a4e177a78f91e9d875ee1e",
+      "original": "concepts/skill-icons/december-visual-review-20261212/bailiffs_hand/original.png",
+      "originalSha256": "2510ee00acadab6b614c0a4dc0276e1f5551675b10c169eb0a3855ffeb75dd4e",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/bailiffs_hand/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -43278,15 +43288,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The large pale gloved hand stamps a small blue seal onto the wood.",
+        "notes": "The pointing hand directs a loose scroll toward a fresh hit.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Bailiff's Hand",
-      "src": "assets/art/icons/support/bailiffs_hand.72b2f3ad59d0.webp",
+      "name": "Bailiff’s Hand",
+      "src": "assets/art/icons/support/bailiffs_hand.31a9a97a6396.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:diamond_ring_corona",
@@ -43572,15 +43582,15 @@
       "kind": "support",
       "id": "bimetallic_coil",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-377",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-377/bimetallic_coil/icon-256.webp",
-      "imageSha256": "9dacb1830e4f6ccb43bf1063c407a27fd94f0bed6825b1b07f3a84f1fcc90413",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-377/bimetallic_coil/original.png",
-      "originalSha256": "4744f7c9b67d32de230670d7543311ade7d3c1092827ddcb5955470e050f77e2",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-377/bimetallic_coil/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/bimetallic_coil/icon-256.webp",
+      "imageSha256": "efd28373e0a64cb8eb9b51ae7afd1546c6772209ec0af23537badb4e7a8dfd00",
+      "original": "concepts/skill-icons/december-visual-review-20261212/bimetallic_coil/original.png",
+      "originalSha256": "a40e902f67f723ba0e01a31a83150a1b3f43b888fa0d9189517e4c1c8f9b7c1b",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/bimetallic_coil/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -43588,15 +43598,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two contrasting metal strips coil toward a bright central jewel.",
+        "notes": "Two metallic trails close on one another and fuse into one projectile.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Bimetallic Escapement",
-      "src": "assets/art/icons/support/bimetallic_coil.9dacb1830e4f.webp",
+      "name": "Bimetallic Collider",
+      "src": "assets/art/icons/support/bimetallic_coil.efd28373e0a6.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "c37e04bb104da72eb955a273713db22405a576ca098490adda1742c64f5da579"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:birefringent_cut",
@@ -44502,15 +44512,15 @@
       "kind": "support",
       "id": "ironshod_trample",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-369",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/ironshod_trample/icon-256.webp",
-      "imageSha256": "f77dffb6ddd2913f0dfdeec259385fe39eee7d606f1a22c9681a01cbf8115506",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/ironshod_trample/original.png",
-      "originalSha256": "88c1944b38042846e0211b1da73096253e005dd74990c0fd616d4c4b1508fd14",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/ironshod_trample/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/ironshod_trample/icon-256.webp",
+      "imageSha256": "d36c0b249979b47025f8d763a726f8fcd64896c1c7201db9083962a37820a057",
+      "original": "concepts/skill-icons/december-visual-review-20261212/ironshod_trample/original.png",
+      "originalSha256": "7741aab021d121a7e45fc06aaa9d00018cc86d7f9ea22d1c5c2e854aba6f986f",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/ironshod_trample/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -44518,15 +44528,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The broad upright iron horseshoe reads even in the 32px grayscale tile.",
+        "notes": "Caltrops mark the route left behind the moving hoof.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Caltrop Horseshoes",
-      "src": "assets/art/icons/support/ironshod_trample.f77dffb6ddd2.webp",
+      "src": "assets/art/icons/support/ironshod_trample.d36c0b249979.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "c37e04bb104da72eb955a273713db22405a576ca098490adda1742c64f5da579"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:candied_scent",
@@ -45339,15 +45349,15 @@
       "kind": "support",
       "id": "coercive_flux",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-361",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/coercive_flux/icon-256.webp",
-      "imageSha256": "36f26ef07506e5639be63328bd8ac6d648c357866f2903e406aa4631042bd524",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/coercive_flux/original.png",
-      "originalSha256": "f4c7a46c6b59255e45a1ba5eafda5fbf878aa709253a571235ca7a7ff745f1a8",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/coercive_flux/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/coercive_flux/icon-256.webp",
+      "imageSha256": "3ad6ed57833381f68b33ee165d3c9961a9bfdb80f6cc282eef403bf44d46c25f",
+      "original": "concepts/skill-icons/december-visual-review-20261212/coercive_flux/original.png",
+      "originalSha256": "ec7883c13086958f7447808fa853105dea615e69ef7b7717b72f8c438f20ccbe",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/coercive_flux/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -45355,15 +45365,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two inward-facing iron poles frame the suspended upright effigy.",
+        "notes": "A second figure catches the first one’s momentum.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Coercive Induction",
-      "src": "assets/art/icons/support/coercive_flux.36f26ef07506.webp",
+      "src": "assets/art/icons/support/coercive_flux.3ad6ed578333.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:collimated_beam",
@@ -46734,15 +46744,15 @@
       "kind": "support",
       "id": "bipolar_imprint",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-361",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/bipolar_imprint/icon-256.webp",
-      "imageSha256": "45c23a463260d82127acd9b8a39365a58d9c844c3d22be856be76a081f51688a",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/bipolar_imprint/original.png",
-      "originalSha256": "8237711a1745ea27af66458fe4f821c818b6866fe2cf5f5076c1963600d2823b",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/bipolar_imprint/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/bipolar_imprint/icon-256.webp",
+      "imageSha256": "4e64ac9c03f7f0102ff7af5fc8db0eb22fc29553d2cc2e6a9ab7f5ff9ef5f6df",
+      "original": "concepts/skill-icons/december-visual-review-20261212/bipolar_imprint/original.png",
+      "originalSha256": "e5f597b8d2e11af3dd6459dad19c24954bb80de72bd13d90858d8d1dd1298c7e",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/bipolar_imprint/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -46750,15 +46760,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Gold and silver-blue halves sit inside one split purple shell.",
+        "notes": "Three matching impressions collapse together, replacing the two-pole motif.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Dipolar Imprint",
-      "src": "assets/art/icons/support/bipolar_imprint.45c23a463260.webp",
+      "name": "Resonant Imprint",
+      "src": "assets/art/icons/support/bipolar_imprint.4e64ac9c03f7.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:displaced_conjuring",
@@ -48470,15 +48480,15 @@
       "kind": "support",
       "id": "gilded_crux",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-353",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/gilded_crux/icon-256.webp",
-      "imageSha256": "065e45147bc87cb2ffc083761516f516a36f6880513a3e640084191c73862d3e",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/gilded_crux/original.png",
-      "originalSha256": "4e2c8b77c119ffc3f27ba9704667a1d65fa223f38cc4b369329ba73c75b97022",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/gilded_crux/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/gilded_crux/icon-256.webp",
+      "imageSha256": "eb9befab7320713466fa4702c7c03784c78774c25a68d8128f328acf17253ab1",
+      "original": "concepts/skill-icons/december-visual-review-20261212/gilded_crux/original.png",
+      "originalSha256": "d5da7b33e920df35f232e34ae44c2700e64fc3319d7826e50d79b19799313405",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/gilded_crux/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -48486,15 +48496,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "One bright gold thread crosses the dark marionette controller diagonally.",
+        "notes": "The eyelet pins a moving cord into a visible bend.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Gilded Crux-Wire",
-      "src": "assets/art/icons/support/gilded_crux.065e45147bc8.webp",
+      "name": "Gilded Eyelet",
+      "src": "assets/art/icons/support/gilded_crux.eb9befab7320.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:glacial_penetration",
@@ -50330,15 +50340,15 @@
       "kind": "support",
       "id": "lodestar_coil",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-361",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/lodestar_coil/icon-256.webp",
-      "imageSha256": "cc1b09151f4f99f91585cc1d41eb121c9896ea42fe6c6dfe4c2042361518043f",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/lodestar_coil/original.png",
-      "originalSha256": "c5b6e713c4f7b4c23b33ddbc82e2e1a3f00051f93daa99202d7e583a9cdcb9c5",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/lodestar_coil/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/lodestar_coil/icon-256.webp",
+      "imageSha256": "a84a04cb6172ebcc7ba28b50582f9d9f1ebacc3ef24db88decb9fe6f9381314c",
+      "original": "concepts/skill-icons/december-visual-review-20261212/lodestar_coil/original.png",
+      "originalSha256": "0e21ab75083a47fb7f7d6328e64b658e201589bc635a4011485ad4cc0ca40339",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/lodestar_coil/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -50346,15 +50356,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The gold compass needle, recessed ring and blue guiding star stay readable.",
+        "notes": "The collapse and accelerated shot show the payoff for repeated casts.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Lodestar Winding",
-      "src": "assets/art/icons/support/lodestar_coil.cc1b09151f4f.webp",
+      "src": "assets/art/icons/support/lodestar_coil.a84a04cb6172.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:long_communion",
@@ -51291,15 +51301,15 @@
       "kind": "support",
       "id": "codicil_array",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-345",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/codicil_array/icon-256.webp",
-      "imageSha256": "71bd9304e40d5d4dd9c216a43bbcbc7cb1f0436edf6f17c52c62d43fad95f4d8",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/codicil_array/original.png",
-      "originalSha256": "18617ab27162c1fb3b40790dc67f6f5e05fbb1fe840fdbea9df466eb05275e7f",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/codicil_array/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/codicil_array/icon-256.webp",
+      "imageSha256": "447369d012d12578b6e117a83902eca6bc683a73f0c0d26e2bed2eecb9d61317",
+      "original": "concepts/skill-icons/december-visual-review-20261212/codicil_array/original.png",
+      "originalSha256": "91fe0eb41b1e377081266792bd726f044e45336bb934599cf8b59885f7b74a83",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/codicil_array/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -51307,15 +51317,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The open codex fans its pale pages outward above a violet clasp.",
+        "notes": "The folded sheet shows a cast waiting on the ground for a free slot.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Open Codicil",
-      "src": "assets/art/icons/support/codicil_array.71bd9304e40d.webp",
+      "src": "assets/art/icons/support/codicil_array.447369d012d1.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:opportunist",
@@ -54701,15 +54711,15 @@
       "kind": "support",
       "id": "severance_toll",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-345",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/severance_toll/icon-256.webp",
-      "imageSha256": "d09c7bc46887d5e15010ff97db4aeeb433cca7328feffec2fc3425d8457ce40d",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/severance_toll/original.png",
-      "originalSha256": "a43e123585ca37018263be08069291ae5f552abb752a3b00222c8be86da4f5d7",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/severance_toll/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/severance_toll/icon-256.webp",
+      "imageSha256": "24a43b1ef115a86a55715a10ac36bf44abb1fad93393f91bbe169b0bdd6b9ed2",
+      "original": "concepts/skill-icons/december-visual-review-20261212/severance_toll/original.png",
+      "originalSha256": "b529117811d66e5c3f28df132dba57b80fdedeb3c8fac352d6268ab80ecd3aae",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/severance_toll/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -54717,15 +54727,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "The two separate halves of the bronze bell hang under the red ribbon.",
+        "notes": "A split wax seal marks the hazard left behind.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Severance Toll",
-      "src": "assets/art/icons/support/severance_toll.d09c7bc46887.webp",
+      "src": "assets/art/icons/support/severance_toll.24a43b1ef115.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:shared_draught",
@@ -56313,15 +56323,15 @@
       "kind": "support",
       "id": "summary_judgment",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-345",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/summary_judgment/icon-256.webp",
-      "imageSha256": "fb4bf196b1c998ebe78e480e907818be1f0c4c4b132513fce0f575b31c0aeb2a",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/summary_judgment/original.png",
-      "originalSha256": "5ff01ffee5b932ce4a56ff627ecfb41d75c16bf6327cd3387e6a06af9992d714",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-345/summary_judgment/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/summary_judgment/icon-256.webp",
+      "imageSha256": "b855cdb2c4b2f1d405170ae79cd4b3a3112af87226fb93e0eaae8fbf0011e74f",
+      "original": "concepts/skill-icons/december-visual-review-20261212/summary_judgment/original.png",
+      "originalSha256": "72fc7e879e4cce04b592398597c6c595ef7afe3601e3304f9482ffb482319a72",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/summary_judgment/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -56329,15 +56339,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A single gold judgment weight hangs over a slate slab.",
+        "notes": "The opened seal shows the brief opportunity to deliver a judgment.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Summary Judgment",
-      "src": "assets/art/icons/support/summary_judgment.fb4bf196b1c9.webp",
+      "src": "assets/art/icons/support/summary_judgment.b855cdb2c4b2.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:sunbaked_edge",
@@ -57522,15 +57532,15 @@
       "kind": "support",
       "id": "twin_strings",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-353",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/twin_strings/icon-256.webp",
-      "imageSha256": "a25767c27e924c6d24cd9f08e4bf96727508c277628444ed4c7b0f93f3fac295",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/twin_strings/original.png",
-      "originalSha256": "c316a71ddba3c0c4d994edb0e2b4b0453c44f16182cc7621597b4c4d3a64f83a",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/twin_strings/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/twin_strings/icon-256.webp",
+      "imageSha256": "9439185bac1a000bdb664bfc68b6196af0494e253adab2fe169480df022570c5",
+      "original": "concepts/skill-icons/december-visual-review-20261212/twin_strings/original.png",
+      "originalSha256": "5b4bc8575585fc0c75490c677c252378fa0ee9b055927732c1de5a86f8189063",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/twin_strings/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -57538,30 +57548,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two crossed wooden control bars leave their separate strings visible.",
+        "notes": "The second puppet follows its partner into the vacated position.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Twin-Crux Rigging",
-      "src": "assets/art/icons/support/twin_strings.a25767c27e92.webp",
+      "src": "assets/art/icons/support/twin_strings.9439185bac1a.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:howdah_pulpit",
       "kind": "support",
       "id": "howdah_pulpit",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-369",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/howdah_pulpit/icon-256.webp",
-      "imageSha256": "978cd333f24104da4cdfc5565c448bbc67e1f2c58fcd71762d2bc4c2cf160c6e",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/howdah_pulpit/original.png",
-      "originalSha256": "b8c4e984c7c092a55e1fcdb125d7e817fa65d961225decbcad82d1dc0745dfd9",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/howdah_pulpit/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/howdah_pulpit/icon-256.webp",
+      "imageSha256": "a96a0c26d1c66b94cd43a3beb6e731fb45e162019ac639636a021452a27c493c",
+      "original": "concepts/skill-icons/december-visual-review-20261212/howdah_pulpit/original.png",
+      "originalSha256": "3e1e7ec98963e13871a4e6ce4ff0ac812ffc815af350eff062caeb5efe2b77e6",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/howdah_pulpit/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -57569,30 +57579,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two tall cloth-of-gold seats form a readable silhouette on the pale mount.",
+        "notes": "The second seat carries a gunner whose shot crosses the rider’s path.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Twin-Seat Howdah",
-      "src": "assets/art/icons/support/howdah_pulpit.978cd333f241.webp",
+      "src": "assets/art/icons/support/howdah_pulpit.a96a0c26d1c6.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "c37e04bb104da72eb955a273713db22405a576ca098490adda1742c64f5da579"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:twin_terrellas",
       "kind": "support",
       "id": "twin_terrellas",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-361",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/twin_terrellas/icon-256.webp",
-      "imageSha256": "48cabb16c4ffc3e7dfb20694927d805ddbe8c9fb9884ffaf70b38e4a55e64fe6",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/twin_terrellas/original.png",
-      "originalSha256": "a7ce4c6d969cbbf57355cd4c3c5a2a6a579096c1942847e0445648c71f398976",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/twin_terrellas/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/twin_terrellas/icon-256.webp",
+      "imageSha256": "e61788276810f5e7d27e512f72d20f0d36c1294818a311183c337243416a4d19",
+      "original": "concepts/skill-icons/december-visual-review-20261212/twin_terrellas/original.png",
+      "originalSha256": "980e8720537a5f625d98d3e560599a7540b43b2e564e52243cfe92a8472bc09b",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/twin_terrellas/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -57600,15 +57610,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "Two black pearls share a set of clean silver gimbal rings.",
+        "notes": "Two aligned spheres and a streak of light reveal the rail gate.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Twin-Sphere Gimbal",
-      "src": "assets/art/icons/support/twin_terrellas.48cabb16c4ff.webp",
+      "src": "assets/art/icons/support/twin_terrellas.e61788276810.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:umbral_focus",
@@ -58266,15 +58276,15 @@
       "kind": "support",
       "id": "ventriloquist_rig",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-353",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/ventriloquist_rig/icon-256.webp",
-      "imageSha256": "4271b35d92cbe3776566a10eecf123e0d2c129063c44c803059dfbbecab3f480",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/ventriloquist_rig/original.png",
-      "originalSha256": "6bf8d63047e1b24620b7ea03c83f1976ddf62b75775954e6cf9a47256f17e0ea",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-353/ventriloquist_rig/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/ventriloquist_rig/icon-256.webp",
+      "imageSha256": "2e8cd73944637c1c74c6093d48c1ea8392666c59144c9c84d052b4b180945d58",
+      "original": "concepts/skill-icons/december-visual-review-20261212/ventriloquist_rig/original.png",
+      "originalSha256": "79c236ad105a232fd1ac6040a84d4c2697f65d54e5b1801b078d58650bc406c2",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/ventriloquist_rig/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -58282,30 +58292,30 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A horned half-mask hovers over the violet string controller.",
+        "notes": "The puppet becomes the point from which the spell fires.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Ventriloquist's Rig",
-      "src": "assets/art/icons/support/ventriloquist_rig.4271b35d92cb.webp",
+      "src": "assets/art/icons/support/ventriloquist_rig.2e8cd7394463.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:verge_escapement",
       "kind": "support",
       "id": "verge_escapement",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-369",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/verge_escapement/icon-256.webp",
-      "imageSha256": "7ce3414aef21451e696dd58e53ecc1d70c99a6233e26c089dbb7d3a3432a163d",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/verge_escapement/original.png",
-      "originalSha256": "f729a990e9efbd4a158b28424ba4b5a9cbdfc47e393c4d91df0e875695b85a10",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/verge_escapement/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/verge_escapement/icon-256.webp",
+      "imageSha256": "902aed8ded0185b5430ceb483ad423c78397c1598771574235131c2966346eb0",
+      "original": "concepts/skill-icons/december-visual-review-20261212/verge_escapement/original.png",
+      "originalSha256": "363f1cbec83c5730ae44583411584519cf884bfb61aafd453ba064a3e97a5c1d",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/verge_escapement/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -58313,15 +58323,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A crown wheel outlines the centre of the bright mechanical verge.",
+        "notes": "A bright suspended shot shows the pause at the end of its flight.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Verge Escapement",
-      "src": "assets/art/icons/support/verge_escapement.7ce3414aef21.webp",
+      "src": "assets/art/icons/support/verge_escapement.902aed8ded01.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "c37e04bb104da72eb955a273713db22405a576ca098490adda1742c64f5da579"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:vessel_of_shadow",
@@ -58855,15 +58865,15 @@
       "kind": "support",
       "id": "lead_pendulum",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-369",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/lead_pendulum/icon-256.webp",
-      "imageSha256": "a50124004825e75d81a1174a3b00586aff6b803612ed7082678d06832ed53bb2",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/lead_pendulum/original.png",
-      "originalSha256": "ca137e6e412e433c30d423251a1b38c409d8199e59ed629648fd94f9c049dfe1",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-369/lead_pendulum/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/lead_pendulum/icon-256.webp",
+      "imageSha256": "ad1895f457201fb5c6fdce05235ce6de95445785cf740eae0e05875fa74e8b28",
+      "original": "concepts/skill-icons/december-visual-review-20261212/lead_pendulum/original.png",
+      "originalSha256": "ddafbc76032cc29a46fbdfecb01478e24fdc614ac6088b1cab0bfb2db3d392a1",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/lead_pendulum/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -58871,15 +58881,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A single heavy pointed brass bob hangs above a dark pool.",
+        "notes": "The hooked flight path is visible behind the caster’s shoulder.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
-      "name": "Weighted Bob",
-      "src": "assets/art/icons/support/lead_pendulum.a50124004825.webp",
+      "name": "Hooked Star",
+      "src": "assets/art/icons/support/lead_pendulum.ad1895f45720.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "c37e04bb104da72eb955a273713db22405a576ca098490adda1742c64f5da579"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:whirling_sigil",
@@ -58917,15 +58927,15 @@
       "kind": "support",
       "id": "wide_meridian",
       "status": "author-checked",
-      "batch": "hollow-wake-art-sweep-20261202-361",
-      "revision": "r01",
-      "image": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/wide_meridian/icon-256.webp",
-      "imageSha256": "21c5c24fcb386e1a221a92249edf9816728f4de2a294f0576626c65199996c32",
-      "original": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/wide_meridian/original.png",
-      "originalSha256": "4aa5b8b84bef53db674f5618434a5a3c2f9d142e0abc4589add1ebba22d0f283",
-      "provenance": "concepts/skill-icons/hollow-wake-art-sweep-20261202-361/wide_meridian/asset.json",
+      "batch": "december-visual-review-20261212",
+      "revision": "r02",
+      "image": "concepts/skill-icons/december-visual-review-20261212/wide_meridian/icon-256.webp",
+      "imageSha256": "821d185b626c950e0f4fd9fa30be40514af6cd4c4e38967cdb40e1ac7995716e",
+      "original": "concepts/skill-icons/december-visual-review-20261212/wide_meridian/original.png",
+      "originalSha256": "ee9becf08b291d82e452874a6f2dd467f4f78899770d65b386303530c55da0ad",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/wide_meridian/asset.json",
       "review": {
-        "date": "2026-12-02",
+        "date": "2026-12-12",
         "reviewer": "Codex",
         "sizes": [
           32,
@@ -58933,15 +58943,15 @@
           64
         ],
         "grayscale32": true,
-        "notes": "A wide horizontal brass meridian divides the dark globe.",
+        "notes": "The long, compressed field shows the change in shape.",
         "ownerPerImageApproval": false
       },
       "productionAuthorized": true,
       "name": "Wide Meridian",
-      "src": "assets/art/icons/support/wide_meridian.21c5c24fcb38.webp",
+      "src": "assets/art/icons/support/wide_meridian.821d185b626c.webp",
       "generator": "built-in image_gen",
       "modelVersion": null,
-      "canonicalSourceRef": "6fd89115d5769e82ab9315bc7fc51b231527382a39629cd0f3c62012263baa81"
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     },
     {
       "key": "support:widening",
@@ -80456,6 +80466,378 @@
       "generator": "built-in image_gen",
       "modelVersion": null,
       "canonicalSourceRef": "7bcbb24098a1b0c8d2ed2b83030f297098da5234b6a21b4c7379a5322f713887"
+    },
+    {
+      "key": "skill:tolling_writ",
+      "kind": "skill",
+      "id": "tolling_writ",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/tolling_writ/icon-256.webp",
+      "imageSha256": "54c3224b14584eafc9643c8c25fd9caa48b364bb81a65cdcb7d2a5c28c5197b3",
+      "original": "concepts/skill-icons/december-visual-review-20261212/tolling_writ/original.png",
+      "originalSha256": "b26c9d5fb5f407768140e9162872ebfcf1845c477b57473d40bc19058f0acd5c",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/tolling_writ/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "The bell and its branching spark identify the Writ that jumps to fresh prey.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Writ of the Storm Bell",
+      "src": "assets/art/icons/skill/tolling_writ.54c3224b1458.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:arrester_writ",
+      "kind": "skill",
+      "id": "arrester_writ",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/arrester_writ/icon-256.webp",
+      "imageSha256": "baddd8adb8c955a9aa7143d16bff82313c2ecc94b40f976ba0396080240d053a",
+      "original": "concepts/skill-icons/december-visual-review-20261212/arrester_writ/original.png",
+      "originalSha256": "0151c39308c96833eac6de623e029487dec3e93dffeabe770adbf1ab73b32feb",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/arrester_writ/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "The glowing tally stays on the first bearer as the seal passes to the next.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Writ of Attainder",
+      "src": "assets/art/icons/skill/arrester_writ.baddd8adb8c9.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:silver_leading",
+      "kind": "skill",
+      "id": "silver_leading",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/silver_leading/icon-256.webp",
+      "imageSha256": "fa33eda849fb68027e2992e5286e147d504b260a61784f1ab275585b09c5551a",
+      "original": "concepts/skill-icons/december-visual-review-20261212/silver_leading/original.png",
+      "originalSha256": "1af75c61763549668216ecc6e0ee3b6a39fad87144aaa1a202b31090c9f96a65",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/silver_leading/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "The taut silver line shows direct control of the puppet’s movement.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Silver Leading",
+      "src": "assets/art/icons/skill/silver_leading.fa33eda849fb.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:dismiss_puppets",
+      "kind": "skill",
+      "id": "dismiss_puppets",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/dismiss_puppets/icon-256.webp",
+      "imageSha256": "1ad395cf63f706c31b868d4bad1bd580fb2709966e760bb173857294e91a988e",
+      "original": "concepts/skill-icons/december-visual-review-20261212/dismiss_puppets/original.png",
+      "originalSha256": "33b3af843a01ee0733d023487d21b2e999404bd43c4c0e2705d7a49cb1a6d008",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/dismiss_puppets/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "Severed cords and a falling puppet make the dismissal command distinct.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Cut the Strings",
+      "src": "assets/art/icons/skill/dismiss_puppets.1ad395cf63f7.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:excite_lodestar",
+      "kind": "skill",
+      "id": "excite_lodestar",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/excite_lodestar/icon-256.webp",
+      "imageSha256": "c05d2fd0fa9869e8674f7dd74762fc8998d3031fd0ee75f026d6dcde0cc5b6a0",
+      "original": "concepts/skill-icons/december-visual-review-20261212/excite_lodestar/original.png",
+      "originalSha256": "c0359e6ffdaf217a14d88a2120580ca70551b239c1f26bdb17e612ec3e55e336",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/excite_lodestar/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "Opposing bands of light make the change in polarity visible.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Excite Lodestar",
+      "src": "assets/art/icons/skill/excite_lodestar.c05d2fd0fa98.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:ferrofluid_meniscus",
+      "kind": "skill",
+      "id": "ferrofluid_meniscus",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/ferrofluid_meniscus/icon-256.webp",
+      "imageSha256": "353af6428236f4976f6e60e4a7137b45f98334a1e69449f0d9accf87d921b4d9",
+      "original": "concepts/skill-icons/december-visual-review-20261212/ferrofluid_meniscus/original.png",
+      "originalSha256": "e54f95975a07b210a16e621eab9ba1cf02d948b247fd55021b91c354a47e05bb",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/ferrofluid_meniscus/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "A raised iron rim carries a strip of ground around an open center.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Ferrofluid Meniscus",
+      "src": "assets/art/icons/skill/ferrofluid_meniscus.353af6428236.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:spur_turn",
+      "kind": "skill",
+      "id": "spur_turn",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/spur_turn/icon-256.webp",
+      "imageSha256": "97f1aee45a9454054349b4aa78f4088374c96ad1323f29b57b029fadbbf23163",
+      "original": "concepts/skill-icons/december-visual-review-20261212/spur_turn/original.png",
+      "originalSha256": "7abec498bc83ef49e8b9abfda3d72ef19a43b397bdfd7285677af5f6a34bb817",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/spur_turn/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "The outside hind hoof sweeps through the turn.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Spur Turn",
+      "src": "assets/art/icons/skill/spur_turn.97f1aee45a94.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "skill:trailing_sabre",
+      "kind": "skill",
+      "id": "trailing_sabre",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/trailing_sabre/icon-256.webp",
+      "imageSha256": "e867ebbc41caeef9e42cd5493a0d332bb2897efffbc068e3c8f13e1c6055c1d1",
+      "original": "concepts/skill-icons/december-visual-review-20261212/trailing_sabre/original.png",
+      "originalSha256": "a4f87a77758aeeac992f8d5990bd3f4457247fe506e99a15938c64a762239939",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/trailing_sabre/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "A continuous line follows the sabre tip through the drawn stroke.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Trailing Sabre",
+      "src": "assets/art/icons/skill/trailing_sabre.e867ebbc41ca.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "6a7bdcddaca6682d4dc3c4a6db14db0526c20a0311eeb1529b9fba96fe99d631"
+    },
+    {
+      "key": "support:concurrent_warrants",
+      "kind": "support",
+      "id": "concurrent_warrants",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/concurrent_warrants/icon-256.webp",
+      "imageSha256": "85e8f683d41ce2db03dd6932d87dc27c116dfb1d9aa787a25aa515bb88e6378b",
+      "original": "concepts/skill-icons/december-visual-review-20261212/concurrent_warrants/original.png",
+      "originalSha256": "bcc48aac626beb6c343f0305d4804281e1eadc0aa0294bf724ac28233dcc4909",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/concurrent_warrants/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "Two scrolls share one bearer and keep separate clocks.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Concurrent Warrants",
+      "src": "assets/art/icons/support/concurrent_warrants.85e8f683d41c.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
+    },
+    {
+      "key": "support:letters_patent",
+      "kind": "support",
+      "id": "letters_patent",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/letters_patent/icon-256.webp",
+      "imageSha256": "08f0666075f4f843b2966bc9239b1f826d839cb1589a8e0f61c1a6708b1df2dd",
+      "original": "concepts/skill-icons/december-visual-review-20261212/letters_patent/original.png",
+      "originalSha256": "e057e1258204f7162005c282b33d433b75a2b6f3d2f337142d739add13c0a04a",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/letters_patent/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "The green-sealed scroll passes to the chosen successor.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Letters of Succession",
+      "src": "assets/art/icons/support/letters_patent.08f0666075f4.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
+    },
+    {
+      "key": "support:process_wire",
+      "kind": "support",
+      "id": "process_wire",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/process_wire/icon-256.webp",
+      "imageSha256": "96983d85170168332a57474a2e32f70e20fff399a5c46214caf36b19bb5d3044",
+      "original": "concepts/skill-icons/december-visual-review-20261212/process_wire/original.png",
+      "originalSha256": "62ebde105ebad497605e5d15a440ec2e4af98cf07a36c5b0bac797d30575fd09",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/process_wire/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "A taut copper crossing shows the wire left between targets.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Process Wire",
+      "src": "assets/art/icons/support/process_wire.96983d851701.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
+    },
+    {
+      "key": "support:counterwound_ribbon",
+      "kind": "support",
+      "id": "counterwound_ribbon",
+      "status": "author-checked",
+      "batch": "december-visual-review-20261212",
+      "revision": "r01",
+      "image": "concepts/skill-icons/december-visual-review-20261212/counterwound_ribbon/icon-256.webp",
+      "imageSha256": "5e26f08b8453ed64eb4f054f2dfde5258c5e98c6057d4044b3e17bb395e2bd37",
+      "original": "concepts/skill-icons/december-visual-review-20261212/counterwound_ribbon/original.png",
+      "originalSha256": "372217c98b1508d81f8d8038240cdfdd688d7f924abb5daa07eaf39e96c95f4e",
+      "provenance": "concepts/skill-icons/december-visual-review-20261212/counterwound_ribbon/asset.json",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "Codex",
+        "sizes": [
+          32,
+          48,
+          64
+        ],
+        "grayscale32": true,
+        "notes": "A fixed center and a peeling outer edge distinguish the ribbon from a moving ring.",
+        "ownerPerImageApproval": false
+      },
+      "productionAuthorized": true,
+      "name": "Counterwound Ribbon",
+      "src": "assets/art/icons/support/counterwound_ribbon.5e26f08b8453.webp",
+      "generator": "built-in image_gen",
+      "modelVersion": null,
+      "canonicalSourceRef": "afce145de264c0a6f8eecd9eb9739c7d896993a51f25c73f68369133b2f90601"
     }
   ]
 }

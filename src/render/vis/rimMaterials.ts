@@ -1,3 +1,4 @@
+import { inscriptionMaterials } from './inscriptionMaterials';
 import { senseMaterials } from './senseMaterials';
 import { familyMaterials } from './familyMaterials';
 import { markerMaterials } from './markerMaterials';
@@ -11,7 +12,7 @@ import type { EdgeDetail } from '../screenFx';
 import type { RimMaterial } from '../../data/afflictionCues';
 import { shade, withAlpha } from './color';
 
-const profiles = {...conditionMaterials,...movementMaterials,...stackMaterials,...readingMaterials,...markerMaterials,...familyMaterials,...senseMaterials};
+const profiles = {...conditionMaterials,...movementMaterials,...stackMaterials,...readingMaterials,...markerMaterials,...familyMaterials,...senseMaterials,...inscriptionMaterials};
 const tau = Math.PI*2;
 const fract = (v:number)=>v-Math.floor(v);
 type Brush = CanvasRenderingContext2D;

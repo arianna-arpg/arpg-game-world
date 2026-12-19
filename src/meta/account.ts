@@ -633,9 +633,9 @@ export function makeAccount(): Account {
   };
 }
 
-export function serializeAccount(a: Account): AccountSave {
+export function serializeAccount(a: Account, cloneDeep = true): AccountSave {
   return {
-    reliquary: structuredClone(a.reliquary),
+    reliquary: cloneDeep ? structuredClone(a.reliquary) : a.reliquary,
     cosmetics: sanitizeCosmetics(a.cosmetics),
     schemaVersion: SCHEMA_VERSION,
     runVersion: SAVE_COMPATIBILITY.run,
@@ -655,7 +655,7 @@ export function serializeAccount(a: Account): AccountSave {
     memorySecondary: [...a.memorySecondary],
     memoryProven: [...a.memoryProven],
     awakenedTreeNotice: [...a.awakenedTreeNotice],
-    memoryReceipts: structuredClone(a.memoryReceipts),
+    memoryReceipts: cloneDeep ? structuredClone(a.memoryReceipts) : a.memoryReceipts,
     memoryBannerId: a.memoryBannerId,
     memoryBannerPity: a.memoryBannerPity,
     features: [...a.features],

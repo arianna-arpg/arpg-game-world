@@ -345,6 +345,8 @@ export function cursorCss(styleId: string, color: string): string {
   if (!ctx) return '';
   def.paint(ctx, def.size, color);
   const css = `url(${c.toDataURL('image/png')}) ${def.hotspot[0]} ${def.hotspot[1]}, auto`;
+  c.width = c.height = 0;
+  if (cssCache.size >= 256) cssCache.delete(cssCache.keys().next().value!);
   cssCache.set(key, css);
   return css;
 }
@@ -539,6 +541,7 @@ function roleArt(
       ctx.drawImage(lit, ROLE_PAD, ROLE_PAD);
       ctx.drawImage(lit, ROLE_PAD, ROLE_PAD); // second pass fills the halo
     }
+    lit.width = lit.height = 0;
     return { canvas: out, hotspot: [hx + ROLE_PAD, hy + ROLE_PAD] };
   }
   // Shared glyph roles ----------------------------------------------------
@@ -617,9 +620,11 @@ export function cursorRoleCss(styleId: string, color: string, role: CursorRole, 
     const [hx, hy] = art.hotspot;
     ctx.translate(hx + pad, hy + pad); ctx.rotate(angle); ctx.translate(-hx, -hy);
     ctx.drawImage(art.canvas, 0, 0);
+    art.canvas.width = art.canvas.height = 0;
     art = { canvas, hotspot: [hx + pad, hy + pad] };
   }
   const css = `url(${art.canvas.toDataURL('image/png')}) ${art.hotspot[0]} ${art.hotspot[1]}, ${ROLE_FALLBACK[role]}`;
+  art.canvas.width = art.canvas.height = 0;
   if (roleCssCache.size >= 512) roleCssCache.clear();
   roleCssCache.set(key, css);
   return css;
@@ -716,6 +721,49 @@ export const RETICLE_CFG = {
   alpha: 0.95,
 } as const;
 
+const reticleSpriteCache = new Map<string, HTMLCanvasElement>();
+const RETICLE_SPRITE_HALF = 28; // covers R.radius(12) + 2 + R.tick(5) + shadowBlur(3)*2
+
+function getReticleSprite(color: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  let c = reticleSpriteCache.get(color);
+  if (c) return c;
+  if (reticleSpriteCache.size >= 32) {
+    const oldest = reticleSpriteCache.keys().next().value!;
+    const prev = reticleSpriteCache.get(oldest);
+    if (prev) prev.width = prev.height = 0;
+    reticleSpriteCache.delete(oldest);
+  }
+  const R = RETICLE_CFG;
+  const side = RETICLE_SPRITE_HALF * 2;
+  c = document.createElement('canvas');
+  c.width = side * 2;
+  c.height = side * 2;
+  const bctx = c.getContext('2d');
+  if (!bctx) return null;
+  bctx.scale(2, 2);
+  bctx.translate(RETICLE_SPRITE_HALF, RETICLE_SPRITE_HALF);
+  bctx.strokeStyle = color;
+  bctx.fillStyle = color;
+  bctx.lineWidth = R.lineWidth;
+  bctx.shadowColor = 'rgba(8,8,12,0.9)';
+  bctx.shadowBlur = 3;
+  bctx.beginPath();
+  bctx.arc(0, 0, R.radius, 0, Math.PI * 2);
+  bctx.stroke();
+  bctx.beginPath();
+  bctx.arc(0, 0, R.dot, 0, Math.PI * 2);
+  bctx.fill();
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+    bctx.beginPath();
+    bctx.moveTo(dx * (R.radius + 2), dy * (R.radius + 2));
+    bctx.lineTo(dx * (R.radius + 2 + R.tick), dy * (R.radius + 2 + R.tick));
+    bctx.stroke();
+  }
+  reticleSpriteCache.set(color, c);
+  return c;
+}
+
 /** Paint the pad-aim reticle at (x,y) — plus soft-lock brackets around a
  *  magnetized target when aim assist holds one. Drawn in WORLD space by the
  *  renderer (camera transform already applied). */
@@ -727,40 +775,48 @@ export function drawAimReticle(
   lock?: { x: number; y: number; r: number },
 ): void {
   const R = RETICLE_CFG;
+  const spr = getReticleSprite(color);
   ctx.save();
   ctx.globalAlpha = R.alpha;
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = R.lineWidth;
-  ctx.shadowColor = 'rgba(8,8,12,0.9)';
-  ctx.shadowBlur = 3;
-  // ring + heart
-  ctx.beginPath();
-  ctx.arc(x, y, R.radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(x, y, R.dot, 0, Math.PI * 2);
-  ctx.fill();
-  // compass ticks
-  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+  if (spr) {
+    ctx.drawImage(spr, x - RETICLE_SPRITE_HALF, y - RETICLE_SPRITE_HALF, RETICLE_SPRITE_HALF * 2, RETICLE_SPRITE_HALF * 2);
+  } else {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = R.lineWidth;
     ctx.beginPath();
-    ctx.moveTo(x + dx * (R.radius + 2), y + dy * (R.radius + 2));
-    ctx.lineTo(x + dx * (R.radius + 2 + R.tick), y + dy * (R.radius + 2 + R.tick));
+    ctx.arc(x, y, R.radius, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, R.dot, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * (R.radius + 2), y + dy * (R.radius + 2));
+      ctx.lineTo(x + dx * (R.radius + 2 + R.tick), y + dy * (R.radius + 2 + R.tick));
+      ctx.stroke();
+    }
   }
   // soft-lock brackets: four corner arms hugging the held target, breathing
   // gently so the magnetism reads as ALIVE rather than a hard laser-lock.
+  // Drawn with a crisp dark under-stroke instead of live `ctx.shadowBlur = 3`
+  // so every gamepad frame avoids a live Skia Gaussian blur pass.
   if (lock) {
     const pulse = 1 + 0.12 * Math.sin((time / RETICLE_CFG.pulseSec) * Math.PI * 2);
     const r = (lock.r + R.lockPad) * pulse;
     ctx.globalAlpha = R.alpha * 0.85;
+    ctx.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      ctx.beginPath();
       ctx.moveTo(lock.x + sx * r, lock.y + sy * (r - R.lockArm));
       ctx.lineTo(lock.x + sx * r, lock.y + sy * r);
       ctx.lineTo(lock.x + sx * (r - R.lockArm), lock.y + sy * r);
-      ctx.stroke();
     }
+    ctx.strokeStyle = 'rgba(8,8,12,0.85)';
+    ctx.lineWidth = R.lineWidth + 2;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = R.lineWidth;
+    ctx.stroke();
   }
   ctx.restore();
 }

@@ -443,11 +443,11 @@ export const STAT_DEFS: Record<string, StatDef> = {
   life:           { label: 'Maximum Life', base: 20, min: 1 },
   lifeRegen:      { label: 'Life Regeneration /s', base: 0.6 },
   /** Fraction of MAXIMUM life regenerated per second (adds to flat lifeRegen). */
-  lifeRegenPct:   { label: 'Life Regeneration %', base: 0, min: 0, percent: true },
+  lifeRegenPct:   { label: 'Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   mana:           { label: 'Maximum Mana', base: 30, min: 0 },
   manaRegen:      { label: 'Mana Regeneration /s', base: 2 },
   /** Fraction of MAXIMUM mana regenerated per second (adds to flat manaRegen). */
-  manaRegenPct:   { label: 'Mana Regeneration %', base: 0, min: 0, percent: true },
+  manaRegenPct:   { label: 'Maximum Mana Regeneration /s', base: 0, min: 0, percent: true },
   /** THE ACTOR'S OWN 'lowLife' line as a stat (base LOW_LIFE_FRAC): where
    *  "on low life" begins for THIS body. Flat mods shift the wearer's line
    *  (a pact belt that counts you low at half); minion-lane mods shift a
@@ -550,7 +550,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   poise:          { label: 'Maximum Poise', base: 0, min: 0 },
   /** Fraction of max poise recovered per second — the rate of both the
    *  broken-bar recovery climb and the out-of-combat calm refill. */
-  poiseRegenPct:  { label: 'Poise Recovery %', base: 0.25, min: 0, percent: true },
+  poiseRegenPct:  { label: 'Poise Recovery Rate', base: 0.25, min: 0, percent: true },
   /** Seconds after the BREAK before the recovery climb begins (stamped
    *  once, at the break — never reset by further hits). 0 is legal:
    *  "recovery begins the instant your poise breaks" is an investment. */
@@ -673,7 +673,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
    *  lean at base: an uninvested pool runs dry in the first exchange and
    *  stays functionally dry — investment in the pool raises the ABSOLUTE
    *  refill with it, which is what buys sustained weaving. */
-  insightRegenPct:{ label: 'Insight Recovery %', base: 0.12, min: 0, percent: true },
+  insightRegenPct:{ label: 'Insight Recovery Rate', base: 0.12, min: 0, percent: true },
   /** Seconds the reduction takes to taper to zero after stopping. */
   insightTaper:   { label: 'Insight Taper Time', base: 2.5, min: 0.1 },
   /** Damage avoided per point of insight spent. */
@@ -700,7 +700,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   enduranceDR:    { label: 'Endurance Damage Reduction', base: 0.2, min: 0, max: 0.6, percent: true },
   /** Fraction of max endurance recovered per second (after the delay) —
    *  deliberately lean: fortify effects are the real refill. */
-  enduranceRegenPct: { label: 'Endurance Recovery %', base: 0.08, min: 0, percent: true },
+  enduranceRegenPct: { label: 'Endurance Recovery Rate', base: 0.08, min: 0, percent: true },
   /** Seconds after spending endurance before recovery begins. */
   enduranceRegenDelay: { label: 'Endurance Recovery Delay', base: 2.5, min: 0.2 },
 
@@ -815,6 +815,10 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** > 0: no body collision at all — walks THROUGH actors (and they through
    *  it). Hits and targeting are unaffected; this is substance, not stealth. */
   phasing:        { label: 'Phasing', base: 0, min: 0 },
+  /** > 0: body floats clear of chasms and ground hazards while walls still hold. */
+  levitation:     { label: 'Levitation', base: 0, min: 0 },
+  /** > 0: carried warmth that wards off mountain windchill as if beside a fire. */
+  windchillWard:  { label: 'Windchill Shelter', base: 0, min: 0 },
 
   /** While holding energy shield (es > 0), damage over time is reduced by
    *  this fraction — the INVESTABLE lever toward "ES shrugs DoT" at 100%. */
@@ -1018,7 +1022,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   channelSpool:   { label: 'Channel Spooling', base: 0 },
   /** CAP on spooled bonus projectiles (time-fed and hit-fed alike) — the
    *  self-stacking ceiling, investable like everything else. */
-  channelSpoolCap: { label: 'Channel Spool Limit', base: 3, min: 0 },
+  channelSpoolCap: { label: 'Channel Spool Limit', base: 2, min: 0 },
   /** Channeled projectile skills gain this many projectiles per LANDED HIT
    *  during the unbroken channel — the inverse of time-based spooling:
    *  connection feeds the barrage, whiffing feeds nothing. */
@@ -1032,7 +1036,130 @@ export const STAT_DEFS: Record<string, StatDef> = {
    *  OverchargeSpec.window seeds the query base). */
   sparkWindow:     { label: 'Spark Release Window', base: 0, min: 0 },
   /** MORE multiplier a spark release earns (spec windowBonus seeds it). */
-  sparkBonus:      { label: 'Spark Release Power', base: 0.35, min: 0 },
+  sparkBonus:      { label: 'Spark Release Power', base: 0.2, min: 0 },
+  /** Universal Art potency multiplier (Apotheosis): scales damage, ailments, healing, Ward/guard, and buff/aura/curse outputs of the Art. */
+  artPotency:      { label: 'Universal Art Potency', base: 1, min: 0, percent: true, desc: 'Multiplies all primary outputs of the inscribed Art — hit and ailment damage, healing, Ward and absorption shields, and granted buff, aura, or curse potency.' },
+  /** Flat seconds added to an Art's base useTime before speed scaling. */
+  addedCastTime:   { label: 'Added Cast Time', base: 0, desc: 'Adds flat seconds to an Art\'s base cast or attack wind-up time before Cast Speed and Attack Speed scaling.' },
+  /** Malleable soft ceiling on Blood Toll minion-sacrifice MORE damage bonus. */
+  sacrificeCap:    { label: 'Sacrifice Bonus Ceiling', base: 0.25, min: 0, percent: true, desc: 'Maximum More Damage bonus earned from sacrificing a nearby minion with Blood Toll (malleable soft cap).' },
+  /** Malleable maximum duration window (seconds) over which channelRamp accumulates. */
+  channelRampMaxTime: { label: 'Channel Ramp Max Window', base: 4, min: 0.5, desc: 'Maximum sustained channeling duration in seconds over which Patient Fury\'s per-second ramp continues to climb.' },
+  /** Malleable Elemental Remnant pickup bonuses and drop-chance ceiling. */
+  remnantDamageBonus: { label: 'Remnant Damage Bonus', base: 0.22, min: 0, percent: true, desc: 'More Damage granted to your next matching elemental Art after collecting an Elemental Remnant.' },
+  remnantAoeBonus:    { label: 'Remnant Area Bonus', base: 0.18, min: 0, percent: true, desc: 'Area of Effect multiplier granted to your next matching elemental area Art after collecting an Elemental Remnant.' },
+  remnantProjBonus:   { label: 'Remnant Extra Projectiles', base: 0, min: 0, desc: 'Additional projectiles granted to your next matching elemental projectile Art after collecting an Elemental Remnant.' },
+  remnantDropCap:     { label: 'Remnant Drop Ceiling', base: 0.45, min: 0, max: 1, percent: true, desc: 'Maximum chance for a single elemental cast or hit to shed an Elemental Remnant.' },
+  /** Malleable Track A mechanic dials (de-hardcoded from engine literals). */
+  colliderFusionMult:  { label: 'Bimetallic Fusion Multiplier', base: 2.3, min: 0.5, percent: true, desc: 'Damage multiplier of the fused detonation when counter-curved Bimetallic Collider twin shots collide.' },
+  lightningWardPenalty:{ label: 'Dielectric Damage Multiplier', base: 0.65, min: 0.1, max: 1, percent: true, desc: 'Outgoing Lightning damage multiplier applied while Dielectric Lining diverts Lightning output into protective Ward.' },
+  lightningWardRate:   { label: 'Dielectric Ward Conversion', base: 0.08, min: 0, percent: true, desc: 'Share of Lightning damage converted into protective Ward by Dielectric Lining.' },
+  catoptricReturnMult: { label: 'Catoptric Bank Re-Hit Multiplier', base: 0.4, min: 0, percent: true, desc: 'Damage multiplier applied when a Catoptric Ricochet projectile banks off terrain to strike an already-hit target again.' },
+  inverseStageSpeed:   { label: 'Reversing Filament Unwind Speed', base: 3, min: 0.5, desc: 'Speed multiplier at which Reversing Filament unwinds an inverted charge-up Art from peak stage downward.' },
+  inverseStageGrace:   { label: 'Reversing Filament Top-Stage Grace', base: 0.12, min: 0, desc: 'Grace window in seconds at the start of a Reversing Filament hold during which releasing fires at peak stage.' },
+  lingerFieldScale:    { label: 'Lingering Field Tick Scale', base: 0.4, min: 0, percent: true, desc: 'Share of the Art\'s hit damage dealt every 0.5s by lingering ground fields left behind by an Art or No Man\'s Land.' },
+  // --- Wave A (Passes 1-4) Bespoke Inscription Stats ---
+  zoneScour:           { label: 'Ground Scouring Shred', base: 0, min: 0, percent: true, desc: 'Causes standing area effects to scour Armor and Elemental/Chaos Resistances from enemies while they remain inside.' },
+  uprooterDot:         { label: 'Uprooted Chaos Rot', base: 0, min: 0, desc: 'Chaos damage per second inflicted on terrain-bound enemies struck while displaced off their native ground, persisting while they remain off it.' },
+  bondbreakerStrip:    { label: 'Buff & Enrage Purge Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Base chance on hit (scaled by your level relative to the target, 4s per-target cooldown) to strip one enemy Buff or Enrage.' },
+  quailScatter:        { label: 'Fodder Scatter Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Chance on strike hit (1.5s cooldown) to cause smaller nearby enemies around the struck target to scatter in fear briefly.' },
+  fowlersPin:          { label: 'Pin-Wing Grounding Duration', base: 0, min: 0, desc: 'Duration in seconds for which hits pin and ground enemies, silencing airborne and flight transitions.' },
+  fowlersPinDamage:    { label: 'Added Damage vs Grounded Foes', base: 0, min: 0, desc: 'Flat Art-typed damage added to hits against enemies currently grounded by Pin-Wing.' },
+  costToEsShare:       { label: 'Mana Cost Paid from Energy Shield or Ward First', base: 0, min: 0, max: 1, percent: true, desc: 'Diverts up to this share of an Art\'s Mana cost into your active Ward or Energy Shield first when present.' },
+  ostinatoTempo:       { label: 'Ostinato Wind-Up Cadence', base: 0, min: 0, max: 1, desc: 'Applies a brief speed wind-up (-12% then -6% attack/cast speed) on the first two consecutive casts of the Art before clearing to full speed on the third cast and beyond.' },
+  cutthroatStealth:    { label: 'Cutthroat Combat Stealth Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Chance on kill (or 40% of this chance on hitting a Rare or Unique enemy, 6s cooldown) to slip into Stealth for 2.5s.' },
+  opportunistStrike:   { label: 'Opportunist Physical Strike vs Hard-CC', base: 0, min: 0, desc: 'Flat Physical follow-up strike dealt when hitting a Stunned, Frozen, or otherwise hard-crowd-controlled enemy (0.35s per-target cooldown).' },
+  backstabArcBonus:    { label: 'Backstab Cone Bonus Degrees', base: 0, min: 0, desc: 'Widens the rear flanking angle that counts as striking an enemy from behind, in degrees.' },
+  pursuitHaste:        { label: 'Hunter Pursuit Movement Speed', base: 0, min: 0, percent: true, desc: 'Increased Movement Speed granted for 3s after casting the Art while moving toward a nearby enemy.' },
+  telegraphBrawler:    { label: 'Steady Nerve Toe-to-Toe Damage', base: 0, min: 0, percent: true, desc: 'More damage dealt when casting the Art from inside an active enemy attack/cast wind-up range, cone, or telegraph zone.' },
+  repeatScatterDeg:    { label: 'Repeat Directional Scatter (°)', base: 0, min: 0, desc: 'Offsets scheduled art repeats randomly within this angular spread around the initial strike heading instead of auto-retargeting.' },
+  projLinkTether:      { label: 'Linked-Flight Tether DPS', base: 0, min: 0, desc: 'Forms a traveling damage tether between active sibling projectiles of the inscribed art within Linked-Flight Span, dealing Art-typed damage over time along the link.' },
+  projLinkSpan:        { label: 'Linked-Flight Span', base: 165, min: 40, desc: 'Maximum distance within which active sibling projectiles of an inscribed Linked Flight art link together.' },
+  projPierceBurst:     { label: 'Piercing Detonation Damage', base: 0, min: 0, desc: 'Detonates a compact area burst of Art-typed damage around enemies pierced by projectiles from the inscribed art.' },
+  projRangeMult:       { label: 'Projectile Reach & Lifespan Multiplier', base: 1, min: 0.1, percent: true, desc: 'Multiplies the maximum travel distance and flight lifespan of projectiles fired by the inscribed art.' },
+  crosswindLaser:      { label: 'Crosswind Line-Laser Damage', base: 0, min: 0, desc: 'Projectiles from the inscribed art periodically emit perpendicular horizontal crosswind lasers while in flight, dealing Art-typed hit damage to enemies crossed.' },
+  crosswindSpan:       { label: 'Crosswind Laser Half-Span', base: 85, min: 25, desc: 'Length on each side of the projectile swept by Crosswind perpendicular line-lasers.' },
+  autoLungeIcd:        { label: 'Closing Instinct Gap-Close Cooldown (s)', base: 0, min: 0, desc: 'Automatically lunges into strike reach of a locked target within 160 range when casting the inscribed art, subject to this internal cooldown.' },
+  terminalPhaseShock:  { label: 'Terminal Velocity Arrival Shockwave', base: 0, min: 0, desc: 'Grants enemy body-block phasing during movement art transit and emits a 72-radius outward displacement shockwave upon landing or exiting.' },
+  slowWeatherBurst:    { label: 'Slow Weather Attachment Discharge', base: 0, min: 0, desc: 'Causes conjured clouds to drift outward and latch onto nearby enemies or breakable objects; striking a latched foe or breaking a latched object discharges elemental damage and grants 3s of Tailwind speed.' },
+  viseHoldCrush:       { label: 'Vise Hold Grab Crush Damage', base: 0, min: 0, desc: 'Deals an immediate Physical crush hit when grabbing an enemy—or when attempting to grab an ungrabbable or too-heavy foe.' },
+  crushingHoldBleed:   { label: 'Crushing Hold Escalating Bleed Rate', base: 0, min: 0, percent: true, desc: 'Base Bleed chance rolled every 0.5s of a continuous grapple hold, escalating by +1x per 0.5s while the target remains held.' },
+  livingMissileRing:   { label: 'Living Missile Shrapnel Damage', base: 0, min: 0, desc: 'Fires a 5-projectile radial ring of Physical shrapnel from the target upon grabbing, throwing, or attempting to grab, and every 1s while holding an enemy.' },
+  exterminatorSplash:  { label: 'Exterminator Ply-Shatter Splash', base: 0, min: 0, desc: 'Tearing a hit-counted carapace or husk ply from an enemy triggers a 48-radius Physical shatter splash around them.' },
+  // --- Wave C (Passes 9–13) Inscription Overhaul Stats ----------------------
+  provocationShieldMore:   { label: 'Provocation Secondary-Bar Damage', base: 0, min: 0, percent: true, desc: 'Deals MORE damage against Taunted enemies\' non-Life secondary defense bars (Energy Shield, Ward, Guard, Carapace, Poise, Endurance, and Insight), without inflating direct Life damage.' },
+  looseThreadDps:          { label: 'Loose Thread Unravelling DPS', base: 0, min: 0, desc: 'Character-level-scaling base Chaos DPS applied per stack by Loose Thread\'s tapering Unravelling ailment.' },
+  envenomedBankDps:        { label: 'Envenomed Tips Venom DPS', base: 0, min: 0, desc: 'Character-level-scaling Chaos Poison DPS inflicted for 6s when an Envenomed Tips projectile cast discharges its banked venom.' },
+  envenomedCooldown:       { label: 'Envenomed Tips Recharge Time (s)', base: 0, min: 0, desc: 'Seconds the inscribed projectile art must go uncast to coat its next cast\'s projectiles with guaranteed Venom Coat.' },
+  emberFanDamage:          { label: 'Fanned Embers Billow Damage', base: 0, min: 0, desc: 'Lays a non-damaging Ember Fan ahead on Fire casts; re-casting into the fan billows embers forward to deal flat Fire contact damage.' },
+  offBalanceWeightSap:     { label: 'Stunning Blows Off-Balance Weight Sap', base: 0, min: 0, percent: true, desc: 'Melee hits inflict Off-Balance (4s, up to 2 stacks), reducing target effective Weight per stack.' },
+  stunTargetIcd:           { label: 'Per-Target Stun Cooldown (s)', base: 0, min: 0, desc: 'Per-target internal cooldown enforced on stat-granted stun procs so rapid multi-hit arts cannot chain-stunlock.' },
+  hallowedFlameDps:        { label: 'Hallowed Flames Brand DPS', base: 0, min: 0, desc: 'Combined Physical and Fire damage over time per second branded onto enemies by Hallowed Flames melee hits.' },
+  hallowedConsumeBurst:    { label: 'Hallowed Flames Spell-Consume Chaos Burst', base: 0, min: 0, desc: 'Flat Chaos damage dealt when a Fire Spell strikes an enemy branded with Hallowed Flame, consuming the brand.' },
+  tormentBackload:         { label: "Tormentor's Glee Collapse Factor", base: 0, min: 0, percent: true, desc: 'Causes Torment ticks to roll a 50% coin-flip each beat: skipped ticks bank at this amplified multiplier into an expiry Torment Collapse burst.' },
+  hemorrhageOnBleed:       { label: 'Wound-Worrier Hemorrhage Chance vs Bleeding', base: 0, min: 0, percent: true, desc: 'Chance on hit to inflict or pop Hemorrhage strictly when striking an enemy that is already Bleeding.' },
+  sunbakedPaneDamage:      { label: 'Sunbaked Edge Glass-Pane Shatter Damage', base: 0, min: 0, desc: 'Attaches an orbital Sunbaked Glass Pane to struck enemies that shatters for flat Fire damage when any entity—including you—crosses it.' },
+  aureateWritDamage:       { label: 'Aureate Writ Judgment Expiry Damage', base: 0, min: 0, desc: 'Chance on hit (30%, 1.5s cooldown) to Judge an enemy for 3s, dealing flat Art-typed damage on clean expiry unless the foe touches another entity first.' },
+  staticRodDamage:         { label: 'Static Buildup Lightning Rod Nova Damage', base: 0, min: 0, desc: 'Turns the first enemy hit by a Lightning art into a magnetized Lightning Rod that pulls nearby lightning shots and detonates after 3 follow-up hits.' },
+  finalBloomChance:        { label: 'Final Bloom DoT-Kill Detonation Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Chance for enemies killed while suffering a damage-over-time effect from this art to detonate their corpse in a Fire blast.' },
+  finalBloomFlat:          { label: 'Final Bloom Corpse Blast Base Fire Damage', base: 0, min: 0, desc: 'Base flat Fire damage added alongside 8% of corpse maximum life when Final Bloom detonates a slain enemy.' },
+  pallidSwoonDps:          { label: 'Pallid Touch Swoon Collapse DPS', base: 0, min: 0, desc: 'Physical damage over time per second inflicted across the 2.2s Swoon collapse window triggered by Faintness.' },
+  hotStreakCritMulti:      { label: 'Fevered Hands Hot Streak Crit Multiplier', base: 0, min: 0, percent: true, desc: 'Additional Critical Strike Multiplier granted to the guaranteed-critical spell cast consumed by Hot Streak.' },
+  summonImpactFlat:        { label: 'Violent Arrival Base Impact Damage', base: 0, min: 0, desc: 'Character-level-scaling base Physical area damage added to Violent Arrival\'s 10% minion-life summon impact.' },
+  minionFocusTaunted:      { label: 'Bodyguard Doctrine Taunt-Focus Priority', base: 0, min: 0, desc: 'Commands inscribed minions to actively seek out and prioritize enemies afflicted with Taunted.' },
+  minionCohortEqualize:    { label: 'Transfusion Bond Cohort Life Equalization Rate', base: 0, min: 0, percent: true, desc: 'Rate per second at which inscribed minions siphon and redistribute Life across their cohort within 260 range to equalize percentage Life.' },
+  minionRecoupPct:         { label: 'Marrowbound Vigor Minion Damage Recoup', base: 0, min: 0, percent: true, desc: 'Share of hit damage lost by inscribed minions that is recuperated as Life over 4 seconds.' },
+  companionReviveRegenPct: { label: 'Gentling Hand Post-Revive Companion Regen', base: 0, min: 0, percent: true, desc: 'Percentage of maximum Life regenerated per second for 6 seconds by bonded companions after being revived.' },
+  domeDeflectIcd:          { label: 'Mirror Coating Reflection Cooldown (s)', base: 0, min: 0, desc: 'Per-dome internal cooldown between projectile reflections on Mirror Coating protection domes.' },
+  recklessRavenousRate:    { label: 'Reckless Transfusion Ravenous Guard Restore', base: 0, min: 0, percent: true, desc: 'While guarding, ravenously drains 8% Max Poise/s and escalating Max Life/s—even at full Guard—to restore this share of Max Guard per second.' },
+  crystalCisternDmg:       { label: 'Crystal Cistern Rim-Spike Base Cold Damage', base: 0, min: 0, desc: 'While guarding, drains 5% Max Energy Shield/s above 20% to grow volatile Crystal Spikes along your Guard arc that shatter on enemy contact.' },
+  thoughtburnDmg:          { label: 'Thoughtburn Anti-Caster Pulse Base Damage', base: 0, min: 0, desc: 'While channeling, drains 5% Max Energy Shield/s into 5% Max Mana/s and pulses a 120-radius mana-burn wave every 2.5s delaying enemy casts.' },
+  pulsingRampartFlat:      { label: 'Pulsing Ramparts Perimeter Pulse Damage', base: 0, min: 0, desc: 'Flat Art-typed damage pulsed every 1s around placed constructs (with a 0.5s shared group cooldown preventing multi-segment wall shotgunning).' },
+  violentGenesisFlat:      { label: 'Violent Genesis Placement Blast Damage', base: 0, min: 0, desc: 'Flat Art-typed area damage dealt in a 52-radius burst when a construct is placed.' },
+  shatterriteFlat:         { label: 'Shatterrite Construct Detonation Damage', base: 0, min: 0, desc: 'Flat Physical area damage dealt around each construct detonated by Shatterrite (50% diminishing overlap on secondary constructs).' },
+  grimSentenceDmg:         { label: 'Grim Sentence Re-Curse Chaos Hit', base: 0, min: 0, desc: 'Immediate flat Chaos damage dealt when applying an inscribed Curse onto an enemy that is already Cursed (0.5s per-target cooldown).' },
+  hedonismMutualMore:      { label: 'Hedonism Mutual Recklessness Bonus', base: 0, min: 0, percent: true, desc: 'Additional MORE damage dealt when two Hedonism-afflicted actors strike one another.' },
+  witchfireVsCursedMore:   { label: 'Witchfire Leash Bonus vs Cursed', base: 0, min: 0, percent: true, desc: 'Additional MORE tether damage dealt by Witchfire Leash against Cursed enemies.' },
+  chargedSpanRamp:         { label: 'Charged Span Contact Dwell Ramp', base: 0, min: 0, percent: true, desc: 'MORE tether damage gained per 0.5s of continuous enemy contact with Charged Span (up to 4x this step = +120% more).' },
+  heldNoteDmg:             { label: 'Held Note Homing Cascade Damage', base: 0, min: 0, desc: 'Banks up to 4 Held Notes in combat while idle (1 every 1.1s); casting a DIFFERENT art fires banked Notes as homing projectiles for flat Art-typed damage.' },
+  countermelodyMore:       { label: 'Countermelody Mid-Cast Interrupt Bonus', base: 0, min: 0, percent: true, desc: 'MORE hit damage (plus +35% more Poise damage) dealt when striking an enemy currently mid-cast or mid-attack wind-up.' },
+  resoundingCodaScale:     { label: 'Resounding Coda Resonance Replica Scale', base: 0, min: 0, percent: true, desc: 'Replicates the inscribed area art 0.35s later centered on the primary struck enemy at this fraction of damage and effect (1s cooldown).' },
+  resonantBellowDmg:       { label: 'Resonant Bellow Construct-Fracture Shockwave', base: 0, min: 0, desc: 'Inscribed Warcries consume 35% of your nearby Constructs\' Max Life within 220 range to detonate a 64-radius Physical shockwave around each.' },
+  exertingBellowMore:      { label: 'Exerting Bellow Exerted Strike Bonus', base: 0, min: 0, percent: true, desc: 'Inscribed Warcries grant 2 Exerted stacks (6s): your next 2 non-channeled melee/strike attacks consume 1 stack for MORE hit damage and +40% Poise damage.' },
+  lingeringMomentScale:    { label: 'Lingering Moment Temporal Replay Scale', base: 0, min: 0, percent: true, desc: 'Replays casts of the inscribed art 1.5s later at their original cast position at this fraction of damage and effect (2.5s cooldown).' },
+  borrowedHasteShave:      { label: 'Borrowed Haste Cooldown Shave & Time Debt', base: 0, min: 0, percent: true, desc: 'Compounds +25% cast/attack time debt onto a random other slotted hotbar art to shave this percentage off the inscribed art\'s cooldown.' },
+  hastenedUnwindSpeed:     { label: 'Hastened Unwinding Clock Acceleration', base: 0, min: 0, percent: true, desc: 'Hits accelerate active DoTs, debuff timers, Doom fuses, and expiry effects on the target by this speed bonus for 2s (6s per-target cooldown).' },
+  ironTranceHp:            { label: 'Iron Trance Vacated-Body Barrier Life', base: 0, min: 0, desc: 'Erects a physical Trance Barrier with this Life around your vacated body during possession, pulsing knockback every 1.2s and snapping you back if broken.' },
+  longCommunionDrainScale: { label: 'Long Communion Mana-Sustain Drain Multiplier', base: 0, min: 0, desc: 'Sustains possession past its normal duration via escalating Max Mana drain per second (1.0 = baseline drain, lower values slow the mana ramp).' },
+  feralMomentumHeal:       { label: 'Feral Momentum Transformation Heal', base: 0, min: 0, desc: 'Flat Life (plus 5% Max Life) healed alongside +24% movement speed for 4s upon shapeshifting or embodying a form (4s cooldown).' },
+  wildResilienceSiphon:    { label: 'Wild Resilience Form-to-Body Life Siphon', base: 0, min: 0, desc: 'Life per second siphoned from your shapeshifted or possessed form back into your baseline or vacated body.' },
+  keenStudyCd:             { label: 'Keen Study Witness-Mimic Cooldown (s)', base: 0, min: 0, desc: 'Witnessing an enemy cast within 260 range captures it (on this cooldown), converting your next cast of the inscribed Strike art into that captured ability before reverting.' },
+  // Wave-D Normalized Inscription Stats (Passes 14–17)
+  overpressureSelfDmg:       { label: 'Overpressure Recoil Self-Damage', base: 0, min: 0, desc: 'Non-lethal flat Physical/Fire recoil self-damage suffered upon firing an Overpressure Load art.' },
+  quickDrawMore:             { label: 'Quick-Draw Fast Cast Damage', base: 0, min: 0, percent: true, desc: 'More damage granted to arts whose effective cast or attack time resolves to 0.45 seconds or faster.' },
+  quickDrawShave:            { label: 'Standoff Focus Cast-Time Shave (s)', base: 0, min: 0, desc: 'Seconds shaved off the next cast or attack time after standing stationary for at least 1.0 second.' },
+  projRicochetCount:         { label: 'Projectile-off-Projectile Ricochets', base: 0, min: 0, desc: 'Times projectiles can ricochet mid-air off other in-flight projectiles, deflecting toward nearby enemies.' },
+  reserveCdrBonus:           { label: 'Deep Reserves Charge Cooldown Recovery', base: 0, min: 0, percent: true, desc: 'Additional cooldown recovery rate granted when spending a Deep Reserves charge on a cooldown art.' },
+  bloodletterBleedPerFury:   { label: 'Bleed Chance per Fury Charge', base: 0, min: 0, percent: true, desc: 'Additional chance to inflict Bleed per Fury charge currently held.' },
+  bloodletterFuryOnBleedHit: { label: 'Fury Gain Chance vs Bleeding', base: 0, min: 0, max: 1, percent: true, desc: 'Chance to gain a Fury charge when striking an enemy that is already Bleeding (0.6s cooldown).' },
+  auraSecondaryRecovery:     { label: 'Aura: Secondary Defense Recovery', base: 0, min: 0, max: 0.7, percent: true, desc: 'Hastens recovery and shortens recharge delay across all secondary defense bars (Energy Shield, Ward, Poise, and Insight) for allies in your auras.' },
+  overhealCapPct:            { label: 'Overmend Ward Cap (% Max Life)', base: 0.50, min: 0.05, max: 1.5, percent: true, desc: 'Maximum absorption shield from excess healing, expressed as a fraction of the recipient\'s maximum life.' },
+  healChainRetention:        { label: 'Healing Chain Bounce Retention', base: 0.75, min: 0.1, max: 1.5, percent: true, desc: 'Fraction of healing power retained on each subsequent ally bounce of a chaining heal.' },
+  clamorSwapDr:              { label: 'Clamor Threat-Swap Damage Reduction', base: 0, min: 0, max: 0.75, percent: true, desc: 'Less damage taken for 4 seconds from enemies that recently swapped threat targets onto you.' },
+  clamorSwapMore:            { label: 'Clamor Threat-Swap Counter-Damage', base: 0, min: 0, percent: true, desc: 'More damage dealt against enemies that swapped threat targets within the last 4 seconds.' },
+  ringingGaugeDmg:           { label: 'Ringing Report Sonic Rupture Damage', base: 0, min: 0, desc: 'Flat Physical/Sonic damage dealt when repeated loud reports fill an out-of-combat watcher\'s Ringing Gauge.' },
+  vaporizePuddleChance:      { label: 'Vaporize Damp Puddle Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Chance on hit (3.5s cooldown) to splash a temporary Damp Puddle that applies Soaked.' },
+  mineralTuningConvert:      { label: 'Mineral Attunement Shared Conversion', base: 0, min: 0, max: 1, percent: true, desc: 'Fraction of outgoing damage converted to the inscribed art\'s primary damage type for you and nearby allies for 5 seconds on cast.' },
+  gutterglowHitChance:       { label: 'Gutterglow On-Hit Mote Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Base chance on hit (tripled against Rare and Unique enemies, 2.5s cooldown) to shed a light-restoring Gutterglow Mote.' },
+  gutterglowBurnDps:         { label: 'Gutterglow Mote Radiating Fire DPS', base: 0, min: 0, desc: 'Base Fire damage per second radiated by your Gutterglow Motes to nearby enemies.' },
+  remnantConduitDmg:         { label: 'Remnant Conduit Pickup Blast Damage', base: 0, min: 0, desc: 'Base Art-typed area damage detonated around the pickup spot whenever a Remnant or Resource Orb spawned by the inscribed art is collected.' },
+  remnantHitDropBonus:       { label: 'Fragment On-Hit Drop Chance', base: 0, min: 0, max: 1, percent: true, desc: 'Base on-hit drop chance (boosted against Rare and Unique enemies, 2.0s cooldown) for equipped fragment remnants.' },
+  bulwarkPulseDmg:           { label: 'Bulwark Max-Stack Discharge Damage', base: 0, min: 0, desc: 'Base Physical shockwave damage emitted when collecting a Bulwark Shard at maximum stacks, shedding your stacks.' },
+  bulwarkPulseArmorPct:      { label: 'Bulwark Discharge Armor Scaling', base: 0, min: 0, percent: true, desc: 'Fraction of your Armor added to the Physical shockwave when discharging max-stack Bulwark Shards.' },
+  rageRemnantNovaDmg:        { label: 'Boiling Blood Eruption Base Damage', base: 0, min: 0, desc: 'Base Physical/Fire nova damage unleashed when reaching 4 Boiling Blood stacks from Bloodboiler Remnants.' },
+  rageRemnantLifeScale:      { label: 'Boiling Blood Life-Paid Scaling', base: 0, min: 0, percent: true, desc: 'Multiple of the 8% current Life cost added to Boiling Blood\'s 4-stack crimson nova.' },
+  waxyShellArmor:            { label: 'Grafting Wax Construct Armor', base: 0, min: 0, desc: 'Bonus Armor granted to newly deployed Constructs while their ablative Waxy Shell holds (4 seconds or 3 hits).' },
+  waxyShellShrapnel:         { label: 'Grafting Wax Shrapnel Damage', base: 0, min: 0, desc: 'Base Physical/Fire shrapnel damage burst around a Construct when its Waxy Shell shatters.' },
   /** > 0: your guard also absorbs hits against nearby minions. */
   guardAegis:     { label: 'Guardian\'s Aegis', base: 0 },
   /** > 0: your protection domes DEFLECT projectiles instead of dissolving
@@ -1482,7 +1609,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // minionDamage pattern, so gems/passives split by skill or tag freely:
   // "skeletons heal, Revive minions don't" is a tag filter, not code).
   minionRegen:    { label: 'Minion Life Regeneration', base: 0 },
-  minionRegenPct: { label: 'Minion Life Regeneration %', base: 0, min: 0, percent: true },
+  minionRegenPct: { label: 'Minion Maximum Life Regeneration /s', base: 0, min: 0, percent: true },
   /** THE REGEN RATE (the third minion-regen lane): a multiplier on the crew's
    *  WHOLE regeneration — the bake forwards (value − 1) as an 'increased'
    *  modifier on BOTH minion lanes (flat lifeRegen and lifeRegenPct), so base
@@ -1496,7 +1623,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // so a support socketed into ONE summon blesses only its own).
   /** On a minion's DEATH: your other minions heal this fraction of the
    *  deceased's maximum life (the flock closes over the wound). */
-  minionDeathHeal: { label: 'Minion Death Heal %', base: 0, min: 0, percent: true },
+  minionDeathHeal: { label: 'Minion Death Heal Share', base: 0, min: 0, percent: true },
   /** Flat companion to minionDeathHeal. */
   minionDeathHealFlat: { label: 'Minion Death Heal', base: 0, min: 0 },
   /** > 0: a minion's DURATION LAPSE counts as a DEATH — expiry fires every
@@ -2275,6 +2402,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Knockback and trample impulse scalar for cavalry charges, gallop tramples, and vault shockwaves. */
   trampleForce:         { label: 'Trample & Tilt Impulse', base: 1, min: 0.2, percent: true },
   /** Movement speed multiplier applied to player-bridled Caparison steeds while their owner holds the saddle. */
+  mountHandling:        { label: 'Mount Handling', base: 1, min: 0.25, percent: true },
   saddleStride:         { label: 'Bridled Gallop Speed', base: 1, min: 0.4, percent: true },
   /** Reduction to Unhorsed daze duration and bail-out Ward scaling when dismounting or having a steed slain underneath you. */
   stirrupPoise:         { label: 'Stirrup Seat-Fastness', base: 0, min: 0, max: 0.85, percent: true },
@@ -2289,7 +2417,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Multiplier on Equinox Transit (0-crossing) shockwave damage, ward, mana restore, and synchronized Armillary beams. */
   equinoxBurst:         { label: 'Equinox Transit Potency', base: 1, min: 0, percent: true },
   /** Additional Counterweight Rebound damage bonus at full opposing excursion when casting across the Meridian. */
-  counterweightBonus:   { label: 'Counterweight Rebound Bonus', base: 0, min: 0, max: 2, percent: true },
+  counterweightBonus:   { label: 'Meridian Crossing Damage', base: 0, min: 0, max: 2, percent: true },
   /** Multiplier on the duration and haste of Syzygy Totality (±100 Corona/Umbra overdrive). */
   totalityDuration:     { label: 'Syzygy Totality Duration', base: 1, min: 0.4, percent: true },
   /** Modular Escapement Bridge: 1 = bridges non-Syzygy elemental/physical strikes into Solar/Lunar swings; 2 = alternates +Solar and −Lunar per cast. */
@@ -2552,6 +2680,95 @@ function getTradeIndex(): TradeIndex {
   return tradeIdx;
 }
 
+interface TaggedSetCache {
+  m1: Map<number, Set<SkillTag>>;
+  m2?: Map<number, Map<number, Set<SkillTag>>>;
+  big?: Map<bigint, Set<SkillTag>>;
+}
+
+export function encodeTagArrayMask(tags: readonly SkillTag[]): { m1: number; m2: number; big: bigint | undefined } {
+  let lo1 = 0, hi1 = 0, lo2 = 0, hi2 = 0;
+  let big: bigint | undefined;
+  for (let i = 0; i < tags.length; i++) {
+    const t = tags[i];
+    let slot = TAG_SLOTS[t];
+    if (slot === undefined) {
+      slot = nextTagSlot++;
+      TAG_SLOTS[t] = slot;
+    }
+    if (slot < 31) lo1 |= 1 << slot;
+    else if (slot < 53) hi1 |= 1 << (slot - 31);
+    else if (slot < 84) lo2 |= 1 << (slot - 53);
+    else if (slot < 106) hi2 |= 1 << (slot - 84);
+    else big = (big ?? 0n) | (1n << BigInt(slot - 106));
+  }
+  const m1 = hi1 * 0x80000000 + lo1;
+  const m2 = hi2 * 0x80000000 + lo2;
+  if (big !== undefined) {
+    big = (big << 106n) | (BigInt(m2) << 53n) | BigInt(m1);
+  }
+  return { m1, m2, big };
+}
+
+export function lookupTaggedSetCache(
+  cache: TaggedSetCache | undefined, m1: number, m2: number, big: bigint | undefined,
+): Set<SkillTag> | undefined {
+  if (cache === undefined) return undefined;
+  if (big !== undefined) return cache.big?.get(big);
+  if (m2 !== 0) return cache.m2?.get(m2)?.get(m1);
+  return cache.m1.get(m1);
+}
+
+export function storeTaggedSetCache(
+  cache: TaggedSetCache | undefined, m1: number, m2: number, big: bigint | undefined, set: Set<SkillTag>,
+): TaggedSetCache {
+  const bucket: TaggedSetCache = cache ?? { m1: new Map() };
+  if (big !== undefined) {
+    let bigMap = bucket.big;
+    if (bigMap === undefined) bucket.big = bigMap = new Map();
+    bigMap.set(big, set);
+  } else if (m2 !== 0) {
+    let m2Map = bucket.m2;
+    if (m2Map === undefined) bucket.m2 = m2Map = new Map();
+    let inner = m2Map.get(m2);
+    if (inner === undefined) m2Map.set(m2, inner = new Map());
+    inner.set(m1, set);
+  } else {
+    bucket.m1.set(m1, set);
+  }
+  return bucket;
+}
+
+export type { TaggedSetCache };
+
+const WITH_TAG_CACHE = new WeakMap<ReadonlySet<SkillTag>, Map<SkillTag, Set<SkillTag>>>();
+
+/** Return an immutable stamped Set<SkillTag> containing `base` union `tag`
+ *  (returning `base` unchanged when `base.has(tag)`), memoized per (base, tag)
+ *  so per-hit element/telluric extensions allocate zero Sets. */
+export function withExtraSkillTag(base: ReadonlySet<SkillTag>, tag: SkillTag): Set<SkillTag> {
+  if (base.has(tag)) return base as Set<SkillTag>;
+  let byTag = WITH_TAG_CACHE.get(base);
+  if (byTag === undefined) {
+    byTag = new Map();
+    WITH_TAG_CACHE.set(base, byTag);
+  }
+  let s = byTag.get(tag);
+  if (s === undefined) {
+    s = new Set<SkillTag>(base);
+    s.add(tag);
+    byTag.set(tag, markImmutableTagSet(s));
+  }
+  return s;
+}
+
+/** Multi-tag twin of `withExtraSkillTag` — chains single-tag memo hops. */
+export function withExtraSkillTags(base: ReadonlySet<SkillTag>, tags: readonly SkillTag[]): Set<SkillTag> {
+  let cur = base as Set<SkillTag>;
+  for (let i = 0; i < tags.length; i++) cur = withExtraSkillTag(cur, tags[i]);
+  return cur;
+}
+
 /** Optional per-stat index attached ONLY to immutable memoized `instanceMods`
  *  arrays so StatSheet.compute and armedFamily skip linear scans over 15-30
  *  skill-local modifiers on every uncached stat query. Ad-hoc caller arrays
@@ -2560,28 +2777,85 @@ interface ExtraModIndex {
   len: number;
   byStat: Map<string, Modifier[]>;
   byPrefix: Map<string, readonly string[]>;
+  tagSensitiveStats: ReadonlySet<string>;
+  vsRefs: ReadonlySet<string>;
+  addedDmgMask: number;
   hasWhen: boolean;
   hasGauge: boolean;
+  hasLink: boolean;
 }
 const EXTRA_MOD_INDEX = new WeakMap<readonly Modifier[], ExtraModIndex>();
 const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
+
+function addedDamageBitForStat(stat: string): number {
+  switch (stat) {
+    case 'addedPhysical': case 'addedMin_physical': case 'addedMax_physical': return 1 << 0;
+    case 'addedFire': case 'addedMin_fire': case 'addedMax_fire': return 1 << 1;
+    case 'addedCold': case 'addedMin_cold': case 'addedMax_cold': return 1 << 2;
+    case 'addedLightning': case 'addedMin_lightning': case 'addedMax_lightning': return 1 << 3;
+    case 'addedChaos': case 'addedMin_chaos': case 'addedMax_chaos': return 1 << 4;
+    default: return 0;
+  }
+}
 
 export function indexExtraMods(mods: Modifier[]): Modifier[] {
   if (mods.length > 0 && !EXTRA_MOD_INDEX.has(mods)) {
     const byStat = new Map<string, Modifier[]>();
+    let tagSens: Set<string> | undefined;
+    let vsRefs: Set<string> | undefined;
+    let addedDmgMask = 0;
     let hasWhen = false;
     let hasGauge = false;
+    let hasLink = false;
     for (let i = 0; i < mods.length; i++) {
       const m = mods[i];
       if (m.when !== undefined || m.unless !== undefined) hasWhen = true;
       if (m.gauge !== undefined) hasGauge = true;
+      if (m.kind === 'link') hasLink = true;
+      const mTags = m.tags;
+      if ((mTags !== undefined && mTags.length > 0) || m.kind === 'link') {
+        (tagSens ??= new Set()).add(m.stat);
+        if (mTags !== undefined) {
+          for (let ti = 0; ti < mTags.length; ti++) {
+            const t = mTags[ti];
+            if (t.startsWith('vs:')) (vsRefs ??= new Set()).add(t.slice(3));
+          }
+        }
+      }
+      addedDmgMask |= addedDamageBitForStat(m.stat);
       let bucket = byStat.get(m.stat);
       if (!bucket) byStat.set(m.stat, bucket = []);
       bucket.push(m);
     }
-    EXTRA_MOD_INDEX.set(mods, { len: mods.length, byStat, byPrefix: new Map(), hasWhen, hasGauge });
+    EXTRA_MOD_INDEX.set(mods, {
+      len: mods.length,
+      byStat,
+      byPrefix: new Map(),
+      tagSensitiveStats: tagSens ?? EMPTY_STRING_SET,
+      vsRefs: vsRefs ?? EMPTY_STRING_SET,
+      addedDmgMask,
+      hasWhen,
+      hasGauge,
+      hasLink,
+    });
   }
   return mods;
+}
+
+/** O(1) victim-scope arming check for an `extra` array when registered in EXTRA_MOD_INDEX.
+ *  Returns `undefined` when `extra` is an ad-hoc unindexed array so callers fall back safely. */
+export function extraModVsRefs(extra?: readonly Modifier[]): ReadonlySet<string> | undefined {
+  if (!extra || extra.length === 0) return EMPTY_STRING_SET;
+  const idx = EXTRA_MOD_INDEX.get(extra);
+  return idx !== undefined && idx.len === extra.length ? idx.vsRefs : undefined;
+}
+
+/** 5-bit mask of damage types with added flat/min/max mods in `extra` (-1 if ad-hoc unindexed). */
+export function extraAddedDmgTypeMask(extra?: readonly Modifier[]): number {
+  if (!extra || extra.length === 0) return 0;
+  const idx = EXTRA_MOD_INDEX.get(extra);
+  return idx !== undefined && idx.len === extra.length ? idx.addedDmgMask : 0x1f;
 }
 
 /** Can this stat stand non-zero with no modifier naming it? A registered
@@ -2619,10 +2893,12 @@ interface ArmedPrefixCache {
  *  (identified via `EXTRA_MOD_INDEX`). Dropped alongside the sheet-level value
  *  caches whenever `invalidate()` runs. */
 interface ExtraStatCacheSet {
+  exIdx: ExtraModIndex;
   untagged: Map<string, number>;
   untaggedNoLinks: Map<string, number>;
   tagged: Map<string, TaggedStatCache>;
   taggedNoLinks: Map<string, TaggedStatCache>;
+  armedFams?: Map<string, Map<readonly string[], { regLen: number; out: readonly string[] }>>;
 }
 
 function tagsArrayEqual(a: readonly SkillTag[] | undefined, b: readonly SkillTag[] | undefined): boolean {
@@ -2678,12 +2954,20 @@ export class StatSheet {
   /** Source-order buckets. State changes alter eligibility, not membership;
    *  only source replacement/removal rebuilds this index. */
   private modsByStat: Map<string, Modifier[]> | null = null;
+  private touchedStats: Set<string> | null = null;
+  private tagSensitiveStats: Set<string> | null = null;
+  private condSensitiveStats: Set<string> | null = null;
+  private gaugeSensitiveStats: Set<string> | null = null;
+  private vsRefSet: Set<string> | null = null;
+  private addedDmgMask = 0;
+  private indexedTradeEpoch = -1;
   private baseOverrides = new Map<string, number>();
   private untaggedCache = new Map<string, number>();
   private untaggedNoLinksCache = new Map<string, number>();
   private taggedCache = new Map<string, TaggedStatCache>();
   private taggedNoLinksCache = new Map<string, TaggedStatCache>();
   private extraCaches: WeakMap<readonly Modifier[], ExtraStatCacheSet> | null = null;
+  private extraCacheList: ExtraStatCacheSet[] = [];
   private extraHasWhen = false;
   private extraHasGauge = false;
   private cacheTradeEpoch = -1;
@@ -2741,9 +3025,60 @@ export class StatSheet {
     if (this.taggedCache.size > 0) this.taggedCache.clear();
     if (this.taggedNoLinksCache.size > 0) this.taggedNoLinksCache.clear();
     this.extraCaches = null;
+    this.extraCacheList.length = 0;
     this.extraHasWhen = false;
     this.extraHasGauge = false;
     this.armedFams = null;
+  }
+
+  private evictSensitiveCaches(
+    sensitive: ReadonlySet<string>,
+    evictExtraPred: (ex: ExtraModIndex) => boolean,
+    sheetChanged: boolean,
+  ): void {
+    if (sheetChanged && sensitive.size > 0) {
+      if (this.untaggedCache.size > 0) {
+        for (const s of sensitive) this.untaggedCache.delete(s);
+      }
+      if (this.untaggedNoLinksCache.size > 0) {
+        for (const s of sensitive) this.untaggedNoLinksCache.delete(s);
+      }
+      if (this.taggedCache.size > 0) {
+        for (const s of sensitive) this.taggedCache.delete(s);
+      }
+      if (this.taggedNoLinksCache.size > 0) {
+        for (const s of sensitive) this.taggedNoLinksCache.delete(s);
+      }
+    }
+    for (let i = 0; i < this.extraCacheList.length; i++) {
+      const ecs = this.extraCacheList[i];
+      if (evictExtraPred(ecs.exIdx)) {
+        if (ecs.untagged.size > 0) ecs.untagged.clear();
+        if (ecs.untaggedNoLinks.size > 0) ecs.untaggedNoLinks.clear();
+        if (ecs.tagged.size > 0) ecs.tagged.clear();
+        if (ecs.taggedNoLinks.size > 0) ecs.taggedNoLinks.clear();
+      } else if (sheetChanged && sensitive.size > 0) {
+        if (ecs.untagged.size > 0) {
+          for (const s of sensitive) ecs.untagged.delete(s);
+        }
+        if (ecs.untaggedNoLinks.size > 0) {
+          for (const s of sensitive) ecs.untaggedNoLinks.delete(s);
+        }
+        if (ecs.tagged.size > 0) {
+          for (const s of sensitive) ecs.tagged.delete(s);
+        }
+        if (ecs.taggedNoLinks.size > 0) {
+          for (const s of sensitive) ecs.taggedNoLinks.delete(s);
+        }
+      }
+    }
+  }
+
+  private dropArmedLists(): void {
+    this.armedFams = null;
+    for (let i = 0; i < this.extraCacheList.length; i++) {
+      this.extraCacheList[i].armedFams = undefined;
+    }
   }
 
   /** Replace the active condition bitmask (invalidates only caches that read a changed condition). */
@@ -2757,16 +3092,12 @@ export class StatSheet {
       }
     }
     this.conditionMask = mask;
-    if (sheetRel) {
-      this.invalidate();
-    } else {
-      this.revision++;
-      this.armedFams = null;
-      if (this.extraHasWhen) {
-        this.extraCaches = null;
-        this.extraHasWhen = false;
-        this.extraHasGauge = false;
-      }
+    this.revision++;
+    this.dropArmedLists();
+    if (sheetRel || this.extraHasWhen) {
+      if (sheetRel) this.ensureSheetIndex(getTradeIndex());
+      const sens = sheetRel ? this.condSensitiveStats! : EMPTY_STRING_SET;
+      this.evictSensitiveCaches(sens, ex => ex.hasWhen || (sheetRel && ex.hasLink), sheetRel);
     }
   }
 
@@ -2840,16 +3171,12 @@ export class StatSheet {
     for (let i = 0; i < entries.length; i++) {
       this.gauges.set(entries[i][0], entries[i][1]);
     }
-    if (sheetRel) {
-      this.invalidate();
-    } else {
-      this.revision++;
-      this.armedFams = null;
-      if (this.extraHasGauge) {
-        this.extraCaches = null;
-        this.extraHasWhen = false;
-        this.extraHasGauge = false;
-      }
+    this.revision++;
+    this.dropArmedLists();
+    if (sheetRel || this.extraHasGauge) {
+      if (sheetRel) this.ensureSheetIndex(getTradeIndex());
+      const sens = sheetRel ? this.gaugeSensitiveStats! : EMPTY_STRING_SET;
+      this.evictSensitiveCaches(sens, ex => ex.hasGauge || (sheetRel && ex.hasLink), sheetRel);
     }
   }
 
@@ -2869,6 +3196,12 @@ export class StatSheet {
     else this.sourceSnaps.delete(name);
     this.sources.set(name, mods);
     this.modsByStat = null;
+    this.touchedStats = null;
+    this.tagSensitiveStats = null;
+    this.condSensitiveStats = null;
+    this.gaugeSensitiveStats = null;
+    this.vsRefSet = null;
+    this.indexedTradeEpoch = -1;
     this.nonRestingCandidates = null;
     this.invalidate();
     this.whenRefs = null;
@@ -2884,6 +3217,10 @@ export class StatSheet {
       this.sourceSnaps.delete(name);
       if (prev.length === 0) return;
       this.modsByStat = null;
+      this.touchedStats = null;
+      this.tagSensitiveStats = null;
+      this.vsRefSet = null;
+      this.indexedTradeEpoch = -1;
       this.nonRestingCandidates = null;
       this.invalidate();
       this.whenRefs = null;
@@ -2902,14 +3239,21 @@ export class StatSheet {
    *  itself (victimScopeArmed in engine/victim.ts). */
   hasVsMods(): boolean {
     if (this.vsMods === null) {
-      let any = false;
-      for (const mods of this.sources.values()) {
-        for (const m of mods) if (modReadsVictim(m)) { any = true; break; }
-        if (any) break;
-      }
-      this.vsMods = any;
+      this.ensureSheetIndex(getTradeIndex());
     }
-    return this.vsMods;
+    return this.vsMods!;
+  }
+
+  /** Set of 'vs:' condition/status suffixes (after 'vs:') referenced anywhere on this sheet. */
+  vsTagIds(): ReadonlySet<string> {
+    this.ensureSheetIndex(getTradeIndex());
+    return this.vsRefSet!;
+  }
+
+  /** 5-bit mask of damage types that have added flat/min/max modifiers or baseOverrides on this sheet. */
+  addedDamageTypeMask(): number {
+    this.ensureSheetIndex(getTradeIndex());
+    return this.addedDmgMask;
   }
 
   /** Does any registered modifier read this GAUGE (Modifier.gauge)? The
@@ -2949,26 +3293,105 @@ export class StatSheet {
 
   getSourceMods(name: string): Modifier[] | undefined { return this.sources.get(name); }
 
+  /** Build per-source-generation structural indices (survives condition & gauge updates!). */
+  private ensureSheetIndex(trades: TradeIndex): void {
+    if (this.modsByStat !== null && this.indexedTradeEpoch === trades.epoch) return;
+    let index = this.modsByStat;
+    let rawTagSens = this.tagSensitiveStats;
+    let rawCondSens = this.condSensitiveStats;
+    let rawGaugeSens = this.gaugeSensitiveStats;
+    let vsSet = this.vsRefSet;
+    let dmgMask = this.addedDmgMask;
+    if (index === null) {
+      index = new Map<string, Modifier[]>();
+      rawTagSens = new Set<string>();
+      rawCondSens = new Set<string>();
+      rawGaugeSens = new Set<string>();
+      vsSet = new Set<string>();
+      dmgMask = 0;
+      for (const mods of this.sources.values()) {
+        for (let i = 0; i < mods.length; i++) {
+          const m = mods[i];
+          const id = m.stat;
+          let bucket = index.get(id);
+          if (!bucket) index.set(id, bucket = []);
+          bucket.push(m);
+          const isLink = m.kind === 'link';
+          if (m.when !== undefined || m.unless !== undefined || isLink) rawCondSens.add(id);
+          if (m.gauge !== undefined || isLink) rawGaugeSens.add(id);
+          const mTags = m.tags;
+          if ((mTags !== undefined && mTags.length > 0) || isLink) {
+            rawTagSens.add(id);
+            if (mTags !== undefined) {
+              for (let ti = 0; ti < mTags.length; ti++) {
+                const t = mTags[ti];
+                if (t.startsWith('vs:')) vsSet.add(t.slice(3));
+              }
+            }
+          }
+          dmgMask |= addedDamageBitForStat(id);
+        }
+      }
+      this.modsByStat = index;
+      this.vsRefSet = vsSet;
+      this.vsMods = vsSet.size > 0;
+    } else {
+      // Rebuild sensitive & touched sets cleanly on trade-epoch or baseOverride change.
+      rawTagSens = new Set<string>();
+      rawCondSens = new Set<string>();
+      rawGaugeSens = new Set<string>();
+      dmgMask = 0;
+      for (const [id, mods] of index) {
+        dmgMask |= addedDamageBitForStat(id);
+        for (let i = 0; i < mods.length; i++) {
+          const m = mods[i];
+          const isLink = m.kind === 'link';
+          if ((m.tags !== undefined && m.tags.length > 0) || isLink) rawTagSens.add(id);
+          if (m.when !== undefined || m.unless !== undefined || isLink) rawCondSens.add(id);
+          if (m.gauge !== undefined || isLink) rawGaugeSens.add(id);
+        }
+      }
+    }
+    const touched = new Set<string>(index.keys());
+    for (const k of this.baseOverrides.keys()) {
+      touched.add(k);
+      dmgMask |= addedDamageBitForStat(k);
+    }
+    for (let i = 0; i < STAT_TRADES.length; i++) {
+      const t = STAT_TRADES[i];
+      touched.add(t.to);
+      touched.add(t.from);
+      rawTagSens!.add(t.to);
+      rawTagSens!.add(t.from);
+      rawCondSens!.add(t.to);
+      rawCondSens!.add(t.from);
+      rawGaugeSens!.add(t.to);
+      rawGaugeSens!.add(t.from);
+    }
+    touched.add('minionDamage');
+    rawTagSens!.add('minionDamage');
+    rawCondSens!.add('minionDamage');
+    rawGaugeSens!.add('minionDamage');
+    this.touchedStats = touched;
+    this.tagSensitiveStats = rawTagSens;
+    this.condSensitiveStats = rawCondSens;
+    this.gaugeSensitiveStats = rawGaugeSens;
+    this.addedDmgMask = dmgMask;
+    this.indexedTradeEpoch = trades.epoch;
+  }
+
   /** Keep the exact Map/source-array order, including last-override wins.
    *  Call setSource after editing a source, as required by the value cache. */
   private sourceModsFor(stat: string): readonly Modifier[] | undefined {
-    if (!this.modsByStat) {
-      const index = new Map<string, Modifier[]>();
-      for (const mods of this.sources.values()) for (const m of mods) {
-        const id = m.stat;
-        let bucket = index.get(id);
-        if (!bucket) index.set(id, bucket = []);
-        bucket.push(m);
-      }
-      this.modsByStat = index;
-    }
-    return this.modsByStat.get(stat);
+    this.ensureSheetIndex(getTradeIndex());
+    return this.modsByStat!.get(stat);
   }
 
   /** Override a stat's base value (used by monster definitions). */
   setBase(stat: string, value: number): void {
     if (Object.is(this.baseOverrides.get(stat), value)) return;
     this.baseOverrides.set(stat, value);
+    this.indexedTradeEpoch = -1;
     this.nonRestingCandidates = null;
     this.invalidate();
   }
@@ -3087,7 +3510,27 @@ export class StatSheet {
     let added: Set<string> | undefined;
     const rawExIdx = EXTRA_MOD_INDEX.get(extra);
     const exIdx = rawExIdx !== undefined && rawExIdx.len === extra.length ? rawExIdx : undefined;
+    let extraCacheSet: ExtraStatCacheSet | undefined;
     if (exIdx !== undefined) {
+      let ec = this.extraCaches;
+      if (ec === null) this.extraCaches = ec = new WeakMap();
+      extraCacheSet = ec.get(extra);
+      if (extraCacheSet === undefined) {
+        extraCacheSet = {
+          exIdx,
+          untagged: new Map(),
+          untaggedNoLinks: new Map(),
+          tagged: new Map(),
+          taggedNoLinks: new Map(),
+        };
+        ec.set(extra, extraCacheSet);
+        this.extraCacheList.push(extraCacheSet);
+        if (exIdx.hasWhen) this.extraHasWhen = true;
+        if (exIdx.hasGauge) this.extraHasGauge = true;
+      }
+      const cachedByReg = extraCacheSet.armedFams?.get(prefix)?.get(ids);
+      if (cachedByReg !== undefined && cachedByReg.regLen === ids.length) return cachedByReg.out;
+
       let suffixes = exIdx.byPrefix.get(prefix);
       if (suffixes === undefined) {
         let found: string[] | undefined;
@@ -3110,11 +3553,28 @@ export class StatSheet {
         if (!sheetArmed.has(id) && regSet.has(id)) (added ??= new Set()).add(id);
       }
     }
-    if (!added) return fam.ids;
+    if (!added) {
+      if (extraCacheSet !== undefined) {
+        let byPref = extraCacheSet.armedFams;
+        if (byPref === undefined) extraCacheSet.armedFams = byPref = new Map();
+        let byReg = byPref.get(prefix);
+        if (byReg === undefined) byPref.set(prefix, byReg = new Map());
+        byReg.set(ids, { regLen: ids.length, out: fam.ids });
+      }
+      return fam.ids;
+    }
     const fresh = added;
     // Filtering `ids` (never concatenating) is what keeps THE ORDER LAW, and
     // it drops any prefixed stat that is not a member of this family.
-    return ids.filter(id => sheetArmed.has(id) || fresh.has(id));
+    const unionOut = ids.filter(id => sheetArmed.has(id) || fresh.has(id));
+    if (extraCacheSet !== undefined) {
+      let byPref = extraCacheSet.armedFams;
+      if (byPref === undefined) extraCacheSet.armedFams = byPref = new Map();
+      let byReg = byPref.get(prefix);
+      if (byReg === undefined) byPref.set(prefix, byReg = new Map());
+      byReg.set(ids, { regLen: ids.length, out: unionOut });
+    }
+    return unionOut;
   }
 
   /**
@@ -3164,6 +3624,16 @@ export class StatSheet {
     const rawExtraIdx = hasExtra ? EXTRA_MOD_INDEX.get(extra) : undefined;
     const extraIdx = hasExtra && rawExtraIdx !== undefined && rawExtraIdx.len === extra.length ? rawExtraIdx : undefined;
     const cacheable = (!hasExtra || extraIdx !== undefined) && baseValue === undefined && !reductionsOnly;
+    this.ensureSheetIndex(trades);
+    if (cacheable && !this.touchedStats!.has(stat) && (!hasExtra || !extraIdx!.byStat.has(stat))) {
+      if (PERF_SLABS.active) PERF_SLABS.statCacheHits++;
+      const def = STAT_DEFS[stat];
+      if (def === undefined) return 0;
+      let v = def.base;
+      if (def.min !== undefined) v = Math.max(def.min, v);
+      if (def.max !== undefined) v = Math.min(def.max, v);
+      return v;
+    }
     // Ad-hoc (unindexed) skill-local modifiers and base overrides bypass the value cache.
     // Do not enumerate/allocate their tag sets for a key that is never read.
     let uCache: Map<string, number> | undefined;
@@ -3180,17 +3650,21 @@ export class StatSheet {
         extraCacheSet = ec.get(extra);
         if (extraCacheSet === undefined) {
           extraCacheSet = {
+            exIdx: extraIdx!,
             untagged: new Map(),
             untaggedNoLinks: new Map(),
             tagged: new Map(),
             taggedNoLinks: new Map(),
           };
           ec.set(extra, extraCacheSet);
+          this.extraCacheList.push(extraCacheSet);
           if (extraIdx!.hasWhen) this.extraHasWhen = true;
           if (extraIdx!.hasGauge) this.extraHasGauge = true;
         }
       }
-      if (!contextTags || contextTags.size === 0) {
+      const tagInsensitive = !this.tagSensitiveStats!.has(stat)
+        && (!hasExtra || !extraIdx!.tagSensitiveStats.has(stat));
+      if (!contextTags || contextTags.size === 0 || tagInsensitive) {
         uCache = extraCacheSet !== undefined
           ? (noLinks ? extraCacheSet.untaggedNoLinks : extraCacheSet.untagged)
           : (noLinks ? this.untaggedNoLinksCache : this.untaggedCache);

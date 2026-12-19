@@ -50,11 +50,22 @@ export async function requireForwardRelease(api, previous, next, branch) {
   const comparison = await api('compare/' + base + '...' + next);
   if (comparison.status !== 'ahead') throw new Error('Refusing a release older than, or unrelated to, the published game.');
 }
-export function githubApi(repository) {
+export function githubApi(repository, fetchImpl = fetch) {
   return async route => {
-    const response = await fetch(`https://api.github.com/repos/${repository}/${route}`, {
-      headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${process.env.GH_TOKEN}`, 'user-agent': 'hollow-wake-release' },
-    });
+    const url = `https://api.github.com/repos/${repository}/${route}`;
+    const headers = {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${process.env.GH_TOKEN}`,
+      connection: 'close',
+      'user-agent': 'hollow-wake-release',
+    };
+    let response;
+    try {
+      response = await fetchImpl(url, { headers });
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      response = await fetchImpl(url, { headers });
+    }
     if (!response.ok) throw new Error(`GitHub HTTP ${response.status} for ${route}`);
     return response.json();
   };

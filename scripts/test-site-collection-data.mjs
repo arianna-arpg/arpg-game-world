@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {makeTempDir} from './temp-dir.cjs';
 import {projectCollection} from './site-collection-data.mjs';
 
-test('compact export keeps every shuffle entry and all displayed tooltip fields', t => {
+test('compact export keeps every shuffle entry and all displayed tooltip fields', async t => {
   const out=makeTempDir('hollow-site-collection-');
   t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
   execFileSync(process.execPath,['--import','tsx','scripts/export-web-data.ts'],{
@@ -15,6 +15,19 @@ test('compact export keeps every shuffle entry and all displayed tooltip fields'
   });
   const source = Object.fromEntries(['skills','supports','uniques'].map(kind => [kind, JSON.parse(fs.readFileSync(path.join(out,kind+'.json')))]));
   const result = projectCollection(source);
+  const moduleBytes = fs.readFileSync(path.join(out, 'icon-drawings.js'));
+  const {drawing} = await import('data:text/javascript;base64,' + moduleBytes.toString('base64'));
+  for (const kind of ['skill','support','unique']) {
+    const faces = new Set();
+    for (const row of result[kind+'s']) {
+      const svg = drawing(kind, kind === 'unique' ? row.category : row.id);
+      assert.ok(svg?.includes('<path') && !svg.includes('NaN'), kind + ':' + row.id);
+      if (kind !== 'unique') assert.ok(!faces.has(svg), 'duplicate drawing within '+kind+': '+row.id);
+      faces.add(svg);
+    }
+  }
+  assert.notEqual(drawing('skill','overload'), drawing('support','overload'));
+  for (const id of ['future_art', '__proto__', 'constructor']) assert.equal(drawing('skill', id), undefined);
   const selected=JSON.parse(fs.readFileSync(new URL('../site/assets/art/icons/manifest.json',import.meta.url)));
   const icons=new Map(selected.entries.map(entry=>[entry.key,entry.imageSha256.slice(0,12)]));
   for(const id of ['gravefathers_lament','herdfathers_stampede','pyrefathers_immolation','harvestfathers_gleaning','swarmfathers_seethe','packfathers_frenzy']){

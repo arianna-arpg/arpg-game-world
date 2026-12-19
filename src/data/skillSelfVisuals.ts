@@ -1,8 +1,13 @@
+import type { SkillRelief } from './skillReliefs';
 import type { BurstMotif } from './skillVisuals';
 
 export type SelfForm = 'plate' | 'veil' | 'horn' | 'vial' | 'crown' | 'coil' | 'claw' | 'wing' | 'book' | 'gear' | 'gate' | 'fuse' | 'crystal' | 'breath';
 export type SelfPhase = 'release' | 'prepare' | 'recall' | 'depart' | 'burst';
-export interface SelfProfile { form: SelfForm; motif: BurstMotif; count: number; motion: 'open' | 'rise' | 'twist' | 'snap'; }
+export interface SelfProfile {
+  relief?: SkillRelief;
+  form: SelfForm; motif: BurstMotif; count: number;
+  motion: 'open' | 'rise' | 'twist' | 'snap';
+}
 const p = (form: SelfForm, motif: BurstMotif, count: number, motion: SelfProfile['motion'] = 'open'): SelfProfile => ({ form, motif, count, motion });
 /** Authored source identity. Neither tint nor a hash of the name chooses the art.
  * Rites retain their existing consumption/recipient release; these profiles
@@ -11,6 +16,8 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   ascension_of_the_ashen_seraph: p('wing','flame',8,'rise'),
   carapace_of_the_chitin_queen: p('plate','teeth',7,'snap'),
   awakening_of_the_astral_behemoth: p('crystal','cracks',8,'open'),
+  ferrofluid_meniscus: p('coil','filings',6,'open'),
+  excite_lodestar: { ...p('crystal','sparks',3,'twist'), relief: 'lodestone' },
   doctrine_breach_call: p('horn','cracks',7,'open'),
   doctrine_pack_signal: p('horn','teeth',7,'snap'),
   doctrine_swarm_order: p('crown','spores',7,'twist'),
@@ -137,20 +144,22 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   form_of_the_hawk: p('wing', 'blood', 4, 'rise'),
   form_of_the_serpent: p('coil', 'teeth', 4, 'twist'),
   crushing_throw: p('claw', 'cracks', 5, 'snap'),
-  revoke_writ: p('gate', 'runes', 6, 'snap'),
-  reel_the_strings: p('claw', 'blades', 5, 'snap'),
+  revoke_writ: { ...p('gate', 'runes', 6, 'snap'), relief: 'scroll' },
+  reel_the_strings: { ...p('claw', 'blades', 5, 'snap'), relief: 'puppet' },
+  silver_leading: { ...p('claw', 'blades', 3, 'snap'), relief: 'mirror' },
+  dismiss_puppets: { ...p('claw', 'blades', 2, 'open'), relief: 'mask' },
+  voltaic_caryatid: { ...p('coil', 'sparks', 3, 'open'), relief: 'lodestone' },
   curtain_transposition: p('veil', 'souls', 5, 'twist'),
-  glass_cathedral_seal: p('crystal', 'rays', 6, 'snap'),
+  glass_cathedral_seal: { ...p('crystal', 'rays', 6, 'snap'), relief: 'prism' },
   crimson_deluge: p('vial', 'blood', 7, 'open'),
   forest_of_iron_reap: p('claw', 'blades', 7, 'twist'),
   ossuary_apotheosis: p('gate', 'teeth', 7, 'twist'),
   martyrs_ledger: p('plate', 'chimes', 7, 'snap'),
-  supreme_indictment_foreclose: p('book', 'rays', 7, 'snap'),
+  supreme_indictment_foreclose: { ...p('book', 'rays', 7, 'snap'), relief: 'scroll' },
   aegis_of_the_last_bastion: p('plate', 'shields', 8, 'open'),
   cantle_vault: p('horn', 'arcs', 5, 'snap'),
-  syzygy_culmination: p('gear', 'rays', 6, 'snap'),
-  pruning_shears: p('claw', 'petals', 6, 'snap'),
-  leyden_bell: p('plate', 'chimes', 3, 'snap'),
+  pruning_shears: { ...p('claw', 'petals', 6, 'snap'), relief: 'shears' },
+  leyden_bell: { ...p('plate', 'chimes', 3, 'snap'), relief: 'bell' },
   driven_iron_star_snap: p('claw', 'blades', 7, 'snap'),
   choir_of_the_linked_soul: p('book', 'flame', 7, 'open'),
 };

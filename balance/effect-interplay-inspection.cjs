@@ -6,7 +6,7 @@ exports.inspect = function inspectInterplay() {
   __game.account().ledger.prologue_lived = 1;
   __game.devStartRun('warrior'); __game.ui.hideAll(); __game.step(120); __game.hold(true);
   Object.defineProperty(performance,'now',{value:()=>4200, configurable:true});
-  const q = window.mechanicInspection, r = __game.renderer, previous = r.ctx;
+  const q = window.mechanicInspection, r = __game.renderer, previous = r.ctx, camera = r.cam;
   const canvas = document.createElement('canvas'); canvas.width=810; canvas.height=392;
   const g = canvas.getContext('2d');
   const tile = document.createElement('canvas'); tile.width=270; tile.height=156;
@@ -43,6 +43,7 @@ exports.inspect = function inspectInterplay() {
         }
         scale=68/b.radius; center=effect?.pos??b.pos;
       }
+      r.cam={x:center.x-135/scale,y:center.y-78/scale};
       r.ctx=c; c.resetTransform(); c.fillStyle='#252c32'; c.fillRect(0,0,270,156);
       c.save(); c.translate(135,78); c.scale(scale,scale); c.translate(-center.x,-center.y);
       if(transfer) {r.drawActor(p,w); r.drawActor(actor,w);}
@@ -62,5 +63,5 @@ exports.inspect = function inspectInterplay() {
       g.fillStyle='#eee7d5'; g.font='16px Verdana'; g.fillText(label,x+12,y+181);
     }
     return {count:samples.length,failures,receipts,samples:canvas.toDataURL(),fatal:__game.crash().fatal};
-  } finally { r.ctx=previous; }
+  } finally { r.ctx=previous; r.cam=camera; }
 };

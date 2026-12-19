@@ -1,0 +1,142 @@
+/* The header stays put when the drawer opens or the grid is replaced. */
+#inventory > .inventory-header { container:inv-heading / inline-size; }
+#inventory > .inventory-header .inventory-wallet { flex:1 1 0; }
+#inventory > .inventory-header .bag-find-toggle {
+  align-self:flex-start; margin:-6px 0 0 auto; height:28px;
+}
+/* The movable layout inserts a lock beside the close glyph. */
+#inventory > .panel-x-row:has(.panel-lock) + .inventory-header { padding-right:60px; }
+@container inv-heading (max-width:420px) {
+  #inventory > .inventory-header .inventory-wallet:not(:empty) { order:1; flex-basis:100%; }
+  #inventory > .inventory-header .inventory-wallet:empty { display:none; }
+}
+:is(#inventory,.couch-dock-panel) .bag-find-toggle {
+  display:inline-flex; flex:none; align-items:center; gap:5px; min-height:26px; padding:2px 8px;
+  border:1px solid var(--inv-edge); border-radius:4px; background:var(--inv-control-fill);
+  font:600 12px/1.25 "Segoe UI",sans-serif; letter-spacing:.2px; text-transform:none;
+  color:var(--inv-light); cursor:var(--cursor-point,pointer);
+}
+:is(#inventory,.couch-dock-panel) .bag-find-toggle:is(:hover,:focus-visible,[aria-expanded=true]) {
+  color:var(--inv-title); border-color:var(--inv-light); background:var(--inv-control-hover);
+}
+.bag-find-toggle svg { width:14px; height:14px; pointer-events:none; }
+.bag-find-toggle[aria-expanded=true] .bag-find-chevron { transform:rotate(180deg); }
+.bag-find-toggle span { padding:1px 5px; border-radius:8px; color:var(--inv-surface); background:var(--inv-light); }
+.bag-find-toggle span:empty,.bag-find-toggle[aria-expanded=true] span { display:none; }
+.bag-find-toggle[hidden],.bag-search[hidden] { display:none !important; }
+@media (prefers-reduced-motion:no-preference) {
+  .bag-find-chevron { transition:transform 140ms ease-out; }
+}
+
+/* The search field stays mounted above the scrolling equipment and grid. */
+.bag-search {
+  position:relative; z-index:3; flex:none; display:flex; align-items:center; gap:4px;
+  margin:0 0 5px; color:var(--inv-muted); font:12px/1.35 "Segoe UI",sans-serif;
+}
+.bag-search [hidden] { display:none !important; }
+.bag-find-field {
+  display:flex; flex:1; min-width:0; align-items:center; gap:7px; padding:0 8px;
+  color:var(--inv-light); background:var(--inv-cell-fill); border:1px solid var(--inv-edge);
+  border-radius:3px; box-shadow:inset 0 2px 6px #0003;
+}
+.bag-find-field:focus-within { border-color:var(--inv-light); box-shadow:0 0 7px var(--inv-bloom); }
+.bag-find-field:has([aria-invalid=true]) { border-color:var(--inv-negative); }
+.bag-find-field svg { flex:none; width:15px; height:15px; }
+:is(#inventory,.couch-dock-panel) .bag-find-field input {
+  flex:1; min-width:0; width:100%; font:inherit; color:var(--inv-title); cursor:text;
+  background:transparent; padding:0; height:26px; border:none; box-shadow:none; outline:none;
+}
+.bag-find-field input::placeholder { color:var(--inv-muted); opacity:1; }
+.bag-find-field input::-webkit-search-cancel-button { display:none; }
+.bag-search output {
+  display:flex; align-items:center; gap:7px; margin-inline:5px;
+  font-variant-numeric:tabular-nums; font-size:11px; white-space:nowrap;
+}
+.bag-search output span { overflow:hidden; text-overflow:ellipsis; }
+.bag-search output b { color:var(--inv-light); }
+.bag-search output b:empty { display:none; }
+.bag-search.has-query output { max-width:44%; color:var(--inv-title); }
+:is(#inventory,.couch-dock-panel) .bag-search button {
+  color:var(--inv-light); border:1px solid var(--folio-rule); border-radius:3px;
+  padding:0; height:28px; min-width:28px; font:600 16px/1 Georgia,serif; cursor:var(--cursor-point,pointer);
+  background:var(--inv-control-fill);
+}
+:is(#inventory,.couch-dock-panel) .bag-search button:is(:focus-visible,:hover,[aria-expanded=true]) {
+  color:var(--inv-title); background:var(--inv-control-hover); border-color:var(--inv-light);
+}
+.bag-search [data-find=keyboard] svg { display:block; width:19px; height:16px; margin:auto; pointer-events:none; }
+.bag-find-help,.bag-find-keys {
+  position:absolute; inset:calc(100% + 3px) 0 auto auto; z-index:1; box-sizing:border-box;
+  padding:12px; width:100%; max-height:calc(var(--bag-frame-cap) - 38px); overflow:auto;
+  background:var(--inv-surface); border:1px solid var(--inv-edge); box-shadow:0 5px 18px #0009;
+}
+.bag-find-keys {
+  display:grid; grid-template-columns:repeat(10, minmax(0,1fr)); gap:4px;
+  padding:7px; overscroll-behavior:contain;
+}
+:is(#inventory,.couch-dock-panel) .bag-find-keys button {
+  min-width:0; height:34px; font:600 14px "Segoe UI",sans-serif; color:var(--inv-title);
+  text-transform:uppercase;
+}
+:is(#inventory,.couch-dock-panel) .bag-find-keys :is([data-key=" "],[data-key=done]) {
+  grid-column:span 2; font-size:12px; text-transform:none; color:var(--inv-light);
+}
+.bag-find-keys [data-key=done] { box-shadow:inset 0 0 0 1px var(--inv-edge); }
+.bag-find-help strong { color:var(--inv-title); font:600 14px Georgia,serif; }
+.bag-find-help p { margin:6px 0; }
+.bag-find-help b { color:var(--inv-light); }
+.bag-find-help .bag-find-tags {
+  display:flex; flex-wrap:wrap; gap:4px; margin:4px 0 10px; max-height:73px; overflow:auto;
+}
+:is(#inventory,.couch-dock-panel) .bag-find-help .bag-find-tags button {
+  display:flex; align-items:center; gap:6px; padding:2px 6px; color:var(--inv-title);
+}
+.bag-find-tags span { color:var(--inv-light); font:600 10px "Segoe UI",sans-serif; }
+.bag-find-help > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:4px; }
+:is(#inventory,.couch-dock-panel) .bag-find-help button {
+  font:inherit; color:var(--inv-muted); padding:4px 6px; height:auto; text-align:left;
+}
+.bag-find-help code { color:var(--inv-title); font:600 11px Consolas,monospace; }
+@container inv-bag (max-width:525px) {
+  .bag-search { flex-wrap:wrap; }
+  .bag-search:is(.has-query,:has(.bag-find-keys:not([hidden]))) output {
+    order:1; flex:1 0 95%; max-width:100%; justify-content:space-between;
+  }
+  .bag-search:not(.has-query):not(:has(.bag-find-keys:not([hidden]))) output { display:none; }
+  .bag-search:not(.has-query) output { visibility:hidden; }
+}
+@container inv-bag (max-width:350px) {
+  .bag-find-keys { gap:2px; padding:3px; }
+  .bag-find-field svg { display:none; }
+  .bag-search { gap:2px; }
+}
+
+/* Couch slots have their own frame, scroll area and controller. */
+.couch-dock-panel {
+  container:inv-bag / inline-size;
+  --inv-surface:#14111f; --inv-cell-fill:#110e1c; --inv-control-fill:#251e38;
+  --inv-control-hover:#392d50; --inv-edge:#64577e; --folio-rule:#4a3f64;
+  --inv-light:#e6d88c; --inv-title:#fff2c2; --inv-muted:#c1b8d8;
+  --inv-negative:#ff9797; --inv-bloom:#e8c25244;
+}
+.couch-dock-panel .bag-search { margin:5px 8px 0; }
+.couch-dock-panel .cdp-item-btn[data-find-match=no]:not(:hover,:focus-visible) { opacity:.4; }
+.couch-dock-panel .cdp-item-btn[data-find-match=yes] { box-shadow:inset 0 0 0 1px var(--inv-light); }
+.couch-dock-panel .cdp-item-btn[data-find-match=current] {
+  box-shadow:inset 0 0 0 2px var(--inv-title),inset 0 0 13px var(--inv-bloom);
+}
+
+/* Keep all hit targets and rarity outlines. The selected match has a
+   second bright inset frame so its position reads independently of hue. */
+#inventory [data-find-match=no]:not(:hover,:focus-visible,.dnd-over,.dnd-src,.dnd-can,.bag-swap-with) {
+  opacity:.32;
+}
+#inventory :is([data-find-match=yes],[data-find-match=current])::before {
+  content:''; position:absolute; inset:0; pointer-events:none; border-radius:1px;
+  box-shadow:inset 0 0 0 1px var(--inv-light),inset 0 0 9px var(--inv-bloom);
+  background:color-mix(in srgb,var(--inv-light) 13%,transparent);
+}
+#inventory [data-find-match=current]::before {
+  box-shadow:inset 0 0 0 2px var(--inv-title),inset 0 0 12px var(--inv-light);
+  background:color-mix(in srgb,var(--inv-light) 25%,transparent);
+}
