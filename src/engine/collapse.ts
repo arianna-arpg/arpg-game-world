@@ -340,6 +340,19 @@ export class CollapseField {
     return true;
   }
   /** Is the causeway's own erosion underway (state, not edge)? */
+  /** The first scheduled stretch of the spine and its direction toward the goal. */
+  erosionOrigin(): { x:number; y:number; facing:number } | undefined {
+    let best = -1, earliest = Infinity;
+    for (let i=0;i<this.spine.length;i++) {
+      const time=this.decayAt[this.spine[i]];
+      if(time<earliest){earliest=time;best=i;}
+    }
+    if(best<0)return;
+    const tile=this.spine[best],next=this.spine[Math.min(best+1,this.spine.length-1)],{cols,cell}=this.walk;
+    const col=tile%cols,row=Math.floor(tile/cols);
+    return {x:(col+.5)*cell,y:(row+.5)*cell,facing:Math.atan2(Math.floor(next/cols)-row,next%cols-col)};
+  }
+
   get causewayFailing(): boolean { return this.spineBegun; }
 
   /** THE CONJURE SEAM (engine/flux.ts ConjuredGround): a caller stands this

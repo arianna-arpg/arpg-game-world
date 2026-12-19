@@ -44,7 +44,8 @@ registerMenuGroup({ id: 'system', label: 'System', order: 2 });
 /** THE PANEL SEAL's read for a hero page: sealed exactly while the playing
  *  scene lists it (World.panelSealed: the same predicate the keyed toggles
  *  refuse through), the seal's own line as the hint. */
-const sealed = (id: string): Pick<Parameters<typeof registerMenuEntry>[0], 'usable' | 'sealedHint'> => ({
+const sealed = (id: string): Pick<Parameters<typeof registerMenuEntry>[0], 'usable' | 'sealedHint' | 'sealPage'> => ({
+  sealPage: id,
   usable: (r: MenuReads) => r.world.panelSealed(id) === null,
   sealedHint: (r: MenuReads) => r.world.panelSealed(id) ?? '',
 });

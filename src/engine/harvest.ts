@@ -100,7 +100,7 @@ export const HARVEST_CFG = {
     tierAt: [0, 8, 16, 26] as number[],
   },
   /** The hold's HUD wash while the world is held (drawTimeflow). */
-  hud: { tint: 'rgba(14,22,16,0.30)', label: 'the harvest holds' },
+  hud: { tint: 'rgba(14,22,16,0.30)', label: 'the harvest holds', clockMotif: 'harvest' },
 } as const;
 
 /** Bar-slot index → the bindable action naming it (prompt display — the

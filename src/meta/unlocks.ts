@@ -1214,8 +1214,8 @@ export function classUnlockProgress(a: Account, u: Unlockable, view?: Readonly<R
  *  teasers. Never return the identity or deed instructions before discovery.
  *  Each objective reveals on its own progress; the prose follows the best
  *  avenue because the objective group is ANY-of. */
-export function classRumorRead(a: Account, u: Unlockable) {
-  const read = classUnlockProgress(a, u);
+export function classRumorRead(a: Account, u: Unlockable, view?: Readonly<Record<string, number>>) {
+  const read = classUnlockProgress(a, u, view);
   const proseFrac = CLASS_WEB_CFG.proseRevealFrac > 0 ? read.frac / CLASS_WEB_CFG.proseRevealFrac : 1;
   return {
     title: encipher('unknown calling'),
@@ -1933,6 +1933,7 @@ function grantUnlock(a: Account, u: Unlockable): void {
     case 'slot':    a.unlockedSlots.add(u.payload.slotCount); break;
     case 'class':
       a.unlockedClasses.add(u.payload.classId);
+      if(a.trackedClass===u.payload.classId)delete a.trackedClass;
       for (const id of u.payload.skillIds) a.unlockedSkills.add(id);
       for (const id of u.payload.supportIds) a.unlockedSupports.add(id);
       break;

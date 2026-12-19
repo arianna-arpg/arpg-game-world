@@ -19,6 +19,7 @@
 /** One rung of the promotion ladder (index = NemesisRecord.rank). A nemesis
  *  climbs by slaying the name's bearers and by surviving them. */
 export interface NemesisRankDef {
+  mask?: import('./sagaArt').MaskCut;
   /** Title woven into the display name ("Gorfang the Wretched, Bane of…"). */
   title: string;
   /** Stat swell (sheet 'more' mods) — the promotion made flesh. */
@@ -33,11 +34,11 @@ export interface NemesisRankDef {
 }
 
 export const NEMESIS_RANKS: NemesisRankDef[] = [
-  { title: 'the Marked',    lifeMore: 0.25, damageMore: 0.10, sizeMult: 1.10, tint: '#d0b070', gemDrops: 1 },
-  { title: 'the Risen',     lifeMore: 0.60, damageMore: 0.22, sizeMult: 1.18, tint: '#e0a050', gemDrops: 1 },
-  { title: 'the Dreaded',   lifeMore: 1.10, damageMore: 0.38, sizeMult: 1.28, tint: '#e07840', gemDrops: 2 },
-  { title: 'the Tyrant',    lifeMore: 1.80, damageMore: 0.55, sizeMult: 1.38, tint: '#e05050', gemDrops: 2 },
-  { title: 'the Deathless', lifeMore: 2.80, damageMore: 0.75, sizeMult: 1.50, tint: '#c050e0', gemDrops: 3 },
+  { title: 'the Marked', mask: 'notch',    lifeMore: 0.25, damageMore: 0.10, sizeMult: 1.10, tint: '#d0b070', gemDrops: 1 },
+  { title: 'the Risen', mask: 'tusk',     lifeMore: 0.60, damageMore: 0.22, sizeMult: 1.18, tint: '#e0a050', gemDrops: 1 },
+  { title: 'the Dreaded', mask: 'horn',   lifeMore: 1.10, damageMore: 0.38, sizeMult: 1.28, tint: '#e07840', gemDrops: 2 },
+  { title: 'the Tyrant', mask: 'crown',    lifeMore: 1.80, damageMore: 0.55, sizeMult: 1.38, tint: '#e05050', gemDrops: 2 },
+  { title: 'the Deathless', mask: 'shroud', lifeMore: 2.80, damageMore: 0.75, sizeMult: 1.50, tint: '#c050e0', gemDrops: 3 },
 ];
 
 /** One tongue for the saga: either pool left absent falls to the defaults. */
@@ -560,6 +561,7 @@ export const NEMESIS_MARKS: Record<string, string> = {
  *  fielded members against the run (small, legible), a bonus to how eagerly
  *  the faction's nemeses MANIFEST, and the entry line whispered on zone load. */
 export interface GrudgeTierDef {
+  signal?: import('./sagaArt').GrudgeSign;
   kills: number;
   label: string;
   damageMore: number;
@@ -568,10 +570,10 @@ export interface GrudgeTierDef {
 }
 
 export const GRUDGE_TIERS: GrudgeTierDef[] = [
-  { kills: 25,  label: 'known',  damageMore: 0.04, manifestBonus: 0.10,
+  { kills: 25,  label: 'known', signal: 'known',  damageMore: 0.04, manifestBonus: 0.10,
     entryLine: 'The {faction} here know the name {name}.' },
-  { kills: 80,  label: 'hated',  damageMore: 0.08, manifestBonus: 0.22,
+  { kills: 80,  label: 'hated', signal: 'hated',  damageMore: 0.08, manifestBonus: 0.22,
     entryLine: 'The {faction} hate the name {name}.' },
-  { kills: 200, label: 'hunted', damageMore: 0.12, manifestBonus: 0.38,
+  { kills: 200, label: 'hunted', signal: 'hunted', damageMore: 0.12, manifestBonus: 0.38,
     entryLine: 'The {faction} tell their young that {name} is coming.' },
 ];

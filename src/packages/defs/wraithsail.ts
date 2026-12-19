@@ -23,10 +23,10 @@
 // in play; the Vault unlock gates TUNING, like every sibling.
 // ---------------------------------------------------------------------------
 
-import { worldMoment } from '../../data/worldMoments';
+import { showBossDefeat } from '../../engine/bossDefeat';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { registerTransit } from '../../data/transit';
-import { WraithsailField, type WraithsailSurge } from '../overlays/wraithsail';
+import { WraithsailField, wraithsailRooms, type WraithsailSurge } from '../overlays/wraithsail';
 import type { ContentPackage } from '../types';
 
 export const WRAITHSAIL_SURGE: WraithsailSurge = {
@@ -79,16 +79,18 @@ registerKillHandler({
   when: ctx => ctx.actor.defId === 'tidebound_regent',
   run: ctx => {
     const wf = ctx.sim.wraithsailField;
+    const ship = wf?.shipInfo();
+    const aboard = ship && Object.values(wraithsailRooms(ship.id)).includes(ctx.zone.id);
     const sank = wf?.onRegentSlain() ?? false;
     ctx.bumpLedger('tidebound_regent_slain');
     if (ctx.credit) {
       ctx.grantXp(380 + ctx.zone.level * 55);
       for (let i = 0; i < 3; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.flash(ctx.actor.pos, 180, WRAITHSAIL_SURGE.color, 0.9, worldMoment('captainFalls'));
-    ctx.notice(sank
-        ? 'The Tidebound Regent falls, and the Wraithsail goes down with him!'
-        : 'The Tidebound Regent falls; the tide finally lets him go.', '#bfe8ec', 19, 'events');
+    const form = sank ? (aboard ? 'shipFounders' : 'distantFoundering') : 'tideReleases';
+    showBossDefeat(ctx, form, sank
+      ? 'The Tidebound Regent falls, and the Wraithsail goes down with him!'
+      : 'The Tidebound Regent falls; the tide finally lets him go.', WRAITHSAIL_SURGE.color);
   },
 });
 

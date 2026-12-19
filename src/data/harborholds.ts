@@ -131,6 +131,10 @@ export interface HoldSiegeSpec {
 /** WHAT A HOLD IS — one row per kind of harbor town (ascending in weight,
  *  keyed by id; the assign map picks per sea class × port tier). */
 export interface HoldClassDef {
+  /** Gate instrument raised by a mustered defense. */
+  signal?: import('./quaySignals').QuayInstrument;
+  /** Material and joinery of this port's gate tackle. */
+  gateRig?: import('./harborGateArt').GateRig;
   id: string;
   /** The town word surfaces speak ("a landing", "a freeport"). */
   label: string;
@@ -217,7 +221,7 @@ export const HOLD_CLASSES: Record<string, HoldClassDef> = {
   /** A LANDING — a palisade hamlet on a small water: one street, one
    *  counter, a horn on a post. */
   landing: {
-    id: 'landing', label: 'landing', structure: 'harborhold_landing',
+    id: 'landing', signal: 'lantern', gateRig: 'hawser', label: 'landing', structure: 'harborhold_landing',
     siege: {
       waves: 2, batch: [3, 5], perWave: 1, fieldCap: 10,
       breatherSec: [6, 9], armSec: 8, levelBonus: 0, entryRadius: [340, 470],
@@ -236,7 +240,7 @@ export const HOLD_CLASSES: Record<string, HoldClassDef> = {
   /** A HARBOR TOWN — the working port: walls, a plaza, the board, a
    *  chandler, and a captain mustering blades for coin. */
   harbortown: {
-    id: 'harbortown', label: 'harbor town', structure: 'harborhold_town',
+    id: 'harbortown', signal: 'bell', gateRig: 'chain', label: 'harbor town', structure: 'harborhold_town',
     siege: {
       waves: 3, batch: [4, 6], perWave: 1, fieldCap: 14,
       breatherSec: [6, 10], armSec: 10, levelBonus: 0, entryRadius: [360, 500],
@@ -255,7 +259,7 @@ export const HOLD_CLASSES: Record<string, HoldClassDef> = {
   /** A FREEPORT — the ocean haven's crown: the biggest walls, the deepest
    *  tide against them, the richest ladder above them. */
   freeport: {
-    id: 'freeport', label: 'freeport', structure: 'harborhold_freeport',
+    id: 'freeport', signal: 'flags', gateRig: 'boom', label: 'freeport', structure: 'harborhold_freeport',
     siege: {
       waves: 4, batch: [5, 7], perWave: 2, fieldCap: 18,
       breatherSec: [7, 11], armSec: 12, levelBonus: 1, entryRadius: [380, 540],

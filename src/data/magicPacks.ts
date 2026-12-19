@@ -11,7 +11,7 @@ export const MAGIC_PACK_CFG = {
   debutMult: 3.5,
   evergreenMult: 1.2,
   roleTell: { exposedColor: '#ffd17a', protectedColor: '#648de0', donorColor: '#82929e', radius: 10, width: 3 },
-  tell: { pipRadius: 2.5, rimOffset: 8, angleStep: 0.4 },
+  tell: { pipRadius: 2.5, rimOffset: 3.6, firstAngle: 0.68, angleStep: 0.52 },
   sizeByLevel: [
     { level: 1, size: [2, 3] },
     { level: 6, size: [3, 4] },

@@ -224,7 +224,7 @@ export function expertiseProgress(lore: CraftLore, family: string): [number, num
 }
 
 /** The rank ceiling a family can ever reach (its ladder length caps it). */
-function maxRankFor(def: AffixDef): number {
+export function maxRankFor(def: AffixDef): number {
   return Math.min(CRAFT_CFG.stepsPerRank.length, normalTiers(def));
 }
 

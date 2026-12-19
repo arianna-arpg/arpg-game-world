@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import type { World } from './world';
 import type { Actor } from './actor';
 import { makeSkillInstance, type SkillInstance } from './skills';
@@ -12,6 +13,12 @@ import { issueCommand } from './ai';
 import type { CommandState } from './brain';
 import { buffWithSource } from './buffSource';
 
+/** A blocked order carries the host's actual reading. Render-only peers
+ * have no private Breach banks or complete view of owned growths. */
+export type DoctrineBlock = { why: string } & (
+  | { kind: 'grant' | 'companions' | 'minions' | 'cairn' | 'sprout' | 'growth' }
+  | { kind: 'meter'; count: number; capacity: number }
+);
 type Pos = { x: number; y: number };
 type State = { bank: number; next: number; signature: string; partners: Map<Actor, { actor: Actor; at: number }>;
   commands: Map<Actor, CommandState>; };
@@ -53,12 +60,27 @@ export class BattleDoctrines {
     .filter(g => sameStory(a, g.d) && distance(a.pos, g.d.pos) <= d.radius && g.maxTtl - g.ttl >= d.growth!.maturity && !g.d.gone)
     .slice(0, d.growth.maximum) : []; }
   refusal(a: Actor, inst: SkillInstance): string | undefined {
+    return this.issue(a, inst)?.why;
+  }
+  /** Inspection must never open a meter or issue an order. */
+  issue(a: Actor, inst: SkillInstance): DoctrineBlock | undefined {
     if (!inst.def.doctrine) return;
     const d = BATTLE_DOCTRINES.find(d => d.id === inst.def.doctrine);
-    if (!d || !this.enabled(a, d)) return 'This doctrine is not granted.';
-    if (d.meter && this.state(a, d).bank < d.meter.minimum) return d.meter.emptyReason ?? 'This ability needs more stored power.';
-    if (d.growth && !this.growths(a, d).length) return 'No mature owned growths in reach.';
-    if (d.subjects && !this.subjects(a, d).length) return 'No available allies in reach.';
+    if (!d || !this.enabled(a, d)) return { kind: 'grant', why: 'This doctrine is not granted.' };
+    if (d.meter) {
+      const count = this.states.get(a)?.get(d.id)?.bank ?? 0;
+      if (count < d.meter.minimum) return {
+        kind: 'meter', count, capacity: d.meter.max,
+        why: d.meter.emptyReason ?? 'This ability needs more stored power.',
+      };
+    }
+    if (d.growth && !this.growths(a, d).length) {
+      const stone = d.growth.kind === 'stone_cairns', tree = d.growth.kind === 'sapling_ring';
+      const subject = stone ? 'cairns' : tree ? 'saplings' : 'growths';
+      return { kind: stone ? 'cairn' : tree ? 'sprout' : 'growth', why: `No mature ${subject} of yours within ${d.radius} units.` };
+    }
+    if (d.subjects && !this.subjects(a, d).length)
+      return { kind: d.subjects, why: `No available ${d.subjects} within ${d.radius} units.` };
   }
   private add(a: Actor, d: BattleDoctrineDef) {
     if (!d.meter || !this.enabled(a, d)) return;
@@ -124,7 +146,7 @@ export class BattleDoctrines {
         }
       }
       if (mods.length) b.addBuff(buffWithSource({ type: 'buff', id: `doctrine:${d.id}:${a.id}`, label: d.name, duration: d.duration * (f.scaleDuration ? strength : 1), mods }, inst));
-      if (heal) b.healBy(b.maxLife() * heal * (d.growth ? growths.length : 1));
+      if (heal) paidRecovery(b, b.healBy(b.maxLife() * heal * (d.growth ? growths.length : 1)), 'doctrine');
     }
     const origins = d.growth ? growths.map(g => ({ ...g.d.pos })) : [aim];
     if (d.growth) for (const [i, g] of growths.entries()) {

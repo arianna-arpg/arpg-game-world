@@ -173,6 +173,19 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
     const stepIdx = i - startIdx + 1;
     const age = Math.max(0, 1 - (t.clock - b.at) / C.tailSeconds);
     ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(dy, dx));
+    ctx.beginPath(); ctx.rect(0, -width, length, width * 2); ctx.clip();
+    ctx.globalAlpha *= life * (.15 + age * .65);
+    if (p.wingtipWake) {
+      // Taper the two tip vortices along the real, bounded flight history.
+      // Each segment meets its neighbor at the same simulation timestamp.
+      const {spread,drift,opacity}=p.wingtipWake;
+      const start=width*(spread+drift*Math.min(1,Math.max(0,(t.clock-a.at)/C.tailSeconds)));
+      const end=width*(spread+drift*(1-age));
+      ctx.globalAlpha*=opacity;ctx.strokeStyle=shade(f.color,.26);ctx.lineCap='round';
+      ctx.lineWidth=Math.max(.7,width*.10)*(.4+.6*age);ctx.beginPath();
+      ctx.moveTo(0,-start);ctx.lineTo(length,-end);ctx.moveTo(0,start);ctx.lineTo(length,end);
+      ctx.stroke();ctx.restore();continue;
+    }
     if (p.groundWake) {
       // Two low skid lines and outward dust ticks persist across tiny frame
       // segments — already wholly inside [0, length] × [-width, width], no clip needed.

@@ -1423,6 +1423,7 @@ registerAttentionSource((world: World) => world.boardIntroduction().map(b => ({
   id: `board-introduction:${b.id}`, pos: b.pos,
   color: BOUNTY_BOARD_CFG.boardIntroduction.color, glyph: BOUNTY_BOARD_CFG.boardIntroduction.glyph,
   label: BOUNTY_BOARD_CFG.boardIntroduction.label, z: 2,
+  waymark: {kind:'board',phase:'introduction'} as const,
 })));
 
 /** The board-giver sentinel: no NPC carries this id, so the standing

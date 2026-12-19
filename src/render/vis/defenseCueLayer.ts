@@ -1,3 +1,4 @@
+import { afflictionMotif } from '../../data/afflictionCues';
 import { DEFENSE_CUE_CFG as C } from '../../data/defenseCues';
 import { DEBUFF_LOOKS } from '../../data/debuffLooks';
 import { defenseStyle } from '../../engine/defenseCues';
@@ -22,6 +23,10 @@ function plate(ctx: CanvasRenderingContext2D, shape: string, r: number, width: n
   if (shape === 'spiral') {
     ctx.arc(0, 0, r, -width / 2, width / 2);
     ctx.arc(0, 0, r * (1 - thick), width / 2, -width / 2, true);
+  } else if (shape === 'scarab') {
+    ctx.moveTo(r, -r * .18);
+    ctx.bezierCurveTo(r * 1.25, -r * .08, r * 1.20, r * .13, r, r * .19);
+    ctx.quadraticCurveTo(r * .89, 0, r, -r * .18);
   } else if (shape === 'bones') {
     const h = r * Math.min(.16, width * .4), w = r * thick * .5;
     ctx.moveTo(r - w, -h); ctx.quadraticCurveTo(r, -h * .6, r + w, -h);
@@ -78,6 +83,29 @@ export function drawShellCue(ctx: CanvasRenderingContext2D, a: Actor, time: numb
   const fill = Math.max(0, Math.min(1, sg.pool / sg.max));
   const open = sg.broken || sg.pool <= 0;
   const recovery = Math.min(1, fill / Math.max(0.001, sg.reformFraction ?? 0.4));
+  if (cfg.shape === 'scarab') {
+    // An anchored linen binding and two enamel wing cases expose the coffin face.
+    const r = a.radius, tension = open ? recovery * .68 : .72 + fill * .28;
+    ctx.save(); ctx.lineJoin = 'round';
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(side, 1);
+      ctx.strokeStyle = withAlpha('#ebc985', .45 + tension * .5);
+      ctx.lineWidth = r * .065;
+      for (const tie of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(r * .55, tie * r * .62);
+        ctx.quadraticCurveTo(r * .79, tie * r * (.50 - tension * .11), r * (.88 + (1 - tension) * .13), tie * r * (.31 - tension * .23)); ctx.stroke();
+      }
+      ctx.translate(r * (.84 + (1 - tension) * .19), 0);
+      ctx.rotate((1 - tension) * .7);
+      ctx.fillStyle = open ? '#544b43' : '#24746e'; ctx.strokeStyle = '#d7ac67'; ctx.lineWidth = r * .047;
+      ctx.beginPath(); ctx.moveTo(-r * .12, -r * .27);
+      ctx.bezierCurveTo(r * .23, -r * .21, r * .28, r * .13, -r * .08, r * .30);
+      ctx.quadraticCurveTo(-r * .18, 0, -r * .12, -r * .27); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = withAlpha('#fff1a3', tension); ctx.beginPath(); ctx.moveTo(-r * .04, -r * .16);
+      ctx.quadraticCurveTo(r * .12, 0, -r * .045, r * .17); ctx.stroke(); ctx.restore();
+    }
+    ctx.restore(); return false;
+  }
   const n = Math.max(2, Math.round(cfg.pieces * arc / TAU));
   ctx.save();
   for (let i = 0; i < n; i++) {
@@ -184,9 +212,18 @@ let scratchExp: number[] = [];
 let scratchSpan: number[] = [];
 const scratchStrength: number[] = [];
 
+const inkSteps=new WeakMap<StatusBodyCue,StatusBodyCue[]>();
+function thinInk(cue:StatusBodyCue,alpha:number):StatusBodyCue {
+  if(!cue.parts?.some(p=>p.kind==='statusInk'))return cue;
+  let cache=inkSteps.get(cue);
+  if(!cache)inkSteps.set(cue,cache=[]);
+  const level=Math.round(alpha*VISUAL_STEPS);
+  return cache[level]??={...cue,parts:cue.parts.map(p=>p.kind==='statusInk'
+    ? {...p,alpha:(p.alpha??1)*level/VISUAL_STEPS}:p)};
+}
 /** Group by material across source lanes. The higher layer wins within a
  * group (solid ice over chill, White Heat over ordinary kindling). */
-export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true, into?: StatusBodyCue[]): readonly StatusBodyCue[] {
+export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true, into?: StatusBodyCue[], inkAlpha=1): readonly StatusBodyCue[] {
   if (into) into.length = 0;
   const sts = a.statuses;
   if (a.dead || a.downed || !sts.length) return into ?? NO_CUES;
@@ -213,6 +250,9 @@ export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true,
       sp = span;
     }
     if (response && strength >= 0) cue = strengthCue(cue, response, strength);
+    if(inkAlpha<1&&def?.screenCue&&def.screenCue.motif&&afflictionMotif(def.screenCue.motif).material){
+      cue=thinInk(cue,inkAlpha);
+    }
     cues ??= [];
     let prior = -1;
     if (cue.group) {

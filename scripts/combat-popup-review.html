@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Combat feedback review · Hollow Wake</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#ede8db;background:#101718;font:15px/1.55 'Segoe UI',sans-serif}main{max-width:1180px;margin:auto;padding:32px clamp(15px,4vw,50px) 64px}h1,h2,h3,figure,p,dl{margin:0}h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:clamp(34px,6vw,58px);line-height:1.15}h2{font-size:29px;margin:32px 0 12px}h3{font-size:18px;margin:12px 0 4px}.intro,small,figcaption,.muted,dt{color:#b8c6c1}.intro{margin:9px 0 22px}.frames{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.frames figure{background:#1b2426;border:1px solid #3c4b4a;border-radius:5px;overflow:hidden}.frames img{width:100%;display:block}.frames figcaption{padding:6px 9px;font-size:13px}.filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.filters label{display:grid;gap:3px;font-size:13px;color:#c9c4ad}.filters input,.filters select{min-width:160px}.filters label:first-child{flex:1}button,input,select{background:#202c2d;color:#f0eadd;border:1px solid #596967;border-radius:4px;padding:8px;font:inherit}button{cursor:pointer}button:disabled{opacity:.42;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #ecc57a;outline-offset:2px}.deck{display:grid;grid-template-columns:minmax(225px,32%) minmax(0,1fr);gap:18px;border-block:1px solid #445451;padding:15px 0}.entrylist{display:grid;align-content:start;gap:3px}.entrylist button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-color:transparent;background:transparent}.entrylist button:hover{background:#223031}.entrylist [aria-pressed="true"]{border-color:#927746;color:#ffe19a;background:#343226}.nav{display:flex;gap:8px;align-items:center;margin:10px 0}.nav span{font-size:13px;color:#c7c6b8}.deck aside{min-width:0}.stage{position:relative;width:100%;aspect-ratio:700/255;background:#172223 center/cover no-repeat;overflow:hidden;border:1px solid #50615d;border-radius:4px}.ink,.spec{position:absolute;left:46%;top:38%;transform:translate(-50%,-50%);max-width:92%}.ink{height:auto}.spec{font:bold 15px Verdana,sans-serif;text-align:center;color:#ffebbe;background:#172123df;padding:5px 10px;border-radius:4px}.status{font-size:12px;color:#efd294;letter-spacing:.04em}.words{font-family:Georgia,serif;font-size:22px;overflow-wrap:anywhere;margin:4px 0 9px}.meta{margin-top:12px;border-top:1px solid #3e4a47;padding-top:8px}.meta p{overflow-wrap:anywhere;margin:4px 0;color:#bac9c1}.read{font-size:13px;margin-top:5px}.next{color:#e5d8b9}.var{width:100%;text-overflow:ellipsis;margin:6px 0}.hide,[hidden]{display:none!important}details{margin-top:20px}summary{cursor:pointer;color:#ecd49e}li{margin:4px 0}@media(max-width:700px){.deck{grid-template-columns:1fr}.left{order:2}.frames{grid-template-columns:repeat(2,1fr)}.filters select{width:100%}.filters label{flex:1}.entrylist{max-height:285px;overflow:auto}}
+.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.comparison figure{min-width:0}.comparison img{display:block;width:100%;aspect-ratio:400/224;object-fit:contain;background:#121a1a;border:1px solid #43514c;border-radius:5px}.comparison figcaption{margin:5px 0}.steps{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.steps [aria-pressed="true"]{background:#3a3430;border-color:#d4a879;color:#ffead0}.encounter p{max-width:76ch}.revised-link{color:#e6c696}@media(max-width:650px){.comparison{grid-template-columns:1fr}.comparison .archive img{aspect-ratio:600/205}}
+.comparison canvas{display:block;width:100%;height:auto;border:1px solid #43514c;border-radius:5px}.motion-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:.7em 0}.motion-controls input{flex:1 1 110px;min-width:75px;accent-color:#e6c696}.motion-readout{min-width:14ch;color:#dcc7a1;font-size:13px;font-variant-numeric:tabular-nums}
+.library{margin:12px 0 20px;padding:12px 16px;border:1px solid #42514c;border-radius:6px;background:#182221}.library label{display:block;font-size:14px;color:#c9c5b7}.library input{width:100%;margin:3px 0 10px}.library nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}.library a{padding:4px 8px;color:#d7dfd6;text-decoration:none;border-left:2px solid transparent}.library a:is(:hover,:focus-visible){background:#263632;text-decoration:underline}.library a[aria-current]{border-color:#d6b674;color:#ffe1a0;background:#333128}.library .nav{margin-bottom:0}.comparison [hidden]{display:none!important}@media(max-width:620px){.library nav{grid-template-columns:1fr}}
+</style>
+<main><!-- shortlist --><h1>Combat feedback review</h1><p class="intro" id="summary"></p>
+<section id="revisions" hidden><h2>Revised encounters</h2><div class="library"><label for="encounterSearch">Find an encounter</label><input type="search" id="encounterSearch" placeholder="Encounter, mechanic or original wording" autocomplete="off"><nav id="encounterResults" aria-label="Matching encounters"></nav><div class="nav"><button id="encounterPrev" aria-label="Previous encounters">Previous</button><span id="encounterCount" aria-live="polite"></span><button id="encounterNext" aria-label="Next encounters">Next</button></div></div><div id="encounterStage"></div></section>
+<h2>Art combos on the hotbar</h2><div class="frames" id="frames"></div>
+<h2>Combat popups</h2><div class="filters"><label>Search<input type="search" id="search" placeholder="Mechanic, wording or source"></label><label>Delivery<select id="route"></select></label><label>Evidence<select id="evidence"></select></label></div>
+<div class="deck"><div class="left"><div class="entrylist" id="list"></div><div class="nav"><button id="prev">Previous</button><span id="count" aria-live="polite"></span><button id="next">Next</button></div></div>
+<aside id="detail"><div id="status" class="status"></div><p class="words" id="words"></p><div id="stage" class="stage"><img id="ink" class="ink" alt=""><div id="spec" class="spec"></div></div><button type="button" id="view" hidden></button><p class="muted read" id="caption"></p><select id="variant" class="var" aria-label="Wording variants"></select><h3 id="treatment"></h3><p id="cue" class="next"></p><a class="revised-link" id="revisedLink" hidden>View the replacement in combat</a><details id="sourceReplays" hidden><summary>Recorded encounters at this source</summary><ul></ul></details><div class="meta"><p id="owner"></p><p id="origin"></p><p id="adjacent"></p></div></aside></div>
+<details><summary>Encounter coverage and limits</summary><p id="scope"></p><ul id="missed"></ul></details></main>
+<script id="payload" type="application/json">/*__REVIEW_DATA__*/</script>
+<script>const d=JSON.parse(document.getElementById('payload').textContent), $=id=>document.getElementById(id);
+$('payload').remove();d.encounterReviews??=[];
+for(const entry of document.querySelectorAll('script[data-encounter]')){
+  d.encounterReviews.push(JSON.parse(entry.textContent));entry.remove();
+}
+const names={floater:'On the battlefield',retired:'Replaced in this pass',notice:'Notice feed','action-refusal':'Action refusals','world-announcement':'World announcements','data-candidate':'Authored data','canvas-candidate':'Canvas readouts','wrapper-candidate':'Shared delivery','damage-number':'Damage numbers','pickup-feed':'Pickup feed','field-text-writer':'Field text queue','bulletin-writer':'Bulletins','world-label':'World labels',speech:'Speech','panel-toast':'Panel confirmations'};
+const labels={observed:'Observed in play',authored:'Source wording',runtime:'Runtime value needed',hook:'Extension hook',formatted:'Formatted sample',retired:'Retired caption'};
+const current=d.rows.filter(r=>r.category!=='retired'), fields=current.filter(r=>r.category==='floater');
+$('summary').textContent=fields.length+' field-text sources, '+d.art.toLocaleString()+' Art encounters and '+d.zones.length+' zone arrivals.';
+for(const f of d.frames){const figure=document.createElement('figure'),img=new Image(),caption=document.createElement('figcaption');img.src=f.image;img.alt=f.title+' on the active Art’s hotbar slot';caption.textContent=f.title;figure.append(img,caption);$('frames').append(figure);}
+function makeMotionPlayer(review,fig,still,caption,steps,section){
+  const m=review.motion;
+  function track(clip,figure,image,label){
+    const canvas=document.createElement('canvas');
+    canvas.width=clip.width;canvas.height=clip.height;canvas.hidden=true;
+    canvas.setAttribute('role','img');canvas.setAttribute('aria-label',label);
+    figure.insertBefore(canvas,image.nextSibling);
+    return {clip,image,canvas,ctx:canvas.getContext('2d'),atlas:new Image()};
+  }
+  const tracks=[track(m,fig,still,review.name+' with combat text off')];
+  if(review.originalMotion){
+    const archive=section.querySelector('figure.archive');
+    tracks.push(track(review.originalMotion,archive,archive.querySelector('img'),review.name+' · original encounter'));
+  }
+  const playLabel=tracks.length===2?'Play comparison':'Play motion';
+  const controls=document.createElement('div');controls.className='motion-controls';
+  const play=document.createElement('button'),speed=document.createElement('select'),seek=document.createElement('input');
+  const readout=document.createElement('span');readout.className='motion-readout';
+  play.type='button';play.textContent=playLabel;
+  speed.setAttribute('aria-label','Playback speed');
+  speed.add(new Option('1× speed','1'));speed.add(new Option('½ speed','0.5'));
+  seek.type='range';seek.min='0';seek.max=String(m.count-1);seek.value='0';
+  seek.setAttribute('aria-label','Encounter timeline');
+  controls.append(play,speed,seek,readout);section.insertBefore(controls,steps);
+  let ready,raf=0,version=0,playing=false,position=0,prior=0;
+  const draw=()=>{
+    const i=Math.floor(position), t=i/m.fps;
+    for(const {ctx,atlas,clip} of tracks){
+      const {cols,width,height}=clip;
+      const frame=Math.min(clip.count-1,Math.round(t*clip.fps));
+      ctx.drawImage(atlas,(frame%cols)*width,Math.floor(frame/cols)*height,width,height,0,0,width,height);
+    }
+    seek.value=String(i);
+    const event=m.markers.filter(mark=>mark.seconds<=t+.00001).at(-1);
+    readout.textContent=t.toFixed(2)+' s · '+(event?.label??'Before the change');
+    seek.setAttribute('aria-valuetext',readout.textContent);
+  };
+  const pause=()=>{
+    version++;playing=false;cancelAnimationFrame(raf);
+    play.textContent=position>=m.count-1?'Replay':playLabel;
+  };
+  const show=async()=>{
+    const versionAtStart=version;
+    ready??=Promise.all(tracks.map(({atlas,clip})=>{atlas.src=clip.image;return atlas.decode();}));
+    try{await ready;}catch{if(version===versionAtStart){pause();ready=undefined;readout.textContent='Could not open clip';}return false;}
+    if(version!==versionAtStart)return false;
+    if(tracks[0].canvas.hidden){
+      for(const {image,canvas} of tracks){image.hidden=true;canvas.hidden=false;}
+      caption.textContent='Combat text off · '+review.name;
+      for(const b of steps.children)b.setAttribute('aria-pressed','false');
+    }
+    draw();return true;
+  };
+  const advance=now=>{
+    position=Math.min(m.count-1,position+(now-prior)*m.fps*Number(speed.value)/1000);prior=now;draw();
+    if(position>=m.count-1)pause();else raf=requestAnimationFrame(advance);
+  };
+  play.onclick=async()=>{
+    if(playing){pause();return;}
+    if(position>=m.count-1)position=0;
+    playing=true;play.textContent='Pause';
+    if(await show()){prior=performance.now();raf=requestAnimationFrame(advance);}
+  };
+  seek.oninput=async()=>{pause();position=Number(seek.value);await show();};
+  const reset=()=>{
+    pause();for(const {image,canvas} of tracks){image.hidden=false;canvas.hidden=true;}
+    position=0;seek.value='0';readout.textContent='';play.textContent=playLabel;
+  };
+  if(review.priorDesign){
+    const left=tracks[1],archive=section.querySelector('figure.archive'),label=archive.querySelector('figcaption');
+    const archivedLabel=label.textContent,archivedAlt=left.image.alt;
+    const selector=document.createElement('select');selector.setAttribute('aria-label','Compare current design with');
+    selector.add(new Option('Previous design','design'));
+    for(const [i] of (review.olderDesigns??[]).entries())selector.add(new Option('Earlier design '+(i+1),'earlier-'+i));
+    selector.add(new Option('Original combat caption','original'));
+    archive.append(selector);
+    const select=async()=>{
+      const wasMoving=!left.canvas.hidden;pause();ready=undefined;
+      const design=selector.value==='design'?review.priorDesign:selector.value.startsWith('earlier-')?review.olderDesigns[Number(selector.value.slice(8))]:null;
+      left.atlas.removeAttribute('src');left.clip=design?design.motion:review.originalMotion;left.atlas=new Image();
+      left.image.src=design?design.still.image:review.original.image;
+      left.image.alt=design?design.still.cue:archivedAlt;
+      label.textContent=design?selector.selectedOptions[0].text+' · '+design.still.cue+(design.motion.count/design.motion.fps<m.count/m.fps?' · Holds on its last frame when this recording ends.':''):archivedLabel;
+      left.canvas.setAttribute('aria-label',review.name+(design?' · previous design':' · original encounter'));
+      if(wasMoving)await show();
+    };
+    selector.onchange=select;select();
+  }
+  function dispose(){
+    pause();ready=undefined;
+    for(const {atlas,canvas} of tracks){atlas.removeAttribute('src');canvas.width=0;canvas.height=0;}
+  }
+  return {pause,reset,dispose};
+}
+function showEncounter(review){
+  const root=$('encounterStage');
+  const el=(tag,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;return e;};
+  const section=el('article','encounter');section.id=review.id;
+  const title=el('h3');title.id='encounterTitle';title.tabIndex=-1;title.textContent=review.name;section.append(title);
+  const pair=el('div','comparison');section.append(pair);
+  const prior=review.original??d.rows.flatMap(r=>r.entries).find(e=>e.value===review.previousCaption && e.frame)?.frame;
+  if(prior){
+    const fig=el('figure','archive'),img=new Image(),caption=el('figcaption');img.src=prior.image;
+    img.alt=review.originalDescription??('Original encounter with the caption '+review.previousCaption);
+    caption.textContent='Original encounter · '+(review.originalDescription??('“'+review.previousCaption+'”'));fig.append(img,caption);pair.append(fig);
+  }
+  const fig=el('figure'),img=new Image(),caption=el('figcaption');
+  caption.setAttribute('aria-live','polite');fig.append(img,caption);pair.append(fig);
+  const controls=el('div','steps');controls.setAttribute('role','group');controls.setAttribute('aria-label',review.name+' encounter frames');
+  section.append(controls);
+  const player=review.motion?makeMotionPlayer(review,fig,img,caption,controls,section):undefined;
+  const display=i=>{
+    player?.reset();
+    const frame=review.frames[i];img.src=frame.image;img.alt=frame.cue;
+    caption.textContent='Combat text off · '+frame.cue;
+    [...controls.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  };
+  review.frames.forEach((f,i)=>{const b=el('button');b.type='button';b.textContent=f.title;b.onclick=()=>display(i);controls.append(b);});
+  if(review.note){const note=el('p','muted');note.textContent=review.note;section.append(note);}
+  root.append(section);display(review.defaultFrame??0);return player;
+}
+const revisions=d.encounterReviews??[],byId=new Map(revisions.map(r=>[r.id,r]));
+const encounterIndex=revisions.map(r=>({r,text:[r.name,r.id,r.previousCaption,r.archiveOwner,...(r.relatedCaptions??[])].filter(Boolean).join(' ').toLowerCase()}));
+const pageSize=8;
+let matches=revisions,encounterPage=0,activeId,activePlayer;
+function drawLibrary(){
+  const list=$('encounterResults'),start=encounterPage*pageSize;
+  list.replaceChildren();
+  for(const r of matches.slice(start,start+pageSize)){
+    const a=document.createElement('a');a.href='#'+r.id;a.textContent=r.name;
+    if(activeId===r.id)a.setAttribute('aria-current','true');
+    list.append(a);
+  }
+  $('encounterCount').textContent=matches.length?(start+1)+'–'+Math.min(start+pageSize,matches.length)+' of '+matches.length.toLocaleString():'No matching encounters';
+  $('encounterPrev').disabled=encounterPage===0;
+  $('encounterNext').disabled=start+pageSize>=matches.length;
+}
+function selectEncounter(id){
+  const review=byId.get(id);if(!review)return false;
+  if(activeId===id)return true;
+  activePlayer?.dispose();
+  const stage=$('encounterStage');
+  for(const img of stage.querySelectorAll('img'))img.removeAttribute('src');
+  stage.replaceChildren();activeId=id;activePlayer=showEncounter(review);
+  let index=matches.indexOf(review);
+  if(index<0){$('encounterSearch').value='';matches=revisions;index=matches.indexOf(review);}
+  encounterPage=Math.floor(index/pageSize);drawLibrary();return true;
+}
+if(revisions.length){
+  $('revisions').hidden=false;
+  $('encounterSearch').oninput=()=>{
+    const terms=$('encounterSearch').value.toLowerCase().trim().split(/\s+/);
+    matches=encounterIndex.filter(({text})=>terms.every(term=>text.includes(term))).map(({r})=>r);
+    encounterPage=0;drawLibrary();
+  };
+  $('encounterPrev').onclick=()=>{encounterPage--;drawLibrary();};
+  $('encounterNext').onclick=()=>{encounterPage++;drawLibrary();};
+  $('encounterResults').onclick=e=>{
+    const a=e.target.closest('a');
+    if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();if(a.hash!==location.hash)history.pushState(null,'',a.hash);
+    selectEncounter(a.hash.slice(1));$('encounterTitle').focus({preventScroll:true});
+  };
+  const fromHash=()=>selectEncounter(location.hash.slice(1))||selectEncounter(revisions[0].id);
+  fromHash();window.addEventListener('hashchange',fromHash);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)activePlayer?.pause();});
+}
+$('stage').style.backgroundImage='url('+d.field+')';
+const option=(select,text,value)=>select.add(new Option(text,value));
+option($('route'),'All delivery routes','');for(const [id,name] of Object.entries(names)) if(d.rows.some(r=>r.category===id)) option($('route'),name,id);
+option($('evidence'),'All evidence','');for(const [id,label] of Object.entries(labels)) option($('evidence'),label,id);
+const size=9;let page=0,result=[],selected;
+function showEntry(r){
+  selected=r;specimen=false;
+  $('variant').replaceChildren();r.entries.forEach((v,i)=>option($('variant'),v.value+(v.scene?' · '+v.scene:''),String(i)));
+  $('variant').hidden=r.entries.length<2;$('treatment').textContent=r.category==='retired'?'What replaced it':'What to check without the text';
+  $('cue').textContent=r.treatment;$('owner').textContent=r.topic+' · '+r.context;
+  $('origin').textContent=r.file+(r.line?' · line '+r.line:' · previous emitter');
+  $('adjacent').textContent=r.near?.length?'Adjacent effect in source · '+r.near.join(', '):'';
+  $('list').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.id)===r.id)));showVariant();
+}
+let specimen=false;function showVariant(){
+  const r=selected,v=r.entries[Number($('variant').value)||0],placeholder=v.dynamic||v.value.includes('‹');
+  const matches=revisions.filter(review=>review.previousCaption===v.value || review.relatedCaptions?.includes(v.value));
+  // A second camera study of a birth can share a caption with the original
+  // approach. Keep the archive linked to its source-specific comparison.
+  const ownedMatches=matches.filter(review=>review.archiveOwner);
+  const revision=(ownedMatches.length?ownedMatches:matches).find(review=>{
+    if(!review.archiveOwner)return true;
+    const owned=row=>row.context.split(' / ').includes(review.archiveOwner) || review.archiveSites?.some(site=>site.file===row.file && site.line===row.line);
+    return owned(r) || (v.source && d.rows.some(row=>row.file===v.source.file && row.line===v.source.line && owned(row)));
+  });
+  const group=$('sourceReplays'), links=group.querySelector('ul');
+  const siblings=revisions.filter(review=>review.recordedAt?.some(site=>site.file===r.file && site.line===r.line));
+  links.replaceChildren();
+  for(const sibling of siblings) {
+    const li=document.createElement('li'),a=document.createElement('a');
+    a.href='#'+sibling.id;a.textContent=sibling.name;li.append(a);links.append(li);
+  }
+  group.hidden=!siblings.length;group.open=false;
+  $('revisedLink').hidden=!revision;
+  if(revision)$('revisedLink').href='#'+revision.id;
+  $('treatment').textContent=r.category==='damage-number'?'Player-configurable combat numbers':revision?'Verified visual replacement':siblings.length?'Recorded encounters from this source':r.category==='retired'?'What replaced it':'What to check without the text';
+  $('cue').textContent=r.category==='damage-number'?'Intentional numeric feedback. Its placement and Separate/Summed modes follow Options → Combat feedback.':revision?revision.note:v.check||r.treatment;
+  $('words').textContent=v.value;$('ink').hidden=!v.picture;$('spec').hidden=!!v.picture;
+  if(v.picture) $('ink').src=v.picture;else $('spec').textContent=v.value;
+  $('status').textContent=names[r.category]+' · '+(r.category==='retired'?labels.retired:v.scene?labels.observed:r.evidence==='hook'?labels.hook:r.evidence==='formatted'?labels.formatted:v.dynamic?labels.runtime:labels.authored);
+  const source=r.evidence==='hook'?'This is a configurable text parameter. ':r.evidence==='formatted'?'Other recorded damage amounts run through this rounding rule. ':v.scene?'Recorded during '+v.scene+'. ':placeholder?'Angle brackets mark a value supplied by the game. ':'Wording from the source. ';
+  $('stage').style.backgroundImage='url('+d.field+')';
+  $('view').hidden=!v.frame;
+  if(v.frame){
+    $('view').textContent=specimen?'View encounter frame':'View lettering on comparison scene';
+    if(!specimen){$('ink').hidden=true;$('spec').hidden=true;$('stage').style.backgroundImage='url('+v.frame.image+')';
+      $('caption').textContent='Captured as the game painted this prompt during '+v.frame.scene+'.';return;}
+  }
+  $('caption').textContent=(v.source?'Authored at '+v.source.file+' · line '+v.source.line+'. ':source)+(v.picture?'Game-rendered lettering on a shared Crossroads capture. Dynamic ink and size use a neutral sample.':'Review overlay on a shared Crossroads capture. Placement is illustrative.');
+}
+function list(){
+  $('list').replaceChildren();const slice=result.slice(page*size,page*size+size);
+  for(const r of slice){const b=document.createElement('button');b.type='button';b.dataset.id=r.id;b.textContent=r.entries[0].value;b.title=r.context+' · '+r.entries[0].value;b.onclick=()=>showEntry(r);$('list').append(b);}
+  $('count').textContent=result.length?(page*size+1)+'–'+Math.min(result.length,(page+1)*size)+' of '+result.length:'No matching prompts';
+  $('prev').disabled=page===0;$('next').disabled=(page+1)*size>=result.length;$('detail').hidden=!slice.length;
+  if(slice.length)showEntry(slice[0]);
+}
+const priority=r=>r.category==='retired'?0:r.category==='floater'?(r.evidence==='observed'?1:2):3;
+function filter(){const s=$('search').value.toLowerCase().trim();page=0;
+  result=d.rows.filter(r=>(!$('route').value||r.category===$('route').value)&&(!$('evidence').value||r.evidence===$('evidence').value)&&
+    (!s||[r.context,r.topic,r.file,r.expression,...r.entries.map(v=>v.value)].join(' ').toLowerCase().includes(s))).sort((a,b)=>priority(a)-priority(b));list();}
+$('view').onclick=()=>{specimen=!specimen;showVariant();};$('variant').onchange=()=>{specimen=false;showVariant();};$('search').oninput=filter;$('route').onchange=filter;$('evidence').onchange=filter;
+$('prev').onclick=()=>{page--;list()};$('next').onclick=()=>{page++;list()};
+$('scope').textContent='Scanned '+d.files.toLocaleString()+' TypeScript files. '+current.length.toLocaleString()+' source locations include upstream writers, authored candidates, labels and HUD values. Multiple locations can feed one notification. '+current.filter(r=>r.evidence==='observed').length+' locations produced a value during these runs, including '+fields.filter(r=>r.evidence==='observed').length+' direct field emitters. '+d.liveFrameCount+' have an actual battlefield frame. '+d.cast.toLocaleString()+' Art stages cast. '+d.zones.filter(z=>z.arrived).length+' zones loaded. '+d.monsters.filter(m=>!m.error).length+' of '+d.monsters.length+' monster definitions ran at six health thresholds. Each run retains up to five observed values per source. Rare event branches, dynamic aliases and external mods need separate encounter evidence.';
+for(const a of d.absent){const li=document.createElement('li');li.textContent=a.id.replaceAll('_',' ')+' · '+a.why;$('missed').append(li);}
+for(const m of d.monsters.filter(m=>m.error)){const li=document.createElement('li');li.textContent=m.id+' · '+m.error;$('missed').append(li);}
+filter();</script></html>

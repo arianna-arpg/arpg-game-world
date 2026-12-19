@@ -136,11 +136,15 @@ export type ObjectiveSpec = (
    *  every 5th — any future survival arena declares its own, no engine edit).
    *  `frenzy: false` opts this arena out of the wave-frenzy overlay
    *  (data/waves.ts) — default is the full already-hunting crash. */
-  | { kind: 'waves'; waves: number; bossEveryWaves?: number; bossId?: string; frenzy?: boolean }
+  | { kind: 'waves'; waves: number; bossEveryWaves?: number; bossId?: string; bossArrival?: import('./arrivalArt').ArrivalForm; frenzy?: boolean;
+      /** Optional final-wave cue, otherwise selected from the zone tileset. */
+      assaultFinish?: import('./assaultFinish').AssaultFinish }
   /** Enemies trickle in forever; leave by a route other than the entry.
    *  `exit: 'any'` explicitly allows retreat to complete an authored escape.
    *  With no entry route (e.g. waypoint arrival), any normal exit qualifies. */
-  | { kind: 'escape'; interval: [number, number]; exit?: 'onward' | 'any' }
+  | { kind: 'escape'; interval: [number, number]; exit?: 'onward' | 'any';
+      /** Arrival trail on the far side of a successful crossing. */
+      escapeWake?: import('./escapeWake').EscapeWake }
   /** Destructible spawner objects seed the zone; destroy them all. */
   | { kind: 'spawners'; spawnerId: string; count: [number, number] }
   | { kind: 'boss'; id: string; levelBonus?: number; uber?: UberPolicy; promote?: BossPromote;
@@ -180,7 +184,7 @@ export type ObjectiveSpec = (
    *  the cart destroyed LOSES it (objectiveLost — the bounty is forfeit, the
    *  roads never lock, the zone's TTL refresh deals a fresh caravan). All
    *  numbers default from data/processions.ts PROCESSION_CFG. */
-  | { kind: 'procession'; robbers?: PackTableEntry[]; puffEvery?: [number, number]; speedMul?: number }
+  | { kind: 'procession'; cargo?: import('./convoyArt').ConvoyLoad; robbers?: PackTableEntry[]; puffEvery?: [number, number]; speedMul?: number }
   /** THE BOUNTY WRIT: `count` of the zone's own bodies walk it as MARKED
    *  QUARRY — named (the nemesis vocabulary), promoted to `rarity`, roaming
    *  with the population. Claim every writ (any death counts — the world is

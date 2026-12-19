@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import { mechanicBurst } from '../data/mechanicVisuals';
 import type { Actor } from './actor';
 import { buffWithSource } from './buffSource';
@@ -360,7 +361,7 @@ export class GuardArts {
               const radius = heal.radius * a.sheet.get('aoeRadius', skillContextTags(s.host), instanceMods(s.host));
               for (const ally of this.w.actors) if (!ally.dead && !ally.downed && !ally.construct && ally.team === a.team && ally.tier === a.tier
                 && dist(a.pos, ally.pos) <= radius + ally.radius && this.w.lineOfSight(a.pos, ally.pos, a.tier, ally.tier)) {
-                ally.healBy(ally.maxLife() * heal.lifeFraction);
+                paidRecovery(ally, ally.healBy(ally.maxLife() * heal.lifeFraction), 'shelter');
               }
               this.w.flashes.push({ fx: mechanicBurst('shelterPulse'), recoveryCueTier: a.tier, pos: { ...a.pos }, radius, color: '#a8d7b3', life: 0.3, maxLife: 0.3 });
             }

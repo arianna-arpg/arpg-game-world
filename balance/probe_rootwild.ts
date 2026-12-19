@@ -16,6 +16,59 @@ import { sidezoneOf } from '../src/data/sidezones';
 import type { ZoneDef } from '../src/data/zones';
 import type { Actor } from '../src/engine/actor';
 import { WARLORD_OF } from '../src/world/warlord';
+import { applySnapshot, serializeSnapshot } from '../src/net/snapshot';
+import { resolveTell } from '../src/engine/tells';
+
+withSeededRandom(71322, () => {
+  const w = makeSimWorld('warrior', 71322);
+  const boss = w.createMonster('rootwild_rhizarch', 15, 'enemy');
+  boss.pos = { x: w.player.pos.x + 100, y: w.player.pos.y };
+  w.actors.push(boss);
+  const flower = boss.tellSpecs!.find(t => t.source === 'phaseAge')!;
+  const stamens = boss.tellSpecs!.find(t => t.source === 'casting' && t.duringPhase === 0)!;
+  const spell = boss.skills.find(s => s?.def.id === 'rhizarch_upheaval')!;
+  const baseSpeed = boss.speedFactor(spell);
+  function step(frames: number) {
+    for (let i = 0; i < frames; i++) {
+      updateAI(boss, w, 1 / 60);
+      w.update(1 / 60);
+      assert.ok(!w.texts.some(t => t.text === 'The heartwood flowers!'));
+    }
+  }
+
+  boss.life = boss.maxLife() / 2 + 1;
+  step(4);
+  assert.equal(boss.aiPhaseIdx, -1);
+  assert.equal(resolveTell(flower, boss, w), 0);
+  assert.equal(resolveTell(stamens, boss, w), 0);
+  boss.life = boss.maxLife() / 2;
+  step(18);
+  const entered = boss.aiPhaseSince;
+  assert.equal(boss.aiPhaseIdx, 0);
+  assert.ok(entered !== undefined);
+  const opening = resolveTell(flower, boss, w);
+  assert.ok(opening > 0 && opening < 1, 'flower opens progressively at the actual threshold');
+  assert.ok(Math.abs(boss.speedFactor(spell) - baseSpeed - 0.15) < 1e-6, 'flowering grants cast speed');
+
+  boss.healBy(boss.maxLife());
+  assert.ok(boss.life > boss.maxLife() / 2);
+  step(60);
+  assert.equal(boss.aiPhaseSince, entered);
+  assert.equal(resolveTell(flower, boss, w), 1, 'healing cannot close a latched phase');
+  boss.life = boss.maxLife() / 3;
+  step(5);
+  assert.equal(boss.aiPhaseSince, entered, 'a second crossing cannot replay entry');
+
+  const peer = makeSimWorld('warrior', 340);
+  applySnapshot(peer, serializeSnapshot(w, 1));
+  const mirror = peer.actors.find(a => a.id === boss.id)!;
+  assert.ok(boss.tells?.includes(1), 'the host swept the mature flower');
+  assert.deepEqual(mirror.tells, boss.tells, 'late join receives the mature state');
+  boss.casting = null;
+  assert.equal(resolveTell(stamens, boss, w), 0, 'interruption drops the cast cue');
+  assert.equal(resolveTell(flower, boss, w), 1, 'interruption leaves the phase cue intact');
+  console.log('PASS latched opening, cast speed, healing, repeated crossing, interruption and co-op flowering');
+});
 
 for (const [id, def] of Object.entries(ROOTWILD_MONSTERS)) {
   const casts: Record<string, number> = {};

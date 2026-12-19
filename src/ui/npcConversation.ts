@@ -1,6 +1,9 @@
 import type { World } from '../engine/world';
 import { MONSTERS } from '../data/monsters';
 import type { DialogueWorkspace } from './dialogue';
+import { PledgeMotion } from './pledgeMotion';
+import { questRewardFace } from './questRewards';
+import { hydrateAbilityIcons } from '../render/abilityArtwork';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -58,6 +61,7 @@ export class NpcConversationUI implements DialogueWorkspace {
   private toolbar: HTMLElement;
   private body: HTMLElement;
   private status: HTMLElement;
+  private readonly pledgeMotion = new PledgeMotion();
   get active(): boolean { return this.activity !== null; }
   get choosing(): boolean { return this.active || this.toolbar.childElementCount > 0; }
 
@@ -79,7 +83,7 @@ export class NpcConversationUI implements DialogueWorkspace {
       + '.conversation-toolbar button{text-align:left;white-space:normal}'
       + '.conversation-content{font:12px/1.5 Verdana,sans-serif;overflow-wrap:anywhere}'
       + '.conversation-content h3{font-size:14px;margin:6px 0}.conversation-content p{margin:8px 0}'
-      + '.conversation-content button[data-conversation-reward]{display:block;width:100%;text-align:left;margin:6px 0;white-space:normal}'
+      + '.conversation-content button[data-conversation-reward]{display:block;width:100%;text-align:left;margin:6px 0;white-space:normal;position:relative;min-height:48px}'
       + '.conversation-content small{color:#c5baa5}.conversation-status{font:11px/1.5 Verdana,sans-serif;color:#e0be8a}'
       + '.conversation-content[hidden],.conversation-toolbar[hidden]{display:none}';
     document.head.appendChild(style);
@@ -101,11 +105,12 @@ export class NpcConversationUI implements DialogueWorkspace {
   }
 
   reset(): void {
+    this.pledgeMotion.stop();
     this.world = null; this.speakerId = -1; this.scene = -1; this.activity = null; this.signature = '';
     this.lastDirtyStamp = ''; this.lastDirtyClock = -1;
     this.toolbar.replaceChildren(); this.body.replaceChildren(); this.status.textContent = '';
   }
-  back(): void { this.activity = null; this.signature = ''; this.lastDirtyStamp = ''; this.status.textContent = ''; this.draw(); }
+  back(): void { this.pledgeMotion.stop(); this.activity = null; this.signature = ''; this.lastDirtyStamp = ''; this.status.textContent = ''; this.draw(); }
   sync(world: World, speakerId: number): void {
     if (world !== this.world || speakerId !== this.speakerId || world.dialogueScene !== this.scene) {
       this.reset(); this.world = world; this.speakerId = speakerId; this.scene = world.dialogueScene;
@@ -178,27 +183,42 @@ export class NpcConversationUI implements DialogueWorkspace {
       + [r.line, r.ask, r.target].filter(Boolean).map(s => esc(s!)).join('<br>') + '</p>';
     for (const r of q.rewards) if (this.activity === 'reward:' + r.questId) content = '<h3>' + esc(r.label) + '</h3><p>' + esc(r.prompt) + '</p>'
       + r.choices.map(c => '<button type="button" data-conversation-reward="' + esc(r.questId) + '" data-choice="' + esc(c.id)
-        + '"><strong>' + esc(c.name) + '</strong><br>' + esc(c.description) + '<br><small>' + c.lines.map(esc).join(' · ') + '</small></button>').join('');
+        + '">' + questRewardFace(c) + '<span style="display:block;margin-left:42px"><strong>' + esc(c.name) + '</strong><br>' + esc(c.description) + '<br><small>' + c.lines.map(esc).join(' · ') + '</small></span></button>').join('');
     for (const r of q.imbues) if (this.activity === 'imbue:' + r.questId) content = '<h3>' + esc(r.prompt) + '</h3>'
       + (r.items.map(item => '<details><summary>' + esc(item.name) + '</summary>' + item.options.map(a => '<p><button type="button" data-conversation-imbue="'
         + esc(r.questId) + '" data-uid="' + item.uid + '" data-affix="' + esc(a.id) + '">Add ' + a.lines.map(esc).join(' · ') + '</button></p>').join('') + '</details>').join('')
         || '<p>Bring a magic piece from your pack.</p>') + '<button type="button" data-conversation-inventory>Open Inventory</button>';
     this.body.innerHTML = content || (this.active ? '<p>This topic is settled. Return to the available topics.</p>' : '');
+    hydrateAbilityIcons(this.body);
     this.body.hidden = !this.active;
     if (focus) [...this.toolbar.querySelectorAll<HTMLButtonElement>('button')].find(b => b.dataset.conversationActivity === focus)?.focus({ preventScroll: true });
   }
   private perform(button: HTMLButtonElement): void {
     const w = this.world!, q = conversationQuests(w, this.speakerId), d = button.dataset;
+    const before = w.lastPledge.get(w.localSeat), activity = this.activity;
+    this.pledgeMotion.stop();
     if (d.conversationAccept && (this.host.work?.() ?? []).some(r => r.questId === d.conversationAccept && q.belongs(r.questId, false)))
       this.host.acceptWork?.(d.conversationAccept);
     else if (d.conversationVocation && q.vocations.some(r => r.questId === d.conversationVocation))
       w.requestMeta({ t: 'vocationQuest', questId: d.conversationVocation });
     else if (d.conversationReward && q.rewards.some(r => r.questId === d.conversationReward && r.choices.some(c => c.id === d.choice))) {
       w.requestMeta({ t: 'questReward', questId: d.conversationReward, choiceId: d.choice! });
-      this.status.textContent = w.questRewardOffers().some(r => r.questId === d.conversationReward) ? 'Your reward is still available. Check the space in your pack.' : 'Your reward is in your pack.';
+      if (w.lastPledge.get(w.localSeat) === before)
+        this.status.textContent = w.questRewardOffers().some(r => r.questId === d.conversationReward) ? 'Your reward is still available. Check the space in your pack.' : 'Your reward is in your pack.';
     } else if (d.conversationImbue && q.imbues.some(r => r.questId === d.conversationImbue && r.items.some(i => i.uid === Number(d.uid) && i.options.some(a => a.id === d.affix))))
       w.requestMeta({ t: 'questImbue', questId: d.conversationImbue, uid: Number(d.uid), affixId: d.affix! });
     else return;
+    const cue = w.lastPledge.get(w.localSeat);
+    if (cue && cue !== before) {
+      const panel = button.closest<HTMLElement>('.npc-dialogue') ?? this.body;
+      this.pledgeMotion.show(cue, panel, button, () => this.valid() && this.world === w && activity === this.activity
+        && w.lastPledge.get(w.localSeat) === cue);
+      if (cue.kind === 'pack') {
+        // Keep the choice, focus and scroll. The status remains available to assistive technology.
+        this.status.innerHTML = '<span style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden">Make space in your pack to claim this reward.</span>';
+        return;
+      }
+    }
     this.host.changed(); this.changed(); this.signature = ''; this.lastDirtyStamp = ''; this.draw();
   }
 }

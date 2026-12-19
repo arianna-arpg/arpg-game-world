@@ -1444,6 +1444,33 @@
     #recall-menu [data-mem-all] { padding:3px 8px; font-size:10px; flex-shrink:0; }
     /* Names, odds chips and reveals may wrap; the action stays at row top. */
     #recall-menu [data-mem-recall] { align-self: flex-start; flex-shrink: 0; }
+    #recall-menu .recall-row {
+      display:flex; align-items:center; gap:8px; padding:6px 4px; border-bottom:1px solid #2a2634;
+    }
+    #recall-menu [data-recall-source] {
+      flex:0 0 48px; height:48px; position:relative; display:grid; place-items:center; align-self:flex-start;
+    }
+    #recall-menu [data-recall-echo] {
+      position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px; pointer-events:none;
+    }
+    #recall-menu .recall-trace { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+    #recall-menu [data-recall-source] + div { overflow-wrap:anywhere; }
+    #recall-menu .recall-row [data-mem-recall] { position:relative; min-height:29px; min-width:72px; margin-top:9px; }
+    #recall-menu [data-mem-all].recall-paused::after {
+      content:''; display:inline-block; margin-left:6px; width:3px; height:9px; border-inline:2px solid #ffb977;
+    }
+    #recall-menu [data-mem-recall]:has([data-recall-block]) { opacity:1; cursor:not-allowed; }
+    #recall-menu [data-mem-facet][aria-pressed=true]:disabled { opacity:.82; }
+    #recall-menu [data-mem-facet] svg { flex:none; }
+    #recall-menu [data-mem-facet]:focus-visible { outline:2px solid #f7da99; outline-offset:1px; }
+    @media (prefers-reduced-motion:no-preference) {
+      @keyframes recall-invite {
+        0%,100% { box-shadow:none; }
+        42% { box-shadow:inset 0 0 10px #fbc47338,0 0 0 1px #fbc473bb; }
+      }
+      #recall-menu[data-recall-phase=noFacet] [data-mem-facet] { animation:recall-invite 1.12s ease-in-out; }
+      #recall-menu [data-recall-result] { transition:opacity .18s ease-out; }
+    }
     #oracle-menu { width: 520px; max-height: calc(84vh / var(--ui-scale)); }
     #vendor-menu { width: 540px; max-height: calc(84vh / var(--ui-scale)); }
     /* The Tracker's book spreads two facing columns. */

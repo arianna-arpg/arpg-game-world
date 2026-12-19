@@ -23,6 +23,53 @@ the Reckoning, before its normal seal discards unassigned essence. Opening
 the Wardrobe from that screen retains the original seal closure. Nothing
 introduces a second wallet, gameplay power, a payment provider or a checkout.
 
+## Combat symbols
+
+Open **Wardrobe → Combat symbols**. Select Healing or Damage, then choose a
+default or search for an Art, effect or Inscription. Damage types have their
+own defaults. **Both**, **Symbol only**, **Number only** and **Hidden** apply
+to each selection. Apply saves a choice. Remove override restores inheritance.
+Choosing Original on a source keeps that source's native design even when
+the broader default uses a custom one.
+
+Healing starts with the original design and any existing amount. Damage
+starts with numbers. Options still controls the numbers, attribution, scope
+and aggregation. A silent field stays silent. A viewer can choose symbols
+when numbers are off. A symbol changes the receipt, leaving the Art skin,
+casting animation, health bar and danger indicators intact.
+
+Springwater, Vigil, Heartbeat, Oathblade, First Flight and Cinder are free.
+Sanctuary requires a completed quest. Night Tide, Marrow, Pack Sign, Red
+Communion and Royal Dawn unlock at 3, 5, 10, 15 and 20 explored zones.
+Locked designs can be previewed.
+
+Quiet gains such as life on block use a symbol on the recipient’s life
+meter. Hiding their symbol leaves the normal change in life visible. A
+field shows where healing is available, even when nobody needs it.
+
+### Extending the collection
+
+- For a quiet heal, pass the actual return value of `healBy` to
+  `paidRecovery`. Set the shape, trim, colour and continuous behaviour
+  in `src/engine/recoveryVisuals.ts`. Keep the paying proc or Inscription
+  as the source when it is known. Continuous gains hold one mark.
+
+- Register a cosmetic in `src/data/combatSymbols.ts`. The same drawing
+  recipe serves preview, health meter, Life orb and damage popups.
+- The viewer's account stores `symbolPrefs` outside the shared appearance.
+  Snapshots carry the cause of a payout. Each viewer chooses its appearance.
+- Emit a stable Art, effect, support or proc ID at payment. Use `IMPACTS`
+  for a named secondary hit. Never infer identity from translated prose.
+  The picker derives its sources from content in `src/data/combatSymbolSources.ts`.
+  A socket modifier alone grants no independent receipt. A single attributable
+  proc can use the Inscription that triggered it. Shared procs keep the effect ID.
+- The first match wins in this order. Source override, dominant damage type,
+  channel default, built-in treatment. Summed hits with different causes
+  lose the single-source override. A labelled subtotal retains its own cause
+  when unambiguous. Check the silent, zero-gain, mixed and co-op cases.
+- Run `node --import tsx balance/probe_combatSymbols.ts` and
+  `node balance/debuff-coverage.cjs --combat-symbols` for payment and renderer checks.
+
 ## Content and ownership
 
 - `engine/cosmetics.ts` defines the presentation schema, slot vocabulary,

@@ -60,9 +60,9 @@ const BRIGAND_SURGE: BrigandSurge = {
   rouseRadius: 240,        // …and kin within this wake with it (the cohort robs you together)
   // The FLAVOURS a fresh raid rolls: a big Marauder Column vs a few Lone Outlaws (one pack each).
   variants: [
-    { id: 'column', name: 'Marauder Column', weight: 2, packSize: 9, color: '#a87440' },
-    { id: 'party', name: 'Raiding Party', weight: 4, packSize: 6, color: '#9a6a3a' },
-    { id: 'outlaws', name: 'Lone Outlaws', weight: 3, packSize: 3, color: '#8a5e34' },
+    { id: 'column', kit: 'pennon', name: 'Marauder Column', weight: 2, packSize: 9, color: '#a87440' },
+    { id: 'party', kit: 'grapnel', name: 'Raiding Party', weight: 4, packSize: 6, color: '#9a6a3a' },
+    { id: 'outlaws', kit: 'kerchief', name: 'Lone Outlaws', weight: 3, packSize: 3, color: '#8a5e34' },
   ],
   color: '#9a6a3a',
   minSpan: 220,            // origin + target must be ≥ this apart (a real march in)

@@ -469,6 +469,13 @@ function inscribe(id: string, ...gems: string[]) {
   step(w,.02,.01);
   const before = foe.life;
   foe.pos = vec(mid.x-25*Math.cos(angle),mid.y-25*Math.sin(angle)); step(w,.01,.01);
+  const watch = w.actors.find(p => p.glass?.marked === foe.id)!;
+  assert.equal(w.glassSightTarget(watch), foe);
+  assert.equal(w.glassSightTarget(watch), foe, 'inspecting the lock never spends it');
+  assert.ok(a.glass!.sightReadyAt! > w.time && focal.state?.supportFiredAt?.observatory_array !== undefined);
+  const peer = makeArena(); applySnapshot(peer, serializeSnapshot(w,1));
+  const replica = peer.actors.find(p => p.glass?.marked !== undefined)!;
+  assert.equal(peer.glassSightTarget(replica)?.pos.x, foe.pos.x, 'guest can see the actual redirected bearing');
   assert.ok(focal.state?.supportPulses?.observatory_array);
   check('Crossing a Focal Convergence sightline draws fire before the four mirrors converge',
     foe.life < before && w.actors.some(p => p.glass?.marked === foe.id) && w.actors.some(p => p.mirror?.kind === 'focus' && !p.dead));

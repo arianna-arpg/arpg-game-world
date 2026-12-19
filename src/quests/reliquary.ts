@@ -39,6 +39,7 @@ const sites = [
 /** The old lost-relic quest now pays the relic it promises. Repeats on a new
  * character, so losing the first charm before the lesson never seals an account. */
 export const Q_RELIQUARY: QuestDef = {
+  fieldCue: {kind:'handoff', device:'keepsakes'},
   id: RELIQUARY_QUEST_ID,
   giver: 'townsfolk_oracle', offerAtLevel: 8, requiresLedger: ORACLE_RESCUED,
   offerLabel: 'A Place for the Unremembered — recover a forgotten shrine’s keepsakes',

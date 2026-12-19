@@ -37,6 +37,7 @@
 // ---------------------------------------------------------------------------
 
 import type { World } from './world';
+import { worldMoment } from '../data/worldMoments';
 import type { Actor } from './actor';
 import type { ZoneDef } from '../data/zones';
 import { START_ZONE } from '../data/zones';
@@ -44,7 +45,7 @@ import {
   SCENES, SCENE_CFG, type SceneDef, type SceneStage, type SceneCardSpec,
   type SceneCardStage, type SceneDrillStage, type SceneClashStage,
   type SceneAssaultStage, type SceneReckoningStage, type SceneMuStage,
-  type SceneSpawnRow, type SceneZoneSpec,
+  type SceneSpawnRow, type SceneApproach, type SceneZoneSpec,
 } from '../data/scenes';
 import {
   MU_CFG, MU_SCENE_ID, MU_ZONE, apparitionDefId, APPARITION_UNKNOWN_ID,
@@ -104,7 +105,7 @@ export interface SceneRuntime {
    *  points at while it stands — the chevron that says GO STOP HIM. The
    *  source registered below resolves it fresh every frame; off-screen only
    *  by the fabric's own law. Cleared on stage advance. */
-  mark: { id: number; color: string } | null;
+  mark: { id: number; color: string; arrival?: NonNullable<SceneReckoningStage['arrival']>['motif']; duration?: number } | null;
   /** THE HUD VEIL (the Mu stage): hide the run HUD cluster while this stage
    *  plays — a spirit carries no life, no flasks, no bar. The scene's own
    *  channels (bar/prompt/card) keep drawing. Cleared on stage advance. */
@@ -129,6 +130,7 @@ export interface SceneRuntime {
   landed: boolean;
   /** Stamp worn by every scene spawn — the sweepable scope. */
   eventKey: string;
+  approaches?: Map<number, SceneApproach>;
   /** THE FAR-FIELD DRESS (boundless stages): the heart-sampled palette +
    *  the seeded-chunk ledger. Built at sceneBegin on boundless stages
    *  only; absent = the streamer is inert (walled stages unchanged). */
@@ -430,9 +432,11 @@ export function updateScene(w: World, dt: number): void {
     sc.begun = true;
     sc.stageT = 0;
     sc.state = {};
+    sc.approaches?.clear();
     sc.state.skyFrom = sc.skyTime ?? w.time;
     h.begin?.(w, sc, spec);
   }
+  if (sc.approaches?.size && sc.zoneId === w.zone.id && w.timeflow.worldScale() > 0) updateApproaches(w, sc.approaches);
   sc.stageT += dt;
   if (spec.sky && w.zone.id === sc.zoneId) {
     const t = Math.min(1, sc.stageT / Math.max(0.001, spec.sky.transitionSec));
@@ -542,14 +546,31 @@ function spawnSceneBody(w: World, sc: SceneRuntime, defId: string, level: number
   m.noBounty = true;
   m.eventKey = sc.eventKey;
   w.actors.push(m);
+  w.presentFactionEntrance(m);
   return m;
 }
 
-function pourRows(w: World, sc: SceneRuntime, rows: SceneSpawnRow[], ids: number[]): void {
+function pourRows(w: World, sc: SceneRuntime, rows: SceneSpawnRow[], ids: number[], approaches = true): void {
   for (const r of rows) {
     for (let i = 0; i < r.count; i++) {
-      ids.push(spawnSceneBody(w, sc, r.def, r.level ?? w.zone.level).id);
+      const body = spawnSceneBody(w, sc, r.def, r.level ?? w.zone.level);
+      ids.push(body.id);
+      if (approaches && r.approach) (sc.approaches ??= new Map()).set(body.id, r.approach);
     }
+  }
+}
+
+/** Spend the cue once, where the advancing body can actually be seen. */
+function updateApproaches(w: World, pending: Map<number, SceneApproach>): void {
+  for (const [id, cue] of pending) {
+    const body = w.actorById(id);
+    if (!body || body.dead) { pending.delete(id); continue; }
+    if (body.emergeUntil !== undefined && body.emergeUntil > w.time) continue;
+    if (!w.seats.some(({ actor, merc }) => !merc && !actor.dead && !actor.downed && actor.tier === body.tier
+      && dist(actor.pos, body.pos) <= cue.range && w.lineOfSight(actor.pos, body.pos, actor.tier, body.tier))) continue;
+    w.flashes.push({ pos: { ...body.pos }, radius: body.radius * cue.scale, color: body.color,
+      recoveryCueTier: body.tier, arrivalActorId: id, fx: worldMoment(cue.motif), life: cue.seconds, maxLife: cue.seconds });
+    pending.delete(id);
   }
 }
 
@@ -720,7 +741,8 @@ registerSceneStage('assault', {
     // tide that never ebbs (the whole point of this road).
     const every = s.repeatLastEvery ?? 0;
     if (every > 0 && s.rows.length > 0 && st.next >= s.rows.length && sc.stageT - st.lastPour >= every) {
-      pourRows(w, sc, s.rows[s.rows.length - 1].spawns, st.ids);
+      const last = s.rows[s.rows.length - 1];
+      pourRows(w, sc, last.spawns, st.ids, last.repeatApproaches);
       st.lastPour = sc.stageT;
     }
     if (s.objective) {
@@ -773,13 +795,17 @@ registerSceneStage('reckoning', {
     // direct useSkill never reads the bans, so the ordered verb still flies).
     for (const inst of col.skills) if (inst) (col.aiSkillBans ??= new Set()).add(inst.def.id);
     w.actors.push(col);
-    w.text(vec(col.pos.x, col.pos.y - col.radius - 26), col.name, s.announceColor ?? '#e8c87a', 17);
+    w.presentFactionEntrance(col, undefined, 'immediate');
+    const duration = Math.min(2, s.graceSec);
+    if (!s.arrival) {
+      w.text(vec(col.pos.x, col.pos.y - col.radius - 26), col.name, s.announceColor ?? '#e8c87a', 17);
+    }
     if (s.announce) {
       w.text(vec(w.player.pos.x, w.player.pos.y - 60), s.announce, s.announceColor ?? '#c8b070', 14);
     }
     // Nobody arrives here felled any more: a fall upstream LANDS on the wake
     // (the covenant's landing law) — the Father is met alive or not at all.
-    sc.mark = { id: col.id, color: col.color };
+    sc.mark = { id: col.id, color: col.color, arrival: s.arrival?.motif, duration };
     sc.focus = null; // the agency beat owns no camera — the eye walks only for the fire-off
     sc.state.colId = col.id;
     sc.state.cast = false;
@@ -792,7 +818,7 @@ registerSceneStage('reckoning', {
     const s = spec as SceneReckoningStage;
     const st = sc.state as {
       colId: number; cast: boolean; blastAt: number | null;
-      enraged?: boolean; everOrdered?: boolean; panT?: number; flared?: boolean;
+      enraged?: boolean; everOrdered?: boolean; panT?: number; flared?: boolean; arrivalShown?: boolean;
       surged?: boolean;
     };
     const col = w.actors.find(a => a.id === st.colId);
@@ -805,6 +831,18 @@ registerSceneStage('reckoning', {
       fellSeats(w, sc);
       sc.mark = null; sc.focus = null; sc.fadeTarget = 1;
       return w.screenFade >= 0.995;
+    }
+    // Composite equipment is seated by World.updateParts. Start the entrance
+    // on its real mount, retaining the commander's original grace deadline.
+    const end = sc.mark?.duration ?? 0;
+    if (s.arrival && !st.arrivalShown && sc.stageT < end) {
+      const mount = s.arrival.part ? col.partActors?.find(part => !part.dead && part.defId === s.arrival!.part) : col;
+      if (mount) {
+        const radius = mount.radius * (s.arrival.scale ?? (mount === col ? .64 : 1.95));
+        w.flashes.push({ pos: { ...mount.pos }, radius, color: mount.color, recoveryCueTier: mount.tier,
+          arrivalActorId: mount.id, fx: worldMoment(s.arrival.motif), life: end - sc.stageT, maxLife: end });
+        st.arrivalShown = true;
+      }
     }
     // THE FIELD-FALL SURGE (her ruling 2026-09-01): the tide may fell the
     // whole party while the Father still musters — the covenant lays them
@@ -986,7 +1024,8 @@ interface MuApp {
   noted: boolean;
 }
 
-interface MuState {
+export interface MuState {
+  guestDwell?: Map<Actor, {id:number; t:number}>;
   apps?: MuApp[];
   classReq?: string | null;
   /** THE NEAREST LAW: the one vessel engaged this frame (actor id), or null. */
@@ -1191,38 +1230,41 @@ registerSceneStage('mu', {
       row.t = 0;
       row.noted = false; // step-out re-arms the latch (the Dwell law)
     }
-    // Local couch guests in Mu can attune to an awake unlocked class statue by lingering beside it!
-    if (w.couchActive()) {
-      const guestDwell = ((st as unknown as { guestDwell?: Map<string, { id: number; t: number }> }).guestDwell ??= new Map());
+    // Match the live Mu couch rule. Only awake vessels accept a guest.
+    // Keep each guest's clock separate from the host's card request.
+    if (w.couchActive() || st.guestDwell?.size) {
+      const clocks = st.guestDwell ??= new Map();
+      for (const actor of clocks.keys()) {
+        if (!w.seats.some(s => s.couch && s.actor === actor && !actor.dead)) clocks.delete(actor);
+      }
       for (const gs of w.seats) {
         if (!gs.couch || gs.actor.dead) continue;
-        let gNear: { row: MuApp; a: Actor; d: number } | null = null;
+        const guest = gs.actor;
+        let best: MuApp | undefined;
+        let gap = Infinity;
         for (const row of apps) {
           if (row.rank !== 'awake' || !row.classId) continue;
-          const a = w.actors.find(x => x.id === row.id);
-          if (!a) continue;
-          const d = dist(gs.actor.pos, a.pos) - a.radius;
-          if (d <= MU_CFG.dwell.radius && (!gNear || d < gNear.d)) gNear = { row, a, d };
+          const vessel = w.actorById(row.id);
+          if (!vessel) continue;
+          const d = dist(guest.pos, vessel.pos) - vessel.radius;
+          if (d <= MU_CFG.dwell.radius && d < gap) { best = row; gap = d; }
         }
-        if (!gNear || !w.seatIdle(gs) || gs.meta.classDef.id === gNear.row.classId) {
-          guestDwell.delete(gs.id);
+        if (!best || best.classId === gs.meta.classDef.id || !w.seatIdle(gs)) {
+          clocks.delete(guest);
           continue;
         }
-        const cur = guestDwell.get(gs.id);
-        const nextT = (cur && cur.id === gNear.row.id ? cur.t : 0) + dt;
-        if (nextT >= MU_CFG.dwell.sec) {
-          guestDwell.delete(gs.id);
-          const nextCls = CLASSES.find(c => c.id === gNear!.row.classId);
-          if (nextCls) {
-            gs.meta.classDef = nextCls;
-            gs.meta.name = nextCls.name;
-            gs.actor.name = nextCls.name;
-            gs.actor.color = nextCls.color;
-            gs.actor.look = nextCls.look;
-            w.text(vec(gs.actor.pos.x, gs.actor.pos.y - gs.actor.radius - 18), nextCls.name, nextCls.color, 13);
-          }
-        } else {
-          guestDwell.set(gs.id, { id: gNear.row.id, t: nextT });
+        const prev = clocks.get(guest);
+        const t = (prev?.id === best.id ? prev.t : 0) + dt;
+        if (t < MU_CFG.dwell.sec) { clocks.set(guest, { id:best.id, t }); continue; }
+        clocks.delete(guest);
+        const cls = CLASSES.find(c => c.id === best.classId);
+        if (cls) {
+          gs.meta.classDef = cls;
+          gs.meta.name = guest.name = cls.name;
+          guest.color = cls.color;
+          guest.look = cls.look;
+          guest.guestVessel = { id:best.id, at:w.time };
+          void rand(-10, 10); // former class-name floater's drift
         }
       }
     }
@@ -1237,11 +1279,12 @@ registerSceneStage('mu', {
       return false;
     }
     if (row.rank === 'veiled') {
-      const line = row.classId && w.account.pendingClassUnlocks.has(row.classId)
-        ? MU_CFG.pendingLine : MU_CFG.veiledLine;
+      const pending = !!row.classId && w.account.pendingClassUnlocks.has(row.classId);
+      const line = pending ? MU_CFG.pendingLine : MU_CFG.veiledLine;
       if (!row.noted) {
         row.noted = true;
-        w.text(vec(a.pos.x, a.pos.y - a.radius - 18), line, '#8a86a0', 12);
+        a.vesselAnswer = { at: w.time, pending };
+        void rand(-10, 10); // keep the former float's seeded drift draw
       }
       if (young) sc.prompt = line;
       return false;
@@ -1316,5 +1359,6 @@ registerAttentionSource((w: World) => {
   return [{
     id: 'scene_mark', pos: { x: a.pos.x, y: a.pos.y },
     color: m.color, glyph: '☠', label: a.name, z: 3,
+    crest: m.arrival ? { motif: m.arrival, age: Math.min(1, (w.scene?.stageT ?? 0) / (m.duration || 1)) } : undefined,
   }];
 });

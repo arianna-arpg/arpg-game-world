@@ -27,9 +27,12 @@ const link = (a: string, b: string) => { PASSIVE_ADJACENCY[a].push(b); PASSIVE_A
 plant('refund_bridge', [start]); plant('refund_leaf', ['refund_bridge'], { mods: [mod('life', 'flat', 20)] });
 const life0 = w.player.maxLife();
 assert(w.allocateNode('refund_bridge')); assert(w.allocateNode('refund_leaf'));
-const before = m.passivePoints;
+const before = m.passivePoints, beforeText = w.texts.length;
 assert(!w.refundPassiveNode('refund_bridge')); assert.equal(m.passivePoints, before);
+assert.deepEqual(w.lastStarBlock.get(w.localSeat), { kind: 'path', dependent: 'refund_leaf' });
 assert(!w.refundPassiveNode(start));
+assert.equal(w.lastStarBlock.get(w.localSeat)?.kind, 'root');
+assert.equal(w.texts.length, beforeText);
 assert(w.refundPassiveNode('refund_leaf')); assert.equal(w.player.maxLife(), life0);
 assert(!w.refundPassiveNode('refund_leaf')); assert(w.refundPassiveNode('refund_bridge'));
 assert.equal(m.passivePoints, 100);

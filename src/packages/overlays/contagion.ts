@@ -468,14 +468,14 @@ export class ContagionField implements WorldOverlay {
    *  zero — its CURRENT zone + node coords, whether the outbreak has been
    *  SEEN (the omen holds the silence doctrine until then), and the seen-age
    *  (the widening voice). Pure read. */
-  zeroSeat(): ReadonlyArray<{ outbreakId: string; zoneId: string; name: string; x: number; y: number; seen: boolean; curing: boolean; seenAgeSec: number }> {
-    const out: { outbreakId: string; zoneId: string; name: string; x: number; y: number; seen: boolean; curing: boolean; seenAgeSec: number }[] = [];
+  zeroSeat(): ReadonlyArray<{ bearingArt?: import('../../data/outbreakArt').OutbreakForm; outbreakId: string; zoneId: string; name: string; x: number; y: number; seen: boolean; curing: boolean; seenAgeSec: number }> {
+    const out: { bearingArt?: import('../../data/outbreakArt').OutbreakForm; outbreakId: string; zoneId: string; name: string; x: number; y: number; seen: boolean; curing: boolean; seenAgeSec: number }[] = [];
     for (const o of this.outbreaks) {
       if (o.dead || !o.zero) continue;
       const n = this.nodesById[o.zero.zoneId];
       if (!n) continue;
       out.push({
-        outbreakId: o.id, zoneId: o.zero.zoneId, name: o.zero.name,
+        bearingArt: strainOf(o.strainId)?.encounterArt, outbreakId: o.id, zoneId: o.zero.zoneId, name: o.zero.name,
         x: n.map.x, y: n.map.y, seen: o.seen, curing: o.curing, seenAgeSec: o.seenAgeSec,
       });
     }
@@ -942,7 +942,7 @@ registerOmenSource((world: World): Omen[] => {
     lines: surge.zero?.omen?.lines?.length ? surge.zero.omen.lines : ZERO_DEFAULTS.omen.lines,
   };
   return cf.zeroSeat().filter(z => z.seen && !z.curing).map(z => ({
-    id: `contagion_zero_${z.outbreakId}`,
+    bearingArt: z.bearingArt ?? 'miasma', id: `contagion_zero_${z.outbreakId}`,
     at: { x: z.x, y: z.y }, zoneId: z.zoneId,
     color: surge.color,
     lines: om.lines.map(l => l.replace('{name}', z.name)),

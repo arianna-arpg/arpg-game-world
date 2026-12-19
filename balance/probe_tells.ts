@@ -36,6 +36,7 @@ import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import { setSimTap } from '../src/engine/tap';
 import { updateAI } from '../src/engine/ai';
 import { vec } from '../src/core/math';
+import { poseAt } from '../src/engine/tellMotion';
 import type { Actor } from '../src/engine/actor';
 
 let failed = 0;
@@ -449,6 +450,131 @@ const row = (source: string, over?: Partial<TellSpec>): TellSpec =>
     cbOld?.team === undefined, String(cbOld?.team));
 }
 
+// A single hit can skip two HP thresholds. A late-joining guest must show only the final form.
+{
+  const host = makeSimWorld('warrior', 0x819);
+  const guest = makeSimWorld('warrior', 0x819);
+  const boss = spawn(host, 'leyline_sovereign', 14);
+  boss.pos = vec(host.player.pos.x + 90, host.player.pos.y);
+  boss.aiImpulseNext = Infinity;
+  const phaseParts = boss.brain!.phases!.map(p => p.wornPart!.kind);
+  const visibleForms = (a: Actor) => tellDressOf(a)?.parts?.filter(p =>
+    phaseParts.includes(p.kind) && (p.alpha ?? 1) > 0).map(p => p.kind) ?? [];
+  const frame = () => { updateAI(boss, host, DT); host.update(DT); };
+  frame();
+  check('health phases begin with no phase anatomy', !visibleForms(boss).length);
+  boss.life = boss.maxLife() * .16;
+  frame();
+  check('skipping two thresholds wears only the final form on the first tick',
+    boss.aiPhaseIdx === 2 && visibleForms(boss).join() === phaseParts[2]);
+  const arriving=boss.tellMotion?.find(e=>e.to===1);
+  check('skipped intermediate phases never start opening', !!arriving && boss.tellMotion!.length===1);
+  boss.life = boss.maxLife();frame();
+  const snapshot = serializeSnapshot(host, 1);
+  applySnapshot(guest, snapshot);
+  applySnapshot(guest, snapshot);
+  const copy = guest.actors.find(a => a.defId === boss.defId)!;
+  check('late and duplicate snapshots retain the final phase silhouette after healing',
+    visibleForms(boss).join() === phaseParts[2] && visibleForms(copy).join() === phaseParts[2]);
+}
+
+// Script acts are re-evaluated by the host and worn from the replicated tell rows on a guest.
+{
+  const host=makeSimWorld('warrior',1987),guest=makeSimWorld('warrior',1987);
+  const king=spawn(host,'season_king',14);
+  king.pos=vec(host.player.pos.x+70,host.player.pos.y);
+  const frame=()=>{updateAI(king,host,DT);host.update(DT);};
+  frame();king.life=king.maxLife()*.69;
+  for(let i=0;i<8;i++)frame();
+  const summer=king.tellSpecs!.findIndex(row=>row.channel.kind==='part'&&row.channel.part.kind==='summerBough');
+  const autumn=king.tellSpecs!.findIndex(row=>row.channel.kind==='part'&&row.channel.part.kind==='autumnPods');
+  const growing=king.tellMotion?.find(edge=>edge.row===summer&&edge.to===1);
+  king.life=king.maxLife()*.47;frame();
+  const closing=king.tellMotion?.find(edge=>edge.row===summer&&edge.to===0);
+  check('script switch reverses a growing canopy while the autumn form opens',
+    !!growing&&!!closing&&closing.from>0&&closing.from<1&&Math.abs(closing.from-poseAt(growing,closing.at))<1e-8&&king.tells?.[autumn]===1,
+    JSON.stringify({act:king.aiScriptIdx,summer,autumn,growing,closing,tells:king.tells}));
+  const snap=serializeSnapshot(host,1);applySnapshot(guest,snap);applySnapshot(guest,snap);
+  const replica=guest.actors.find(a=>a.defId===king.defId);
+  check('a joining guest sees the same authored autumn pods and interrupted canopy',
+    !!replica&&tellDressOf(replica)?.parts?.some(p=>p.kind==='autumnPods'&&p.alpha===1)===true&&
+    replica.tellMotion?.some(e=>e.row===summer&&e.to===0)===true,
+    JSON.stringify({found:!!replica,motion:replica?.tellMotion,tells:replica?.tells}));
+}
+
+// The owner of an attached arrival must be reidentified after the guest adopts the actors.
+{
+  const host=makeSimWorld('warrior',819),guest=makeSimWorld('warrior',819);
+  const boss=spawn(host,'false_sovereign',14);
+  boss.pos=vec(host.player.pos.x+55,host.player.pos.y);
+  host.springAmbush(boss);
+  for(let i=0;i<120 && (boss.emergeUntil??0)>host.time;i++)host.update(DT);
+  boss.life=boss.maxLife()*.60;updateAI(boss,host,DT);host.update(DT);
+  const wings=(w:typeof host)=>w.flashes.filter(f=>f.fx==='world:lanternWings');
+  const snapshot=serializeSnapshot(host,1);
+  applySnapshot(guest,snapshot);
+  const attached=(w:typeof host)=>wings(w).every(f=>f.arrivalActorId!==undefined
+    && w.actorById(f.arrivalActorId)?.defId==='glimmerling')
+    && new Set(wings(w).map(f=>f.arrivalActorId)).size===8;
+  check('each glimmerling carries one wingbeat on the host and the joining guest',attached(host)&&attached(guest));
+}
+
+// A second real threshold can interrupt a phase part before it has finished opening.
+{
+  const host=makeSimWorld('warrior',819);
+  const boss=spawn(host,'hellion_tyrant',14);
+  boss.pos=vec(host.player.pos.x+65,host.player.pos.y);
+  boss.aiImpulseNext=Infinity;
+  const frame=()=>{updateAI(boss,host,DT);host.update(DT);};
+  boss.life=boss.maxLife()*.60;
+  for(let i=0;i<7;i++)frame();
+  const crust=boss.tellMotion?.find(e=>e.to===1)!;
+  boss.life=boss.maxLife()*.37;frame();
+  const retreat=boss.tellMotion?.find(e=>e.row===crust.row);
+  check('a threshold crossed mid-opening folds the old form from its current position',
+    !!retreat && retreat.to===0 && retreat.from>0 && retreat.from<1 &&
+    Math.abs(retreat.from-poseAt(crust,retreat.at))<1e-8 &&
+    boss.tellMotion!.some(e=>e.row!==crust.row && e.from===0 && e.to===1));
+}
+
+// A target swap cancels the first warning and the new target gets a full lead.
+{
+  const host = makeSimWorld('warrior', 819);
+  const guest = makeSimWorld('warrior', 819);
+  const seer = spawn(host,'abyssal_seer',14);
+  const hero = host.player;
+  const ally = spawn(host,'zombie',14,'player');
+  seer.pos=vec(hero.pos.x+45,hero.pos.y);
+  ally.pos=vec(hero.pos.x,hero.pos.y+10);
+  hero.invulnerable=ally.invulnerable=true;
+  seer.aiImpulseNext=0;
+  const row=seer.tellSpecs!.findIndex(s=>s.source==='impulsePose:swarm');
+  const edge=()=>seer.tellMotion?.find(e=>e.row===row);
+  const frame=()=>{updateAI(seer,host,DT);host.update(DT);};
+  seer.aiTargetId=hero.id;
+  for(let i=0;i<12;i++){seer.aiTargetId=hero.id;frame();}
+  const original=edge()!;
+  check('a pursuit prepares on the actor before its AI commits', !!original && original.to===.5 && !seer.aiImpulseType);
+  seer.aiTargetId=ally.id;frame();
+  const closing=edge()!;
+  check('retarget starts a continuous release from the sampled pose',
+    closing?.to===0 && Math.abs(closing.from-poseAt(original,closing.at))<1e-8 && !seer.aiImpulsePending);
+  const snapshot=serializeSnapshot(host,1);
+  applySnapshot(guest,snapshot);applySnapshot(guest,snapshot);
+  const replica=guest.actors.find(a=>a.defId===seer.defId)!;
+  const guestEdge=replica.tellMotion?.find(e=>e.row===row);
+  check('a late guest sees the retiring zero-valued row without restarting it',
+    !!guestEdge && guestEdge.at===closing.at && poseAt(guestEdge,guest.time)===poseAt(closing,host.time));
+  seer.aiTargetId=ally.id;frame();
+  const deadline=seer.aiImpulsePending!.commitAt;
+  let early=false;
+  for(let i=0;i<60 && !seer.aiImpulseType;i++){
+    const now=host.time;seer.aiTargetId=ally.id;frame();
+    if(seer.aiImpulseType && now<deadline)early=true;
+  }
+  check('replacement target receives the whole warning',!early && seer.aiImpulseType==='swarm'
+    && deadline-closing.at>=seer.brain!.impulseWindup!-DT);
+}
 // --- 10) The portrait's sane default ---------------------------------------------------
 {
   const d = tellPortraitDress(MONSTERS.mire_leech.tells!);

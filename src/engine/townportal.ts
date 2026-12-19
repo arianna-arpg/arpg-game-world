@@ -15,6 +15,7 @@ export interface TownPortal {
   returning: boolean;
 }
 export interface TownPortalView { pos: Vec2; tier: number; label: string; owner: string; frac: number;
+  opening?: number;
   cosmeticLoadout?: import('./cosmetics').CosmeticLoadout }
 
 export function readTownPortals(raw: unknown): TownPortal[] {

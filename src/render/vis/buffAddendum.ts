@@ -17,6 +17,7 @@ export interface BuffAddendumResult {
   readonly magazines: readonly BuffMagazine[];
   readonly links: readonly CounterLink[];
   readonly clearance: number;
+  readonly combo?: BuffIconRect;
 }
 
 const EMPTY_LIST = Object.freeze([] as never[]);
@@ -44,7 +45,7 @@ function hasAnySupportMeter(supports: readonly (readonly SupportMark[])[]): bool
 /** One visual home per positive effect. Placement reads the live skill bar
  * every draw, so swapping a skill while rounds remain moves its one indicator. */
 export function buffAddendum(rows: readonly BuffRow[], cues: readonly ProcCueRow[],
-  slots: readonly (SkillInstance | null)[], left: number, barY: number, slotWidth: number, gap: number, supports:readonly (readonly SupportMark[])[] = []): BuffAddendumResult {
+  slots: readonly (SkillInstance | null)[], left: number, barY: number, slotWidth: number, gap: number, supports:readonly (readonly SupportMark[])[] = [], comboSlot = -1): BuffAddendumResult {
   let storedMap: Map<string, ProcCueRow> | null = null;
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
@@ -53,7 +54,7 @@ export function buffAddendum(rows: readonly BuffRow[], cues: readonly ProcCueRow
     }
   }
   const hasMeters = hasAnySupportMeter(supports);
-  if (rows.length === 0 && storedMap === null && !hasMeters) {
+  if (rows.length === 0 && storedMap === null && !hasMeters && comboSlot < 0) {
     return VIS_CFG.buffIcons.barClearance === EMPTY_ADDENDUM.clearance
       ? EMPTY_ADDENDUM
       : { ...EMPTY_ADDENDUM, clearance: VIS_CFG.buffIcons.barClearance };
@@ -74,7 +75,7 @@ export function buffAddendum(rows: readonly BuffRow[], cues: readonly ProcCueRow
     mounted.push({slot,buff,bank});
   }
   const legacyList = legacyBanks && legacyBanks.size > 0 ? [...legacyBanks.values()] : EMPTY_LIST;
-  if (!mounted.length && !hasMeters) {
+  if (!mounted.length && !hasMeters && comboSlot < 0) {
     return {
       strip,
       stored,
@@ -89,7 +90,7 @@ export function buffAddendum(rows: readonly BuffRow[], cues: readonly ProcCueRow
     marks:supportMeters(supports[i] ?? EMPTY_LIST), banks:[] as Omit<BuffMagazine,'rect'>[], meta:!!inst && !!instanceMeta(inst),
   }));
   for(const {slot,buff,bank} of mounted) groups[slot].banks.push({buff,bank});
-  const layout=supportCounterLayout(groups.map(g=>({meters:g.marks.length,magazines:g.banks.length,meta:g.meta})),left,barY,slotWidth,gap);
+  const layout=supportCounterLayout(groups.map((g,i)=>({meters:g.marks.length,magazines:g.banks.length,meta:g.meta,combo:i===comboSlot})),left,barY,slotWidth,gap);
   const meters: SupportMeterEntry[] = [];
   const magazines: BuffMagazine[] = [];
   for (let i = 0; i < groups.length; i++) {
@@ -102,5 +103,5 @@ export function buffAddendum(rows: readonly BuffRow[], cues: readonly ProcCueRow
       magazines.push({ ...g.banks[j], rect: lg.magazines[j] });
     }
   }
-  return { strip, stored, legacyBanks: legacyList, magazines, meters, clearance: layout.clearance, links: layout.links };
+  return { strip, stored, legacyBanks: legacyList, magazines, meters, clearance: layout.clearance, links: layout.links, combo: layout.combo };
 }

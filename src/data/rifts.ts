@@ -23,6 +23,7 @@ import { CONTEST_CFG, type ContestSpec } from './objectives';
 import { registerTransit } from './transit';
 
 export const RIFT_CFG = {
+  finishArt: 'seam' as const,
   /** How many tears the zone rolls (ObjectiveSpec.count overrides). */
   count: [2, 3] as [number, number],
   /** Seconds of held ground to seal one tear (ObjectiveSpec.sealSec → the

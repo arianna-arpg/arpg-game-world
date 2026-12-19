@@ -36,7 +36,14 @@ export function drawGroundItem(ctx: CanvasRenderingContext2D, baseId: string, ra
     ctx.fillText(memory.glyph, 0, 0);
     return;
   }
-  const symbol = GROUND_ITEM_SYMBOLS[ITEM_BASES[baseId]?.category ?? ''] ?? GROUND_ITEM_SYMBOLS.gem;
+  drawGroundSymbol(ctx, ITEM_BASES[baseId]?.category ?? 'gem', radius, color, edgeColor, edgeWidth);
+}
+
+/** Also used for the moving silhouette during a refused pickup. */
+export function drawGroundSymbol(ctx: CanvasRenderingContext2D, category: string, radius: number,
+  color: string, edgeColor: string, edgeWidth: number): void {
+  ctx.fillStyle = color;
+  const symbol = GROUND_ITEM_SYMBOLS[category] ?? GROUND_ITEM_SYMBOLS.gem;
   ctx.strokeStyle = edgeColor; ctx.lineWidth = edgeWidth; ctx.lineJoin = 'round';
   if (symbol.polygons) {
     for (let p = 0; p < symbol.polygons.length; p++) {

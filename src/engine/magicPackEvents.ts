@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import { STANCE_MOVE_WINDOW, type Actor } from './actor';
 import type { MagicPackContext, MagicPackVisual } from './magicPackMechanics';
 import { angleDiff, type Vec2 } from '../core/math';
@@ -171,7 +172,7 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
             first!.onLifeSpent?.(cost);
             amount = Math.min(amount, cost);
           }
-          target.healBy(amount);
+          paidRecovery(target, target.healBy(amount), 'packMend');
         } else {
           const bSpec = kind === 'burst' ? spec.burst : undefined;
           const skill = c.skillOverride ?? (kind === 'burst' ? bSpec!.skill : spec.ritual!.skill);

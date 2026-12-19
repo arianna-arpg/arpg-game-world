@@ -21,6 +21,8 @@
 export const EVENT_COLOR = '@event';
 
 export interface GateLook {
+  /** Standing architecture when no house or incident supplies its own. */
+  arch?: import('./veilgate').CourtArrival | 'ossuary';
   /** A vertical split with an exposed mineral wall and an open threshold. */
   cleft?: boolean;
   /** Outer disc radius (px). */
@@ -85,19 +87,17 @@ registerGateLook('demon', {
 });
 
 // CRUSADE SANCTUM — a gilded standing gate, orderly where the rifts churn:
-// no spin, no rays, a slow processional pulse and censer-spark motes.
+// faction ironwork opens at the physical threshold and remains in place.
 registerGateLook('crusade', {
   radius: 34, core: '#241c08', rim: EVENT_COLOR, inner: '#ffe070',
   pulseHz: 3.2, pulseAmp: 0.12,
-  halo: { radius: 72, alpha: 0.18 },
-  motes: { count: 4, orbit: 46, size: 2.2, hz: 0.5 },
-  glyph: '☗', glyphColor: '#fff0c0', glyphSize: 18,
   prompt: 'the sanctum gate stands open', promptColor: '#ffdf80',
 });
 
 // NECROPOLIS — the great pale-bone way into the seat of the dead: larger and
 // slower than its siblings, a deliberate, weighty threshold.
 registerGateLook('necropolis', {
+  arch: 'ossuary',
   radius: 44, core: '#16140e', rim: '#d8cdb0', inner: '#f0e8cc',
   pulseHz: 2.4, pulseAmp: 0.1,
   halo: { radius: 96, alpha: 0.2 },
@@ -113,7 +113,8 @@ registerGateLook('fracture', {
   pulseHz: 2, pulseAmp: 0.065, cleft: true,
 });
 
-// COURT DOOR — the fed breach that FAILED to seal, condensed into a standing
+// COURT DOOR — the lord supplies its arch. Fallback for a court without art:
+// the fed breach that FAILED to seal, condensed into a standing
 // way to its lord's domain (the encounter court fabric). Slow counter-turning
 // churn, long jagged rays, heavy mote orbit — a wound wearing a doorway's
 // patience. Rim + rays tint with the LORD's banner ('@event'); the per-lord

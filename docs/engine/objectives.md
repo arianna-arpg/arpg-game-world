@@ -246,8 +246,9 @@ spec (`chargeSec`, `lureRadius`, `revealRadius`).
   (data/transit.ts), the seconds default from the row's dwell. Stepping out
   PAUSES the charge; it never resets — but the ground must be TRULY CLEARED:
   the charge runs under THE CONTEST LAW (above, `BEACON_CFG.contest`) — any
-  counted enemy inside the ring stalls it, a crowd drains it, and the HUD +
-  chevron say which is happening in as many words.
+  counted enemy in range stalls it, and a crowd drains it. The field gauge,
+  objective tally and bearing show a pause for a stall, a downward arrow for
+  drain and rising chevrons for accelerated recovery.
 - While charge is banked, the spire holds a LURE (below): the zone's own
   population drifts toward the glow — the pressure is whoever already lives
   here. The lure's standoff ring sits INSIDE the contest ring on purpose:
@@ -277,10 +278,14 @@ spec (`chargeSec`, `lureRadius`, `revealRadius`).
   (`surveyAround`'s uncapped lane, byte-identical to the old behavior).
   The map (ui/panels.ts) draws surveyed-but-unwalked nodes as RECON INTEL:
   real name/biome/level, washed fill, dashed rim in the spire's tint.
-- The off-screen chevron rides the attention fabric (registered in
-  data/beacons.ts) and speaks the contest (`contested` / `draining` off the
-  stamped view); the charge ring rides the shared dwell-ring feed
-  (`World.dwellRingsView`, styled by the transit row).
+- `World.holdSignals()` exposes each unfinished site and its latest contest
+  reading. The survey lens, waystones, rifts, pyres and caches share the
+  transition clock in `engine/holdSignal.ts`. Reversals blend from the
+  current pose over 220 ms. Only the ornament blends. The gauge reads the
+  actual charge. `holdFocus()` selects the held or nearest pending site for
+  the HUD and its bearing. Guests receive the phase and any active blend
+  with the fixture snapshot. The off-screen pointer keeps the direction
+  and shows banked charge. Ordinary travel still uses dwell rings.
 
 ## The ATTUNEMENT CIRCUIT (`kind: 'beacon', count: 2+`)
 

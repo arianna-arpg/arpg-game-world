@@ -65,6 +65,7 @@ const common = {
 
 export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
   arena_boss_organ: {
+    bossFinish: 'silentManual',
     ...common, id: 'arena_boss_organ', name: 'The Ossuary Organ',
     color: '#bca886', shape: 'square', radius: 58, material: 'bone', look: 'arena_boss_organ',
     base: { life: 1050, moveSpeed: 0, armor: 25, mana: 100, manaRegen: 8, weight: 12 },
@@ -103,6 +104,7 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
     base: { life: 160, moveSpeed: 0, mana: 0 }, skills: [], xp: 0,
   },
   arena_boss_crucible: {
+    bossFinish: 'coldFirebox',
     ...common, id: 'arena_boss_crucible', name: 'The Cinder Crucible',
     color: '#c9653c', shape: 'hexagon', radius: 63, material: 'ember', look: 'arena_boss_crucible',
     base: { life: 1250, moveSpeed: 0, armor: 38, mana: 100, manaRegen: 8, weight: 15 },
@@ -128,6 +130,7 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
     ] },
   },
   arena_boss_mireheart: {
+    bossFinish: 'stillVentricle',
     ...common, id: 'arena_boss_mireheart', name: 'The Mire Heart',
     color: '#7c9455', shape: 'oval', radius: 61, material: 'verdant', look: 'arena_boss_mireheart',
     base: { life: 1150, moveSpeed: 0, armor: 16, mana: 100, manaRegen: 8, weight: 12 },

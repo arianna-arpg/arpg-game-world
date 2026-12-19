@@ -1,0 +1,85 @@
+/** The host of a finite assault takes its colours from the ground it defended.
+ * An authored objective may name a different design without changing its roster. */
+export const ASSAULT_BY_TILESET = {
+  deepwood: 'briarMuster',
+  metropolis: 'copperWatch',
+  forest: 'oakHost',
+  gloamwood: 'gloamFlight',
+  hallowfield: 'gourdMuster',
+  taiga: 'firBurden',
+  tundra: 'icePalisade',
+  cinderlands: 'ashPennon',
+  desert: 'sunDrum',
+  sandsea: 'mirageRanks',
+  saltflat: 'saltScarab',
+  hivesands: 'hiveComb',
+  tableland: 'mesaFault',
+  courtland: 'courtFans',
+  jungle: 'orchidJaws',
+  mire: 'bogTotem',
+  wasteland: 'hellYoke',
+  grindfields: 'slagWheel',
+  siegefront: 'siegeMantlet',
+  hell_steppes: 'coalWings',
+  caul: 'caulVeins',
+  river_of_flame: 'magmaWeir',
+  durance: 'prisonLinks',
+  crypt: 'funeralLine',
+  beach: 'conchCall',
+  meadow: 'thistleHost',
+  glimmervale: 'glimmerCourt',
+  tendersrows: 'trellisLine',
+  mulchreach: 'sporeCanopy',
+  strand: 'wrackSail',
+  brine_flats: 'brineSpurs',
+  mangrove_tangle: 'tangleKnot',
+  drowned_margin: 'reefSpines',
+  marsh: 'reedChoir',
+} as const;
+
+export type AssaultFinish = typeof ASSAULT_BY_TILESET[keyof typeof ASSAULT_BY_TILESET] | 'foldedStandard';
+export const ASSAULT_FINISH_SECONDS = {
+  briarMuster: 2.4,
+  copperWatch: 2.2,
+  oakHost: 2.36,
+  gloamFlight: 2.5,
+  gourdMuster: 2.4,
+  firBurden: 2.5,
+  icePalisade: 2.15,
+  ashPennon: 2.36,
+  sunDrum: 2.24,
+  mirageRanks: 2.5,
+  saltScarab: 2.42,
+  hiveComb: 2.32,
+  mesaFault: 2.21,
+  courtFans: 2.34,
+  orchidJaws: 2.4,
+  bogTotem: 2.48,
+  hellYoke: 2.42,
+  slagWheel: 2.36,
+  siegeMantlet: 2.23,
+  coalWings: 2.32,
+  caulVeins: 2.28,
+  magmaWeir: 2.5,
+  prisonLinks: 2.3,
+  funeralLine: 2.45,
+  conchCall: 2.4,
+  thistleHost: 2.56,
+  glimmerCourt: 2.63,
+  trellisLine: 2.4,
+  sporeCanopy: 2.55,
+  wrackSail: 2.3,
+  brineSpurs: 2.27,
+  tangleKnot: 2.52,
+  reefSpines: 2.4,
+  reedChoir: 2.56,
+  foldedStandard: 2.25,
+} as const satisfies Record<AssaultFinish, number>;
+
+export const isAssaultFinish = (form: string): form is AssaultFinish =>
+  Object.prototype.hasOwnProperty.call(ASSAULT_FINISH_SECONDS,form);
+
+export function assaultArt(tileset?:string): AssaultFinish {
+  return tileset && Object.prototype.hasOwnProperty.call(ASSAULT_BY_TILESET,tileset)
+    ? ASSAULT_BY_TILESET[tileset as keyof typeof ASSAULT_BY_TILESET] : 'foldedStandard';
+}

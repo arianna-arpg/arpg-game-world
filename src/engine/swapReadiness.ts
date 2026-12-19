@@ -3,4 +3,5 @@
 export type SwapReadiness = {
   reason: string | null;
   remaining?: number;
+  block?: import('./memoryBlock').DisciplineBlock;
 };

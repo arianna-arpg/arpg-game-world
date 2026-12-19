@@ -516,6 +516,7 @@ export interface DoodadEffect {
 }
 
 export interface Doodad {
+  titanWarning?: import('../data/wildSigns').TitanWarningArt;
   /** Runtime contact ownership and shared re-hit grace for one continuous hazard. */
   contactSource?: Actor;
   contactGroup?: string;
@@ -652,6 +653,7 @@ export interface Doodad {
   curioStrikeId?: string;
   /** Co-op 20 Hz reconciliation key for dynamic Wells & Field Curio doodads. */
   curioNetId?: string;
+  wardCount?: import('../data/arenaBindingArt').WardCount;
   /** Replicated dwell-ring invitation & progress fraction for co-op guests. */
   curioNetDwell?: { frac: number; kind: string };
   /** GEN-TIME ONLY: coherence gates this piece was DELIBERATELY placed against
@@ -663,7 +665,7 @@ export interface Doodad {
    *  this shore sample belongs to — the renderer tints it by biome, a bridge
    *  sample reads as a walkable sand isthmus, and an islandId marks a VOYAGE
    *  ISLAND's shore (landing routes to that island's own zone). */
-  land?: { biome: string; bridge: boolean; islandId?: string };
+  land?: { biome: string; bridge: boolean; islandId?: string; landingCue?: import('../data/voyageSignals').VoyageSign };
   /** A short caption drawn with the doodad (an island beacon's name). */
   label?: string;
   /** DOOR state (kind 'door'): openable/breakable structure doors. The blocking

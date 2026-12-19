@@ -29,6 +29,8 @@ export interface StatusBodyCue {
 }
 
 export interface StatusDef {
+  /** Ground contact timing is independent of the duration of a direct hit. */
+  footing?: import('./footing').FootingPolicy;
   visualResponse?: import('./statusVisualStrength').StatusVisualResponse;
   /** Player-facing context for marks whose behavior is owned by a skill, encounter or other system. */
   description?: string;
@@ -37,7 +39,7 @@ export interface StatusDef {
   hudGlyph?: string;
   /** Optional independent screen layer profile. False opts out; damaging/doom statuses
    * inherit a generic layer when absent. UI-only: never changes damage. */
-  screenCue?: { motif?: string; color?: string; intensity?: number } | false;
+  screenCue?: { motif?: string; color?: string; intensity?: number; trackDuration?: boolean } | false;
   /** Cull-bank body/rupture profile. Inherits 'doom' for cullsAtLethal;
    * false opts out. Resolved from mechanics, never a status-name branch. */
   armedCue?: string | false;
@@ -414,18 +416,23 @@ export function scorchErosionAt(units: number): number {
   return per * (def.modsPerStack ? stacks : 1);
 }
 
+const contactFade = { source:'footing', input:[0,1], opacity:[0,1], screen:[0,1] } as const;
+
 export const STATUS_DEFS: Record<string, StatusDef> = {
-  death_warrant: { label: 'Death Warrant', description: 'The next Rending Cut from a skeletal duelist consumes this mark to deal more damage.', color: '#d06880', duration: 8, bodyFx: { glow: '#9d3f5a', glowAlpha: .1 } },
+  death_warrant: {
+    screenCue: { motif: 'death_warrant', intensity: 0.9 },
+    label: 'Death Warrant', description: 'The next Rending Cut from a skeletal duelist consumes this mark to deal more damage.', color: '#d06880', duration: 8, bodyFx: { glow: '#9d3f5a', glowAlpha: .1 } },
   rattled_bones: {
+    screenCue: { motif: 'rattled_bones', intensity: 0.94 },
     label: 'Lodged Splinters', color: '#d8d0b0', duration: 5,
     stacking: true, maxStacks: 30, independentStacks: true, element: 'physical',
     hitVulnerability: { skills: ['skeletal_rattling_arrow', 'skeletal_bombardment', 'skeletal_arrowfall'], type: 'physical', perStack: 0.04 },
     bodyFx: { glow: '#d8d0b0', glowAlpha: 0.12, glowScale: 1.2 },
   },
   soul_burn: { bodyCue: AILMENT_BODY.burn, label: 'Soulfire', color: '#ed985a', duration: 4, dotType: 'fire', element: 'fire' },
-  soul_frost: { label: 'Soulfrost', color: '#8bd6ed', duration: 4, dotType: 'cold', element: 'cold' },
-  soul_shock: { bodyCue: AILMENT_BODY.shock, label: 'Soulstorm', color: '#c5b6fa', duration: 4, dotType: 'lightning', element: 'lightning' },
-  soul_venom: { ruptureFx: mechanicBurst('releaseVenom'), bodyCue: AILMENT_BODY.poison, label: 'Soulvenom', color: '#a8ce72', duration: 4, dotType: 'chaos', element: 'chaos' },
+  soul_frost: { screenCue: { motif: 'soul_frost', intensity: .85 }, label: 'Soulfrost', color: '#8bd6ed', duration: 4, dotType: 'cold', element: 'cold' },
+  soul_shock: { screenCue: { motif: 'soul_shock', intensity: .85 }, bodyCue: AILMENT_BODY.shock, label: 'Soulstorm', color: '#c5b6fa', duration: 4, dotType: 'lightning', element: 'lightning' },
+  soul_venom: { screenCue: { motif: 'soul_venom', intensity: .85 }, ruptureFx: mechanicBurst('releaseVenom'), bodyCue: AILMENT_BODY.poison, label: 'Soulvenom', color: '#a8ce72', duration: 4, dotType: 'chaos', element: 'chaos' },
   burn: {
     bodyCue: AILMENT_BODY.burn,
     visualResponse: { source: 'applicationDamageShare', input: [0, 1], count: [.67, 2], size: [.8, 1.2], opacity: [.78, 1] },
@@ -438,6 +445,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     hitMagnitude: 0.35, baseline: { dps: 3, perLevel: 1.2 },
   },
   ignite_attractor: {
+    screenCue: { motif: 'ignite_attractor', intensity: 0.86 },
     description: 'Draws nearby burns onto the marked target.',
     label: 'Pyreheart', color: '#ffc16e', duration: 4, element: 'fire', powerInert: true,
     bodyCue: { group: 'ignite-focus', parts: [{ kind: 'runes', color: '#ffd28b', scale: 1.15, params: { n: 5 } }] },
@@ -459,21 +467,20 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     // STANDING IN A PASSING COMET (the cometfall front's grant): a hot,
     // brief star-sear on the caster-less baseline lane — the streak itself
     // is the danger and dodging it is the game (the night sky's Frogger).
-    // Fire-typed so fire res answers it; deliberately NO screen-fx row
-    // (the terrain-stings rule: environment stings say so in text, never
-    // by wearing a combat vignette).
+    // Fire resistance applies. The family renderer pairs the passing
+    // comet with the existing ember layer without a separate screen row.
     label: 'Star-Seared', color: '#ffd9a0', duration: 1.1,
     element: 'fire',
     dotType: 'fire',
     stackPolicy: 'strongest',
     baseline: { dps: 6, perLevel: 1.8 },
   },
-  stonelashed: {
+  stonelashed: { screenCue: { motif: 'stonelashed', intensity: .85 },
     ruptureFx: mechanicBurst('releaseStone'),
     // CAUGHT IN A LANDSLIDE (the landslide front's grant): battered by
     // tumbling stone on the caster-less baseline lane, footing wrecked —
     // pressure that asks you to reach the corridor, not a one-shot. Physical
-    // so armor answers it; no screen-fx (the terrain-stings rule).
+    // so armor answers it. Keep chips low and local to the edges.
     label: 'Stonelashed', color: '#b8ab90', duration: 1.2,
     dotType: 'physical',
     stackPolicy: 'strongest',
@@ -535,7 +542,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // reloads the wound with the new application. Reached like any ailment:
   // apply_hemorrhage / minionApply_hemorrhage stats, skill effects, or the
   // ruptured_veins proc — the Exsanguinator vocation is built on it.
-  hemorrhage: {
+  hemorrhage: { screenCue: { motif: 'hemorrhage', intensity: .85 },
     ruptureFx: mechanicBurst('releaseBlood'),
     bodyCue: AILMENT_BODY.bleed,
     label: 'Hemorrhage', color: '#e04858', duration: 14,
@@ -549,6 +556,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  drawn lobes are its hit surface; dissipated edges grant nothing).
    *  Refreshed while inside; the short duration is the linger stepping out. */
   fogveiled: {
+    screenCue: { motif: 'fogveiled', intensity: .88 },
     label: 'Fog-Veiled', color: '#b8c4cc', duration: 1.2,
     mods: [mod('detectability', 'more', -0.35)],
   },
@@ -558,6 +566,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  writes itself: bait them out of the bank, or ride the same fog veiled
    *  and cut the fight loose from the weather. Refresh/linger idiom. */
   mistfed: {
+    screenCue: { motif: 'mistfed', intensity: 0.76 },
     label: 'Mist-Fed', color: '#9fc9a9', duration: 1.6,
     mods: [mod('damage', 'increased', 0.12), mod('lifeRegen', 'flat', 3)],
   },
@@ -566,6 +575,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  Refreshed per tick under cover; the short duration is the linger when
    *  stepping into the open. The default standStatus for veil kinds. */
   canopied: {
+    screenCue: { motif: 'canopied', intensity: .88 },
     label: 'Canopied', color: '#4e7a3c', duration: 1.2,
     mods: [mod('detectability', 'more', -0.35)],
   },
@@ -583,6 +593,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  erosion IS the bar's whole effect (SCORCH_EROSION: the progressive
    *  spine — the higher the bar, the more fire res is gone; never a cook). */
   sunscorched: {
+    screenCue: { motif: 'sunscorched', intensity: .86 },
     label: 'Sunscorched', color: '#ffb64a', duration: 8,
     element: 'fire',
     stacking: true, maxStacks: 8, buildup: { into: 'heatstroke' },
@@ -601,6 +612,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  SURVIVAL_RESOURCES.scorch.bands), lifting the moment relief pulls the
    *  bar off the ceiling. */
   heatstroke: {
+    screenCue: { motif: 'heatstroke', intensity: 0.88 },
     label: 'Heatstroke', color: '#ff7a3a', duration: 5,
     element: 'fire',
     mods: [
@@ -654,6 +666,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  shut (builds nothing); put it out and it never watches again. At cap
    *  the stacks consume into SEEN. Pure pressure — the ladder is the cost. */
   beheld: {
+    screenCue: { motif: 'beheld', intensity: .86 },
     label: 'Beheld', color: '#d8b04a', duration: 8,
     stacking: true, maxStacks: 8, buildup: { into: 'seen' },
   },
@@ -714,6 +727,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // its payoff. Engine-stamped (binary), but an ordinary status otherwise:
   // resists, HUD, and the co-op wire all standard.
   unhorsed: {
+    screenCue: { motif: 'unhorsed', intensity: .86 },
     label: 'Unhorsed', color: '#e8c884', duration: 0.9, hardCC: true,
     mods: [mod('damageTaken', 'more', 0.15)],
     powerInert: true,
@@ -730,6 +744,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  whole bait-the-big-move play is aiming at — and the `spentbane`
    *  slayer axis arms straight through it. */
   winded_gasp: {
+    screenCue: { motif: 'winded_gasp', intensity: 0.87 },
     label: 'Winded', color: '#cfe8e4', duration: 2.6,
     mods: [
       mod('moveSpeed', 'increased', -0.5),
@@ -742,6 +757,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  disengaging instead of trading — worn while the band holds, so it
    *  lifts if anything ever refuels the body. */
   guttered: {
+    screenCue: { motif: 'guttered', intensity: 0.85 },
     label: 'Guttered', color: '#8a8070', duration: 1,
     mods: [
       mod('moveSpeed', 'increased', -0.28),
@@ -753,6 +769,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   /** RUNNING DRY: a leaker below its last third — the flight is costing
    *  more than it has left. */
   sap_starved: {
+    screenCue: { motif: 'sap_starved', intensity: 0.8 },
     label: 'Running Dry', color: '#b8a068', duration: 1,
     mods: [mod('moveSpeed', 'increased', -0.2), mod('damageTaken', 'more', 0.12)],
     powerInert: true,
@@ -761,6 +778,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  now it cannot. THE CATCH: chasing one until the trail runs dry is the
    *  whole fight, and this is where the chase pays. */
   wilted: {
+    screenCue: { motif: 'wilted', intensity: .86 },
     label: 'Bled Out', color: '#c8a878', duration: 3.2, hardCC: true,
     mods: [mod('damageTaken', 'more', 0.4)],
     powerInert: true,
@@ -770,6 +788,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  comes from MonsterDef.rooted instead — one lever each, never both on
    *  the same body (the skin taxes YOU, the claim lifts THEM). */
   sporemired: {
+    screenCue: { motif: 'sporemired', intensity: 0.78 },
     label: 'Spore-Mired', color: '#b6a8c8', duration: 1.2,
     mods: [mod('moveSpeed', 'increased', -0.16), mod('chaosRes', 'flat', -0.1)],
     powerInert: true,
@@ -782,6 +801,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // the POSSESS_CFG husk ladder, never this row — the engine takes no side
   // on how naked a trance should be.
   entranced: {
+    screenCue: { motif: 'entranced', intensity: .86 },
     label: 'Entranced', color: '#b8a8e8', duration: 2, hardCC: true,
     // Vacant eyes read nothing: insight momentum dies while the seat is away.
     mods: [mod('insightSap', 'flat', 1)],
@@ -791,6 +811,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // them (apply_stasis / apply_temporal_drag exist like every apply_), grant
   // them from fog or ground, shrug them with ailmentResist.
   stasis: {
+    screenCue: { motif: 'stasis', intensity: .86 },
     // The body hangs OUTSIDE time: timers, DoTs, casting, cooldowns, regen,
     // thought and motion all suspend — but the statue is still targetable
     // (add damageTaken mods here to make a protective or a vulnerable
@@ -801,6 +822,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     timeScale: 0, hardCC: true,
   },
   temporal_drag: {
+    screenCue: { motif: 'temporal_drag', intensity: .88 },
     // Personal slow-motion — the whole BODY at half rate (cooldowns, casts,
     // DoTs and feet alike), distinct from chill's move-speed bite. Its own
     // duration burns on unbent seconds (see StatusDef.timeScale).
@@ -867,16 +889,19 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // (apply_silence / apply_disarm / apply_rooted exist like every apply_),
   // shrug them with ailmentResist — nothing bespoke anywhere.
   silence: {
+    screenCue: { motif: 'silence', intensity: .86 },
     label: 'Silenced', color: '#b8b8e8', duration: 3,
     forbidsTags: ['spell'],
     powerInert: true,
   },
   disarm: {
+    screenCue: { motif: 'disarm', intensity: .86 },
     label: 'Disarmed', color: '#e8c8a0', duration: 3,
     forbidsTags: ['attack'],
     powerInert: true,
   },
   rooted: {
+    screenCue: { motif: 'rooted', intensity: .86 },
     label: 'Rooted', color: '#8a9a4a', duration: 2,
     forbidsTags: ['movement'],
     immobilize: { alternatingPresses: 4 },
@@ -889,6 +914,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // through this window instead of being bundled into it. Pure data — any
   // skill/curse can apply it directly (apply_sundered exists like the rest).
   sundered: {
+    screenCue: { motif: 'sundered', intensity: 0.89 },
     label: 'Sundered', color: '#d8b06a', duration: 2.5,
     mods: [
       mod('damageTaken', 'more', 0.15),
@@ -896,12 +922,14 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     ],
   },
   weaken: {
+    screenCue: { motif: 'weaken', intensity: 0.88 },
     label: 'Weakened', color: '#b06bd4', duration: 5,
     mods: [mod('damage', 'more', -0.25)],
   },
   // VULNERABLE (#20): the apply-and-consume debuff — each stack opens the
   // victim a little wider; Execution consumes the lot for a scaling blow.
   vulnerable: {
+    screenCue: { motif: 'vulnerable', intensity: 0.9 },
     label: 'Vulnerable', color: '#d878b0', duration: 6,
     stacking: true, maxStacks: 5, modsPerStack: true,
     mods: [mod('damageTaken', 'more', 0.08)],
@@ -910,6 +938,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   /** Cold-set: the wax hardens BRITTLE — slower, and easier to CRACK. The
    *  freeze-then-break half of the candleflesh puzzle. */
   brittle: {
+    screenCue: { motif: 'brittle', intensity: 0.86 },
     label: 'Brittle', color: '#bfe4f0', duration: 4,
     element: 'cold',
     stacking: true, maxStacks: 3, modsPerStack: true,
@@ -918,6 +947,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   /** Fire-run: the wax MELTS — faster and looser, dripping as it comes. The
    *  burn-and-outrun half of the puzzle. */
   melting: {
+    screenCue: { motif: 'melting', intensity: 0.86 },
     label: 'Melting', color: '#f0c26a', duration: 5,
     element: 'fire',
     mods: [
@@ -929,6 +959,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   /** CANDLELIT: picked out by vigil-light — seen from much further. The
    *  shrine's anti-stealth lantern, and what fire does to a living shadow. */
   waxlight: {
+    screenCue: { motif: 'waxlight', intensity: .88 },
     label: 'Candlelit', color: '#ffe9a8', duration: 4,
     mods: [mod('detectability', 'more', 0.6)],
   },
@@ -958,7 +989,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
   // WITHER-AGONY (Curse of Agony): a chaos rot that opens as a whisper and
   // ENDS as a scream — the ramp curve (weak→strong, same flat total).
-  wither_agony: {
+  wither_agony: { screenCue: { motif: 'wither_agony', intensity: .85 },
     bodyCue: AILMENT_BODY.rot,
     label: 'Withering Agony', color: '#8a5ad8', duration: 8,
     element: 'chaos', dotType: 'chaos',
@@ -970,7 +1001,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // the ticks open weak and finish hard (ramp), and THE DEAD PASS IT ON
   // (propagateOnDeath): the volcanic country pops when it dies; the
   // unmaking TRAVELS. Caps into UNMADE.
-  unravelling: {
+  unravelling: { screenCue: { motif: 'unravelling', intensity: .85 },
     ruptureFx: mechanicBurst('releaseUnravel'),
     label: 'Unravelling', color: '#7de84a', duration: 5,
     element: 'chaos', dotType: 'chaos',
@@ -986,6 +1017,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // with the world. A hard drag, never a lockout (the heatstroke/swoon
   // doctrine).
   unmade: {
+    screenCue: { motif: 'unmade', intensity: 0.86 },
     label: 'Unmade', color: '#b8ffd0', duration: 2.2,
     mods: [
       mod('moveSpeed', 'more', -0.24),
@@ -996,12 +1028,14 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // JINXED (the unlucky mark): the afflicted's own damage rolls twice and
   // keeps the LOWER — misfortune as a debuff (the dark twin of Lucky).
   jinxed: {
+    screenCue: { motif: 'jinxed', intensity: 0.9 },
     label: 'Jinxed', color: '#8a78a8', duration: 5,
     mods: [mod('unluckyChance', 'flat', 1)],
   },
   // MADDENED (the cursed-ground betrayal): the afflicted lashes at
   // whatever is NEAREST — friend or foe alike — until the fog lifts.
   maddened: {
+    screenCue: { motif: 'maddened', intensity: .86 },
     label: 'Maddened', color: '#d84a9a', duration: 4,
     baseline: { dps: 4, perLevel: 1.2 },
     lashOut: { interval: 0.8, radius: 120, factor: 1.2 },
@@ -1013,6 +1047,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // insight refills only through insightRegenPct and statuses mod the
   // bearer. Counterplay runs both ways — enemies can be made to reel too.
   reeling: {
+    screenCue: { motif: 'reeling', intensity: .88 },
     label: 'Reeling', color: '#c8a8e8', duration: 4,
     mods: [mod('insightRegenPct', 'more', -1)],
   },
@@ -1021,6 +1056,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // wait stretches; what's still banked soaks as ever. The anti-ward
   // status (Voidrend's teeth, the null adept's lance).
   voided: {
+    screenCue: { motif: 'voided', intensity: .88 },
     label: 'Voided', color: '#9a8ae8', duration: 3,
     mods: [mod('esRechargeRate', 'more', -1), mod('esRechargeDelay', 'increased', 1)],
   },
@@ -1034,6 +1070,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // Reached like any ailment: apply_taunted / minionApply_taunted stats,
   // skill status effects, guard pulses — the whole apply fabric works.
   taunted: {
+    screenCue: { motif: 'taunted', intensity: 0.88 },
     description: 'Directs susceptible creatures toward the taunter. A taunted attacker deals less damage to other targets.',
     label: 'Taunted', color: '#e0763a', duration: 3,
     refreshCaster: true,
@@ -1043,6 +1080,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // law (smellsOfPrey → World.isPrey) turns every hunter on the bearer;
   // the damage lean makes the cast matter even on an empty field.
   prey_marked: {
+    screenCue: { motif: 'prey_marked', intensity: 0.87 },
     label: 'Prey-Marked', color: '#c8a86a', duration: 8,
     smellsOfPrey: true,
     mods: [mod('damageTaken', 'increased', 0.12)],
@@ -1050,11 +1088,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // BOLTED (Scentcraft): the colony's own alarm-scent, weaponized — a
   // short, absolute rout (the panic flag; players wear only the mods).
   bolted: {
+    screenCue: { motif: 'bolted', intensity: .86 },
     label: 'Bolted', color: '#d8b84a', duration: 2.4,
     panic: true,
     mods: [mod('evasion', 'more', -0.2)],
   },
-  scouring_grit_debuff: {
+  scouring_grit_debuff: { screenCue: { motif: 'scouring_grit_debuff', intensity: 0.82 },
     label: 'Scoured', color: '#d49a68', duration: 0.85,
     description: 'Scoured by abrasive ground: reduced Armor and Elemental/Chaos Resistances while standing inside.',
     mods: [
@@ -1065,24 +1104,24 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
       mod('chaosRes', 'flat', -0.08),
     ],
   },
-  uprooted_rot: {
+  uprooted_rot: { screenCue: { motif: 'uprooted_rot', intensity: 0.82 },
     label: 'Uprooted', color: '#8fbf6a', duration: 2.2,
     description: 'Torn from native terrain: suffers continuous Chaos damage over time while displaced off its claimed ground.',
     element: 'chaos',
     dotType: 'chaos',
   },
-  pin_wing: {
+  pin_wing: { screenCue: { motif: 'pin_wing', intensity: 0.74 },
     label: 'Pin-Wing', color: '#a8d080', duration: 4.0,
     description: 'Grounded and flight-locked: cannot go airborne or perform aerial leaps.',
     powerInert: true,
   },
-  aggravated: {
+  aggravated: { screenCue: { motif: 'aggravated', intensity: 0.88 },
     label: 'Aggravated', color: '#d83838', duration: 4.0,
     element: 'physical',
     description: 'Wounds torn open: active Bleeds tick 50% faster even while stationary.',
     powerInert: true,
   },
-  venom_coat: {
+  venom_coat: { screenCue: { motif: 'venom_coat', intensity: 0.8 },
     ruptureFx: mechanicBurst('releaseVenom'),
     bodyCue: AILMENT_BODY.poison,
     label: 'Venom Coat', color: '#64d860', duration: 6.0,
@@ -1090,35 +1129,35 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     dotType: 'chaos',
     description: 'Coated in banked venom dealing Chaos damage over time.',
   },
-  off_balance: {
+  off_balance: { screenCue: { motif: 'off_balance', intensity: 0.72 },
     label: 'Off-Balance', color: '#d8b468', duration: 4.0,
     stacking: true, maxStacks: 2,
     description: 'Footing broken: effective Weight reduced by 30% per stack (up to ~50% at 2 stacks).',
   },
-  hallowed_flame: {
+  hallowed_flame: { screenCue: { motif: 'hallowed_flame', intensity: 0.81 },
     bodyCue: AILMENT_BODY.burn,
     label: 'Hallowed Flame', color: '#ffbe68', duration: 4.0,
     element: 'fire',
     dotType: 'fire',
     description: 'Branded with sanctified flame dealing Physical and Fire damage over time; consumed by Fire Spells for a Chaos burst.',
   },
-  aureate_judgment: {
+  aureate_judgment: { screenCue: { motif: 'aureate_judgment', intensity: 0.97 },
     label: 'Aureate Judgment', color: '#f0d068', duration: 3.0,
     description: 'Judged: suffers heavy damage when this mark expires cleanly, but dissipates harmlessly if the bearer touches another creature first.',
     powerInert: true,
   },
-  scent_drawn: {
+  scent_drawn: { screenCue: { motif: 'scent_drawn', intensity: 0.79 },
     label: 'Scent-Drawn', color: '#e8a4c8', duration: 5.0,
     refreshCaster: true,
     description: 'Drawn by an alluring scent: periodically walks voluntarily toward the source of the scent.',
     powerInert: true,
   },
-  hastened_unwinding: {
+  hastened_unwinding: { screenCue: { motif: 'hastened_unwinding', intensity: 0.89 },
     label: 'Hastened Unwinding', color: '#8ee8e0', duration: 2.0,
     description: 'Affliction clocks, damage over time, and fuse expirations accelerate while this mark holds.',
     powerInert: true,
   },
-  winded_airborne: {
+  winded_airborne: { screenCue: { motif: 'winded_airborne', intensity: 0.9 },
     label: 'Airborne', color: '#dceeff', duration: 0.55,
     hardCC: true,
     description: 'Knocked briefly into the air and unable to act.',
@@ -1128,6 +1167,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // wound — hit them INTO the window for 40% more; punch through it and
   // the spot shatters.
   exposed: {
+    screenCue: { motif: 'exposed', intensity: 0.94 },
     label: 'Exposed', color: '#f0c8d8', duration: 8,
     weakSpot: { size: 0.18, gap: 0.04, bonus: 0.4 },
     // The weak spot could plausibly WIDEN with power one day — until that
@@ -1138,6 +1178,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // burns — regen, leech, restores, mending bonds alike (healTaken gates
   // every heal through Actor.healBy, so this is pure data).
   sear: {
+    screenCue: { motif: 'sear', intensity: .88 },
     label: 'Seared', color: '#ff9a5a', duration: 3,
     element: 'fire',
     mods: [mod('healTaken', 'more', -0.5)],
@@ -1155,7 +1196,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // TORMENT (Netherfissure's spirits; the §8 curse family's workhorse):
   // the grave's grip — a necrotic gnaw that DRAGS at the feet. Doom's
   // slower cousin: no cull, just the long cold pull.
-  torment: {
+  torment: { screenCue: { motif: 'torment', intensity: .85 },
     ruptureFx: mechanicBurst('releaseTorment'),
     label: 'Tormented', color: '#8a5ac8', duration: 5,
     element: 'chaos',
@@ -1163,7 +1204,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('moveSpeed', 'more', -0.25)],
     hitMagnitude: 0.3, baseline: { dps: 2.5, perLevel: 1 },
   },
-  contagion: {
+  contagion: { screenCue: { motif: 'contagion', intensity: .85 },
     ruptureFx: mechanicBurst('releaseVenom'),
     label: 'Virulent Blight', color: '#78c878', duration: 7,
     element: 'chaos',
@@ -1174,6 +1215,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Curses (debuff fields applied in an area) -----------------------------
   despair: {
+    screenCue: { motif: 'despair', intensity: 0.9 },
     label: 'Desolation', color: '#8a68b8', duration: 7,
     mods: [
       mod('fireRes', 'flat', -0.25), mod('coldRes', 'flat', -0.25),
@@ -1181,10 +1223,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     ],
   },
   agony: {
+    screenCue: { motif: 'agony', intensity: 0.9 },
     label: 'Agony', color: '#b85858', duration: 7,
     mods: [mod('armor', 'more', -0.6), mod('evasion', 'more', -0.3)],
   },
   indecision: {
+    screenCue: { motif: 'indecision', intensity: .88 },
     label: 'Indecision', color: '#6888b8', duration: 7,
     mods: [mod('castSpeed', 'more', -0.3), mod('attackSpeed', 'more', -0.25)],
   },
@@ -1198,6 +1242,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // sylvan sniper's intercept solving zeroes out and every cast's bearing
   // wobbles wide. Purely anti-monster: player aim is a hand, not a stat.
   bewilder: {
+    screenCue: { motif: 'bewilder', intensity: .88 },
     label: 'Bewildered', color: '#c8a8e8', duration: 7,
     mods: [
       mod('aiAimJitter', 'flat', 0.38),
@@ -1405,6 +1450,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // for a heartbeat. A brief heaviness, never a spiral (the fall itself cost
   // whatever the shelf's CollapseSpec priced it at).
   winded: {
+    screenCue: { motif: 'winded', intensity: 0.76 },
     label: 'Winded', color: '#c8d4ea', duration: 1.4,
     voice: false,
     bodyCue: { lean: 0.55, parts: [{ kind: 'breathPuff', x: 0.45, y: 0.05,
@@ -1475,6 +1521,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // the cloud pressed down onto a body swallows ITS sight and spoils its
   // aim. Refresh/linger idiom like every other terrain status.
   smothered: {
+    screenCue: { motif: 'smothered', intensity: .88 },
     label: 'Smothered', color: '#9aa8c2', duration: 1.0,
     mods: [mod('detectionRange', 'more', -0.45), mod('accuracy', 'increased', -0.15)],
   },
@@ -1486,6 +1533,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // cones close in exactly as the player's world does. The dark's own kin
   // never wear it (the grant row's notFactions filter).
   gloomveiled: {
+    screenCue: { motif: 'gloomveiled', intensity: .88 },
     label: 'Gloom-veiled', color: '#a89ad0', duration: 1.2,
     mods: [mod('detectionRange', 'more', -0.45), mod('detectability', 'more', -0.45)],
   },
@@ -1513,6 +1561,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // play in both directions: the duskveil dancer transfixes you, and any
   // future player light can transfix the wood right back.
   transfixed: {
+    screenCue: { motif: 'transfixed', intensity: .86 },
     label: 'Transfixed', color: '#d8f078', duration: 1.6,
     mods: [mod('moveSpeed', 'more', -0.35)],
     scrambleChance: 0.25,
@@ -1547,6 +1596,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // and the nameplate before the burst. No mods by design — the mechanism
   // is Actor.bloomIn; this is the honest tell. Cleansing it changes nothing.
   blooming: {
+    screenCue: { motif: 'blooming', intensity: 0.94, trackDuration: true },
+    bodyCue: {
+      upright: true,
+      parts: [{kind:'capDome',color:'#668440',scale:.43,x:.63,y:-.6}],
+      durationPart:{kind:'graveBud',scale:1.06,x:.67,y:-.89},
+    },
     description: 'Marks a minion counting down to its bloom burst.',
     label: 'Blooming', color: '#9ad66a', duration: 1,
   },
@@ -1566,6 +1621,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // MIASMAL — the noxious pall: hits far harder, moves and casts far slower;
   // fumes rise off the body. Numbers are the coordinator's, flagged.
   infected_miasma: {
+    screenCue: { motif: 'infected_miasma', intensity: 0.83 },
     label: 'Miasmal', color: '#8fd24a', duration: 12, powerInert: true,
     neverRetreats: true,
     bodyFx: { glow: '#8fd24a', motes: 'fume' },
@@ -1580,6 +1636,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // lapses on a short rolled window (drop the target, wander the daze) until
   // pain re-teaches it; noxious bubbles crawl the rim.
   infected_adrenal: {
+    screenCue: { motif: 'infected_adrenal', intensity: 0.83 },
     label: 'Adrenal', color: '#c8e04a', duration: 12, powerInert: true,
     neverRetreats: true,
     fickleSpan: [4, 9],
@@ -1596,6 +1653,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // grows from. Wither rides the mark: when this wanes, the sweep takes the
   // growth with it. Numbers are the coordinator's, flagged.
   infected_mutant: {
+    screenCue: { motif: 'infected_mutant', intensity: 0.86 },
     label: 'Mutant', color: '#c07ad0', duration: 12, powerInert: true,
     neverRetreats: true,
     bodyFx: { glow: '#c07ad0', motes: 'fume', moteColor: '#a86ad0' },
@@ -1641,6 +1699,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // crowd itself. Refreshed by the riders' latch clock (ClingSpec.
   // rideStatus), so shaking the swarm off IS the cleanse.
   harried: {
+    screenCue: { motif: 'harried', intensity: 0.95 },
     label: 'Harried', color: '#b8c86a', duration: 1.6,
     stacking: true, maxStacks: 6, modsPerStack: true,
     mods: [mod('accuracy', 'increased', -0.04), mod('detectionRange', 'more', -0.03)],
@@ -1653,17 +1712,20 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // predicament to every client for free. Short durations = they fall off
   // on their own the moment the sweep stops refreshing.
   seized: {
+    screenCue: { motif: 'seized', intensity: .86 },
     label: 'Seized', color: '#d8a06a', duration: 0.5,
     // A body in someone's fists reads NOTHING but the fists — the
     // duelist's momentum dies like any bound nerve (insightSap).
     mods: [mod('insightSap', 'flat', 1)],
   },
   swallowed: {
+    screenCue: { motif: 'swallowed', intensity: .86 },
     label: 'Swallowed', color: '#b46a8a', duration: 0.5,
     conceals: true,
     mods: [mod('insightSap', 'flat', 1)],
   },
   glassbound: {
+    screenCue: { motif: 'glassbound', intensity: .86 },
     label: 'Glassbound', color: '#9ee8ff', duration: 5,
     description: 'Encased in a brittle crystalline cage. Shattering the cage before it melts triggers a violent AoE rupture.',
     mods: [
@@ -1738,6 +1800,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
 
   living_bomb: {
+    screenCue: { motif: 'living_bomb', intensity: .86 },
     description: 'Carries an armed burst that explodes when its fuse expires.',
     ruptureFx: mechanicBurst('releaseLivingBomb'),
     label: 'Tinderbrand', color: '#ff6a2a', duration: 2.5,
@@ -1752,6 +1815,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // bolts lash the victim's nearby allies on a beat (caster-less baseline
   // × factor; no self-tick).
   fulgur_brand: {
+    screenCue: { motif: 'fulgur_brand', intensity: .86 },
     label: 'Fulgurweb', color: '#e8e05a', duration: 4,
     element: 'lightning',
     baseline: { dps: 4, perLevel: 1.4 },
@@ -1762,6 +1826,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // (curseRupture innate), and it detonates at expiry OR death, whichever
   // answers first (kill() fires armed ruptures).
   doombrand: {
+    screenCue: { motif: 'doombrand', intensity: .86 },
     description: 'Stores an armed burst that detonates on expiry or when the bearer dies.',
     ruptureFx: mechanicBurst('releaseDoombrand'),
     label: 'Doombrand', color: '#a848a8', duration: 4,
@@ -1772,6 +1837,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // them (the lever Storm Call never had), each arrow PUMPS it (armed
   // payloads add on the fixed fuse), and it blows where they stand.
   powder_charge: {
+    screenCue: { motif: 'powder_charge', intensity: .86 },
     description: 'Carries a charge that follows the target. Further applications add damage to the same fuse.',
     ruptureFx: mechanicBurst('releasePowderCharge'),
     label: 'Powder Charge', color: '#e8a24a', duration: 2.2,
@@ -1786,16 +1852,19 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
 
   // --- Terrain statuses -------------------------------------------------------
-  // Ground underfoot applies these (refreshed while you stand in it; the
-  // short durations are the LINGER after stepping off). Because they're
-  // ordinary statuses, anything else can apply them too — a "slippery"
-  // curse skill is one data entry away.
+  // A footing policy gives a continuous surface its own release curve.
+  // Timed hits and surfaces without that policy use the ordinary duration.
+  // A direct cast can therefore use a terrain status without inheriting
+  // the release rules of the ground under the recipient.
   mired: {
     label: 'Mired', color: '#8a7440', duration: 0.6,
     screenCue: { motif: 'mire', intensity: 0.85 },
     mods: [mod('moveSpeed', 'more', -0.4)],
   },
   sodden: {
+    visualResponse: contactFade,
+    footing: { release: 0.44 },
+    screenCue: { motif: 'sodden', intensity: 0.79 },
     label: 'Sodden', color: '#5a7a4a', duration: 0.8,
     mods: [
       mod('moveSpeed', 'more', -0.55),
@@ -1804,10 +1873,14 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     ],
   },
   wading: {
+    visualResponse: contactFade,
+    footing: { release: 0.2, group: 'waterDepth', priority: 1 },
+    screenCue: { motif: 'wading', intensity: 0.77 },
     label: 'Wading', color: '#4a90c8', duration: 0.5,
     mods: [mod('moveSpeed', 'more', -0.3)],
   },
   crestborne: {
+    screenCue: { motif: 'crestborne', intensity: 0.77 },
     description: 'The bearer rides the crest of a moving surge.',
     // RIDING THE SURGE (FrontSpec.riders — World.updateCreepRiders): a pure
     // MARKER re-stamped every tick while a body sits a marching crest's
@@ -1823,14 +1896,21 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // chill family does). Stacks WITH wading/swimming by design: the current
   // is worse than still water.
   soulchill: {
+    screenCue: { motif: 'soulchill', intensity: 0.83 },
     label: 'Soul-Chilled', color: '#9fd8ec', duration: 0.6,
     mods: [mod('moveSpeed', 'more', -0.15), mod('insightSap', 'flat', 0.2)],
   },
   swimming: {
+    visualResponse: contactFade,
+    footing: { release: 0.24, group: 'waterDepth', priority: 2 },
+    screenCue: { motif: 'swimming', intensity: 0.92 },
     label: 'Swimming', color: '#2a6ab8', duration: 0.5,
     mods: [mod('moveSpeed', 'more', -0.6), mod('evasion', 'more', -0.3)],
   },
   bogged: {
+    visualResponse: contactFade,
+    footing: { release: 0.4 },
+    screenCue: { motif: 'bogged', intensity: 0.89 },
     label: 'Bogged', color: '#6a8a3a', duration: 0.8,
     mods: [mod('moveSpeed', 'more', -0.45)],
   },
@@ -1840,15 +1920,14 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // grazing any bog/brine shoreline SNAPPED a heavy green wash over the
   // whole frame at a razor world-line — read in playtests (marsh AND the
   // original Coast report) as "the shaders break past a line", not as
-  // feedback. These carry the dot and the floating text; the screen-fx
-  // registry deliberately holds NO row for them. Combat poison keeps its
-  // vignette untouched.
-  bog_rot: {
+  // feedback. Keep these small materials at the lower edges. Never wash
+  // the whole view on entry. Combat poison keeps its own vignette.
+  bog_rot: { screenCue: { motif: 'bog_rot', intensity: .85 },
     ruptureFx: mechanicBurst('releaseRot'),
     label: 'Bog-Rotted', color: '#6a8a3a', duration: 1,
     element: 'chaos', dotType: 'chaos', stackPolicy: 'strongest',
   },
-  brine_burn: {
+  brine_burn: { screenCue: { motif: 'brine_burn', intensity: .85 },
     ruptureFx: mechanicBurst('releaseBrine'),
     label: 'Brine-Burned', color: '#9fd8c8', duration: 1,
     element: 'chaos', dotType: 'chaos', stackPolicy: 'strongest',
@@ -1867,8 +1946,8 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // rain's landing, on the caster-less baseline lane — fire-typed so fire
   // res answers it (and the scorch bar's own erosion bites harder on a
   // warmed body: the compounding law), short and refreshed while you stand
-  // the wash. The sulphur_sting family: its OWN id, and deliberately NO
-  // screen-fx row (the terrain-stings rule).
+  // the wash. It shares the fire family. Only a banked application adds
+  // a hot core to the steam on the rim.
   scalded: {
     ruptureFx: mechanicBurst('releaseSteam'),
     label: 'Scalded', color: '#9fe4ea', duration: 1.2,
@@ -1893,6 +1972,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // self-enabling combo: the burst wets you, the follow-up scald banks
   // harder. No mods; cleanse-harmless; refresh idiom.
   soaked: {
+    screenCue: { motif: 'soaked', intensity: 0.77 },
     label: 'Soaked', color: '#bfe8f0', duration: 3,
   },
   // THE FLOP (ClingSpec.flop — the vent lamprey, M2b): a shaken rider flails
@@ -1900,6 +1980,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // the host's shake earned. Duration == CLING_CFG.flop.grace by data (the
   // status IS the window). Not beneficial — cleanse-harmless either way.
   lamprey_flop: {
+    screenCue: { motif: 'lamprey_flop', intensity: 0.89 },
     label: 'Flopping', color: '#c8e8f0', duration: 2.4,
     mods: [mod('moveSpeed', 'more', -0.6), mod('damageTaken', 'more', 0.35)],
   },
@@ -1925,12 +2006,16 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     bodyFx: { glow: '#ff8a3a', glowScale: 1.7, glowAlpha: 0.2 },
   },
   slippery: {
+    screenCue: { motif: 'slippery', intensity: .88 },
     label: 'Slippery', color: '#bfe8ff', duration: 0.7,
     mods: [mod('traction', 'more', -0.85)],
   },
   // The OCEAN FLOOR underfoot: a GENTLE slow (milder than wading/swimming) plus a
   // moderate slip (less than ice) — the heavy, low-agency drift of walking the seabed.
   seabed: {
+    visualResponse: contactFade,
+    footing: { release: 0.16, group: 'waterDepth', priority: 3 },
+    screenCue: { motif: 'seabed', intensity: 0.83 },
     label: 'Seabed', color: '#3a8aa8', duration: 0.5,
     mods: [mod('moveSpeed', 'more', -0.2), mod('traction', 'more', -0.5)],
   },
@@ -1942,9 +2027,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
   // Eldritch tentacle-field grip: a heavy clutch while you stand in it (the brief
   // HARD immobilize on entry is a short `stun` the terrain applies — moveSpeed
-  // floors, so a true root needs the stun path). Terrain-style short linger.
-  barb_caught: { label: 'Caught on a Barb', color: '#ca8176', duration: .2, mods: [mod('moveSpeed', 'more', -.25)] },
+  // floors, so a true root needs the stun path). The field releases on exit. Timed hits use duration.
+  barb_caught: { screenCue: { motif: 'barb_caught', intensity: 0.75 }, label: 'Caught on a Barb', color: '#ca8176', duration: .2, mods: [mod('moveSpeed', 'more', -.25)] },
   ensnared: {
+    visualResponse: contactFade,
+    footing: { release: 0 },
+    screenCue: { motif: 'ensnared', intensity: 0.91 },
     label: 'Ensnared', color: '#7fce6a', duration: 0.7,
     mods: [mod('moveSpeed', 'more', -0.7), mod('attackSpeed', 'more', -0.2)],
   },
@@ -1960,6 +2048,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
    *  texture, deliberately shy of the ensnared clutch (the Caul should feel
    *  WRONG underfoot long before it feels unfair). */
   caulmired: {
+    screenCue: { motif: 'caulmired', intensity: 0.79 },
     label: 'Caul-Mired', color: '#5a4468', duration: 1.2,
     mods: [mod('moveSpeed', 'more', -0.12)],
   },
@@ -1971,12 +2060,14 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('damage', 'increased', 0.12), mod('lifeRegen', 'flat', 3)],
   },
   blightmired: {
+    screenCue: { motif: 'blightmired', intensity: 0.8 },
     label: 'Blight-Mired', color: '#587a52', duration: 1.2,
     mods: [mod('moveSpeed', 'more', -0.1)],
   },
 
   // --- Pass II: Epoch & Crucible Stacking Shreds & Afflictions --------------
   armor_shred: {
+    screenCue: { motif: 'armor_shred', intensity: .86 },
     ruptureFx: mechanicBurst('releaseStone'),
     label: 'Armor Shred', color: '#e6b47c', duration: 4,
     stacking: true, maxStacks: 20, independentStacks: true, modsPerStack: true,
@@ -1985,6 +2076,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('armor', 'flat', -25)],
   },
   frailty: {
+    screenCue: { motif: 'frailty', intensity: .86 },
     ruptureFx: mechanicBurst('releaseTorment'),
     label: 'Frailty', color: '#d9a4b8', duration: 4,
     stacking: true, maxStacks: 3, independentStacks: true, modsPerStack: true,
@@ -1993,6 +2085,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('damage', 'more', -0.06)],
   },
   crit_vulnerability: {
+    screenCue: { motif: 'crit_vulnerability', intensity: .86 },
     ruptureFx: mechanicBurst('releaseBlood'),
     label: 'Critical Vulnerability', color: '#ff9db0', duration: 4,
     stacking: true, maxStacks: 10, independentStacks: true, modsPerStack: true,
@@ -2000,7 +2093,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     description: 'Adds +2% Critical Strike Chance to incoming hits per stack (up to 10 independently expiring stacks).',
     mods: [mod('critTakenBonus', 'flat', 0.02)],
   },
-  time_rot: {
+  time_rot: { screenCue: { motif: 'time_rot', intensity: .85 },
     ruptureFx: mechanicBurst('releaseRot'),
     label: 'Time Rot', color: '#cfa8ff', duration: 4,
     stacking: true, maxStacks: 12, independentStacks: true, modsPerStack: true,
@@ -2016,6 +2109,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Track A Pillar #4: Irons of the Telluric Compass (Dipolar Magnetism) ---
   boreal_pole: {
+    screenCue: { motif: 'boreal_pole', intensity: 0.87 },
     label: 'Boreal Pole', color: '#7ab8ff', duration: 6,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'cold',
@@ -2023,6 +2117,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [],
   },
   austral_pole: {
+    screenCue: { motif: 'austral_pole', intensity: 0.89 },
     label: 'Austral Pole', color: '#ffaa58', duration: 6,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'lightning',
@@ -2030,6 +2125,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [],
   },
   hoof_trampled: {
+    screenCue: { motif: 'hoof_trampled', intensity: 0.87 },
     label: 'Hoof-Trampled', color: '#d8a45c', duration: 4.5,
     stacking: true, maxStacks: 2, modsPerStack: true,
     element: 'physical',
@@ -2043,6 +2139,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Track A Pillar #6: Scales of the Syzygy (Eclipse Equilibrium) ---
   penumbra_marked: {
+    screenCue: { motif: 'penumbra_marked', intensity: 0.92 },
     label: 'Penumbra Marked', color: '#e6b86a', duration: 5.5,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'chaos',
@@ -2058,10 +2155,12 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
   cultivar_seeded: {
+    screenCue: { motif: 'cultivar_seeded', intensity: 0.81 },
     label: 'Seeded', color: '#b6cf69', duration: 6,
     description: 'Carries a seed. Crossing a Cultivar tends its growth.',
   },
   spore_pollinated: {
+    screenCue: { motif: 'spore_pollinated', intensity: 0.9 },
     label: 'Spore-Pollinated', color: '#9be06a', duration: 5,
     stacking: true, maxStacks: 3, modsPerStack: true, element: 'chaos',
     description: 'Each stack increases damage taken from Cultivar Arts by 2%.',
@@ -2070,6 +2169,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Kinetic Catch & Re-Fire) ---
   aegis_sheared: {
+    screenCue: { motif: 'aegis_sheared', intensity: 0.91 },
     label: 'Aegis-Sheared', color: '#6ce6ff', duration: 5.0,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'lightning',
@@ -2169,6 +2269,12 @@ export interface ActiveStatus {
   holdDischarge?: boolean;
   /** Render-only wire hint for generic untyped DoTs (client DPS stays zero). */
   screenDot?: true;
+  /** Read-only on peers. Never supplies a damage payload or enables a release. */
+  screenArmed?: true;
+  /** Defined only on a continuous contact, full at 1, fading towards 0. */
+  footing?: number;
+  /** Most recent application ceiling, when a modifier changes the base cap. */
+  visualStackCap?: number;
   /** CATALYTIC VENOM (statusAmplifyOnCrit): initial DPS floor used to cap crit mutation at 2x baseline. */
   origDps?: number;
   /** Aura-bound wound: separate from lasting ailments and removed with its field. */

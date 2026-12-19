@@ -172,6 +172,7 @@ export interface QuestTurnIn {
 }
 
 export interface QuestDef {
+  fieldCue?: import('../data/questFieldArt').QuestFieldCue;
   /** A prisoner freed by the actual field objective, before the return reward. */
   rescue?: QuestRescue;
   id: string;

@@ -6,8 +6,8 @@
 //      push/prune laws; the default channel is 'world').
 //   B. The kill-rule ctx carries `notice` (the event epilogues' seam).
 //   C. THE MOVE CENSUS (source-lint): the world-news carriers no longer float
-//      at the player's head — the moved lines are notice() calls with a
-//      channel; the theater arrivals and the package epilogues likewise.
+//      at the player's head. Channelled notices and visual cues with a history
+//      entry both carry world news; the theater arrivals and epilogues likewise.
 // Run: npx tsx balance/probe_newsmove.ts
 // ---------------------------------------------------------------------------
 
@@ -38,6 +38,21 @@ const w = makeSimWorld('warrior', 0x9e3d5);
   check('A2 the feed keeps its own cap (NOTICE_CFG.keep — the oldest lines shift out)', w.notices.length === NOTICE_CFG.keep);
 }
 
+// A visual can carry the announcement in combat while retaining the event for history and gossip.
+{
+  const notices = w.notices.length, floaters = w.texts.length;
+  const line = 'qa: a band folds its standard';
+  const history = w as unknown as {
+    rememberNews(text: string): void;
+    newsLog: readonly { text: string; at: number }[];
+  };
+  history.rememberNews(line);
+  const last = history.newsLog.at(-1);
+  check('A3 a history-only event is remembered at the game clock without raising combat text',
+    last?.text === line && last.at === w.time &&
+    w.notices.length === notices && w.texts.length === floaters);
+}
+
 // ------------------------------------------------- B. the kill-rule seam (type-level + the world build)
 {
   const src = readFileSync('src/engine/world.ts', 'utf8');
@@ -49,8 +64,8 @@ const w = makeSimWorld('warrior', 0x9e3d5);
 // ------------------------------------------------- C. the move census (source-lint)
 {
   const src = readFileSync('src/engine/world.ts', 'utf8');
-  const moved = (src.match(/this\.notice\(/g) ?? []).length;
-  check('C1 the world-news carriers speak through notice() (≥ 80 calls moved off the head)', moved >= 80, `${moved}`);
+  const moved = (src.match(/this\.(?:notice|rememberNews)\(/g) ?? []).length;
+  check('C1 at least 80 world-news calls reach the feed or history', moved >= 80, `${moved}`);
   const headNews = ['The Necropolis crumbles behind you', 'hunters spring the ambush!', 'An undead tide pours into', 'word comes: ${def.name} is under siege',
     'The brigands drift on', 'Quest complete: ${q.offerLabel}!', 'The chart is inked'];
   const stillFloat = headNews.filter(s => { const i = src.indexOf(s); if (i < 0) return false; const head = src.lastIndexOf('this.', i); return src.slice(head, i).startsWith('this.text('); });
@@ -59,8 +74,15 @@ const w = makeSimWorld('warrior', 0x9e3d5);
   check('C3 the theater arrivals march silently in physical formation (neither w.text nor w.notice)',
     !/w\.text\(vec\(w\.player\.pos/.test(theater) && !/w\.notice\(/.test(theater)
     && (theater.match(/formation:\s*\{/g) ?? []).length >= 6 && /patrolFormation/.test(theater));
-  const pk = ['deepwinter', 'longNight', 'wraithsail', 'verminfall', 'unsealing', 'crusade'].map(n => readFileSync(`src/packages/defs/${n}.ts`, 'utf8')).join('\n');
-  check('C4 the event epilogues ride the feed (ctx.notice with a channel)', (pk.match(/ctx\.notice\(/g) ?? []).length >= 8 && /ctx\.notice\([^;]*'war'\)/.test(pk) && /ctx\.notice\([^;]*'events'\)/.test(pk));
+  const packages = ['deepwinter', 'longNight', 'wraithsail', 'verminfall', 'unsealing', 'crusade', 'deadwake'];
+  for (const name of packages) {
+    const src = readFileSync(`src/packages/defs/${name}.ts`, 'utf8');
+    const news = [...src.matchAll(/ctx\.notice\(([\s\S]*?)\);/g)];
+    const visual = /claimAftermath\(ctx,|ctx\.flash\([\s\S]*?worldMoment\(/.test(src);
+    check(`C4 ${name} epilogues use a world cue or channelled news`,
+      !/ctx\.text\(/.test(src) && (visual || news.length > 0)
+      && news.every(row => /'(war|events|world|civic)'\s*$/.test(row[1])));
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

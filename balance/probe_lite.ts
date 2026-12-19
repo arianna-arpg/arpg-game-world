@@ -22,6 +22,7 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import { TILESETS } from '../src/data/tilesets';
+import { SWARM_RISES, swarmHabitatKind } from '../src/data/worldMoments';
 import { DOODAD_VISUALS } from '../src/data/doodadVisuals';
 import { PAINTERS } from '../src/render/vis/painters';
 import '../src/render/vis/paintersGloam';
@@ -424,11 +425,80 @@ const bolt = {
   check('wardrobe: every named burrow face resolves (visual + painter)',
     bad.length === 0, bad.length ? bad.join('; ') : `${seats.size} seats checked`);
   const dressed = new Set([...seats.values()].filter(k => k !== LITE_CFG.regen.burrowKind));
-  const want = ['colony_gall', 'colony_blister', 'colony_sandthroat', 'colony_ashvent'];
+  const want = SWARM_RISES.map(swarmHabitatKind);
   const missing = want.filter(k => !dressed.has(k));
-  check('wardrobe: the dressed countries stand (green/bog/sand/ash faces seated)',
+  check('wardrobe: every arrival has its own registered habitat',
     missing.length === 0,
-    missing.length ? `missing: ${missing.join(', ')}` : 'gall+blister+sandthroat+ashvent seated');
+    missing.length ? `missing: ${missing.join(', ')}` : want.length + ' habitat silhouettes seated');
+}
+
+// A conditioned swarm must be both alive and visible before its arrival is spent.
+{
+  const w = makeSimWorld('warrior', 19837);
+  w.loadZone('crossroads');
+  const engine = w as unknown as {
+    bootLite(zone: World['zone'], pois: { x: number; y: number }[]): void;
+    liteRegenSweep(): void;
+    revealNearbySwarms(dt: number): void;
+  };
+  const row = TILESETS.meadow.theme.lite!.swarms.find(s => s.appearance?.motif === 'meadowWicks')!;
+  const single: typeof row = {...row, pockets: [1, 1], size: [3, 3], chance: 1, regen: {rate: 10, calmRadius: 24}};
+  const habitat = {...w.zone, theme: {...w.zone.theme, lite: {swarms: [single]}}};
+  const hour = (held: boolean): void => {
+    for (let t = 0; t < 20000; t += 2) {
+      w.time = t;
+      if (w.liteCondHeld(row.when) === held) return;
+    }
+    throw new Error('No matching hour for the meadow');
+  };
+  const read = (): number => w.flashes.filter(f => f.fx === 'world:meadowWicks').length;
+  const look = (): void => engine.revealNearbySwarms(1);
+  const clear = (): void => { w.flashes.length = 0; };
+  w.actors = [w.player];
+  hour(false);
+  engine.bootLite(habitat, []);
+  clear();
+  engine.liteRegenSweep(); look();
+  check('meadow: daylight holds an empty pocket without spending its cue', !!w.litePockets[0] && !w.lite.liveCount && !read());
+  const pocket = w.litePockets[0];
+  w.player.pos = vec(pocket.x + LITE_CFG.appearance.sight + 200, pocket.y);
+  hour(true);
+  engine.liteRegenSweep(); look();
+  check('meadow: living dusk regrowth stays quiet outside sight', w.lite.liveCount === 3 && !read());
+  w.player.pos = vec(w.lite.x[0], w.lite.y[0]);
+  w.player.tier = 1;
+  look();
+  check('meadow: another floor cannot reveal the swarm', !read());
+  w.player.tier = 0;
+  const realSight = w.lineOfSight;
+  try { w.lineOfSight = () => false; look(); } finally { w.lineOfSight = realSight; }
+  check('meadow: a closed sightline preserves the cue', !read());
+  look(); look();
+  check('meadow: first sight of a living dusk-born firefly animates its own seedbed once', read() === 1
+    && w.flashes.some(f => f.fx === 'world:meadowWicks' && f.swarmSite && f.pos.x === pocket.x && f.pos.y === pocket.y));
+  clear();
+  hour(false); engine.liteRegenSweep();
+  hour(true); w.player.pos = vec(pocket.x + 400, pocket.y); engine.liteRegenSweep();
+  w.player.pos = vec(w.lite.x[0], w.lite.y[0]); look();
+  check('meadow: subsequent regrowth keeps the spent cue quiet', !read());
+  engine.bootLite(habitat, []);
+  const pool = w.lite, kind = pool.kind[0], n = pool.used;
+  for (let i = 0; i < n; i++) pool.free(i);
+  for (let i = 0; i < n; i++) pool.spawn(kind, w.player.pos.x, w.player.pos.y, 0, 0, 1);
+  look();
+  check('meadow: unrelated bodies reusing the same slots cannot reveal a lost swarm', n === 3 && !read());
+
+  const husks = TILESETS.hivesands.theme.lite!.swarms.find(s => s.appearance?.motif === 'scarabFurrows')!;
+  const oneShot: typeof husks = {...husks, pockets:[1,1], size:[3,3], chance:1};
+  engine.bootLite({...w.zone,theme:{...w.zone.theme,lite:{swarms:[oneShot]}}},[]);
+  const site = w.doodads.find(d => d.kind === oneShot.burrowKind)!;
+  const far = w.findFreeSpot(vec(site.pos.x < w.arena.w/2 ? w.arena.w*.85 : w.arena.w*.15, site.pos.y), w.player.radius);
+  w.player.pos = far;
+  pool.x[0] = far.x; pool.y[0] = far.y;
+  clear(); look();
+  check('one-shot pour: the site grants no regrowth, and an outlying husk reveals only a creature trace',
+    w.litePockets.length === 0 && Math.hypot(far.x-site.pos.x,far.y-site.pos.y)>LITE_CFG.appearance.sight
+    && w.flashes.some(f => f.fx==='world:scarabFurrows' && f.swarmSite===false && f.pos.x===pool.x[0]));
 }
 
 console.log(failed ? `\n${failed} FAILURE(S)` : '\nALL PASS');

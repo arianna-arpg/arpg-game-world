@@ -8,6 +8,7 @@
  *  canopicJar painter's vocabulary) so each ward reads at a glance. */
 export interface UnsealingWard {
   id: string;
+  omen?: import('../data/encounterOmens').WardOmen;
   /** The seal-bearer this ward answers to (MonsterDef id). */
   monsterId: string;
   /** HUD strings ("the Jackal talisman flares…"). */

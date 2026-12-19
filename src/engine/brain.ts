@@ -30,7 +30,9 @@
 // choreography verbs. New movement styles / actions are REGISTRY entries.
 // ---------------------------------------------------------------------------
 
+import type { QuarryTrack, WorldMoment } from '../data/worldMoments';
 import type { IntentSpec } from '../data/aiIntent';
+import type { PartSpec } from '../render/vis/parts';
 import type { Vec2 } from '../core/math';
 import { mod, type Modifier } from './stats';
 import type { BuffEffect } from './skills';
@@ -1018,6 +1020,8 @@ export function registerAICondition(id: string, fn: AIConditionFn): void {
  *  half-extent (floored) — so one collapse spec fits vaults of any size. */
 export type ArenaRadius = number | { frac: number; min: number };
 
+/** World-space signs placed at the resolved endpoints of a relocation. */
+export interface TeleportCue { departure:WorldMoment; arrival:WorldMoment; seconds:number }
 export type AIAction =
   /** Authored ground geometry. Bearing is sampled at placement (radians,
    * or actor/target facing); warnings and pools end when the source dies
@@ -1035,13 +1039,13 @@ export type AIAction =
   /** Raise minions/adds in a ring around self (or the spawn anchor). `tag`
    *  marks them (ward gates + goto tagCleared read it); `lifespan` for
    *  waves that expire. */
-  | { do: 'summon'; monster: string; fx?: string; count?: number; ring?: number; at?: 'self' | 'anchor'; tag?: string; lifespan?: number; rarity?: MonsterRarity; announce?: string; inheritSummon?: { maxActive: number; size: number; life: number; damage: number } }
+  | { do: 'summon'; monster: string; entryArt?: import('../data/monsterEntrances').EntryArt; fx?: string; fxDuration?: number; fxAnchor?: 'summon'; count?: number; ring?: number; at?: 'self' | 'anchor'; tag?: string; lifespan?: number; rarity?: MonsterRarity; announce?: string; inheritSummon?: { maxActive: number; size: number; life: number; damage: number } }
   /** BURROW: if standing on a doodad of `kinds`, submerge and travel
    *  underground to the qualifying patch nearest the target, then ERUPT
    *  (telegraphed emergence AoE = maxLife × damageFrac). The counterplay
    *  is the GROUND: stay off its kinds and the worm can't reach you. */
   | { do: 'burrow'; kinds: string[]; range?: number; damageFrac?: number; emergeRadius?: number; announce?: string }
-  | { do: 'teleport'; to: 'awayFromTarget' | 'behindTarget' | 'anchor' | 'nearTarget'; range?: number }
+  | { do: 'teleport'; to: 'awayFromTarget' | 'behindTarget' | 'anchor' | 'nearTarget'; range?: number; cue?:TeleportCue }
   /** Become UNTARGETABLE until no live actor carries `tag` — the add-gate
    *  (P4 Unmade, every "kill the adds" ward). Announce fires on shatter. */
   | { do: 'ward'; tag: string; /** Legacy data accepted; ward transitions are visual. */ announce?: string; cue?: string }
@@ -1050,11 +1054,11 @@ export type AIAction =
   | { do: 'shout'; radius: number; duration?: number }
   /** Radial knockback burst — from self, or from the spawn ANCHOR (the
    *  toward-the-void shove); inward = suction. */
-  | { do: 'push'; radius: number; strength: number; inward?: boolean; from?: 'self' | 'anchor' }
+  | { do: 'push'; radius: number; strength: number; inward?: boolean; from?: 'self' | 'anchor'; cue?:{moment:WorldMoment; seconds:number} }
   /** Telegraphed ground-blast ring(s) around a point — the meteor-volley
    *  pattern, attributed to the ACTOR (its stats scale the damage). `push`
    *  adds an impact knockback radiating from each blast. */
-  | { do: 'ring'; skill: string; radius: number; count: number; waves?: number; waveGap?: number; delay?: number; at?: 'self' | 'anchor' | 'target'; zoneRadius?: number; push?: { strength: number; inward?: boolean } }
+  | { do: 'ring'; skill: string; radius: number; count: number; cue?: { warning: WorldMoment; impact: WorldMoment; color: string }; waves?: number; waveGap?: number; delay?: number; at?: 'self' | 'anchor' | 'target'; zoneRadius?: number; push?: { strength: number; inward?: boolean } }
   /** One telegraphed blast zone at a point (`push` = impact knockback). */
   | { do: 'nova'; skill: string; at?: 'self' | 'anchor' | 'target'; delay?: number; zoneRadius?: number; push?: { strength: number; inward?: boolean } }
   | { do: 'heal'; frac: number; fx?: string }
@@ -1080,10 +1084,10 @@ export type AIAction =
    *  inside becomes `mode`; a dry dais survives at the anchor; optional
    *  air-pocket relief ring (the drowning flood). Repaints on re-sink, so a
    *  fight can shrink its arena phase over phase. */
-  | { do: 'arenaSink'; radius: ArenaRadius; mode: 'ground' | 'deep_water'; rectRadius?: number; dais?: number; pockets?: { count: number; radius: number; ringFrac?: number } }
+  | { do: 'arenaSink'; radius: ArenaRadius; mode: 'ground' | 'deep_water'; rectRadius?: number; dais?: number; riseSeconds?: number; lining?: import('../world/arenaFloor').ArenaLining; pockets?: import('../world/arenaFloor').ArenaPockets }
   /** Punch PERMANENT void cracks at a ring around the anchor (never under
    *  the actor); they survive later sinks — the compounding hazard. */
-  | { do: 'voidCrack'; count: number; ring: ArenaRadius; radius?: number }
+  | { do: 'voidCrack'; count: number; ring: ArenaRadius; radius?: number; lining?: import('../world/arenaFloor').CrackLining }
   /** Shrink every air pocket by `by` (floored at `min`) and repaint. */
   | { do: 'shrinkPockets'; by: number; min: number }
   /** Restore the sunken arena to solid ground (exits re-carved) — the
@@ -1115,11 +1119,14 @@ export type AIAction =
  *  RISING EDGE (or each re-arm for periodic rules) `actions` fire. Impulses
  *  are the periodic special case and remain as sugar. */
 export interface BrainRule {
+  /** Worn for the same interval as this rule’s behavior overrides. */
+  wornPart?: PartSpec;
   when: AICondition;
   /** Axis overrides while the rule is active (shallow-merged per axis). */
   use?: BrainTuning;
   /** One-shot beats fired when the rule TRIPS. */
   actions?: AIAction[];
+  enemySignal?: import('../data/furyArt').EnemySignal;
   announce?: string;
   /** Once tripped, stays active this long (rolled) even if `when` lapses. */
   hold?: [number, number];
@@ -1136,6 +1143,8 @@ export interface BrainRule {
 /** v1 HP-LADDER phase (kept intact: one-way, deepest-threshold wins) — now
  *  optionally carrying axis overrides, entry actions, and cadences. */
 export interface BrainPhase {
+  /** Body-space artwork worn for this latched health phase, including after healing. */
+  wornPart?: PartSpec;
   /** Entered ONCE life drops to/below this fraction of max (sorted descending). */
   atLifeFrac: number;
   /** Archetype to run while in this phase (omit = keep the base type). */
@@ -1144,13 +1153,16 @@ export interface BrainPhase {
   use?: BrainTuning;
   /** Stat mods applied while in this phase (e.g. faster + damage-reduced flee). */
   mods?: Modifier[];
-  /** Floating text on entry. */
+  enemySignal?: import('../data/furyArt').EnemySignal;
+  /** Legacy announcement for external definitions without a signal. */
   announce?: string;
   /** Minor reward (gems) dropped on entry. */
   rewardGems?: number;
   /** This phase is a RETREAT: drive the actor to an exit + leave the zone (the
    *  Hunt beast's migration hooks this — it preserves its health across zones). */
   flee?: boolean;
+  /** Ground trace laid by actual retreat strides, on this phase only. */
+  fleeTrack?: QuarryTrack;
   /** Scripted beats fired on entry. */
   onEnter?: AIAction[];
   /** Recurring beats while the phase holds. */
@@ -1200,6 +1212,8 @@ export interface PhaseGoto {
  *  ladder, script phases are RE-ENTRANT: `goto` loops express Sirus-style
  *  rotations (volley → melee → volley…) with HP gates that interrupt them. */
 export interface PhaseDef {
+  /** Worn only while this script act is current, including on re-entry. */
+  wornPart?: PartSpec;
   /** Optional name for `goto.to` (indexes work too; names read better). */
   id?: string;
   /** Axis overrides while this phase holds (shallow-merged per axis). */
@@ -1298,11 +1312,12 @@ export interface BrainDef extends BrainTuning {
   enrage?: number;
   /** HP-threshold archetype swaps + on-enter hooks (the v1 ladder — kept). */
   phases?: BrainPhase[];
-  /** The script FSM. When present it OWNS phase behavior (don't mix with
-   *  `phases` — the script wins). */
+  /** The script owns ordinary stances and cadences. Explicit HP retreats can interrupt it to escape. */
   script?: PhaseDef[];
   /** Periodic archetype overrides layered on top (sugar; see BrainRule.every). */
   impulses?: BrainImpulse[];
+  /** Lead time on a selected impulse against a live target, in seconds. */
+  impulseWindup?: number;
   /** The condition→behavior DSL. */
   rules?: BrainRule[];
   /** DEATH RATTLE: beats fired when this actor dies — vengeance summons,
@@ -1408,6 +1423,8 @@ export interface NormalizedBrain {
   phases?: BrainPhase[];
   script?: PhaseDef[];
   impulses?: BrainImpulse[];
+  /** Lead time on a selected impulse against a live target, in seconds. */
+  impulseWindup?: number;
   onDeath?: AIAction[];
   cycle?: { use: BrainTuning; for: [number, number] }[];
   drives?: Record<string, DriveSpec>;
@@ -1494,7 +1511,7 @@ export function normalizeBrain(def: BrainDef): NormalizedBrain {
     rules.push({
       when: { lifeBelow: def.enrage },
       once: true,
-      announce: 'ENRAGED!',
+      enemySignal: 'fury',
       actions: [{
         do: 'buff',
         buff: {
@@ -1514,6 +1531,7 @@ export function normalizeBrain(def: BrainDef): NormalizedBrain {
     phases: def.phases,
     script: def.script,
     impulses: def.impulses,
+    impulseWindup: def.impulseWindup,
     onDeath: def.onDeath,
     cycle: def.cycle,
     drives: def.drives,

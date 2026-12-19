@@ -21,6 +21,7 @@ const UNMADE_VAULT_LAYOUT = registerGenPin('layout', 'unmade_vault', 'the Unmade
  *  placed south of town, undead horde + gravecaller boss, always a waypoint. */
 export const Q_UNDEAD_SOUTH: QuestDef = {
   id: 'undead_south_l5',
+  fieldCue: {kind:'handoff', device:'gravecall'},
   giver: 'townsfolk_questgiver',
   offerLabel: 'Slay the rising undead to the south',
   offerAtLevel: 5,
@@ -55,6 +56,7 @@ export const Q_RELIC_EAST: QuestDef = Q_RELIQUARY;
  *  Force-connected (a known path now), boss-capped, and likewise turn-in. */
 export const Q_RELIC_DEPTHS: QuestDef = {
   id: 'relic_depths_l8',
+  fieldCue: {kind:'handoff', device:'depths'},
   giver: 'townsfolk_questgiver',
   offerLabel: 'Descend into the relic\'s guarded depths',
   offerAtLevel: 8,
@@ -81,6 +83,7 @@ export const Q_RELIC_DEPTHS: QuestDef = {
  *  unset → ~9k HP at lvl 22; add promote:{rarity:'crowned'} for a future spike). */
 export const Q_UNMADE: QuestDef = {
   id: 'unmade_l20',
+  fieldCue: {kind:'handoff', device:'unmade'},
   giver: 'townsfolk_questgiver',
   offerLabel: 'Confront the Unmade in the Hollow Vault',
   offerAtLevel: 20,

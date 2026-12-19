@@ -23,7 +23,7 @@ export interface SkillFlightProfile {
   echo?: BurstMotif;
   body?: 'orb' | 'star' | 'cluster';
   core?: SpellFlightCore;
-  front?: 'flameRibbon' | 'cinderWall' | 'rime' | 'capacitor' | 'gale';
+  front?: 'flameRibbon' | 'cinderWall' | 'rime' | 'capacitor' | 'gale' | 'moonstone';
   /** Optional reusable weapon anatomy; trails aft within the existing wake bounds. */
   weapon?: PartSpec[];
   weaponPose?: WeaponFlightArt['weaponPose'];
@@ -40,6 +40,8 @@ export interface SkillFieldProfile {
   blizzard?: { streaks: number; shards: number; wind: number; formation?: 'ranks' };
   /** A vertical flame column above an honest circular ground footprint. */
   column?: true;
+  /** Hanging calyces shelter the plants inside a living canopy. */
+  dewBells?: true;
   motif: BurstMotif;
   layout: 'roots' | 'rings' | 'lattice' | 'spiral' | 'scatter' | 'spokes';
   motion: 'breathe' | 'out' | 'in' | 'orbit' | 'rise';
@@ -268,8 +270,8 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   trinity_arc_chain: p('sparks','links','weave',5,'runes'),
   glacial_lance_volley: { ...p('ice','quills','steady',5,'blades'), core: { form: 'crystal', prongs: 2, width: 0.78, bound: true } },
   syzygy_culmination: { ...p('rays','quills','weave',3,'sparks'), body:'star' },
-  heliacal_vesper: p('rays','beads','steady',4,'flame'),
-  umbral_crescent: p('souls','ribbon','tumble',4,'ice'),
+  heliacal_vesper: { ...p('rays','beads','steady',4,'flame'), core: { form:'crystal', prongs:1, width:.88, bound:true } },
+  umbral_crescent: { ...p('crescent','ribbon','steady',4,'ice'), front:'moonstone' },
   seed_volley: withWeapon(p('petals','quills','steady',3,'spores'), 'thorn'),
   capacitor_rebound: { ...p('sparks','helix','pulse',4,'shields'), core: { form: 'strand', weave: 'current' }, front: 'capacitor' },
   deja_vu_fusillade: { ...withWeapon(p('chimes','rings','pulse',5,'sparks'), 'slug'), body: 'star', front: 'capacitor' },

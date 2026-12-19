@@ -66,6 +66,8 @@ export interface UnderworldLordDef {
   /** Front-marshal def id — leads pushes at contested ground; killable to
    *  collapse a local front (which heals). */
   marshal: string;
+  defeatArt?: import('../data/warFallArt').WarHouse;
+  entrances?: { front: import('../data/factionEntrances').EntryArt; court: import('../data/factionEntrances').EntryArt };
   /** Preferred incursion flavors (InvasionType ids) when this lord strikes —
    *  weighted roll among these; unknown ids are skipped at attribution. */
   strikes: { type: string; weight: number }[];

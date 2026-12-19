@@ -4,6 +4,7 @@ import type { Settings } from '../../meta/settings';
 import { guardBashReady } from '../../engine/skills';
 import { castingCompletion, castingDamageTags } from '../../engine/castingCues';
 import { castMovementHeld, drawCastName } from './castReadout';
+import { castFigure, castFigureRise, drawCastFigure } from './castFigures';
 import { drawFocusFrame } from './castingCueLayer';
 import { drawStrikeTimingBar } from './strikeTimingBar';
 import { combatRectsOverlap, type CombatRect } from './combatFocus';
@@ -61,7 +62,7 @@ export class CastBarOverlay {
 }
 
 /** The existing cast clock and decorations, independent of the surface painting them. */
-export function prepareCastBar(a: Actor, world: World, settings?: Settings): CastBar | null {
+export function prepareCastBar(a: Actor, world: World, settings?: Settings, inspect=false, quiet=false): CastBar | null {
   const cs = a.casting;
   if (!cs || a.dead || a.downed) return null;
   const { x, y } = a.pos;
@@ -83,20 +84,23 @@ export function prepareCastBar(a: Actor, world: World, settings?: Settings): Cas
       ctx.fillStyle = ink; ctx.fillRect(bx2, by2 + top, width, bottom - top);
     });
   };
-  const meterRise=cs.mode==='overcharge'?Math.max(0,cs.stage??0)*4:4;
-  const meterWidth=bw+(['overcharge','channel','multitude'].includes(cs.mode)?52:6);
+  const figure=castFigure(a,quiet);
+  const values=!!figure&&(inspect||!!settings?.castValues);
+  const meterRise=castFigureRise(figure);
+  const meterWidth=bw+(cs.mode==='channel'?22:6)+(values?43:0);
   const labelHalf=(showName||movement)?VIS_CFG.castReadout.labelWidth/2+3:0;
   const meterLeft=Math.min(bx2-3,x-labelHalf),meterRight=Math.max(bx2-3+meterWidth,x+labelHalf);
   return { actor: a, key: cs,
     meter: { x: bx2, y: by2, w: bw, h: bh }, color, colors,
-    rect: { x: meterLeft, y: by2-6-meterRise-nameHeight, w: meterRight-meterLeft, h: bh+8+meterRise+nameHeight },
+    rect: { x: meterLeft, y: by2-6-meterRise-nameHeight, w: meterRight-meterLeft, h: bh+(cs.mode==='channel'?12:8)+meterRise+nameHeight },
     paint: ctx => {
       if (showName || movement) drawCastName(ctx, a, x, by2-6-meterRise, VIS_CFG.castReadout.labelWidth, movement, showName);
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillRect(bx2 - 1, by2 - 1, bw + 2, bh + 2);
       let frac: number;
       if (cs.mode === 'channel') {
-        frac = cs.total > 0 ? 1 - Math.max(0, cs.pulseTimer ?? 0) / cs.total : 1;
+        // Interval jitter can put the next pulse farther away than one base period.
+        frac = cs.total > 0 ? Math.max(0,1 - Math.max(0, cs.pulseTimer ?? 0) / cs.total) : 1;
       } else if (cs.mode === 'guard') {
         // The guard bar IS the shield's remaining health.
         frac = Math.max(0, (cs.shield ?? 0) / (cs.maxShield ?? 1));
@@ -157,15 +161,6 @@ export function prepareCastBar(a: Actor, world: World, settings?: Settings): Cas
         ctx.globalAlpha = ready.ready ? 1 : 0.55;
         ctx.fillRect(tx - 1, by2 - 2, 2, bh + 4);
         ctx.globalAlpha = 1;
-      } else if (cs.mode === 'multitude') {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(bx2 - 3, by2 - 3, bw + 6, bh + 6);
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 10px Verdana';
-        ctx.textAlign = 'left';
-        ctx.fillText(`×${cs.presses ?? 1}`, bx2 + bw + 6, by2 + bh);
-        ctx.textAlign = 'center';
       } else if (cs.mode === 'charge' && frac >= 1) {
         ctx.strokeStyle = '#ffd700';
         ctx.lineWidth = 2;
@@ -173,43 +168,24 @@ export function prepareCastBar(a: Actor, world: World, settings?: Settings): Cas
       } else if (cs.mode === 'concentration') {
         drawFocusFrame(ctx, bx2, by2, bw, bh, !!cs.focusBroken);
       } else if (cs.mode === 'overcharge') {
-        // STACKED bars: every banked stage is a thin filled bar laid on
-        // top of the refilling one — the old JRPG hold, made literal.
-        const stages = cs.stage ?? 0;
-        for (let s = 0; s < stages; s++) {
-          const sy = by2 - 4 - s * 4;
-          ctx.fillStyle = 'rgba(0,0,0,0.7)';
-          ctx.fillRect(bx2 - 1, sy - 1, bw + 2, 4);
-          ctx.fillStyle = '#ffd700';
-          ctx.fillRect(bx2, sy, bw, 3);
-        }
         drawStrikeTimingBar(ctx, cs, bx2, by2, bw, bh);
-        // The SPARK: a bright flare right as a stage banks — and while a
-        // spark WINDOW is invested (Spark Discipline), a golden border
-        // marks the open release window after each bank.
-        const since = cs.sinceStage ?? 999;
-        if (since < 0.15 && stages > 0) {
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(bx2 + bw + 8, by2 + bh / 2, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (stages > 0 && (cs.sparkWindow ?? 0) > 0 && since <= (cs.sparkWindow ?? 0)) {
-          ctx.strokeStyle = '#ffd700';
-          ctx.lineWidth = 2;
+        if (figure?.kind==='bank' && figure.window) {
+          ctx.strokeStyle = '#ffd700';ctx.lineWidth = 2;
           ctx.strokeRect(bx2 - 2, by2 - 2, bw + 4, bh + 4);
         }
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 9px Verdana';
-        ctx.textAlign = 'left';
-        if (stages > 0) ctx.fillText(`+${stages}`, bx2 + bw + 5, by2 - 4);
-        ctx.textAlign = 'center';
-      } else if (cs.mode === 'channel') {
-        ctx.fillStyle = '#fff';
-        ctx.font = '9px Verdana';
-        ctx.textAlign = 'left';
-        ctx.fillText(`${(cs.channelTime ?? 0).toFixed(1)}s`, bx2 + bw + 5, by2 + bh);
-        ctx.textAlign = 'center';
+      }
+      if (figure) {
+        drawCastFigure(ctx,figure,bx2,by2,bw,bh,color);
+        if (values) {
+          const amount=figure.kind==='train'?'×'+figure.amount:figure.kind==='bank'?
+            (figure.amount?'+'+figure.amount:''):(cs.channelTime??0).toFixed(1)+'s';
+          if (amount) {
+            ctx.save();ctx.font='bold 10px Verdana';ctx.textAlign='left';ctx.lineJoin='round';
+            const left=bx2+bw+(cs.mode==='channel'?20:6);
+            ctx.lineWidth=2.5;ctx.strokeStyle='#100e18';ctx.strokeText(amount,left,by2+bh,40);
+            ctx.fillStyle='#fff';ctx.fillText(amount,left,by2+bh,40);ctx.restore();
+          }
+        }
       }
     },
   };

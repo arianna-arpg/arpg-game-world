@@ -1225,7 +1225,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Inscribed warcry arts create consecrated ground that heals allies standing within it for character-level-scaling Life per tick.",
     color: "#8ae0a8", requiresTags: ["warcry"],
     grantsTags: ["aoe", "duration", "heal"],
-    healField: { amount: 4, perLevel: 0.7 },
+    healField: { amount: 4, perLevel: 0.7, fieldVisualId: 'consecration' },
     mods: [],
     perLevel: [mod('healPower', 'increased', 0.04)],
     weight: 5,

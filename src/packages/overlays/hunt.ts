@@ -51,6 +51,7 @@ const HUNT_GOLD = '#d8a83a';
 
 /** One quarry the Hunt can roll (faction → its great beast). */
 export interface HuntBeast {
+  sign?: import('../../data/huntSigns').HuntSignature;
   faction: string;
   defId: string;
   weight: number;
@@ -294,9 +295,9 @@ export class HuntField implements WorldOverlay {
   }
 
   /** Read-only snapshot for markers / tests. */
-  peek(): { id: string; beastDefId: string; faction: string; color: string; lairZoneId: string; coord: MapCoord; currentZoneId: string; revealed: boolean; lifeFrac: number; phaseIdx: number; waneSec: number } | null {
+  peek(): { id: string; beastDefId: string; faction: string; color: string; lairZoneId: string; coord: MapCoord; currentZoneId: string; revealed: boolean; tracksFound:number; tracksTotal:number; lifeFrac: number; phaseIdx: number; waneSec: number } | null {
     const h = this.hunt;
-    return h ? { id: h.id, beastDefId: h.beastDefId, faction: h.faction, color: h.color, lairZoneId: h.lairZoneId, coord: h.lairCoord, currentZoneId: h.currentZoneId, revealed: h.revealed, lifeFrac: h.lifeFrac, phaseIdx: h.phaseIdx, waneSec: h.waneSec } : null;
+    return h ? { id: h.id, beastDefId: h.beastDefId, faction: h.faction, color: h.color, lairZoneId: h.lairZoneId, coord: h.lairCoord, currentZoneId: h.currentZoneId, revealed: h.revealed, tracksFound:h.tracksFound, tracksTotal:h.tracksTotal, lifeFrac: h.lifeFrac, phaseIdx: h.phaseIdx, waneSec: h.waneSec } : null;
   }
 
   // --- internals -------------------------------------------------------------
@@ -481,14 +482,18 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const out: AttentionPoint[] = [];
   const fp = world.huntFootprintView();
   if (fp) out.push({
+    waymark:{kind:'tracks',phase:'trail',found:h.tracksFound,total:h.tracksTotal},
     id: `hunt-track-${h.id}`, pos: fp.pos, color: h.color, glyph: '🐾',
     label: 'beast tracks — dwell to follow', z: 2,
   });
   const beast = world.huntBeastView();
-  if (beast) out.push({
-    id: `hunt-beast-${h.id}`, pos: beast.pos, color: h.color,
-    glyph: hf.surge().beasts.find(b => b.defId === h.beastDefId)?.glyph ?? '🐗',
-    label: beast.name, z: 6,
-  });
+  if (beast && h.revealed) {
+    const species=hf.surge().beasts.find(b=>b.defId===h.beastDefId);
+    out.push({
+      waymark:{kind:'quarry',phase:beast.fleeing?'running':'standing',sign:species?.sign,health:beast.health},
+      id: `hunt-beast-${h.id}`, pos: beast.pos, color: h.color,
+      glyph: species?.glyph ?? '🐗', label: beast.name, z: 6,
+    });
+  }
   return out;
 });

@@ -1,3 +1,4 @@
+import { graveBloom } from './graveBloom';
 // ---------------------------------------------------------------------------
 // THE PART GRAMMAR — top-down anatomy as composable painters. A LOOK is an
 // ordered stack of parts (skull, ribs, hood, scythe, claws, wisps…), each
@@ -12,6 +13,9 @@
 // Add a painter only for a genuinely new LIMB of vocabulary.
 // ---------------------------------------------------------------------------
 
+import { drawFenBody, drawFenWick, drawGriefStone } from './spiritSigns';
+import { FEN_LIGHTS, type FenForm } from '../../data/spiritArt';
+import { paintClaimProp } from './claimSigns';
 import { drawMemoryCache } from './containers';
 import { drawMetalSpike, metalSpikePalette } from './metalSpikes';
 import { statusInkPath } from './statusInk';
@@ -20,7 +24,19 @@ import { drawCrystalFace, drawSlabCourse } from './propSurface';
 import { mineralTrace, surfaceBeat, surfaceGlint } from './surfaceMotion';
 import { materialOf, rampOf, type MaterialDef, type Ramp } from './materials';
 
+import { REGALIA_ART } from './bossRegalia';
+import { COLOSSUS_PHASE_ART } from './colossusPhases';
+import type { UnfoldSpec } from '../../engine/tellMotion';
+
+import { paintQuayBody } from './quaySignals';
+import { paintConvoyBody } from './convoy';
+import { convoyLoad } from '../../data/convoyArt';
+
 export interface PartSpec {
+  /** Optional pose transition when worn by a state-driven tell. */
+  unfold?: UnfoldSpec;
+  /** Attach in body space, then draw upright on screen (flames, hanging regalia). */
+  uprightAt?: { x: number; y: number };
   kind: string;
   /** Optional joint driven by the native action clock. Units are body radii
    * and radians; ordinary static portraits keep the complete neutral pose. */
@@ -64,6 +80,9 @@ export interface WalkLook {
 }
 
 export interface LookDef {
+  /** A planted structure stays upright while its aim can turn independently. */
+  worldAligned?: boolean;
+  griefWound?: 'stone' | 'veil';
   /** Native-body opacity when untargetable. Solid devices can opt out of
    * the spirit fade; concealment, emergence and sight rules still apply. */
   untargetableAlpha?: number;
@@ -165,7 +184,7 @@ function rampFor(spec: PartSpec, pal: LookPalette, def: PaletteRole): Ramp {
  *  for live painters (undefined during bakes). */
 export type PartPainter = (
   ctx: CanvasRenderingContext2D, r: number, spec: PartSpec,
-  pal: LookPalette, t?: number,
+  pal: LookPalette, t?: number, facing?: number, opening?: number,
 ) => void;
 
 const P = (spec: PartSpec, key: string, dflt: number): number => {
@@ -3535,6 +3554,97 @@ const icicles: PartPainter = (ctx, r, spec, _pal) => {
 };
 
 /** A thick FUR RUFF collaring the shoulders (winter beasts). */
+/** Domestic coats stay compact against the ground. The court's feral bodies retain
+ *  their separate spread-wing, ruff and tusk silhouettes when a stray turns. */
+const fenLamp: PartPainter = (ctx,r,spec,_pal,t) => {
+  const form=PS(spec,'form')??'frost';
+  if(form in FEN_LIGHTS)place(ctx,r,spec,(c,size)=>drawFenBody(c,size,form as FenForm,t??0));
+};
+const fenWick: PartPainter = (ctx,r,spec,_pal,t) => {
+  const form=PS(spec,'form')??'frost';
+  if(form in FEN_LIGHTS)place(ctx,r,spec,(c,size)=>drawFenWick(c,size,form as FenForm,t??0));
+};
+const griefStone: PartPainter = (ctx,r,spec) => place(ctx,r,spec,(c,size)=>drawGriefStone(c,size));
+
+const territoryProp: PartPainter = (ctx,r,spec,_pal,t) => {
+  place(ctx,r,spec,(c,size)=>paintClaimProp(c,size,PS(spec,'form') ?? 'votive',t ?? 0));
+};
+
+const pastureCoat: PartPainter = (ctx,r,spec,pal) => {
+  const coat=rampFor(spec,pal,'base');
+  place(ctx,r,spec,(c,R)=>{
+    c.scale(R,R);c.lineJoin='round';c.lineCap='round';
+    const oval=(x:number,y:number,rx:number,ry:number,rot:number,fill:string,edge?:string)=>{
+      c.beginPath();c.ellipse(x,y,rx,ry,rot,0,Math.PI*2);c.fillStyle=fill;c.fill();
+      if(edge){c.strokeStyle=edge;c.lineWidth=.07;c.stroke();}
+    };
+    const curve=(x:number,y:number,cx:number,cy:number,ex:number,ey:number,color:string,width:number)=>{
+      c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(cx,cy,ex,ey);c.strokeStyle=color;c.lineWidth=width;c.stroke();
+    };
+    const variant=spec.params?.animal;
+    if(variant==='feather'){
+      for(let i=-1;i<=1;i++)oval(-.73,i*.16,.52,.13,-i*.33,coat.shadow,coat.outline);
+      oval(-.08,0,.94,.69,0,coat.base,coat.outline);
+      for(const side of [-1,1]){
+        oval(-.23,side*.38,.59,.20,side*.18,coat.light);
+        curve(-.69,side*.34,-.31,side*.60,.18,side*.43,coat.shadow,.065);
+      }
+      oval(.58,0,.44,.46,0,coat.light,coat.shadow);
+      c.fillStyle='#dbad69';c.beginPath();c.moveTo(.88,-.16);c.lineTo(1.34,.02);c.lineTo(.9,.13);c.fill();
+      for(let i=0;i<3;i++)oval(.47+i*.16,-.04,.14,.12+i*.022,0,'#a74733');
+      oval(.83,-.22,.075,.075,0,'#342a25');
+    }else if(variant==='yoke'){
+      for(const side of [-1,1]){
+        oval(-.52,side*.57,.22,.12,0,coat.shadow);oval(.48,side*.58,.20,.12,0,coat.shadow);
+        curve(.64,side*.26,.65,side*.95,1.10,side*.94,'#695b45',.16);
+        curve(.67,side*.35,.68,side*.91,1.08,side*.93,'#dfc998',.10);
+      }
+      oval(-.19,0,1.02,.67,0,coat.base,coat.outline);oval(.16,0,.61,.71,0,coat.light);
+      oval(.72,.01,.48,.43,0,coat.base,coat.shadow);oval(1.02,.01,.25,.32,0,coat.shadow);
+      for(const side of [-1,1]){
+        oval(.57,side*.47,.25,.115,side*.32,coat.outline);
+        oval(.81,side*.25,.062,.067,0,'#30271f');
+      }
+      curve(-1.05,.1,-1.38,.18,-1.30,.48,coat.shadow,.09);oval(-1.3,.51,.1,.14,-.34,coat.outline);
+      curve(.09,-.73,-.04,0,.14,.75,'#594035',.20);curve(.09,-.73,-.04,0,.14,.75,'#b78d5c',.13);
+    }else{
+      oval(-.2,0,.95,.71,0,coat.shadow,coat.outline);
+      // Overlap the curls, so the outer edge reads as fleece at actual gameplay scale.
+      for(let i=0;i<11;i++){
+        const a=i*2*Math.PI/11;oval(-.22+.67*Math.cos(a),.47*Math.sin(a),.32,.28,a*.16,coat.base);
+      }
+      oval(-.18,-.05,.66,.47,0,coat.light);
+      for(let i=0;i<4;i++){const x=-.68+i*.29;curve(x,-.05+(i%2)*.14,x+.04,-.2,x+.18,-.11,coat.base,.075);}
+      oval(.60,-.35,.32,.12,-.43,'#ada18a');oval(.61,.34,.32,.12,.45,'#a29780');
+      oval(.72,0,.39,.31,0,'#827765','#635d52');oval(.95,.01,.21,.22,0,'#665f54');
+      oval(.77,-.19,.055,.06,0,'#302d27');oval(.76,.19,.055,.06,0,'#302d27');
+      if(spec.params?.changed){
+        // The court's ewe still has its fleece. A split in the coat and two
+        // weathered horn curls make the changed shape readable from either side.
+        for(const side of [-1,1]){
+          curve(-.79,side*.45,-.38,side*.67,-.12,side*.35,'#81786c',.17);
+          curve(.53,side*.21,.40,side*.88,.82,side*.90,'#655345',.25);
+          curve(.82,side*.90,1.24,side*.84,.99,side*.57,'#ab9377',.17);
+          curve(.49,side*.33,.49,side*.67,.71,side*.77,'#d5bea1',.095);
+          oval(.78,side*.19,.077,.065,0,'#cc9d66');
+        }
+      }
+    }
+  });
+};
+
+const strayTack: PartPainter = (ctx,r,spec) => {
+  place(ctx,r,spec,(c,R)=>{
+    c.scale(R,R);c.lineCap='round';c.lineJoin='round';
+    c.strokeStyle='#6e5239';c.lineWidth=.115;c.beginPath();c.moveTo(.48,-.29);c.quadraticCurveTo(.27,.08,.43,.39);c.stroke();
+    c.fillStyle=spec.params?.home?'#99ae72':'#cbab68';
+    c.strokeStyle='#65533e';c.lineWidth=.065;c.beginPath();c.moveTo(.43,.32);
+    if(spec.params?.home){c.quadraticCurveTo(.77,.21,.73,.34);c.quadraticCurveTo(.58,.59,.43,.42);}
+    else{c.lineTo(.56,.34);c.lineTo(.65,.58);c.quadraticCurveTo(.48,.68,.32,.59);c.lineTo(.40,.42);}
+    c.closePath();c.fill();c.stroke();
+  });
+};
+
 const furRuff: PartPainter = (ctx, r, spec, pal) => {
   const ramp = rampFor(spec, pal, 'base');
   place(ctx, r, spec, (c, R) => {
@@ -5917,7 +6027,21 @@ const captiveCage: PartPainter = (ctx, r, spec) => {
   ctx.restore();
 };
 
+function regaliaPainter(draw:(c:CanvasRenderingContext2D,t:number,facing:number,opening:number)=>void):PartPainter {
+  return (ctx,r,spec,_pal,t=0,facing=0,opening=1)=>place(ctx,r,spec,(c,R)=>{
+    c.scale(R/18,R/18);c.lineJoin='round';c.lineCap='round';draw(c,t,facing,opening);
+  });
+}
 export const PART_PAINTERS: Record<string, PartPainter> = {
+  quayInstrument: (ctx,r,spec) => place(ctx,r,spec,(c,size)=>{
+    const kit=spec.params?.instrument;
+    paintQuayBody(c,size,kit==='flags'||kit==='bell'?kit:'lantern',spec.params?.settled===true,
+      {current:P(spec,'current',0),total:P(spec,'total',1)});
+  }),
+  convoyWagon: (ctx,r,spec) => place(ctx,r,spec,(c,size)=>paintConvoyBody(c,size,
+    convoyLoad(spec.params?.load),spec.params?.waiting===true)),
+  ...Object.fromEntries(Object.entries({...REGALIA_ART,...COLOSSUS_PHASE_ART}).map(([id,draw])=>[id,regaliaPainter(draw)])),
+  graveBud: (ctx,r,spec) => place(ctx,r,spec,(c,R)=>graveBloom(c,R,P(spec,'fill',1))),
   statusInk, wornFlames, icePrism, currentArcs, woundDrops, toxinBubbles,
   captiveCage,
   disc, blob, carapace, torso, boot, robe, serpentHead,
@@ -5945,7 +6069,7 @@ export const PART_PAINTERS: Record<string, PartPainter> = {
   sailfin, warhorn, drape,
   stakeRow, totemPost,
   crystalGrowths, cutPrism, facetReflection, runeCurrent, stoneCourse, roots, stitchSeams, bell, beatPips, chest, memoryCache,
-  collar, harness, saddlebags, muzzle,
+  fenLamp, fenWick, griefStone, territoryProp, pastureCoat, strayTack, collar, harness, saddlebags, muzzle,
   floatingShards,
   shroudWrap, carrionFlies,
   wheels,

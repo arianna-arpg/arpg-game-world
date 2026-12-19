@@ -43,9 +43,9 @@ const MIGRATION_SURGE: MigrationSurge = {
   rouseRadius: 240,          // strike a member ⇒ the ADULTS within this turn on you
   // The FLAVOURS a fresh crossing rolls: a sweeping Great Migration vs a small drove.
   variants: [
-    { id: 'great', name: 'Great Migration', weight: 2, streamCap: 14, radius: 80, color: '#c69a52' },
-    { id: 'herd', name: 'Roaming Herd', weight: 4, streamCap: 9, radius: 58, color: '#b08a4a' },
-    { id: 'drove', name: 'Small Drove', weight: 3, streamCap: 6, radius: 44, color: '#9c7a40' },
+    { id: 'great', name: 'Great Migration', crossingSign: 'broad', weight: 2, streamCap: 14, radius: 80, color: '#c69a52' },
+    { id: 'herd', name: 'Roaming Herd', crossingSign: 'amble', weight: 4, streamCap: 9, radius: 58, color: '#b08a4a' },
+    { id: 'drove', name: 'Small Drove', crossingSign: 'file', weight: 3, streamCap: 6, radius: 44, color: '#9c7a40' },
   ],
   color: '#b08a4a',
   scoutMargin: 520,          // scout ~half a screen past charted ground for Field blobs

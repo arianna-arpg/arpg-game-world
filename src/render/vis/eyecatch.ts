@@ -15,8 +15,12 @@
 // is the thing that froze (the drawTimeflow precedent).
 // ---------------------------------------------------------------------------
 
+import { drawUltimatePanel, type UltimateIllustration } from './ultimatePanels';
+
 /** Everything a painter gets — resolved upstream, no lookups down here. */
 export interface EyecatchView {
+  /** Absent for extensions without a registered illustration. */
+  illustration?: UltimateIllustration;
   /** UI-space pane dims (the renderer's uiW/uiH). */
   w: number; h: number;
   /** Pane progress 0..1 (eyecatchElapsed / paneSec — THE ONE FOLD). */
@@ -28,6 +32,7 @@ export interface EyecatchView {
   /** Side-coding: an enemy's pane is a telegraph and dresses like one. */
   side: 'ally' | 'enemy';
   title: string;
+  /** Legacy input for external painters. Built-in panels only draw the Art name. */
   sub?: string;
   /** The caster's portrait tile (renderer-built via the portrait fabric),
    *  or null when the body is already gone — painters must draw without. */
@@ -52,9 +57,6 @@ export const EYECATCH_VIS = {
   /** Avatar tile edge as a fraction of pane height, and its slow ride zoom. */
   avatarFrac: 0.78,
   avatarZoom: 0.07,
-  /** Title size as a fraction of pane height. */
-  titleFrac: 0.108,
-  subFrac: 0.036,
   /** The pane's type — italic and heavy, matching the HUD family. */
   font: (px: number, weight = 900, italic = true): string =>
     `${italic ? 'italic ' : ''}${weight} ${Math.round(px)}px system-ui, sans-serif`,
@@ -64,7 +66,7 @@ export const EYECATCH_VIS = {
   enemyWash: 'rgba(60,8,10,0.30)',
   /** THE FLANK (the default style) — the fighting-game cut-in slice. The
    *  world stays in the shot: only `wash` dims it, the slice owns `frac`
-   *  of the width, and the art's name runs UP the slice. */
+   *  of the width, and the Art name sits above the caster. */
   flank: {
     /** Slice width as a fraction of screen width (at its waist). */
     frac: 0.27,
@@ -79,9 +81,6 @@ export const EYECATCH_VIS = {
     /** Avatar tile edge as a fraction of screen height, and center height. */
     avatarFrac: 0.46,
     avatarY: 0.40,
-    /** Rotated title px + its length budget, as fractions of screen height. */
-    titleFrac: 0.082,
-    titleBudget: 0.80,
   },
 } as const;
 
@@ -100,14 +99,72 @@ const h01 = (n: number): number => {
   return s - Math.floor(s);
 };
 
-/** THE FIT: shrink a headline's px until it sits inside its budget (floored
- *  at 0.5× — a truly endless name may still clip rather than vanish). Long
- *  art names must never ride into the avatar's third. */
-function fitTitlePx(ctx: CanvasRenderingContext2D, text: string, px: number, maxW: number): number {
-  ctx.font = EYECATCH_VIS.font(px);
-  const tw = ctx.measureText(text).width;
-  if (tw <= maxW) return px;
-  return Math.max(px * 0.5, px * (maxW / tw));
+// Split on word boundaries before shrinking. Keep the name upright and
+// centred in the space left by the portrait and moving frame. Only the
+// current name/layout is cached so modded casts cannot grow a texture cache.
+let lastName: { key: string; rows: string[]; px: number } | undefined;
+function drawUltimateName(ctx: CanvasRenderingContext2D, v: EyecatchView, env: number,
+    x: number, y: number, width: number, height: number, cap: number) {
+  if (!v.title) return;
+  ctx.save();
+  const key = [width, height, cap, v.title].join('|');
+  if (lastName?.key !== key) {
+    const words = v.title.trim().split(/\s+/);
+    ctx.font = EYECATCH_VIS.font(100, 750, false);
+    const widths = new Map<string, number>();
+    const measure = (text: string) => {
+      if (!widths.has(text)) widths.set(text, ctx.measureText(text).width);
+      return widths.get(text)!;
+    };
+    let best = -Infinity, rows = [v.title], px = cap;
+    const tryRows = (option: string[]) => {
+      const sizes = option.map(measure);
+      const widest = Math.max(1, ...sizes);
+      const fit = Math.min(cap, height / (option.length * 1.1), 99 * width / widest);
+      const balance = Math.min(...sizes) / widest;
+      const score = fit * (.85 + .15 * balance) / (1 + .1 * (option.length-1));
+      if (score > best) { best = score; rows = option; px = fit; }
+    };
+    tryRows(rows);
+    // A very long custom name still fits via the canvas width bound.
+    if (best < cap && words.length <= 16) {
+      for (let i=1; i<words.length; i++) {
+        const a = words.slice(0,i).join(' ');
+        tryRows([a, words.slice(i).join(' ')]);
+        for (let j=i+1; j<words.length; j++) {
+          tryRows([a, words.slice(i,j).join(' '), words.slice(j).join(' ')]);
+        }
+      }
+    }
+    lastName = {key, rows, px: Math.max(1, Math.floor(px))};
+  }
+  const {rows, px} = lastName;
+  ctx.translate(x, y);
+  ctx.globalAlpha = env;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.font = EYECATCH_VIS.font(px, 750, false);
+  ctx.lineWidth = Math.max(2, px * .17);
+  ctx.strokeStyle = 'rgba(6,5,12,.94)';
+  ctx.fillStyle = '#fff4dc';
+  for (let i=0; i<rows.length; i++) {
+    const baseline = (i - (rows.length-1)/2) * px * 1.1;
+    ctx.strokeText(rows[i], 0, baseline, width);
+    ctx.fillText(rows[i], 0, baseline, width);
+  }
+  const dy = (rows.length * .55 + .23) * px;
+  const d = Math.min(.26 * width, 2.8 * px);
+  ctx.lineWidth = Math.max(1, .055 * px);
+  ctx.strokeStyle = v.side === 'enemy' ? '#ff9388' : '#e7c789';
+  ctx.beginPath();
+  ctx.moveTo(-d,dy); ctx.lineTo(-.25*px,dy);
+  ctx.moveTo(.25*px,dy); ctx.lineTo(d,dy);
+  ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.translate(0,dy); ctx.rotate(Math.PI/4);
+  ctx.fillRect(-.1*px,-.1*px,.2*px,.2*px);
+  ctx.restore();
 }
 
 /** The pane's shared envelope: 0→1 over inFrac, 1, 1→0 over outFrac. */
@@ -195,24 +252,10 @@ const sunder: EyecatchPainter = (ctx, v) => {
     ctx.globalAlpha = 1;
   }
 
-  // 5 · the words — name opposite the body, echo-shadowed, fitted to its
-  // half so a long name never rides into the avatar's third
-  const tx = fromLeft ? w * 0.63 : w * 0.37;
-  const ty = cy - h * 0.015;
-  const px = fitTitlePx(ctx, v.title, h * EYECATCH_VIS.titleFrac, w * 0.5);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = EYECATCH_VIS.font(px);
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.85);
-  ctx.fillText(v.title, tx + px * 0.06 * dir, ty + px * 0.06);
-  ctx.fillStyle = '#f4f6ff';
-  ctx.fillText(v.title, tx, ty);
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
-    ctx.fillStyle = 'rgba(220,226,244,0.85)';
-    ctx.fillText(v.sub, tx, ty + px * 0.62);
+  if (v.illustration) {
+    drawUltimatePanel(ctx,v.illustration,v.t,env,v.tint,!fromLeft,fromLeft?w*.65:w*.35,v.title ? h*.415 : cy,Math.min(h*(v.title ? .33 : .46),w*.3));
   }
+  drawUltimateName(ctx, v, env, fromLeft ? w*.65 : w*.35, h*.707, w*.53, h*.137, h*.065);
   ctx.restore();
 };
 
@@ -274,22 +317,10 @@ const eclipse: EyecatchPainter = (ctx, v) => {
     ctx.globalAlpha = 1;
   }
 
-  // the words, beneath the eye — fitted to the pane's width
-  const px = fitTitlePx(ctx, v.title, h * EYECATCH_VIS.titleFrac, w * 0.86);
-  const ty = h * 0.82;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = EYECATCH_VIS.font(px);
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.85);
-  ctx.fillText(v.title, cx, ty + px * 0.06);
-  ctx.fillStyle = '#f4f6ff';
-  ctx.fillText(v.title, cx, ty);
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
-    ctx.fillStyle = 'rgba(220,226,244,0.85)';
-    ctx.fillText(v.sub, cx, ty + px * 0.6);
+  if (v.illustration) {
+    drawUltimatePanel(ctx,v.illustration,v.t,env,v.tint,v.side === 'enemy',cx,h*.77,Math.min(h*.29,w*.38));
   }
+  drawUltimateName(ctx, v, env, cx, h*.112, w*.79, h*.128, h*.064);
   ctx.restore();
 };
 
@@ -371,31 +402,16 @@ const flank: EyecatchPainter = (ctx, v) => {
     ctx.drawImage(v.avatar, ax - size / 2, ay - size / 2, size, size);
     ctx.globalAlpha = 1;
   }
-  // the name, running along the cut (bottom-up on the left card, top-down
-  // on the right — the mirrored composition, nothing backwards)
-  ctx.save();
-  ctx.translate(mx(sx + fw - h * 0.048), h * 0.52);
-  ctx.rotate(fromLeft ? -Math.PI / 2 : Math.PI / 2);
-  const px = fitTitlePx(ctx, v.title, h * F.titleFrac, h * F.titleBudget);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = EYECATCH_VIS.font(px);
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.85);
-  ctx.fillText(v.title, px * 0.06, px * 0.06);
-  ctx.fillStyle = '#f4f6ff';
-  ctx.fillText(v.title, 0, 0);
-  ctx.restore();
-  // the small line, grounded at the card's foot
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.globalAlpha = env;
-    ctx.fillStyle = 'rgba(220,226,244,0.85)';
-    ctx.fillText(v.sub, mx(sx + fw * 0.46), h * 0.955);
-    ctx.globalAlpha = 1;
+  if (v.illustration) {
+    // Reserve the width at the lowest point of the slanted cut. Leave
+    // space on each side for the moving tips of the standard and blades.
+    const panelY = .728;
+    const middle = (fw - skew * (panelY - .5)) / 2;
+    const diameter = Math.min(h * .289, Math.max(0, fw - skew * .46) / 1.58);
+    drawUltimatePanel(ctx, v.illustration, v.t, env, v.tint, !fromLeft,
+      mx(sx + middle), h * panelY, diameter);
   }
+  drawUltimateName(ctx, v, env, mx(sx + fw*.5), h*.144, fw*.90, h*.22, h*.061);
   ctx.restore(); // the clip
 
   // 4 · the cut's lips — tint band inside, side-coded hairline on the edge
@@ -474,23 +490,10 @@ const shatter: EyecatchPainter = (ctx, v) => {
   ctx.stroke();
   ctx.restore();
 
-  // Sharp crystal title banner extending from the facet
-  const tx = fromLeft ? w * 0.36 : w * 0.64;
-  const ty = h * 0.78;
-  const px = fitTitlePx(ctx, v.title, h * 0.086, w * 0.54);
-  ctx.font = EYECATCH_VIS.font(px);
-  ctx.textAlign = fromLeft ? 'left' : 'right';
-  ctx.textBaseline = 'alphabetic';
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.88);
-  ctx.fillText(v.title, tx + px * 0.05, ty + px * 0.05);
-  ctx.fillStyle = '#f6f8ff';
-  ctx.fillText(v.title, tx, ty);
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
-    ctx.fillStyle = 'rgba(226,234,252,0.88)';
-    ctx.fillText(v.sub, tx, ty + h * 0.048);
+  if (v.illustration) {
+    drawUltimatePanel(ctx,v.illustration,v.t,env,v.tint,!fromLeft,fromLeft?w*.61:w*.39,h*.492,Math.min(h*.39,w*.29));
   }
+  drawUltimateName(ctx, v, env, fromLeft ? w*.61 : w*.39, h*.796, w*.63, h*.142, h*.064);
   ctx.restore();
 };
 
@@ -524,8 +527,8 @@ const verdict: EyecatchPainter = (ctx, v) => {
 
   // Medallion avatar at upper third
   const mCx = px0 + pw * 0.5;
-  const mCy = h * 0.31;
-  const mR = Math.min(pw * 0.38, h * 0.19);
+  const mCy = h * (v.title ? .365 : .31);
+  const mR = Math.min(pw * .38, h * (v.title ? .134 : .19));
   ctx.save();
   ctx.beginPath();
   ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
@@ -544,25 +547,10 @@ const verdict: EyecatchPainter = (ctx, v) => {
   ctx.strokeStyle = hexA(v.tint, 0.9 * env);
   ctx.stroke();
 
-  // Horizontal seal bar & title across the lower half
-  const barY = h * 0.62;
-  ctx.fillStyle = hexA(v.tint, 0.24 * env);
-  ctx.fillRect(px0 - w * 0.02, barY - h * 0.065, pw + w * 0.34, h * 0.13);
-  const titlePx = fitTitlePx(ctx, v.title, h * 0.078, pw + w * 0.30);
-  ctx.font = EYECATCH_VIS.font(titlePx, 900, false);
-  ctx.textAlign = fromLeft ? 'left' : 'right';
-  ctx.textBaseline = 'middle';
-  const tx = fromLeft ? px0 + h * 0.026 : px0 + pw - h * 0.026;
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.9);
-  ctx.fillText(v.title, tx + 2, barY + 2);
-  ctx.fillStyle = '#f8f6f0';
-  ctx.fillText(v.title, tx, barY);
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, true);
-    ctx.fillStyle = 'rgba(232,228,218,0.88)';
-    ctx.fillText(v.sub, tx, barY + h * 0.082);
+  if (v.illustration) {
+    drawUltimatePanel(ctx,v.illustration,v.t,env,v.tint,!fromLeft,mCx,h*.725,Math.min(h*.30,pw*.67));
   }
+  drawUltimateName(ctx, v, env, mCx, h*.108, pw*.86, h*.158, h*.052);
   ctx.restore();
 };
 
@@ -597,9 +585,9 @@ const horizon: EyecatchPainter = (ctx, v) => {
   ctx.fillRect(0, h - barH - Math.max(1, h * 0.002), w, Math.max(1, h * 0.002));
 
   // Avatar medallion straddling the lower horizon seam
-  const avSize = h * 0.28;
+  const avSize = v.illustration ? Math.min(h * .28, w * .24) : h * .28;
   const avX = fromLeft ? w * 0.13 : w * 0.87;
-  const avY = h - barH * 0.72;
+  const avY = h - barH * (v.illustration ? .88 : .72);
   if (v.avatar) {
     ctx.save();
     ctx.beginPath();
@@ -617,23 +605,10 @@ const horizon: EyecatchPainter = (ctx, v) => {
     ctx.stroke();
   }
 
-  // Title & sub inside the lower cinema band
-  const tx = fromLeft ? w * 0.23 : w * 0.77;
-  const ty = h - barH * 0.56;
-  const titlePx = fitTitlePx(ctx, v.title, h * 0.076, w * 0.68);
-  ctx.font = EYECATCH_VIS.font(titlePx);
-  ctx.textAlign = fromLeft ? 'left' : 'right';
-  ctx.textBaseline = 'alphabetic';
-  ctx.globalAlpha = env;
-  ctx.fillStyle = hexA(v.tint, 0.88);
-  ctx.fillText(v.title, tx + 2, ty + 2);
-  ctx.fillStyle = '#f4f7ff';
-  ctx.fillText(v.title, tx, ty);
-  if (v.sub) {
-    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
-    ctx.fillStyle = 'rgba(220,228,246,0.86)';
-    ctx.fillText(v.sub, tx, ty + h * 0.044);
+  if (v.illustration) {
+    drawUltimatePanel(ctx,v.illustration,v.t,env,v.tint,!fromLeft,fromLeft?w*.35:w*.65,avY,Math.min(h*.21,w*.168));
   }
+  drawUltimateName(ctx, v, env, fromLeft ? w*.713 : w*.287, h-barH*.55, w*.485, h*.135, h*.061);
   ctx.restore();
 };
 

@@ -1,3 +1,4 @@
+.saga-impression { width: 72px; height: 50px; vertical-align: middle; }
 #death-screen.panel {
   width: max-content;
   max-width: min(43rem, calc(96vw / var(--ui-scale, 1)));

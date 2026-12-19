@@ -4035,6 +4035,20 @@ export const ATTRIBUTES: Record<AttributeId, AttributeDef> = {
 
 export const ATTRIBUTE_IDS = Object.keys(ATTRIBUTES) as AttributeId[];
 
+/** Absolute thresholds, never the deficit. Keep names and order consistent
+ * between a momentary HUD message and the hover card. */
+export function attributeRequirementText(req: Partial<Attributes> | undefined, missing: readonly AttributeId[]): string {
+  const parts: string[] = [];
+  for (const key of missing) {
+    const amount = req?.[key];
+    if (amount !== undefined && ATTRIBUTES[key]) parts.push(amount + ' ' + ATTRIBUTES[key].label);
+  }
+  if (!parts.length) return '';
+  const last = parts.pop();
+  const lead = parts.length ? parts.join(', ') + (parts.length > 1 ? ', and ' : ' and ') : '';
+  return 'Requires ' + lead + last + '.';
+}
+
 /** One TRIAD of the attribute registry: the raw-force attribute that OPENS
  *  it plus its execution/resilience siblings, in declaration order. */
 export interface AttributeTriad {

@@ -53,7 +53,7 @@ function mintPit(parent: ZoneDef, seed: number, id: string, level: number): Zone
     ],
     // Endless waves; the lord every 5th. No packs: spawnWave escalates from
     // the flat WAVE_TABLE, and the wave rework reads zone.level (the hero's).
-    objective: { kind: 'waves', waves: 0, bossEveryWaves: PIT_ARENA.bossEveryWaves, bossId: PIT_ARENA.bossId },
+    objective: { kind: 'waves', waves: 0, bossEveryWaves: PIT_ARENA.bossEveryWaves, bossId: PIT_ARENA.bossId, bossArrival: 'pitLord' },
     // THE SPOILS LAW (ZoneDef.spoils): the Pit pays in experience ALONE —
     // an endless arena that re-scales to the hero AND paid gear would
     // out-farm the whole charted world from one cellar. Sealed at the drop

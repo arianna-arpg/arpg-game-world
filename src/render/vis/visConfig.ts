@@ -17,6 +17,11 @@ export const VIS_CFG = {
   statusIcons: { size:24, gap:3, columns:4, orbClearance:44,
     background:'rgba(12,16,20,.76)', glyphGround:'#0c1014', glyphContrast:{minGap:.43,margin:.08},
     ink:'#f4ebd7', margin:8, cardWidth:250, lineHeight:16 },
+  memorial: { enter:.24, close:.26, release:.38, inspect:24 },
+  shaftLamp: { blend:20, inset:36, top:71, bottom:155, speed:.62 },
+  controlRim: { enter:.16, retire:.18, reach:.23, orbit:1.45, turn:.86 },
+  buffMotion: { enter:.23, fade:.25, retire:.15, slide:.235 },
+  survivalDials: { width:90, height:26, pitch:27, clearance:21, enter:.23, shift:.24, retire:.2, low:.34 },
   /** Source-skill faces with a time bar; unknown totals use the warning window. */
   buffIcons: { size: 22, gap: 3, warningSeconds: 5, barClearance: 30, auxiliaryClearance: 6,
     edge: '#756b50', fallbackColor: '#c8a84b', stackInk: '#fff', stackOutline: '#070c12' },
@@ -36,6 +41,8 @@ export const VIS_CFG = {
    * the battlefield visible. Filled skills retain their native readability;
    * cooling slots wear a crisp rising horizon lip and kindle an Art-tinted
    * top-to-bottom border wrap when recovery finishes into a usable state. */
+  comboPrompt: { height: 24, maxKeys: 3, minKeyWidth: 14, keySize: 12, minKeySize: 8,
+    next: '#ffe5a0', done: '#a4edcf', waiting: '#b6c7cd', closed: '#f0a898' },
   hotbar: {
     emptyFillAlpha: .12,
     emptyBorderAlpha: .5,
@@ -81,10 +88,11 @@ export const VIS_CFG = {
   combatFocus: {
     player: { enabled: true, pad: 7, corner: 6, nose: 7, width: 1.5, outline: 1.25,
       color: '#edf9e9', edge: '#18201f', crowdAlpha: .95, restAlpha: .4, crowdReach: 130 },
-    numbers: { enabled: false, kinds: ['dmg','gains','xp','pickup','progression'] as readonly string[],
+    numbers: { enabled: false, kinds: ['dmg','healing','gains','xp','pickup','progression'] as readonly string[],
       bodyPad: 12, barRise: 34, gap: 3, step: 16, rings: 12 },
     threats: { enabled: true, radius: 280, minWidth: 22 },
-    bodies: { enabled: true, radius: 280, fade: 60, halfAngle: Math.PI / 3, angleFade: Math.PI / 18, width: 1.15, color: '#ddd5b8', alpha: .62 },
+    bodies: { enabled: true, width: 1.55, color: '#92eef3', alpha: .9,
+      focusWidth: 2, focusColor: '#fff1c9', focusAlpha: .99 },
     meters: { enabled: false, bodyScale: 1.15, bodyPad: 3, gap: 2, step: 10, rings: 8,
       settleSec: .35, linkGap: 2, linkWidth: 1, linkColor: '#adbaa9', linkEdge: '#172019' },
   },

@@ -247,7 +247,7 @@ export const ULTIMATE_TREES_PASS6: Record<string, SkillTreeSpec> = {
       undefined,
       {
         temporalAnchor: { snapBack: false, rewindResources: true, replayScale: 0.82 },
-        chrono: { scale: 0.15, duration: 1.1, exempt: 'team' },
+        chrono: { scale: 0.15, duration: 1.1, exempt: 'team', clockMotif: 'pendulum' },
       }),
     [buff(n('shu_temporal_aegis', 'Borrowed Immortality',
       'Borrowed Seconds also grants 22% less damage taken and +120 flat Poise.'),

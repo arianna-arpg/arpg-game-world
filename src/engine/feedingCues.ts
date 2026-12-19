@@ -10,7 +10,38 @@ export interface ResourceFlowCue {
   fromTier: number; toTier: number; resource: RestoreCueResource;
   color: string; age: number; left: number; strength: number;
 }
+/** Visual receipts last less than a second and belong to the recipient.
+ * A full pool can still charge a flask or shorten a cooldown independently. */
+export interface OrbPour {
+  lane: 'pool' | 'charge' | 'clock' | 'gauge';
+  target: string;
+  source: string;
+  left: number;
+  strength: number;
+  ready?: boolean;
+}
+export const ORB_POUR = { duration: .72, rows: 20 };
+export function noteOrbPour(a:Actor, source:string, lane:OrbPour['lane'], target:string, amount:number, ready?:boolean){
+  if(!(amount>0)||a.dead||a.downed)return;
+  const ceiling=lane!=='pool' ? amount : target==='mana' ? a.availableMaxMana()
+    : target==='es' ? a.maxEs() : a.maxLife();
+  const strength=Math.min(1,.3+amount/Math.max(1,ceiling)*5);
+  const rows = a.orbPours ??= [];
+  const prior=rows.find(row=>row.lane===lane&&row.target===target);
+  if(prior){
+    // Refill an existing gesture in place during a burst of pickups.
+    prior.left=Math.max(prior.left,ORB_POUR.duration*.72);
+    prior.strength=Math.max(prior.strength,strength);
+    prior.source=source;
+    prior.ready=ready;
+    return;
+  }
+  if(rows.length>=ORB_POUR.rows)rows.shift();
+  rows.push({lane,target,source,strength,left:ORB_POUR.duration,ready});
+}
 export interface FeedingCueState {
+  mend?: import('./mendCue').MendCue;
+  pours?: OrbPour[];
   gains: RestoreGainCue[];
   flows?: ResourceFlowCue[];
   meal?: FeedingMealCue;
@@ -38,7 +69,14 @@ export function noteRestoreGain(a: Actor, resource: RestoreCueResource, amount: 
   if (a.restoreGains.length > C.gainRows) a.restoreGains.shift();
 }
 export function tickRestoreGains(a: Actor, dt: number): void {
-  if (a.dead || a.downed) { a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined; return; }
+  if (a.dead || a.downed) { a.mendCue = undefined; a.orbPours = undefined; a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined; return; }
+  if (a.mendCue && ((a.mendCue.left -= dt) <= 0 || a.life <= a.mendCue.from*a.maxLife())) a.mendCue=undefined;
+  if(a.orbPours){
+    for(let i=a.orbPours.length-1;i>=0;i--){
+      if((a.orbPours[i].left-=dt)<=0)a.orbPours.splice(i,1);
+    }
+    if(!a.orbPours.length)a.orbPours=undefined;
+  }
   for (let i = a.resourceFlows.length - 1; i >= 0; i--) {
     const row = a.resourceFlows[i]; row.age += dt; row.left -= dt;
     if (row.left <= 0) a.resourceFlows.splice(i, 1);
@@ -85,12 +123,12 @@ export function feedingCueState(a: Actor): FeedingCueState {
   if (a.feedingCues !== undefined) return a.feedingCues;
   const cs = a.casting, spec = cs?.inst.def.amalgam, cue = cs?.inst.def.feedingCue;
   const count = cs?.amalgamFed ?? 0;
-  return { gains: a.restoreGains, flows: a.resourceFlows.length ? a.resourceFlows : undefined, meal: a.feedingMeal,
+  return { mend:a.mendCue, pours:a.orbPours, gains: a.restoreGains, flows: a.resourceFlows.length ? a.resourceFlows : undefined, meal: a.feedingMeal,
     mass: cs?.mode === 'channel' && spec && count > 0 && cue !== false
       ? { count, cap: spec.cap, ...feedingMaterial(cue, 'ritual') } : undefined };
 }
 export function cloneFeedingCues(row: FeedingCueState): FeedingCueState {
-  return { gains: row.gains.map(g => ({ ...g })), mass: row.mass ? { ...row.mass } : undefined,
+  return { mend:row.mend ? {...row.mend} : undefined, pours:row.pours?.map(p=>({...p})), gains: row.gains.map(g => ({ ...g })), mass: row.mass ? { ...row.mass } : undefined,
     flows: row.flows?.map(f => ({ ...f, from: { ...f.from }, to: { ...f.to } })),
     meal: row.meal ? { ...row.meal, from: { ...row.meal.from } } : undefined };
 }

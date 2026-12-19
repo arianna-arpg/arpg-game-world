@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import type { Actor } from './actor';
 import type { World } from './world';
 import type { Vec2 } from '../core/math';
@@ -276,7 +277,7 @@ export class SummonArts {
       .sort((x, y) => x.life / x.maxLife() - y.life / y.maxLife() || x.id - y.id)[0];
     if (!ally) return;
     const amount = Math.min(s.siphonCredit, damage * a.siphon.ratio);
-    if (amount > 0) s.siphonCredit = Math.max(0, s.siphonCredit - ally.healBy(amount));
+    if (amount > 0) s.siphonCredit = Math.max(0, s.siphonCredit - paidRecovery(ally, ally.healBy(amount), 'summonSiphon'));
   }
   death(body: Actor, silent: boolean, expired: boolean): void {
     if (silent || expired) return;

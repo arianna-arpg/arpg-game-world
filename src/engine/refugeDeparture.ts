@@ -13,13 +13,15 @@ export const REFUGE_FALLBACK = { duration: 0.6, rise: 0, shrink: 0.7, fx: 'scram
 export interface RefugeDeparture {
   body: Pick<Actor, 'shape' | 'radius' | 'color' | 'material' | 'adorn' | 'look'>;
   target: { x: number; y: number };
+  /** Worn damage retained by a body that fades while injured. */
+  woundPose?: { loss: number; time: number };
   facing: number;
   rise: number;
   shrink: number;
   fx: string;
 }
 
-export function refugeDeparture(actor: Actor, target: { x: number; y: number }) {
+export function refugeDeparture(actor: Actor, target: { x: number; y: number }): { duration: number; cue: RefugeDeparture } {
   const motion = REFUGE_DEPARTURES[actor.refuge?.kind ?? ''] ?? REFUGE_FALLBACK;
   const { shape, radius, color, material, adorn, look } = actor;
   return { duration: motion.duration, cue: {

@@ -79,6 +79,9 @@ export interface ExtractRuntime {
  *  zone (the movers doctrine; only the SPENT ground and the refugees who
  *  made it out persist, on the BoroughField overlay). */
 export interface BoroughRuntime {
+  hearth?: import('./levelgen').Doodad;
+  signal?: import('./levelgen').Doodad;
+  bench?: import('./levelgen').Doodad;
   /** Where the open phase stands: the countdown, the pour, the mop-up. */
   stage: 'muster' | 'assault' | 'grace';
   /** Actor ids of every villager stood up at materialize (dead ones stay
@@ -126,7 +129,7 @@ export interface ActiveEncounter {
   /** Kill-fed time spent so far (capped at scale.maxBonusTime). */
   bonusUsed: number;
   /** Latched once the kill-fed well ran dry (bonusUsed == maxBonusTime): the
-   *  def's waneText has spoken and the HUD's headroom band has collapsed to
+   *  def's exhaustion cue has fired and the HUD's headroom band has collapsed to
    *  nothing — the clock only falls now (THE WANING LAW's runtime latch). */
   waned?: boolean;
   /** Actor ids spawned by this encounter (so their kills feed it even if they
@@ -143,4 +146,5 @@ export interface ActiveEncounter {
   lordId?: string;
   /** The standing door to the lord's domain ('door' phase only). */
   doorAt?: Vec2;
+  doorOpenedAt?: number;
 }

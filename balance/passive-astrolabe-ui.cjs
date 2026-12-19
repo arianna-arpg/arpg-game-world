@@ -170,6 +170,16 @@ app.whenReady().then(async () => {
     phase('checking Font range');
     await js("W.player.pos.x+=1200; U.refreshInventory(true); void 0");
     assert.ok(await js("btn('outer',1).disabled && btn('outer',1).dataset.uiHint.includes('Font')"));
+    // Disabled buttons must stay disabled, even with the new contact response.
+    const press = await js("(()=>{const b=btn('outer',1).getBoundingClientRect();return {x:Math.round(b.left+b.width/2),y:Math.round(b.top+b.height/2)}})()");
+    const previousAngle = await js("W.meta.ringRotations.outer");
+    win.webContents.sendInputEvent({type:'mouseMove',...press});
+    for (const type of ['mouseDown','mouseUp']) win.webContents.sendInputEvent({type,button:'left',clickCount:1,...press});
+    await wait(220);
+    assert.ok(await js("!!document.querySelector('canvas[data-star-block]')"), 'missing native disabled contact');
+    assert.equal(await js("W.meta.ringRotations.outer"), previousAngle);
+    await js("U.starBlockMotion.frame(1600)");
+    assert.ok(await js("!document.querySelector('canvas[data-star-block]')"));
     await js("Object.assign(W.player.pos,W.fonts[0].pos); U.refreshInventory(true); void 0");
     assert.ok(await js("!btn('outer',1).disabled"));
     phase('reopening an aligned tree');

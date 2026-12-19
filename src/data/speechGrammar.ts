@@ -82,7 +82,7 @@ export const SPEECH_TEMPLATES: SpeechTemplate[] = [
   t('any_18', 'Watch {other}. Not because they’re dangerous. Because they’ll talk your ear off.', ['any']),
   t('any_19', 'A {heroClass} walked in here a season back. We did not see them again. Different {heroClass}, I hope.', ['any']),
   t('any_20', 'Word came up the road with the last cart: "{lastEvent}." Believe half of it.', ['any']),
-  t('any_21', 'The Font swallows gems and gives back memories. I keep mine in my head where they’re cheaper.', ['any']),
+  t('any_21', 'The Font can bring back things you’ve forgotten. I’ve paid good money to forget some of mine.', ['any']),
   t('any_22', 'You smell of {from}. No offence. Everyone who comes from there does.', ['any']),
   t('any_23', 'The dark comes earlier every week, or I get older every week. One of the two.', ['any'], { phase: ['dusk', 'night'] }),
   t('any_24', 'Midday and the whole town’s indoors. Says something about the outside.', ['any'], { phase: ['day'] }),
@@ -165,7 +165,7 @@ export const SPEECH_TEMPLATES: SpeechTemplate[] = [
   t('merchant_09', 'Kettles mended, pots patched. The ones that come back from the wilds need it most.', ['merchant']),
   t('merchant_10', 'Somebody killed {monster} and the price of hide fell by a coin. That somebody was you, they say.', ['merchant']),
   t('merchant_11', 'A merchant sleeps with one eye on the chest and one on the door. I have two eyes. It works out.', ['merchant']),
-  t('merchant_12', 'The gem counter opens when Brandt says it opens. Brandt says it opens when the town earns it.', ['merchant']),
+  t('merchant_12', 'The Memory counter opens when Brandt says it opens. Brandt says it opens when the town earns it.', ['merchant']),
   t('merchant_13', 'At {phase} I count stock. At every other hour I count the people who might want it.', ['merchant']),
   t('merchant_14', 'Never bet against the notice board. The board always collects.', ['merchant']),
 
@@ -187,7 +187,7 @@ export const SPEECH_TEMPLATES: SpeechTemplate[] = [
 
   // ---- PILGRIM: waypoints, the Font, the roads ---------------------------------
   t('pilgrim_01', 'Walking to every waypoint before I die. Yours burns warm.', ['pilgrim']),
-  t('pilgrim_02', 'The Font drank a gem from me once. I still dream the colour.', ['pilgrim']),
+  t('pilgrim_02', 'The Font took a Memory from me once. I still dream in its colours.', ['pilgrim']),
   t('pilgrim_03', 'From {from} to here is three days on foot and one on a cart. I take the three. The cart misses things.', ['pilgrim']),
   t('pilgrim_04', 'A {heroClass} keeps the roads I walk. I keep the roads in my prayers. We both keep them.', ['pilgrim']),
   t('pilgrim_05', 'The {weather} is a blessing on a pilgrim. A wet one. Everything is a blessing if you say it firmly.', ['pilgrim'], { sky: 'front' }),

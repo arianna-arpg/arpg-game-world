@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import { leydenSpender } from './leyden';
 import type { FrameState, FrameView, FrameBodyView } from './frameSpec';
 import { debitLife, type WoundHistory } from './deathRecap';
@@ -46,7 +47,7 @@ import { instanceDelivery, type SummonShellSpec } from './skills'; // summon-tre
 import type { SquishSpec } from './squish';
 import type { ClingSpec, ClingRide } from './cling';
 import type { CreepSource } from './creep';
-import type { GripHold } from './grab';
+import type { GripHold, GrabReadout } from './grab';
 import type { PossessRide, VacantMark } from './possess';
 import type { PlySpec } from './plies';
 import { reserveCostOf, type ReserveSpec, type ReserveState } from './reserves';
@@ -56,6 +57,7 @@ import type { ItemInstance } from './items';
 import type { DeathBurstDef, WormLookSpec, WormWoundSpec } from '../data/monsters';
 import type { PartSpec } from '../render/vis/parts';
 import type { LightSpec } from '../render/vis/painters'; // the carried lamp's spec (Actor.carriedLamp)
+import type { PoseEdge } from './tellMotion';
 import type { TellDress, TellSpec } from './tells';
 import type { PackAggregate } from './pack';
 import { STATUS_RELAY_IDS } from './reception';
@@ -583,7 +585,7 @@ export interface AmbushSpec {
 // lives in brain.ts — re-exported here so the bestiary and the world keep
 // their historical import path.
 export type { BrainDef, BrainType, BrainPhase, BrainImpulse, PostSpec, FlockSpec } from './brain';
-import type { BrainDef, BrainType, BrainTuning, CommandState, FlockSpec, PostSpec } from './brain';
+import type { BrainDef, BrainType, BrainImpulse, BrainTuning, CommandState, FlockSpec, PostSpec } from './brain';
 import type { EmergeSpec } from './emerge'; // THE EMERGENCE GRAMMAR — AmbushSpec.emerge
 
 /** A worm/snake body: trailing segments that follow the head. The base
@@ -725,6 +727,7 @@ export class Actor {
   /** Render-side materialized tell dress (identity-stable cache — rebuilt
    *  in place only when tellRev moves; see materializeTellDress). */
   tellVis?: TellDress;
+  tellMotion?: PoseEdge[];
   /** THE WATCH FABRIC (engine/watch.ts): this body's watch posture (the
    *  def's spec, stamped at spawn on host and client alike). Undefined =
    *  no ladder — the gate, the sweep and the drawn cone all short-circuit
@@ -836,16 +839,20 @@ export class Actor {
   aiSign = 0;
   /** AI-PACKAGE state. Deepest HP-phase entered (-1 = base, one-way). */
   aiPhaseIdx = -1;
+  /** World clock when the current health-ladder phase took effect. */
+  aiPhaseSince?: number;
   /** Active impulse override + its window (world.time). */
   aiImpulseType?: BrainType;
   aiImpulseUntil = 0;
   aiImpulseNext = 0;
+  aiImpulsePending?: { impulse: BrainImpulse; targetId: number; commitAt: number };
   /** TRANSIENT retreat: true from when a flee phase opens until the actor reaches
    *  its exit (overrides the archetype with 'flee'). Cleared on escape/respawn so
    *  a migrated beast FIGHTS in the next zone rather than fleeing forever. */
   aiFleeing = false;
   /** Where a fleeing actor is running (an exit) — set when a flee phase opens. */
   aiFleeGoal?: Vec2;
+  aiFleeTrail?: { track: import('../data/worldMoments').QuarryTrack; at: Vec2; tier: number; side: number };
   /** THREAT CHART: aggro booked per enemy actor id — damage this actor TAKES
    *  and heals landed on its prey (world.resolveHit / applyHeal feed it; the
    *  AI tick decays it). Only `prefer: 'highestThreat'` brains READ it. */
@@ -913,7 +920,7 @@ export class Actor {
   aiPhaseAt = 0;
   aiCadenceAt?: number[];
   /** Rule-engine state, one slot per BrainRule (lazily sized in ai.ts). */
-  aiRuleState?: { until: number; readyAt: number; fired: boolean }[];
+  aiRuleState?: { until: number; readyAt: number; fired: boolean; active?:boolean }[];
   /** Skill-policy state: the rotation cursor + last cast (combo windows). */
   aiRotIdx = 0;
   aiLastSkill?: { id: string; at: number };
@@ -944,6 +951,8 @@ export class Actor {
   /** Squad identity, stamped at spawn by GROUP spawners (packs, camps,
    *  garrisons, bands). Leaders anchor focus-fire and on-death reactions. */
   squadId?: number;
+  /** Shared by the members of a materialized road raid. Clients receive its timed cues. */
+  brigandGear?: { kit: import('../data/roadRaidArt').BrigandKit; color: string };
   squadLeader?: boolean;
   /** Transient O(1) squad-leader reference cache (validated against live squadId/squadLeader/dead). */
   aiSquadLeaderRef?: Actor;
@@ -1270,6 +1279,8 @@ export class Actor {
   feedingCues?: import('./feedingCues').FeedingCueState;
   companionCues?: import('./companionCues').CompanionCueState;
   feedingMeal?: import('./feedingCues').FeedingMealCue;
+  mendCue?: import('./mendCue').MendCue;
+  orbPours?: import('./feedingCues').OrbPour[];
   restoreGains: import('./feedingCues').RestoreGainCue[] = [];
   resourceFlows: import('./feedingCues').ResourceFlowCue[] = [];
   anatomyCues?: import('./anatomyCues').AnatomyCueState;
@@ -1411,11 +1422,15 @@ export class Actor {
    *  (walk starts) and POST_CFG.arrive (walk ends). */
   postHoming = false;
   /** Event/role marker: 'patrol' | 'caravan' | 'ambush' | 'siege_atk' | 'siege_def' | 'warlord'. */
+  questBinding?: import('../data/questFieldArt').FieldDevice;
   tag?: string;
   /** The event INSTANCE this actor belongs to (a writ id, a rift id, …) — the
    *  generic key a tag-matched kill row resolves back to its event with, so
    *  per-instance events never lean on zone identity to find their kill. */
   eventKey?: string;
+  quarryCut?:import('../data/sutureHuntArt').QuarryCut;
+  boneGrafts?: import('../data/boneworkArt').BonePart[];
+  writToken?: import('../data/writArt').WritToken;
   /** Spawned as part of a zone's BASE population (packs/boss/spawners/camps/
    *  garrisons/faction-war) — NOT an overlay/event spawn. Zone Memory snapshots
    *  exactly these so a re-entered zone restores what you left. */
@@ -1452,7 +1467,7 @@ export class Actor {
   /** NEMESIS (meta/nemesis.ts): set on a MANIFESTED remembered foe — the saga
    *  it haunts + its record id (fate resolution on kill) + rank tint (the
    *  renderer's ring and title label). */
-  nemesis?: { sagaKey: string; id: string; tint: string };
+  nemesis?: { sagaKey: string; id: string; tint: string; mask?: import('../data/sagaArt').MaskCut };
   /** The world noticed this foe trade blows with a named hero — the survivor
    *  trigger's eligibility stamp (transient; set by resolveHit both ways). */
   grudgeMark?: boolean;
@@ -1492,6 +1507,9 @@ export class Actor {
    *  dark gnaws!') — throttles each meter's cry on its own clock. */
   lastGaspAt?: Record<string, number>;
   /** Transient HUD refusal stamp for mid-combat skill/resource/roster blocks. */
+  portalRefusal?: import('../data/passageArt').PortalRefusalStamp;
+  vesselAnswer?: { at: number; pending: boolean };
+  guestVessel?: { id:number; at:number };
   skillRefusal?: import('../render/vis/skillRefusal').SkillRefusalStamp;
   /** Transient HUD scramble stamp when befuddled/addled redirects a slot press. */
   slotScramble?: import('../render/vis/skillRefusal').SlotScrambleStamp;
@@ -2111,6 +2129,8 @@ export class Actor {
     emergeRadius: number;
     dustAcc: number;
     color: string;
+    start?: import('../data/monsterEntrances').BurrowSurface;
+    end?: import('../data/monsterEntrances').BurrowSurface;
   };
   /** World-clock stamp of this body's creation — the renderer's spawn-in
    *  scale-up reads it (mid-play arrivals only; zone-load population is
@@ -2241,7 +2261,7 @@ export class Actor {
   assaultAura = false;
   assaultFormationStats?: string;
   assaultPlyBreak?: (attacker?: Actor) => void;
-  hivecallHud?: { meter: number; remaining?: number; rebirth?: number; ready?: number };
+  hivecallHud?: { meter: number; remaining?: number; rebirth?: number; rebirthDuration?: number; active?: boolean; ready?: number };
   hiveForm?: { hero: Actor; host: SkillInstance; remaining: number; automatic: boolean; factor: number };
   hiveDeathPlies = 0;
   hiveBroodAt?: number;
@@ -2285,7 +2305,7 @@ export class Actor {
   /** CO-OP CLIENT stand-in for the held-meter HUD: [verb label, struggle
    *  0..1] host-computed (snapshot `gb`, the boss-bar idiom). The local
    *  hero reads its own live pair; a client mirror reads this. */
-  grabHud?: [string, number];
+  grabHud?: GrabReadout;
   // --- THE POSSESSION SEAM (engine/possess.ts) -----------------------------
   /** THE RIDE — set on a body a SEAT currently wears (possession or a
    *  shapeshift form). Carries the restoration ledger (prev team/kind),
@@ -2447,7 +2467,10 @@ export class Actor {
   cultivarPodReadyAt = 0;
   /** VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): orbiting Leyden Battery charges (`0 .. maxLeydenCharges`). */
   leydenCharges = 0;
-  leydenRiposte?: { remaining: number; inst: SkillInstance };
+  /** Last local resolution, read by this actor's combo seat. */
+  leydenAnswer?: { at:number; slot:number; art:string; paid:number; committed:number; complete:boolean; needle:boolean; ink:string };
+  leydenRiposte?: { remaining: number; duration: number; inst: SkillInstance };
+  remoteRiposte?: { until: number; duration: number };
   /** Dominant element harvested into the orbiting Leyden Battery (`'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'`). */
   leydenElement: import('./leyden').LeydenElement = 'lightning';
   /** Extra potency bonus accrued from catching hostile projectiles or sponging enemy hits (`0 .. LEYDEN_CFG.caughtPotencyCap`). */
@@ -3861,6 +3884,12 @@ export class Actor {
     // dry baseline is exact, and caster-less rows read exactly as before.
     const banking = !!def.bank && opts?.casterId !== undefined;
     if (banking && !opts?.transfer && def.bank!.wetMul !== undefined && this.isWet()) dps *= def.bank!.wetMul;
+    // A direct application takes over from the terrain instance. Never
+    // inherit the field's remaining time or its partially lifted modifiers.
+    if (def.footing) {
+      const ground = this.statuses.find(s => s.id === id && s.footing !== undefined);
+      if (ground) this.removeStatusInstance(ground);
+    }
     const baseDur = banking && def.bank!.duration !== undefined ? def.bank!.duration : def.duration;
     const duration = opts?.transfer?.remaining ?? baseDur * durationScale / expiry;
     const existing = this.statuses.find(s => s.id === id && s.challengeField === opts?.challengeField && s.sourceKey === opts?.sourceKey && s.ruptureFuse === opts?.ruptureFuse);
@@ -3897,6 +3926,7 @@ export class Actor {
       existing.bankFrac = bankFracOf(existing, def);
       if (opts?.crit) existing.crit = true;
     } else if (existing && def.stacking) {
+      existing.visualStackCap = opts?.stacksBonus ? cap : undefined;
       if (def.independentStacks) {
         existing.stackTimes ??= Array(existing.stacks).fill(existing.remaining);
         if (existing.stackTimes.length < cap) existing.stackTimes.push(duration);
@@ -3974,6 +4004,7 @@ export class Actor {
       this.statuses.push({
         id, remaining: duration, stacks: 1, dps, crit: opts?.crit || undefined, sourceName, challengeField: opts?.challengeField,
         visualBasis: def.visualResponse?.source === 'applicationDamageShare' ? { life: this.life, duration } : undefined,
+        visualStackCap: def.stacking && opts?.stacksBonus ? cap : undefined,
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,
         power: power !== 1 ? power : undefined,
@@ -5881,7 +5912,7 @@ const CONDUIT_POOLS: Record<ConduitPool, {
       if (take > 0) { a.onLifeSpent?.(take); SIM_TAP.current?.onLifeSpent?.(a, take); }
       return take;
     },
-    feed: (a, amt) => a.healBy(amt),
+    feed: (a, amt) => paidRecovery(a, a.healBy(amt), 'conduit'),
   },
   mana: {
     // The WORKING pool is the UNRESERVED band (availableMaxMana), the same

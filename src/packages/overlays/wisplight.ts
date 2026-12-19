@@ -46,6 +46,7 @@ const BOG_LIGHT = '#b8f0a0'; // the marsh_wisp doodad's own glow — one hue for
 /** ONE WISP KIND — a whole ride as data. Add a row (+ its status) and a new
  *  color of light walks the fen with its own gift. */
 export interface WispKindRow {
+  visual?: import('../../data/spiritArt').FenForm;
   id: string;
   /** Weighted roll at stage time (presence-banded like any spawn table). */
   weight: number;
@@ -537,7 +538,7 @@ registerOmenSource((world: World) => {
   const om = wf?.surge().omen;
   if (!wf || !om) return [];
   return wf.peek().filter(s => s.latent).map(s => ({
-    id: `wisplight-${s.id}`, at: { x: s.x, y: s.y }, zoneId: s.zoneId,
+    bearingArt: 'wisp' as const, id: `wisplight-${s.id}`, at: { x: s.x, y: s.y }, zoneId: s.zoneId,
     color: wf.surge().color ?? BOG_LIGHT,
     lines: om.lines, whisper: om.whisper, reveal: om.reveal,
     widenPerMin: om.widenPerMin, age: s.age,

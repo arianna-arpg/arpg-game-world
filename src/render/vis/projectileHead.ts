@@ -100,7 +100,18 @@ export function drawProjectileHead(ctx: CanvasRenderingContext2D, p: SkillFlight
       ctx.beginPath();
       ctx.arc(-r * g.back, 0, r * g.ring, -g.halfWin, g.halfWin);
       ctx.stroke();
-      if (front === 'rime') {
+      if (front === 'moonstone') {
+        // A dark spine and an engraved silver bevel ride the actual returning arc.
+        ctx.strokeStyle=shade(p.color,-.52); ctx.lineWidth=r*g.stroke*.63; ctx.stroke();
+        ctx.beginPath(); ctx.arc(-r*g.back,0,r*(g.ring+.13),-g.halfWin,g.halfWin);
+        ctx.strokeStyle=shade(p.color,.75); ctx.lineWidth=r*.09; ctx.stroke();
+        for (let i=-2;i<=2;i++) {
+          const a=i*g.halfWin/2.6;
+          ctx.save(); ctx.translate(-r*g.back+r*g.ring*Math.cos(a),r*g.ring*Math.sin(a)); ctx.rotate(a);
+          ctx.fillStyle=shade(p.color,.7); ctx.beginPath(); ctx.moveTo(r*.11,0);
+          ctx.lineTo(0,-r*.15); ctx.lineTo(-r*.11,0); ctx.lineTo(0,r*.15); ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+      } else if (front === 'rime') {
         ctx.save(); ctx.strokeStyle = shade(p.color,-.45); ctx.lineWidth = r*.3; ctx.stroke();
         // Angular plates stay inside the band, even at its open ends.
         for (let i = 0; i < 9; i++) {

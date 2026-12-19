@@ -1,3 +1,4 @@
+import { paintWakeWarning, warningOutlines, fullCircle } from './titanWarning';
 import { LOOKS } from '../../data/looks';
 import { lookPalette, paintLook, type LookDef } from './parts';
 import type { GroupPainter } from './painters';
@@ -7,9 +8,14 @@ import type { GroupPainter } from './painters';
 export const creatureTerrain: GroupPainter = ({ ctx, time }, group, def) => {
   const p = def.params ?? {};
   const color = typeof p.color === 'string' ? p.color : '#b8cbcb';
+  const outlines = p.warning ? warningOutlines(group) : undefined;
   for (const d of group) {
     ctx.save(); ctx.translate(d.pos.x, d.pos.y); ctx.rotate(d.rot ?? 0);
     const r = d.radius;
+    if (p.warning && d.titanWarning) {
+      paintWakeWarning(ctx,d,d.titanWarning,time,outlines?.get(d) ?? fullCircle);
+      ctx.restore();continue;
+    }
     if (p.vortex || p.warning) {
       ctx.strokeStyle = color; ctx.lineWidth = p.warning ? 3 : 5;
       ctx.globalAlpha *= p.warning ? 0.45 + 0.2 * Math.sin(time * 5) : 0.7;

@@ -111,6 +111,8 @@ export interface LairSeat {
  *  country, its natives, its ledger) hangs off the landmark + sidezone
  *  registries — this row is only the CLAIM on the land. */
 export interface LairSeatRow {
+  /** Victory at the last resident of an adopted in-zone hunt. */
+  huntFinish?: import('../data/lairFinish').LairFinish;
   id: string;
   landmark: string;
   seat: LairSeat;

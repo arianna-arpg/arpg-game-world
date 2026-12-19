@@ -204,6 +204,11 @@ w.player.level = 8;
   check('B: the piece landed owed off the chosen base (accuracy priced the roll)',
     !!forged && (w.ledger.writs_forged ?? 0) === 1,
   forged ? `${forged.item.rarity} ${forged.item.name}` : 'none');
+  const stamp = w.forgeResults.get(w.localSeat);
+  check('B: the die uses the actual outline, base and accuracy without a notice',
+    stamp?.kind === 'mint' && stamp.path.pts === view.pts && stamp.baseId === bases[0].id
+    && stamp.accuracy > .99
+    && !w.notices.some(n => n.text.startsWith('FORGED')));
   // THE HIGH-TIER FAIL: the cap buzzes, the writ endures and RESTS.
   const writHi: ItemInstance = {
     uid: 999901, baseId: 'smith_writ', ilvl: 20, tier: 1,
@@ -224,6 +229,10 @@ w.player.level = 8;
     && w.forgeWrits().some(x => x.uid === writHi.uid && x.restSec > 0));
   check('B: forgeBegin refuses a resting writ',
     w.forgeBegin(writHi.uid, basesHi[0].id, false) === false);
+  const refusal = w.forgeBlocks.get(w.localSeat);
+  check('B: the broken piece and the remaining rest belong to the same hand',
+    w.forgeResults.get(w.localSeat)?.kind === 'break' && refusal?.kind === 'rest'
+    && refusal.remaining === w.forgeWrits().find(x => x.uid === writHi.uid)?.restSec);
   // THE CANCEL + the zone-change abort: atomic, the writ endures.
   w.time += TRACE_CFG.failCooldownSec + 1;
   check('B: the rest expires and the bench re-opens',
@@ -233,8 +242,11 @@ w.player.level = 8;
       - traceBandFor(TRACE_CFG.hybridAtComplexity, 'pad')) < 1e-9);
   check('B: the cancel steps away — the writ endures', w.forgeCancel() === true
     && !w.traceActive() && w.localSeat.meta.items.some(it => it.uid === writHi.uid));
+  check('B: a voluntary withdrawal reseals the writ and clears the refusal',
+    w.forgeResults.get(w.localSeat)?.kind === 'cancel' && !w.forgeBlocks.has(w.localSeat));
   check('B: a fresh begin sweeps on the zone change (atomic abort)',
     w.forgeBegin(writHi.uid, basesHi[0].id, false) === true
+    && !w.forgeResults.has(w.localSeat)
     && (w.loadZone('crossroads'), !w.traceActive())
     && w.localSeat.meta.items.some(it => it.uid === writHi.uid));
 }

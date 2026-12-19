@@ -49,7 +49,8 @@ export interface TraversalDef {
   shake?: number;
   /** Status granted as the veil clears (windswept boots, winded knees). */
   status?: { id: string; duration?: number };
-  /** Floating text at departure. */
+  /** Authored visual at departure. Older external definitions may supply text. */
+  departure?: import('../data/crossingCues').CrossingCue;
   text?: string;
   textColor?: string;
 }

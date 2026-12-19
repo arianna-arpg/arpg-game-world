@@ -386,7 +386,7 @@ export const ULTIMATE_PASS4_SKILLS: Record<string, SkillDef> = {
         pulse: { interval: 1.0, radius: 182, damageScale: 0.48 },
       },
     },
-    chrono: { scale: 0, duration: 2.2, exempt: 'team' },
+    chrono: { scale: 0, duration: 2.2, exempt: 'team', clockMotif: 'cathedral' },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'temporal_drag', chance: 0.75 },

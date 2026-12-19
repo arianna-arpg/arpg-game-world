@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 // ---------------------------------------------------------------------------
 // ELITE AFFIXES — visual-first, slot-budgeted mechanics for Rare, Champion
 // (Empowered Rare), and exceptional Crowned enemies, plus curated replayable
@@ -665,7 +666,7 @@ export function eliteAffixDeath(victim: Actor, actors: readonly Actor[], ctx: Pi
         mod('moveSpeed', 'increased', 0.04 * s),
       ]);
       champ.radius *= 1.035;
-      champ.healBy(champ.maxLife() * 0.06);
+      paidRecovery(champ, champ.healBy(champ.maxLife() * 0.06), 'champion');
     }
   }
 
@@ -685,7 +686,7 @@ export function eliteAffixDeath(victim: Actor, actors: readonly Actor[], ctx: Pi
       const heir = [...kin].sort((a, b) => (b.life / b.maxLife()) - (a.life / a.maxLife()))[0];
       heir.sheet.setSource('eliteAffix:heir_crown', cmd.heir.mods);
       heir.radius *= 1.12;
-      heir.healBy(heir.maxLife() * cmd.heir.healFrac);
+      paidRecovery(heir, heir.healBy(heir.maxLife() * cmd.heir.healFrac), 'succession');
       if (!heir.rarity || heir.rarity === 'normal') heir.rarity = 'rare';
     }
     for (const f of kin) f.sheet.removeSource('eliteCommander:follower');
@@ -1028,7 +1029,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             if (st.siphonTickLeft <= 0) {
               st.siphonTickLeft = def.siphon.tickSec;
               ctx.hit(a, def.siphon.skill, tgt, 1);
-              a.healBy(a.maxLife() * def.siphon.healFrac);
+              paidRecovery(a, a.healBy(a.maxLife() * def.siphon.healFrac), 'siphon');
             }
           }
         }
@@ -1153,7 +1154,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             const pids = st.propIds[id] ?? [];
             const liveTotem = pids.map(pid => lookup(pid)).find(p => p && !p.dead && sameStory(a, p) && gap(a.pos, p.pos) <= 260);
             if (liveTotem) {
-              a.healBy(a.maxLife() * cyc.wardHealFrac * Math.max(0, dt));
+              paidRecovery(a, a.healBy(a.maxLife() * cyc.wardHealFrac * Math.max(0, dt)), 'pylon');
               visuals.push({ kind: 'beam', color: def.color, tier: a.tier, x: liveTotem.pos.x, y: liveTotem.pos.y, bx: a.pos.x, by: a.pos.y, width: 2.5, sub: 'totem' });
             }
           }
@@ -1532,7 +1533,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         const hg = m.pawnId !== undefined ? lookup(m.pawnId) : undefined;
         if (hg && !hg.dead) {
           a.pos.x = hg.pos.x; a.pos.y = hg.pos.y;
-          a.healBy(a.maxLife() * 0.3);
+          paidRecovery(a, a.healBy(a.maxLife() * 0.3), 'rewind');
           ctx.flash?.(hg.pos, m.radius, m.color, a.tier, { moment: 'delayedCast' });
           ctx.killSilent(hg);
         }
@@ -1550,7 +1551,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         if (pawn && !pawn.dead && cmd && sameStory(a, pawn) && gap(a.pos, pawn.pos) <= cmd.range) {
           ctx.flash?.(pawn.pos, pawn.radius + 16, m.color, a.tier, { moment: 'graftTakes' });
           ctx.killCredited(pawn, a);
-          a.healBy(a.maxLife() * cmd.healFrac);
+          paidRecovery(a, a.healBy(a.maxLife() * cmd.healFrac), 'devour');
           a.sheet.setSource(`eliteAffix:${m.affixId}:devourBuff`, cmd.buffMods);
           st.devourBuffLeft = cmd.buffSec;
         }

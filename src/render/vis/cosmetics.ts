@@ -13,6 +13,8 @@ import type { SummonDelivery } from '../../engine/skills';
 import { treeGraph } from '../../engine/skilltree';
 import { COSMETICS, type CosmeticLoadout, type CosmeticPaint, type CosmeticSlot } from '../../engine/cosmetics';
 import { COSMETIC_CFG } from '../../data/cosmetics';
+import { levelFinish, ASCENT_STYLE } from '../../data/ascentArt';
+import { drawLevelPoint } from './levelPoint';
 import { cosmeticLoadoutFor, cosmeticPick, cosmeticSkillColor } from '../../meta/cosmetics';
 import { bodySprite, adornSprite, spriteHalf, drawLiveParts, lookOf, type BodyLook } from './body';
 
@@ -149,7 +151,7 @@ export function drawCosmeticPreview(canvas: HTMLCanvasElement, base: BodyLook, l
   const { width, height } = canvas;
   const wisp = focus === 'wispSkin', portal = focus === 'portalSkin' || focus === 'portalRecolor';
   const summon = focus === 'skillSkin' ? cosmeticPreviewSummon(skill, previewBody) : undefined;
-  const isolated = wisp || portal || !!summon;
+  const isolated = wisp || portal || !!summon || focus === 'levelUp';
   ctx.clearRect(0, 0, width, height);
   drawCosmeticPreviewBackdrop(ctx, width, height);
   const steps = cosmeticPick(loadout, 'footprints')?.paint;
@@ -173,6 +175,12 @@ export function drawCosmeticPreview(canvas: HTMLCanvasElement, base: BodyLook, l
   const cosmeticAdorn = !portal ? cosmeticPick(loadout, wisp ? 'wispSkin' : summon ? 'summonSkin' : 'playerSkin')?.paint.adorn : undefined;
   const adorn = adornSprite(cosmeticAdorn ? { ...look, look: undefined } : look); if (!portal && adorn) ctx.drawImage(adorn, -half, -half);
   ctx.restore();
+  if (focus === 'levelUp') {
+    const {device,color}=levelFinish(cosmeticPick(loadout,'levelUp')?.paint);
+    const t=Math.min(1,time%(ASCENT_STYLE.level.seconds+.25)/ASCENT_STYLE.level.seconds);
+    drawLevelPoint(ctx,width*.48-52,height*.53-35,1.16,t,device,color);
+    return;
+  }
   const kin = cosmeticBody({ shape: 'circle', color: '#a3a5bc', radius: 12, material: 'bone' }, loadout, true);
   const kh = spriteHalf(kin.radius); if (!isolated) ctx.drawImage(bodySprite(kin), width * 0.73 - kh, height * 0.66 - kh);
   const color = cosmeticSkillColor(loadout, skill) ?? '#ebbd76';

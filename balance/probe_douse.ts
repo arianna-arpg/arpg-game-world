@@ -61,13 +61,30 @@ step(1.2);
 check('douse: the scorch fully quenched', scorchStacks() === 0);
 check('douse: fire-res erosion LIFTED with the last stack (source removed)',
   resistValue(p, 'fire') > fireResScorched, `${fireResScorched.toFixed(2)} → ${resistValue(p, 'fire').toFixed(2)}`);
-check('douse: the quench spoke', world.texts.some(t => t.text.includes('quenches')));
+check('douse: the pool clears scorch quietly', !world.flashes.some(f => f.fx === 'world:quench_pool_quiet')
+  && !world.texts.some(t => t.text.includes('quenches')));
 
 // --- 2) heatstroke: the ladder's top unwinds in the pool too ---------------
 p.applyStatus('heatstroke', 0, 1, 'the desert sun');
+check('douse: entering water with heatstroke starts without a surge', !world.flashes.some(f => f.fx === 'world:quench_pool_surge'));
 check('setup: heatstroke worn', p.statuses.some(s => s.id === 'heatstroke'));
 step(0.6);
 check('douse: heatstroke stripped in the water', !p.statuses.some(s => s.id === 'heatstroke'));
+
+check('douse: heatstroke clears without a finishing flash', !world.flashes.some(f => f.fx === 'world:quench_pool_surge'));
+
+// The material stays available to a future authored event that opts into it.
+const poolRow = regionKind('water')!.douses!;
+const formerRecovery = poolRow.showRecoveryArt;
+try {
+  poolRow.showRecoveryArt = true;
+  p.applyStatus('heatstroke', 0, 1, 'the desert sun');
+  step(0.6);
+  check('an opted-in pool can still release its authored steam', world.flashes.some(f => f.fx === 'world:quench_pool_surge'));
+} finally {
+  if (formerRecovery === undefined) delete poolRow.showRecoveryArt;
+  else poolRow.showRecoveryArt = formerRecovery;
+}
 
 // --- 3) water is REFUGE, not a slower tug-of-war: the bake lanes hold ------
 world.zone.theme.swelter = 1;
@@ -98,6 +115,7 @@ step(1.5);
 check('insured: airborne over water, the douse never acts (only the baseline decay moves the bar)',
   world.scorchOf(p) > 0 && world.scorchOf(p) > flyingBar - SURVIVAL_RESOURCES.scorch.regen * 1.5 - 0.15,
   `bar ${flyingBar.toFixed(2)} → ${world.scorchOf(p).toFixed(2)}`);
+check('insured: no airborne quench cue', !world.flashes.some(f => f.fx?.startsWith('world:quench_')));
 p.flyingBase = false;
 step(1.5);
 check('insured: landing in the same pool quenches after all',
@@ -111,6 +129,8 @@ check('no-row: dry ground sheds nothing (no swelter, no shade, no douse)', scorc
 world.addTempGround(BRINE, 'brine_sink', 90, 600);
 step(2.5);
 check('no-row: the BRINE sheds nothing (wading in it is not refuge)', scorchStacks() === 3);
+
+check('brine never signals relief', !world.flashes.some(f => f.fx?.startsWith('world:quench_')));
 
 // --- 6) THE MIRAGE PROMISE: the lie wears real water's face ----------------
 const water = DOODAD_VISUALS.water, mirage = DOODAD_VISUALS.mirage_oasis;

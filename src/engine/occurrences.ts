@@ -96,6 +96,7 @@
 // in planned-passes #18.
 // ---------------------------------------------------------------------------
 
+import type { ArrivalForm } from '../data/arrivalArt';
 import { worldMoment } from '../data/worldMoments';
 import type { GenCtx, DoodadKind } from './levelgen';
 import { registerTenantKind, tenantKindOf, type TenantRow } from './massif';
@@ -198,6 +199,7 @@ export interface OccTriggerSpec {
 
 /** THE TELEGRAPH (banked triggers only — see the header law). */
 export interface OccTelegraphSpec {
+  arrivalArt?: ArrivalForm;
   /** Banked fraction past which the spot speaks (default cfg). */
   fromFrac?: number;
   /** The one-time spoken line. */
@@ -210,6 +212,7 @@ export interface OccTelegraphSpec {
 
 /** THE SPRING — what smashes through. */
 export interface OccSpringSpec {
+  arrivalArt?: ArrivalForm;
   dress?: OccDressRow[];
   wave?: OccKinSpec & { count: [number, number]; radius: [number, number] };
   text?: string;
@@ -226,6 +229,8 @@ export interface RouseResidentParams {
   tag: string;
   notice?: string;
   wakeText?: string;
+  noticeArt?: ArrivalForm;
+  wakeArt?: ArrivalForm;
 }
 
 /** THE AFTERMATH row — `kind` names a registered aftermath. `pour` is the
@@ -247,6 +252,8 @@ export interface OccurrenceDef {
   id: string;
   /** The visible face (a registered tenant kind; default OCC_CFG.face). */
   face?: string;
+  /** An occurrence may speak through a prop planted by its own tenant. */
+  arrivalAnchorKind?: DoodadKind;
   trigger: OccTriggerSpec;
   telegraph?: OccTelegraphSpec;
   spring: OccSpringSpec;
@@ -322,6 +329,7 @@ export interface OccHost {
   pour(spec: OccKinSpec, x: number, y: number, band: [number, number], n: number): number;
   /** Live census of a born tag (THE CAP LAW's read). */
   tagCount(tag: string): number;
+  arrival?(form:ArrivalForm,x:number,y:number,radius:number,color:string,news?:string,carrier?:RousedWakeBody):void;
   announce(x: number, y: number, text: string, color: string): void;
   rumble(mag: number): void;
   flash(x: number, y: number, radius: number, color: string, flashVisual?: string): void;
@@ -332,6 +340,7 @@ export interface OccHost {
 /** One planted trigger, recorded at gen time (position = the court's own
  *  interior seat — no draw spent; floorR = the court's usable floor). */
 export interface MintedOccurrence {
+  arrivalAnchor?: { x: number; y: number; radius: number };
   id: string;
   x: number;
   y: number;
@@ -361,6 +370,7 @@ export function mintedOccurrencesOf(zoneId: string): readonly MintedOccurrence[]
  *  occSprung rides that order). A `dud` keeps its seat so indices never
  *  shift, and drives nothing. */
 export interface OccSite {
+  arrivalAnchor?: MintedOccurrence['arrivalAnchor'];
   def?: OccurrenceDef;
   x: number;
   y: number;
@@ -409,7 +419,7 @@ export function bootOccSites(zoneId: string, sprung?: number[]): OccSite[] {
     const def = OCCURRENCES[row.id];
     if (!def) warnOnce(`def:${row.id}`, `minted occurrence '${row.id}' has no registered def — a dud seat holds its index`);
     return {
-      def, x: row.x, y: row.y, floorR: row.floorR,
+      def, x: row.x, y: row.y, floorR: row.floorR, arrivalAnchor: row.arrivalAnchor,
       seed: (hashStr(`${zoneId}:occ:${i}`) ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0,
       state: def && sprung?.[i] ? 'sprung' : 'armed',
       bank: 0, told: false, cracked: false, pourAt: 0, clockMark: 0,
@@ -461,7 +471,9 @@ function springOccSite(host: OccHost, site: OccSite): void {
   if (!def || site.state !== 'armed') return;
   site.state = 'sprung';
   const s = def.spring;
-  if (s.text) host.announce(site.x, site.y, s.text, accentOf(def));
+  const anchor = site.arrivalAnchor ?? site;
+  if (s.arrivalArt && host.arrival) host.arrival(s.arrivalArt, anchor.x, anchor.y, site.arrivalAnchor?.radius ?? def.trigger.radius ?? OCC_CFG.radius, accentOf(def), s.text);
+  else if (s.text) host.announce(site.x, site.y, s.text, accentOf(def));
   if (s.shake) host.rumble(s.shake);
   if (s.flash) host.flash(site.x, site.y, s.flash.radius, s.flash.color ?? accentOf(def), s.flash.fx);
   // The wound (a sprung spot that never telegraphed — instant triggers —
@@ -518,7 +530,9 @@ export function driveOccSites(host: OccHost, sites: OccSite[], dt: number): void
         if (site.bank / need >= from) {
           if (!site.told) {
             site.told = true;
-            if (tg?.text) host.announce(site.x, site.y, tg.text, accentOf(def));
+            const anchor = site.arrivalAnchor ?? site;
+            if (tg?.arrivalArt && host.arrival) host.arrival(tg.arrivalArt, anchor.x, anchor.y, site.arrivalAnchor?.radius ?? spec.radius ?? OCC_CFG.radius, accentOf(def), tg.text);
+            else if (tg?.text) host.announce(site.x, site.y, tg.text, accentOf(def));
           }
           if (!site.cracked) {
             site.cracked = true;
@@ -681,7 +695,9 @@ registerOccAftermath('rouseResident', {
         `occurrence '${def?.id}' rouseResident names no params.tag — the rouse wakes nothing`);
       return;
     }
-    if (revive && p.notice) host.announce(site.x, site.y, p.notice, def!.accent ?? OCC_CFG.accent);
+    const anchor = site.arrivalAnchor ?? site;
+    if (revive && p.noticeArt && host.arrival) host.arrival(p.noticeArt, anchor.x, anchor.y, site.arrivalAnchor?.radius ?? def!.trigger.radius ?? OCC_CFG.radius, def!.accent ?? OCC_CFG.accent, p.notice);
+    else if (revive && p.notice) host.announce(site.x, site.y, p.notice, def!.accent ?? OCC_CFG.accent);
   },
 });
 
@@ -695,6 +711,9 @@ export interface RousedWakeZone {
 
 /** A body the wake may touch — structural over Actor. */
 export interface RousedWakeBody {
+  id?: number;
+  tier?: number;
+  radius?: number;
   tag?: string;
   dead: boolean;
   aiAwakened: boolean;
@@ -746,7 +765,8 @@ export function wakeRousedResidents(
       first ??= a;
       woke++;
     }
-    if (first && p.wakeText) host.announce(first.pos.x, first.pos.y, p.wakeText, accent);
+    if(first && p.wakeArt && host.arrival)host.arrival(p.wakeArt,first.pos.x,first.pos.y,first.radius??28,accent,p.wakeText,first);
+    else if (first && p.wakeText) host.announce(first.pos.x, first.pos.y, p.wakeText, accent);
   }
   return woke;
 }
@@ -770,11 +790,14 @@ registerTenantKind('occurrence', (ctx: GenCtx, def, grid, cm, rng, kd, row: Tena
         : `occurrence row names unregistered '${String(p.id)}' — seating the bare face`);
   }
   const face = p?.face ?? od?.face ?? OCC_CFG.face;
+  const firstProp = ctx.doodads.length;
   const handler = tenantKindOf(face);
   if (handler) handler(ctx, def, grid, cm, rng, kd, row);
   else warnOnce(`face:${face}`, `occurrence face '${face}' is no registered tenant kind — the ring stands bare`);
   if (!od || !cm.interior) return;
+  const mouth = od.arrivalAnchorKind && ctx.doodads.slice(firstProp).find(prop => prop.kind === od.arrivalAnchorKind);
   recordMintedOccurrence(ctx, def.id, {
+    ...(mouth ? { arrivalAnchor: { ...mouth.pos, radius: mouth.radius } } : {}),
     id: od.id, x: cm.interior.x, y: cm.interior.y,
     floorR: cm.r * (kd.ringInner ?? 0.6) * 0.9,
   });

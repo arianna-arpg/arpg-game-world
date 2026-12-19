@@ -21,6 +21,7 @@ import { CONTEST_CFG, type ContestSpec } from './objectives';
 import { registerTransit } from './transit';
 
 export const DIG_CFG = {
+  finishArt: 'cache' as const,
   /** How many mounds the zone rolls (ObjectiveSpec.count overrides). */
   count: [3, 5] as [number, number],
   /** Seconds of held ground to open one (ObjectiveSpec.digSec → the

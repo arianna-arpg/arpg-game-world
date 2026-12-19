@@ -129,7 +129,7 @@ registerFolkPool('inn_common', [
     names: ['Sister Aude', 'Brother Talen', 'Mothwyn'],
     lines: [
       'Walking to every waypoint before I die. Yours burns warm.',
-      'The Font drank a gem from me once. I still dream the colour.',
+      'The Font took a Memory from me once. I still dream in its colours.',
     ], haunt: COMMON },
   { id: 'courier', weight: 2, roles: ['patron', 'traveler'], look: 'npc_trader', colors: ['#6a8a9a', '#5a7a6a'],
     names: ['Tamsin Reed', 'Dace', 'Orrin Fell'],

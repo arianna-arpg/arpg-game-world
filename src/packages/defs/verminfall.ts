@@ -21,8 +21,8 @@
 // Vault unlock gates TUNING, exactly like Contagion/Haunting.
 // ---------------------------------------------------------------------------
 
-import { worldMoment } from '../../data/worldMoments';
-import { vec } from '../../core/math';
+import { claimAftermath } from '../claimAftermath';
+import { rand } from '../../core/math';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { VerminfallField, type VerminfallSurge } from '../overlays/verminfall';
 import type { ContentPackage, FactionSpec } from '../types';
@@ -108,11 +108,10 @@ registerKillHandler({
       const king = ctx.spawnHostileAt(surge.kingDefId,
         Math.max(1, ctx.zone.level + surge.kingLevelBonus), ctx.actor.pos);
       king.tag = 'rat_king_manifest';
-      ctx.flash(ctx.actor.pos, 130, surge.color, 0.7, worldMoment('ratKingRises'));
-      ctx.notice('The warren SCREAMS, and the RAT KING rises!', surge.color, 17, 'events');
+      claimAftermath(ctx,'ratRise',surge.color,'The warren SCREAMS, and the RAT KING rises!');
     } else {
-      ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 36),
-        `The nest splits; ${res.remaining} warren${res.remaining === 1 ? '' : 's'} still seethe${res.remaining === 1 ? 's' : ''}…`, VERMIN_COLOR, 13);
+      claimAftermath(ctx,res.remaining === 1 ? 'oneTunnel' : 'split',VERMIN_COLOR);
+      void rand(-10,10);
     }
   },
 });
@@ -132,7 +131,7 @@ registerKillHandler({
       ctx.grantXp(Math.round(surge.reward.xpBase + ctx.zone.level * surge.reward.xpPerLevel));
       for (let i = 0; i < surge.reward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice('The King is dead. The warren empties, and the town breathes easier.', surge?.color ?? VERMIN_COLOR, 17, 'events');
+    claimAftermath(ctx,'ratGone',surge?.color ?? VERMIN_COLOR,'The King is dead. The warren empties, and the town breathes easier.');
   },
 });
 

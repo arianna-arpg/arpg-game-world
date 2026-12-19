@@ -1,4 +1,6 @@
+import './combatSymbols';
 import { registerCosmetic, type CosmeticDef, type CosmeticSlot, type CosmeticPaint } from '../engine/cosmetics';
+import { LEVEL_FINISHES } from './ascentArt';
 import { CLASSES } from './classes';
 import { COSMETIC_HOTBARS } from './cosmeticStyles';
 import { COSMETIC_MODELS } from './cosmeticModels';
@@ -50,6 +52,11 @@ for (const m of COSMETIC_MODELS) add(`model_${m.id}`, m.name, 'playerModel', { l
   m.description, { kind: 'starter' }, 'Wanderers of the Wake');
 for (const m of COSMETIC_WISPS) add(`wisp_${m.id}`, m.name, 'wispSkin', { look: `cosmetic_wisp_${m.id}`, color: m.color },
   m.description, { kind: 'starter' }, 'Drifting Souls');
+
+for (const levelFinish of ['lunar','petal'] as const) {
+  const {name,color,description}=LEVEL_FINISHES[levelFinish];
+  add('level_'+levelFinish,name,'levelUp',{levelFinish,color},description);
+}
 
 add('portal_astral', 'Astral Iris', 'portalSkin', { portal: 'astral_iris' }, 'Counter-turning rings and five stars frame your passage.');
 add('portal_runic', 'Runic Gate', 'portalSkin', { portal: 'runic_gate' }, 'Rotating hexagonal seals hold a doorway between places.');

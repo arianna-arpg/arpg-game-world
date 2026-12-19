@@ -293,10 +293,11 @@ const resolveTwin = (unit: RoughMemoryUnit, facet?: string): { kind: string; id:
   w.dropGemAt(hero.pos, undefined, false, 'zombie');
   check('H: sealed ground refuses the memory DROP mint (the gem lane\'s own seal)',
     w.drops.length === dropsBefore);
+  const priorText = w.texts.length;
   const r = w.recallMemory(seat, p.uid, 'zombie');
   check('H: sealed ground refuses the RECALL and consumes NOTHING',
     r === null && p.mem!.length === 1
-    && w.texts.some(t => t.text === MEMORY_CFG.strings.sealed));
+    && w.texts.length === priorText && w.memoryRecallView(seat, p.uid)?.gate === 'sealed');
   (w.zone as { spoils?: typeof prior }).spoils = prior;
   removeItem(p.uid);
 }
@@ -384,10 +385,11 @@ const resolveTwin = (unit: RoughMemoryUnit, facet?: string): { kind: string; id:
     junkUids.push(j.uid);
   }
   check('L: the bag stands solid (zero free cells)', freeCellCount(m.items) === 0);
+  const priorText = w.texts.length;
   const r = w.recallMemory(seat, p.uid, 'zombie');
   check('L: no free cell → the recall REFUSES and consumes NOTHING',
     r === null && p.mem!.length === 2
-    && w.texts.some(t => t.text === MEMORY_CFG.strings.noRoom));
+    && w.texts.length === priorText && w.memoryRecallView(seat, p.uid)?.gate === 'noRoom');
   // THE LAST unit's grant may land in the cell the retiring pouch frees:
   p.mem = [p.mem![0]];
   const r2 = w.recallMemory(seat, p.uid, 'zombie');
@@ -411,10 +413,12 @@ const resolveTwin = (unit: RoughMemoryUnit, facet?: string): { kind: string; id:
   const p = plantPouch([{ d: 'crypt_lich', s: 8888 }]);
   w.salvageBulk(seat, 'item', undefined, 'break');
   check('M: the GEAR sweep runs but spares the pouch', m.items.some(i => i.uid === p.uid));
+  const priorText = w.texts.length;
   w.salvageItem(seat, p.uid, 'break');
-  check('M: the single salvage refuses the pouch (units are potential, not steel)',
-    m.items.some(i => i.uid === p.uid) && p.mem!.length === 1
-    && w.texts.some(t => t.text === MEMORY_CFG.strings.noSalvage));
+  const guard = w.lastCargo.get(seat);
+  check('M: single salvage protects the exact pouch and shows the bench cue',
+    m.items.some(i => i.uid === p.uid) && p.mem!.length === 1 && w.texts.length === priorText
+    && guard?.action === 'protect' && guard.lane === 'break' && guard.piece.uid === p.uid);
   removeItem(p.uid);
 }
 
@@ -575,11 +579,12 @@ const resolveTwin = (unit: RoughMemoryUnit, facet?: string): { kind: string; id:
   // THE FACET GATE: a preformed recall without a facet (or with a foreign
   // one) refuses and consumes NOTHING; a ROUGH recall ignores the field.
   const pg = plantPouch([{ d: 'zombie', s: 424271 }], 'preformed');
+  const priorText = w.texts.length;
   const noFacet = w.recallMemory(seat, pg.uid, 'zombie');
   const badFacet = w.recallMemory(seat, pg.uid, 'zombie', 'vitality');
-  check('P: no facet / a non-triad facet → refused, nothing consumed, the refusal floats',
+  check('P: no facet / a non-triad facet → refused, nothing consumed, no world floater',
     noFacet === null && badFacet === null && pg.mem!.length === 1
-    && w.texts.some(t => t.text === MEMORY_CFG.strings.noFacet));
+    && w.texts.length === priorText);
   removeItem(pg.uid);
   const ru: RoughMemoryUnit = { d: 'zombie', s: 424272 };
   const pr = plantPouch([ru]);

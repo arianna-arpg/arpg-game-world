@@ -2,7 +2,7 @@ import { lerp } from '../core/math';
 import type { EncounterCue } from '../engine/warningCues';
 import type { Projectile } from '../engine/world';
 import { visualMotionId } from '../engine/visualMotion';
-import { cloneFeedingCues, type FeedingCueState, type ResourceFlowCue, type RestoreGainCue } from '../engine/feedingCues';
+import { cloneFeedingCues, type FeedingCueState, type ResourceFlowCue, type OrbPour, type RestoreGainCue } from '../engine/feedingCues';
 import type { CastW, CorpseW, DeathBurstW, DropW, FlashW, OrbW, ProjW, RemnantW, TetherW, Vec2W } from './snapshot';
 
 // A bounce, return or change of owner starts a new trajectory. Blending
@@ -76,17 +76,22 @@ export function deathBurstPose(a: DeathBurstW, b: DeathBurstW, t: number): Death
 
 type Tracked<T> = T & { motionId?: number };
 export interface FeedingW extends FeedingCueState {
+  mend?: Tracked<import('../engine/mendCue').MendCue>;
   gains: Tracked<RestoreGainCue>[];
+  pours?: Tracked<OrbPour>[];
   flows?: Tracked<ResourceFlowCue>[];
 }
 export function feedingWire(state: FeedingCueState): FeedingW {
   const copy: FeedingW = cloneFeedingCues(state);
+  if (copy.mend && state.mend) copy.mend.motionId = visualMotionId(state.mend);
   copy.gains.forEach((gain, i) => { gain.motionId = visualMotionId(state.gains[i]); });
+  const pours=state.pours;
+  if(pours)copy.pours?.forEach((row,i)=>{row.motionId=visualMotionId(pours[i]);});
   const flows = state.flows;
   if (flows) copy.flows?.forEach((flow, i) => { flow.motionId = visualMotionId(flows[i]); });
   return copy;
 }
-function gainPose(a: Tracked<RestoreGainCue>, b: Tracked<RestoreGainCue>, t: number) {
+function gainPose<T extends {left:number}>(a: T, b: T, t: number) {
   return b.left < a.left ? { ...b, left: lerp(a.left, b.left, t) } : b;
 }
 function flowPose(a: Tracked<ResourceFlowCue>, b: Tracked<ResourceFlowCue>, t: number) {
@@ -97,7 +102,11 @@ function flowPose(a: Tracked<ResourceFlowCue>, b: Tracked<ResourceFlowCue>, t: n
 }
 export function feedingPose(previous: FeedingW | undefined, current: FeedingW | undefined, t: number): FeedingCueState {
   if (!current) return { gains: [] };
-  return cloneFeedingCues({ ...current, gains: sampleSurvivors(current.gains, previous?.gains, t, gainPose),
+  return cloneFeedingCues({ ...current,
+    mend: current.mend && previous?.mend && current.mend.motionId !== undefined && current.mend.motionId === previous.mend.motionId
+      ? gainPose(previous.mend, current.mend, t) : current.mend,
+    gains: sampleSurvivors(current.gains, previous?.gains, t, gainPose),
+    pours: current.pours && sampleSurvivors(current.pours, previous?.pours, t, gainPose),
     flows: current.flows && sampleSurvivors(current.flows, previous?.flows, t, flowPose) });
 }
 export function dropPose(a: DropW, b: DropW, t: number): DropW {

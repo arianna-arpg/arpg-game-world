@@ -9,6 +9,8 @@ export const HIVECALL = {
 export interface HivecallState {
   meter: number;
   rebirthAt?: number;
+  /** Scheduled span, including real respawn speed and rapid follow-ups. */
+  rebirthDuration?: number;
   readyAt?: number;
   rescueUntil?: number;
   rescueStreak?: number;

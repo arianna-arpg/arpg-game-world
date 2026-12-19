@@ -21,6 +21,7 @@
 // per-zone lock state lives on the HoldfastField overlay. Mirrors encounters.ts.
 // ---------------------------------------------------------------------------
 
+import type { RouseVisual } from '../data/worldMoments';
 import type { ExitRoadSpec } from '../data/zones';
 import type { PostSpec } from '../engine/brain';
 import { ESSENCE_VALUE_LABEL, ESSENCES, type EssenceId } from '../data/essences';
@@ -178,6 +179,7 @@ export interface GuardianSpec {
   count: [number, number];
   /** Actor tag → the AI dormancy gate + the resolveHit rouse (DORMANT_TAGS). */
   neutralTag: string;
+  rouseVisual?: RouseVisual;
   rouseRadius: number;
   woundFrac: number;
   /** DUTY POSTS (brain.ts PostSpec): omitted/true — the default — each warden
@@ -198,6 +200,7 @@ export interface HoldfastDef {
    *  aligned to the exit's own wall (where the hidden road leads on the world
    *  map). The runtime adds only the sealed bar + the wardens. */
   gate: string;
+  tollStand?: import('../data/holdfastArt').TollStand;
   /** The DIMENSIONS this guardian holds ground in (ZoneDef.dimension ids;
    *  'surface' = the overworld). A zone only rolls guardians whose band lists
    *  its plane — where no def claims a dimension, no holdfast ever rises
@@ -257,7 +260,7 @@ const BANDIT_GUARDIAN: GuardianSpec = {
   factionId: 'roadwarden_toll', rousedFactionId: 'bandit',
   keeperId: 'bandit_keeper',
   rosterIds: ['bandit_cutthroat', 'bandit_bruiser'],
-  count: [2, 3], neutralTag: 'toll_bandit',
+  count: [2, 3], neutralTag: 'toll_bandit', rouseVisual: { motif: 'tollSteel' },
   rouseRadius: 230, woundFrac: 0.66, // only a real wound rouses them — and then the whole gang
 };
 
@@ -266,7 +269,7 @@ const BANDIT_MARKER = { glyph: '⚑', color: '#c8a04a' };
 /** The wardens ask MORTAL ESSENCE for passage — the account purse, mid-run.
  *  What they guard is worth it: a rich dead-end pocket with a cave under it. */
 export const BANDIT_TOLLGATE: HoldfastDef = {
-  id: 'bandit_tollgate', name: 'Roadwarden Toll',
+  id: 'bandit_tollgate', name: 'Roadwarden Toll', tollStand: 'weighbeam',
   gate: 'toll_gate', guardian: BANDIT_GUARDIAN,
   // The wardens usually keep a road (the lived-in read); the odd toll on raw
   // ground reads as freshly raised. Sourced at the layout's entry anchor, so
@@ -302,12 +305,12 @@ export const BANDIT_TOLLGATE: HoldfastDef = {
 const DURANCE_GUARDIAN: GuardianSpec = {
   factionId: 'durance_toll', keeperId: 'brimstone_cantor',
   rosterIds: ['hellhound', 'dread_fiend'],
-  count: [2, 3], neutralTag: 'toll_fiend',
+  count: [2, 3], neutralTag: 'toll_fiend', rouseVisual: { motif: 'titheBrand' },
   rouseRadius: 250, woundFrac: 0.66,
 };
 
 export const DURANCE_TITHEGATE: HoldfastDef = {
-  id: 'durance_tithegate', name: 'Durance Tithe-Gate',
+  id: 'durance_tithegate', name: 'Durance Tithe-Gate', tollStand: 'thurible',
   gate: 'durance_gate', guardian: DURANCE_GUARDIAN,
   dims: ['underworld'],
   road: { chance: 0.6, from: 'entry', overgrowth: 0 },
@@ -338,7 +341,7 @@ export const DURANCE_TITHEGATE: HoldfastDef = {
 /** THE GILDED TOLL — mid-country wardens who take only BRILLIANT essence.
  *  What they camp over answers the coin: the staked chest holds RARE steel. */
 export const GILDED_TOLLGATE: HoldfastDef = {
-  id: 'gilded_tollgate', name: 'Gilded Toll',
+  id: 'gilded_tollgate', name: 'Gilded Toll', tollStand: 'assay',
   gate: 'toll_gate', guardian: BANDIT_GUARDIAN,
   road: { chance: 0.8, from: 'entry', overgrowth: 0 },
   unlock: { kind: 'pay-currency', currency: 'mortal', tint: 'brilliant', cost: 3, costPerLevel: 0.5 },
@@ -360,7 +363,7 @@ export const GILDED_TOLLGATE: HoldfastDef = {
 /** THE SOVEREIGN TOLL — deep-country wardens who take only PRISTINE essence.
  *  The answer under the lid is the canon's crown: a UNIQUE, guaranteed. */
 export const SOVEREIGN_TOLLGATE: HoldfastDef = {
-  id: 'sovereign_tollgate', name: 'Sovereign Toll',
+  id: 'sovereign_tollgate', name: 'Sovereign Toll', tollStand: 'crown',
   gate: 'toll_gate', guardian: BANDIT_GUARDIAN,
   road: { chance: 0.8, from: 'entry', overgrowth: 0 },
   unlock: { kind: 'pay-currency', currency: 'mortal', tint: 'pristine', cost: 2, costPerLevel: 0.25 },

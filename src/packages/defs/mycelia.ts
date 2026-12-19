@@ -20,6 +20,7 @@
 
 import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { CREEPS } from '../../engine/creep';
+import { claimAftermath } from '../claimAftermath';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { registerWeather, WEATHER_DEFS } from '../../world/weather';
 import { MyceliaField, type MyceliaSurge } from '../overlays/mycelia';
@@ -206,6 +207,6 @@ registerKillHandler({
       ctx.grantXp(Math.round(myc.reward.xpBase + ctx.zone.level * myc.reward.xpPerLevel));
       for (let i = 0; i < myc.reward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice('The Heartbloom bursts, and the web withers back into its root!', myc?.color ?? BLOOM_VIOLET.color, 18, 'events');
+    claimAftermath(ctx,'wither',myc?.color ?? BLOOM_VIOLET.color,'The Heartbloom bursts, and the web withers back into its root!');
   },
 });

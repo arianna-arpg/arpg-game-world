@@ -2261,6 +2261,13 @@ try {
               if (!foundFlatGround && gx > 6 && gx < nCols - 6 && gy > 6 && gy < nRows - 6
                 && k === 'ground' && sc18.walk.isWalkable(wx, wy)
                 && sc18.walk.isWalkable(wx - 32, wy)) {
+                // A save within three cells of a deck correctly snaps back up.
+                // Exercise the other case here, where no upper landing exists.
+                let nearbyDeck = false;
+                for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+                  if (tierFloorAt(sc18.walk.regionAt(wx + dx * cs18, wy + dy * cs18), 1)) nearbyDeck = true;
+                }
+                if (nearbyDeck) continue;
                 flatLocalX = Math.round(wx - needlesSeat.originPx.x);
                 flatLocalY = Math.round(wy - needlesSeat.originPx.y);
                 foundFlatGround = true;
@@ -2297,7 +2304,7 @@ try {
           const needlesMem = (w18 as unknown as {
             zoneMemory: Map<string, { enemies: Record<string, unknown>[] }>;
           }).zoneMemory.get(needlesId);
-          if (needlesMem) {
+          if (needlesMem && foundFlatGround) {
             needlesMem.enemies.push({
               defId: 'gnoll_prowler',
               level: 1,
@@ -2337,7 +2344,7 @@ try {
             !!needlesSeam && (needlesSeam.style === 'open_frontier' || needlesSeam.style === 'broken_divide')
             && needlesSeam.extraGaps.length > 0
             && butteCells > 120 && rampCells > 0 && orphanButteCells === 0
-            && badTierActors.length === 0 && gnollHealedAndHit && culvertStairs.length > 0,
+            && foundFlatGround && badTierActors.length === 0 && gnollHealedAndHit && culvertStairs.length > 0,
             `seam=${needlesSeam?.style}(gaps=${needlesSeam?.extraGaps.length}) butte=${butteCells} ramps=${rampCells} orphans=${orphanButteCells} badActors=${badTierActors.length} healedHit=${gnollHealedAndHit} stairs=${culvertStairs.length}`);
 
           // 18.2 Cross-region story sovereignty (`rimDuels` vs `covered` under-story),
@@ -3047,8 +3054,7 @@ try {
             // Unlock Holdfast live in-place and walk straight inside with zero suspendSurface!
             const hfEpochBefore = sc22.surfaceEpoch;
             const hostHfSite = sc22.runtimeOf(hostId)?.holdfastSite;
-            (w22 as unknown as { openHoldfastExit(msg: string, site?: unknown): void }).openHoldfastExit(
-              'the toll is paid — the gate opens!',
+            (w22 as unknown as { openHoldfastExit(site?: unknown): void }).openHoldfastExit(
               hostHfSite ?? undefined,
             );
             const hfSeamAfter = sc22.atlas.seamsFor(hostId).find(s => s.aId === pocketId || s.bId === pocketId);
@@ -3391,7 +3397,7 @@ try {
               w24.pushSeamlessPrivateFixtures([regBMouth], [], [], obj => {
                 (sc24 as unknown as { itemRegion: WeakMap<object, string> }).itemRegion.set(obj, nbId24!);
               });
-              const caveB1Id = w24.sidezoneIdFor(nbId24, 'cave_entrance', 4102);
+              let caveB1Id = w24.sidezoneIdFor(nbId24, 'cave_entrance', 4102);
 
               // Clear arrival grace, then stride back into RegA's cave mouth onto `z = -1`:
               w24.player.pos = vec(mouthASurf.x + 120, mouthASurf.y);
@@ -3417,6 +3423,21 @@ try {
                 (sc24 as unknown as { mountRegion(id: string, from?: string): void }).mountRegion(caveB1Id, caveA1Id);
               }
 
+              // A natural cavern between the fixtures can legitimately suppress
+              // the direct chord. Follow the actual gallery across a region
+              // boundary and assert both save provenance and the surface exit.
+              const links = sc24.atlas.seamsFor(caveA1Id);
+              if (!links.some(s => s.aId === caveB1Id || s.bId === caveB1Id)) {
+                for (const link of links) {
+                  const other = link.aId === caveA1Id ? link.bId : link.aId;
+                  const host = sc24.surfaceHostZoneIdForLayered(other);
+                  if (link.corridorBlocked || !host || host === HUB_ZONE || !sc24.mounted.has(other)) continue;
+                  if (!sc24.surfacePlane().atlas.seamsFor(HUB_ZONE).some(s => s.aId === host || s.bId === host)) continue;
+                  caveB1Id = other;
+                  nbId24 = host;
+                  break;
+                }
+              }
               const rtB1 = sc24.mounted.get(caveB1Id);
               const subSeam = sc24.atlas.seamsFor(caveA1Id).find(s => s.aId === caveB1Id || s.bId === caveB1Id);
               if (rtB1 && subSeam && !subSeam.corridorBlocked) {

@@ -327,6 +327,13 @@ export const KINSHIP_LOOKS: Record<string, LookDef> = {
       {"kind":"ratFace","x":0.38,"scale":0.8},
     ],
   },
+  drain_rat: {
+    parts: [
+      {kind:'nakedRatTail', x:-.15, scale:1.25},
+      {kind:'drainRatCoat', x:-.16, scale:1.08},
+      {kind:'ratFace', x:.43, scale:1.05},
+    ],
+  },
   vermin_rat: {
     parts: [
       {"kind":"nakedRatTail","scale":0.85},

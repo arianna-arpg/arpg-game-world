@@ -67,6 +67,56 @@ function blitLobe(ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement,
   ctx.drawImage(spr, x - r * 0.95, y - r * 0.95, r * 1.9, r * 1.9);
 }
 
+interface HullSample { dx:number; dy:number; fullness:number }
+interface CarrierHull { x:number; y:number; samples:HullSample[]; path:Path2D; crest:Path2D }
+const hulls=new WeakMap<object,CarrierHull>();
+// Fit the bank to the intersection of the raft and its usable lane. Rounding
+// the sampled edge avoids exposing the square cell cuts at narrow junctions.
+function carrierHull(c:{x:number;y:number;r:number;seed:number},member:Set<number>,cols:number,cell:number):CarrierHull {
+  let hull=hulls.get(c);
+  if(!hull){
+    const samples:HullSample[]=[],phase=c.seed*.007;
+    for(let i=0;i<40;i++){
+      const a=i*Math.PI/20;
+      samples.push({dx:Math.cos(a),dy:Math.sin(a),fullness:.93+.034*Math.sin(a*5+phase)+.042*Math.cos(a*8-phase)});
+    }
+    hull={x:Infinity,y:Infinity,samples,path:new Path2D(),crest:new Path2D()};hulls.set(c,hull);
+  }
+  if(Math.abs(hull.x-c.x)+Math.abs(hull.y-c.y)<.8)return hull;
+  hull.x=c.x;hull.y=c.y;
+  const inside=(dx:number,dy:number,r:number)=>member.has(Math.floor((c.y+dy*r)/cell)*cols+Math.floor((c.x+dx*r)/cell));
+  const samples=hull.samples;
+  const radii=samples.map(({dx,dy,fullness})=>{
+    let reach=c.r;
+    if(!inside(dx,dy,reach)){
+      let lo=0,hi=reach;
+      for(let j=0;j<5;j++){
+        const mid=(lo+hi)*.5;
+        if(inside(dx,dy,mid))lo=mid;else hi=mid;
+      }
+      reach=lo;
+    }
+    return reach/c.r*fullness;
+  });
+  const points=radii.map((r,i)=>{
+    const n=radii.length,s=samples[i];
+    // Blend neighboring directions into the bank at a lane bend. Keep the
+    // rounding within a few pixels of the view the mover actually supports.
+    const smooth=.52*r+.24*(radii[(i+1)%n]+radii[(i+n-1)%n]);
+    const radius=Math.min(r+.05,smooth);
+    return {x:radius*s.dx,y:radius*s.dy};
+  });
+  const path=new Path2D(),crest=new Path2D();
+  for(let i=0;i<points.length;i++){
+    const p=points[i],q=points[(i+1)%points.length],prev=points[(i+points.length-1)%points.length];
+    if(i===0)path.moveTo((prev.x+p.x)/2,(prev.y+p.y)/2);
+    path.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+    if(i===20)crest.moveTo((prev.x+p.x)/2,(prev.y+p.y)/2);
+    if(i>=20&&i<=35)crest.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+  }
+  path.closePath();hull.path=path;hull.crest=crest;return hull;
+}
+
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** Draw the living flux (pads, carriers, warmup lanes, conjured clouds, gust
@@ -165,17 +215,32 @@ export function drawFluxLayer(ctx: CanvasRenderingContext2D, world: World,
             blitLobe(ctx, bodyS, wx, wy, c.r * (0.62 - k * 0.12), (0.3 - k * 0.08) * c.speedFrac);
           }
         }
-        for (let k = 0; k < c.lobes.length; k++) {
-          const l = c.lobes[k];
-          const x = c.x + l.dx + c.hx * 3; // the faintest lean into the run
-          const y = c.y + l.dy + bob;
-          const r = l.r * CFG.lobeOver;
-          blitLobe(ctx, bodyS, x, y, r, k === 0 ? 0.97 : 0.85);
-          if (k === 0) {
-            ctx.globalAlpha = 0.32;
-            ctx.drawImage(crestS, x - r * 0.62 - r * 0.18, y - r * 0.62 - r * 0.24, r * 1.24, r * 1.24);
-          }
+        const hull=carrierHull(c,lane.member,field.walk.cols,cell);
+        ctx.save();ctx.translate(c.x,c.y);ctx.scale(c.r,c.r);
+        ctx.globalAlpha=.83;ctx.fillStyle=look?.bank??'#788caa';ctx.fill(hull.path);
+        ctx.save();ctx.clip(hull.path);
+        // Broad shadow under the piled lobes reads against bright sky. Top
+        // light stays inside the supporting bank; only the wake drifts off it.
+        for(let k=0;k<c.lobes.length;k++){
+          const l=c.lobes[k],x=l.dx/c.r,y=(l.dy+bob*.35)/c.r,rad=l.r/c.r*CFG.lobeOver;
+          blitLobe(ctx,bodyS,x,y-.105,rad,.94);
+          const cap=rad*.74;
+          ctx.globalAlpha = k === 0 ? .53 : .38;
+          ctx.drawImage(crestS,x-cap*1.12,y-cap*1.45,cap*2,cap*2);
         }
+        // Pockets of shade between billows give the top a rounded volume
+        // in pale fog as well as against open sky. The arrangement travels
+        // with the raft and only the very tips breathe.
+        const bank=cloudSprite(look?.bank??'#8096b1');
+        for(let j=0;j<7;j++){
+          const a=c.seed*.007+j*2.4,rad=.29+.05*Math.sin(a*3),dx=Math.cos(a)*(.23+j*.056),dy=Math.sin(a)*(.23+j*.054);
+          ctx.globalAlpha=.45;ctx.drawImage(bank,dx-rad,dy-rad*.75+rad*.28,rad*2,rad*1.5);
+          ctx.globalAlpha=.82;ctx.drawImage(crestS,dx-rad,dy-rad*.92,rad*1.85,rad*1.4);
+        }
+        ctx.restore();
+        ctx.globalAlpha=.53;ctx.strokeStyle=look?.bank??'#7287a4';ctx.lineWidth=.027;ctx.stroke(hull.path);
+        ctx.globalAlpha=.91;ctx.strokeStyle=look?.crest??CFG.crest;ctx.lineWidth=.036;ctx.stroke(hull.crest);
+        ctx.restore();
       }
     }
 

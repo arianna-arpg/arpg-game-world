@@ -1,5 +1,6 @@
 import type { RefugeDeparture } from '../../engine/refugeDeparture';
-import { bodySprite, spriteHalf, shapeIsOriented } from './body';
+import { drawGriefWound } from './spiritSigns';
+import { bodySprite, spriteHalf, shapeIsOriented, lookOf } from './body';
 
 /** Pose the actual creature's baked body; only the visual moves after escape. */
 export function drawRefugeDeparture(ctx: CanvasRenderingContext2D,
@@ -14,11 +15,13 @@ export function drawRefugeDeparture(ctx: CanvasRenderingContext2D,
   ctx.translate(x, y);
   ctx.globalAlpha = Math.min(1, (1 - k) * 3);
   ctx.scale(size, size);
-  if (cue.body.look || shapeIsOriented(cue.body.shape)) {
+  const look=lookOf(cue.body.look);
+  if (!look?.worldAligned && (cue.body.look || shapeIsOriented(cue.body.shape))) {
     const angle = cue.rise > 0 ? -Math.PI / 2 : cue.facing;
     ctx.rotate(angle + (cue.rise > 0 ? Math.sin(k * Math.PI * 10) * 0.12 : 0));
   }
   const half = spriteHalf(cue.body.radius);
   ctx.drawImage(bodySprite(cue.body), -half, -half);
+  if(look?.griefWound && cue.woundPose)drawGriefWound(ctx,cue.body.radius,cue.woundPose.loss,look.griefWound,cue.woundPose.time);
   ctx.restore();
 }

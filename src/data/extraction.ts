@@ -27,6 +27,7 @@ export interface ExtractionDressing {
 export interface ExtractionLook {
   /** MonsterDef id of the node body (driven, team-player objective). */
   node: string;
+  material?: import('./marrowArt').MarrowMaterial;
   /** What the HUD calls it ("Peat-Drowned Seam"). */
   title: string;
   /** Ring / glyph / float tint. */
@@ -39,7 +40,7 @@ export interface ExtractionLook {
 }
 
 export const DEFAULT_EXTRACTION_LOOK: ExtractionLook = {
-  node: 'marrow_wellspring', title: 'Marrow Wellspring', accent: '#a5e3b4',
+  node: 'marrow_wellspring', material: 'crystal', title: 'Marrow Wellspring', accent: '#a5e3b4',
   dressing: [
     { kind: 'crystal_cluster', count: [2, 3], ring: [40, 90] },
     { kind: 'standing_stone', count: [1, 2], ring: [60, 110] },
@@ -51,105 +52,105 @@ export const DEFAULT_EXTRACTION_LOOK: ExtractionLook = {
  *  table; add a row only when a biome earns a bespoke face. */
 export const EXTRACTION_LOOKS: Record<string, ExtractionLook> = {
   grove: {
-    node: 'marrow_bole', title: 'Sapheart Bole', accent: '#a8d878',
+    node: 'marrow_bole', material: 'sap', title: 'Sapheart Bole', accent: '#a8d878',
     dressing: [
       { kind: 'fern', count: [2, 4], ring: [36, 80] },
       { kind: 'hollow_log', count: [1, 1], ring: [60, 100] },
     ],
   },
   forest: {
-    node: 'marrow_bole', title: 'Sapheart Bole', accent: '#a8d878',
+    node: 'marrow_bole', material: 'sap', title: 'Sapheart Bole', accent: '#a8d878',
     dressing: [
       { kind: 'fern', count: [2, 4], ring: [36, 80] },
       { kind: 'stump', count: [1, 2], ring: [56, 100] },
     ],
   },
   taiga: {
-    node: 'marrow_bole', title: 'Frostsap Bole', accent: '#b8e0c8',
+    node: 'marrow_bole', material: 'sap', title: 'Frostsap Bole', accent: '#b8e0c8',
     dressing: [
       { kind: 'conifer', count: [1, 2], ring: [64, 110] },
       { kind: 'snowdrift', count: [2, 3], ring: [40, 90] },
     ],
   },
   gloamwood: {
-    node: 'marrow_gloamheart', title: 'Gloamheart Seep', accent: '#b9a8e8',
+    node: 'marrow_gloamheart', material: 'wisp', title: 'Gloamheart Seep', accent: '#b9a8e8',
     dressing: [
       { kind: 'tallow_stump', count: [1, 2], ring: [46, 92] },
       { kind: 'bone_pile', count: [1, 2], ring: [56, 104] },
     ],
   },
   grave: {
-    node: 'marrow_gloamheart', title: 'Grave-Cold Seep', accent: '#c8c8e8',
+    node: 'marrow_gloamheart', material: 'wisp', title: 'Grave-Cold Seep', accent: '#c8c8e8',
     dressing: [
       { kind: 'bone_cairn', count: [1, 2], ring: [46, 96] },
       { kind: 'tombstone', count: [1, 2], ring: [60, 110] },
     ],
   },
   cavern: {
-    node: 'marrow_gloamheart', title: 'Hollow-Deep Seep', accent: '#9ab8d8',
+    node: 'marrow_gloamheart', material: 'wisp', title: 'Hollow-Deep Seep', accent: '#9ab8d8',
     dressing: [
       { kind: 'rock', count: [2, 3], ring: [40, 90] },
       { kind: 'crystal', count: [1, 2], ring: [52, 100] },
     ],
   },
   mycelia: {
-    node: 'marrow_sporecrown', title: 'Sporecrown Well', accent: '#d8b8e8',
+    node: 'marrow_sporecrown', material: 'gill', title: 'Sporecrown Well', accent: '#d8b8e8',
     dressing: [
       { kind: 'puffcap_cluster', count: [2, 3], ring: [40, 88] },
       { kind: 'glow_cap', count: [1, 2], ring: [52, 100] },
     ],
   },
   marsh: {
-    node: 'marrow_brinepool', title: 'Peat-Drowned Seam', accent: '#8fd8c0',
+    node: 'marrow_brinepool', material: 'brine', title: 'Peat-Drowned Seam', accent: '#8fd8c0',
     dressing: [
       { kind: 'reeds', count: [3, 5], ring: [36, 86] },
       { kind: 'sunken_log', count: [1, 1], ring: [56, 96] },
     ],
   },
   beach: {
-    node: 'marrow_brinepool', title: 'Tide-Worn Seam', accent: '#8fd8d0',
+    node: 'marrow_brinepool', material: 'brine', title: 'Tide-Worn Seam', accent: '#8fd8d0',
     dressing: [
       { kind: 'sea_rock', count: [2, 3], ring: [40, 90] },
       { kind: 'kelp', count: [1, 3], ring: [50, 100] },
     ],
   },
   isle: {
-    node: 'marrow_brinepool', title: 'Tide-Worn Seam', accent: '#8fd8d0',
+    node: 'marrow_brinepool', material: 'brine', title: 'Tide-Worn Seam', accent: '#8fd8d0',
     dressing: [
       { kind: 'sea_rock', count: [2, 3], ring: [40, 90] },
       { kind: 'palm', count: [1, 1], ring: [64, 110] },
     ],
   },
   deepsea: {
-    node: 'marrow_brinepool', title: 'Abyssal Seam', accent: '#7ab8d8',
+    node: 'marrow_brinepool', material: 'brine', title: 'Abyssal Seam', accent: '#7ab8d8',
     dressing: [
       { kind: 'coral', count: [2, 3], ring: [40, 90] },
       { kind: 'giant_kelp', count: [1, 2], ring: [56, 104] },
     ],
   },
   flesh: {
-    node: 'marrow_gorebloom', title: 'Gorebloom Seep', accent: '#e89a9a',
+    node: 'marrow_gorebloom', material: 'sinew', title: 'Gorebloom Seep', accent: '#e89a9a',
     dressing: [
       { kind: 'flesh_pod', count: [1, 2], ring: [44, 92] },
       { kind: 'vein_cluster', count: [2, 3], ring: [36, 84] },
     ],
   },
   volcanic: {
-    node: 'marrow_cinderseam', title: 'Cinder-Marrow Seam', accent: '#f0a860',
+    node: 'marrow_cinderseam', material: 'slag', title: 'Cinder-Marrow Seam', accent: '#f0a860',
     dressing: [
       { kind: 'ember_vent', count: [1, 2], ring: [48, 96] },
       { kind: 'obsidian', count: [2, 3], ring: [40, 90] },
     ],
   },
   rift: {
-    node: 'marrow_cinderseam', title: 'Riftglass Seam', accent: '#e88a6a',
+    node: 'marrow_cinderseam', material: 'slag', title: 'Riftglass Seam', accent: '#e88a6a',
     dressing: [
       { kind: 'cinder', count: [2, 3], ring: [40, 88] },
       { kind: 'obsidian', count: [1, 2], ring: [52, 100] },
     ],
   },
   steppes: {
-    node: 'marrow_cinderseam', title: 'Ashen Seam', accent: '#e0a070',
+    node: 'marrow_cinderseam', material: 'slag', title: 'Ashen Seam', accent: '#e0a070',
     dressing: [
       { kind: 'cinder', count: [2, 3], ring: [40, 88] },
       { kind: 'rubble', count: [1, 2], ring: [52, 100] },

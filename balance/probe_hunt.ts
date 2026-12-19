@@ -672,12 +672,11 @@ check('B: the hunt overlay is mounted for the run', !!hf);
   hf.endHunt();
 }
 
-// ----------------------------------------------- K. the cornered stand (R2)
-{
-  const quarry = SURGE.beasts.find(b => !MONSTERS[b.defId].parts?.length)?.defId ?? SURGE.beasts[0].defId;
+// K. A cornered quarry resumes its combat routine, including one with a separate flight script.
+for (const [i, quarry] of ['wilds_behemoth', 'hunt_roc'].entries()) {
   const zid = pickWildZone(world, 1);
   check('K: a charted wild zone stands for the corner rig', !!zid, zid ?? '');
-  if (zid && craftStand(hf, world, quarry, zid, 50)) {
+  if (zid && craftStand(hf, world, quarry, zid, 50 + i)) {
     world.loadZone(zid);
     // Wall every charted neighbor off (event-owned reads as claimed ground to
     // the roving filter) — the beast's flee must find NOWHERE legal to bolt.
@@ -691,15 +690,27 @@ check('B: the hunt overlay is mounted for the run', !!hf);
     check('K: the quarry materializes for the corner', !!beast, beast?.name);
     if (beast) {
       clearOthersSparing(world, beast);
+      stepHealed(world, 2);
+      const scriptStance = beast.sheet.getSourceMods('aiPhase');
       const [wound, fleeIdx] = woundPastFlee(quarry);
       beast.life = beast.maxLife() * wound;
       world.player.pos.x = beast.pos.x + 60;
       world.player.pos.y = beast.pos.y;
       for (let i = 0; i < 60 * 4 && !beast.aiFleeing; i++) stepHealed(world, 1);
-      check('K: the wound enters the flee phase', beast.aiFleeing && !!beast.aiFleeGoal);
+      check('K: ' + quarry + ' enters its retreat', beast.aiFleeing && !!beast.aiFleeGoal);
+      if (quarry === 'hunt_roc') {
+        check('K: Roc retains the flight stance alongside retreat defenses', beast.aiScriptIdx >= 0
+          && beast.sheet.getSourceMods('aiPhase') === scriptStance
+          && !!beast.sheet.getSourceMods('aiRetreat')?.some(m => m.stat === 'damageTaken'));
+      }
+      const prints = world.flashes.length;
+      for (let j = 0; j < 10; j++) world.markFleeStride(beast);
+      check('K: a stationary quarry adds no tracks', world.flashes.length === prints);
       if (beast.aiFleeGoal) { beast.pos.x = beast.aiFleeGoal.x; beast.pos.y = beast.aiFleeGoal.y; }
       for (let i = 0; i < 60 * 3 && beast.aiFleeing; i++) stepHealed(world, 1);
       check('K: cornered — the beast stands and fights (never despawned)', world.actors.includes(beast));
+      check('K: cornering ends spoor and retreat protection', !beast.aiFleeTrail
+        && !beast.sheet.getSourceMods(quarry === 'hunt_roc' ? 'aiRetreat' : 'aiPhase')?.length);
       const hk = hf.peek()!;
       check('K: the cornered stand RECORDS the spent phase', hk.phaseIdx === fleeIdx,
         `phaseIdx ${hk.phaseIdx} (want ${fleeIdx})`);

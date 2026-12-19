@@ -282,7 +282,7 @@ function hash2(a: number, b: number, seed: number): number {
  *  widen rate, cap, color: all invented this pass, unblessed). */
 export const SEA_OMEN = {
   /** Whisper pool — `{bearing}`/`{dist}` expand at speak time; the REVEAL
-   *  toast always reads lines[0] (the omen fabric's law). */
+   *  history uses lines[0]. */
   lines: [
     'gulls wheel to the {bearing} — a harborage, {dist}',
     'salt rides the wind from the {bearing}',
@@ -317,7 +317,7 @@ export function seaSpotOmensAt(world: World, at: MapCoord): Omen[] {
     if (z) {
       // Minted + veiled: seat the omen on the port zone — reveal + chart live.
       out.push({
-        id: `seaspot:${spot.id}`, at: z.map, zoneId: spot.id, color: O.color,
+        bearingArt: 'harbor', id: `seaspot:${spot.id}`, at: z.map, zoneId: spot.id, color: O.color,
         lines: [...O.lines], whisper: O.whisper, reveal: O.reveal,
         widenPerMin: O.widenPerMin, age,
       });
@@ -325,7 +325,7 @@ export function seaSpotOmensAt(world: World, at: MapCoord): Omen[] {
       // Unminted: a coord-only whisper (no zoneId — the engine's reveal
       // branch is structurally unreachable; hearsay lists it unchartable).
       out.push({
-        id: `seaspot:${spot.id}`, at: { x: spot.coord.x, y: spot.coord.y }, color: O.color,
+        bearingArt: 'gulls', id: `seaspot:${spot.id}`, at: { x: spot.coord.x, y: spot.coord.y }, color: O.color,
         lines: [...O.lines], whisper: O.whisper,
         widenPerMin: O.widenPerMin, age,
       });

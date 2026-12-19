@@ -35,10 +35,10 @@ export const UNSEALING_SURGE: UnsealingSurge = {
   tombChance: 0.25,
   canopicChance: 0.42,
   wards: [
-    { id: 'jackal', monsterId: 'canopic_jackal', label: 'the Jackal talisman' },
-    { id: 'falcon', monsterId: 'canopic_falcon', label: 'the Falcon talisman' },
-    { id: 'ape', monsterId: 'canopic_ape', label: 'the Ape talisman' },
-    { id: 'vizier', monsterId: 'canopic_vizier', label: 'the Vizier talisman' },
+    { id: 'jackal', omen: 'jackal', monsterId: 'canopic_jackal', label: 'the Jackal talisman' },
+    { id: 'falcon', omen: 'falcon', monsterId: 'canopic_falcon', label: 'the Falcon talisman' },
+    { id: 'ape', omen: 'ape', monsterId: 'canopic_ape', label: 'the Ape talisman' },
+    { id: 'vizier', omen: 'vizier', monsterId: 'canopic_vizier', label: 'the Vizier talisman' },
   ],
   door: {
     radius: 27,

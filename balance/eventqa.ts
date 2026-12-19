@@ -646,8 +646,8 @@ console.log('eventqa: the waning law (finite clocks)');
       assert(e.scales.some(s => s.maxBonusTime > 0), 'waning',
         `'${e.id}' is kill-fed but every scale's well is empty — timePerKill is a dead knob`);
       // …and a well that runs dry must SAY so (the honesty tell).
-      assert(!!e.waneText, 'waning',
-        `'${e.id}' is kill-fed but declares no waneText — a silently-dry well is a hidden timer`);
+      assert(!!(e.waneMoment || e.waneText), 'waning',
+        `'${e.id}' is kill-fed but declares no exhaustion cue — a silently-dry well is a hidden timer`);
     } else {
       // …and a well needs a spigot: a bonus budget no kill can fill is dead
       // data AND would draw a lying headroom band on the HUD bar.

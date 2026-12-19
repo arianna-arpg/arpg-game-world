@@ -79,6 +79,7 @@ function stepQuest(v: VocationDef, stepIndex: number): QuestDef {
     id: vocationStepQuestId(v.id, stepNo),
     giver: givers,
     offerLabel: step.offerLabel,
+    fieldCue: step.deedArt && {kind:'deed', device:step.deedArt, color:v.color},
     category: 'vocation',
     vocation: v.id,
     offerAtLevel: v.quest.offerAtLevel ?? VOCATION_CFG.offerAtLevel,

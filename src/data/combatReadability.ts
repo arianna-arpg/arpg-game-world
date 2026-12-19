@@ -10,5 +10,13 @@ export const VOLATILE_CUE_STYLES: Record<string, VolatileCueStyle> = {
 };
 export interface WardCueStyle { color: string; pieces: number; pad: number; width: number; linkAlpha: number; beadPeriod: number; }
 export const WARD_CUE_STYLES: Record<string, WardCueStyle> = {
+  cinderWard: { color:'#f4a365', pieces:5, pad:14, width:2.5, linkAlpha:.52, beadPeriod:1.45 },
+  huskWard: { color:'#d1b3bc', pieces:4, pad:14, width:2.5, linkAlpha:.54, beadPeriod:1.8 },
+  glutWard: { color:'#daab79', pieces:5, pad:14, width:2.5, linkAlpha:.52, beadPeriod:1.7 },
+  mawWard: { color:'#ce8795', pieces:4, pad:14, width:2.5, linkAlpha:.55, beadPeriod:1.55 },
+  canopicCourt: {color:'#83c3b7', pieces:4, pad:13, width:2.4, linkAlpha:.57, beadPeriod:1.6},
+  choirWard: { color:'#bcacd4', pieces:7, pad:14, width:2.5, linkAlpha:.53, beadPeriod:1.65 },
+  bannerWard: { color:'#dbab72', pieces:4, pad:14, width:2.5, linkAlpha:.53, beadPeriod:1.65 },
+  scalesWard: { color:'#ead596', pieces:3, pad:14, width:2.5, linkAlpha:.53, beadPeriod:1.65 },
   lattice: { color: '#c68ee8', pieces: 6, pad: 14, width: 2.5, linkAlpha: 0.5, beadPeriod: 1.8 },
 };

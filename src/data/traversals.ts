@@ -20,6 +20,7 @@ import { registerTraversal } from '../engine/traversal';
  *  clings to your heels for a few strides. */
 registerTraversal({
   id: 'sky_launch',
+  departure: 'geyser',
   windup: 1.1,
   rise: 1.35,
   land: 1.0,
@@ -44,6 +45,7 @@ registerTraversal({
  *  (DimensionEntry.traversal on the aetherial row). */
 registerTraversal({
   id: 'firmament_ascent',
+  departure: 'ascent',
   windup: 0.9,
   rise: 1.6,
   land: 1.1,
@@ -65,6 +67,7 @@ registerTraversal({
  *  is the zone's own CollapseSpec, not this row. */
 registerTraversal({
   id: 'sky_fall',
+  departure: 'cloudfall',
   windup: 0.25,
   rise: 1.1,
   land: 0.9,
@@ -88,6 +91,7 @@ registerTraversal({
  *  PIT_CFG.fallDamage), never this row. */
 registerTraversal({
   id: 'chasm_fall',
+  departure: 'chasm',
   windup: 0.22,
   rise: 1.05,
   land: 0.9,

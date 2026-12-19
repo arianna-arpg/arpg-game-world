@@ -15,6 +15,9 @@ export function castingDamageTags(cs: CastingState): DamageType[] {
   return DAMAGE_TYPES.filter(type => tags.has(type));
 }
 
+/** Input acceptance and the Multitude blade train share one limit. */
+export const MULTITUDE_LIMIT = 15;
+
 export interface CastingCue { fill: number; facing: number; style: string; color: string; skillId?: string; }
 const unit = (v: number) => Math.max(0, Math.min(1, v));
 

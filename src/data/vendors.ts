@@ -214,6 +214,8 @@ export interface VendorPrice {
 }
 
 export interface VendorDef {
+  /** A sale inherits the stall's tools and the ware's own face. */
+  exchange?: 'forge' | 'quay' | 'shaft';
   /** Participates in the account's curated-equipment investment. */
   quality?: boolean;
   /** Optional counter-specific stock ceilings, applied before mint and buy. */
@@ -275,7 +277,7 @@ export function fmtRestock(sec: number): string {
 
 export const VENDORS: VendorDef[] = [
   {
-    id: 'brandt', label: "BRANDT'S WARES", accent: '#e8c87a', bg: 'rgba(232,200,122,0.05)', quality: true,
+    id: 'brandt', exchange: 'forge', label: "BRANDT'S WARES", accent: '#e8c87a', bg: 'rgba(232,200,122,0.05)', quality: true,
     stockPolicy: BRANDT_CFG.stock,
     tradeGate: false,
     near: (w, seat) => w.nearSmith(seat),
@@ -292,7 +294,7 @@ export const VENDORS: VendorDef[] = [
     // THE CHANDLER (data/harborholds.ts service row): a harborhold's port
     // counter — its OWN stock on the shared restock clock, essence-priced
     // like Brandt's. Stands only in an OPEN town at prosperity ≥ its rung.
-    id: 'chandler', label: "CORMAC'S CHANDLERY", accent: '#c8b06e', bg: 'rgba(200,176,110,0.05)',
+    id: 'chandler', exchange: 'quay', label: "CORMAC'S CHANDLERY", accent: '#c8b06e', bg: 'rgba(200,176,110,0.05)',
     near: (w, seat) => w.nearChandler(seat),
     npcRole: 'chandler',
     stock: w => w.chandlerStock,
@@ -303,7 +305,7 @@ export const VENDORS: VendorDef[] = [
     essenceDeep: true,
   },
   {
-    id: 'delver', label: "THE DELVER'S WARES", accent: '#7fe0d8', bg: 'rgba(127,224,216,0.06)',
+    id: 'delver', exchange: 'shaft', label: "THE DELVER'S WARES", accent: '#7fe0d8', bg: 'rgba(127,224,216,0.06)',
     // THE PROVING LAW rides near(): the counter EXISTS only once this
     // shaft's own descent has resolved — so the dwell never opens a
     // pre-dive panel and the buy handler shares the same gate. NORMALIZED

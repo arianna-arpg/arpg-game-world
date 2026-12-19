@@ -32,6 +32,10 @@
 // All escalation is DATA on the surge below; the Vault tunes purely via pressure.
 // ---------------------------------------------------------------------------
 
+import { FACTION_HERALDRY } from '../../data/campaignArt';
+import { FACTION_COLORS } from '../../world/palette';
+import { campaignKey, campaignGroup, CAMPAIGN_TIME } from '../../data/campaignArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { CrusadeField, type CrusadeSurge } from '../overlays/crusade';
 import type { ContentPackage, FactionSpec } from '../types';
@@ -76,6 +80,7 @@ const CRUSADE_FACTION: FactionSpec = {
  *  Distances are MAP UNITS (node pitch 78); rates per second of overlay time.
  *  (Exported for the balance probe: the shipped dials ARE the tested dials.) */
 export const CRUSADE_SURGE: CrusadeSurge = {
+  heraldry: FACTION_HERALDRY,
   triggerChance: 0.006,   // per 0.5s step (×ignition pressure): now and then, a war kindles
   maxConcurrent: 3,       // several crusades / factions march at once
   // THE SEED SEAT (world/seats.ts): far-tilted + unknown-heavy over the whole
@@ -124,16 +129,16 @@ export const CRUSADE_SURGE: CrusadeSurge = {
   // beaten-back ground sheds its works on the next entry (generation re-asks
   // the field every load).
   tiers: [
-    { tier: 1, label: 'Touched', atControl: 0.06, structure: 'crusade_outpost',
+    { tier: 1, label: 'Touched', standard:'picket', atControl: 0.06, structure: 'crusade_outpost',
       garrison: [2, 3], leaderRarity: 'none', leaderTag: null,
       suppressNatives: false, countMul: 1.0, amp: 1.4, rewardMul: 1.0 },
-    { tier: 2, label: 'Occupied', atControl: 0.25, structure: 'crusade_camp',
+    { tier: 2, label: 'Occupied', standard:'tent', release:'cut', atControl: 0.25, structure: 'crusade_camp',
       garrison: [4, 6], leaderRarity: 'champion', leaderTag: 'crusade_camp',
       suppressNatives: false, countMul: 0.85, amp: 1.6, rewardMul: 1.6 },
-    { tier: 3, label: 'Entrenched', atControl: 0.5, structure: 'crusade_fortress',
+    { tier: 3, label: 'Entrenched', standard:'wall', release:'lower', atControl: 0.5, structure: 'crusade_fortress',
       garrison: [6, 9], leaderRarity: 'crowned', leaderTag: 'crusade_fortress',
       suppressNatives: true, countMul: 0.7, amp: 1.8, rewardMul: 2.4 },
-    { tier: 4, label: 'Converted', atControl: 0.85, structure: 'crusade_bastion',
+    { tier: 4, label: 'Converted', standard:'city', atControl: 0.85, structure: 'crusade_bastion',
       garrison: [8, 12], leaderRarity: 'crowned', leaderTag: null,
       suppressNatives: true, countMul: 0.6, amp: 2.0, rewardMul: 3.2,
       // The faction CITY: a street-mix off the shared village kit (real plan
@@ -168,10 +173,10 @@ export const CRUSADE_SURGE: CrusadeSurge = {
     arena: {
       crowd: {
         championCalls: [
-          { atLifeFrac: 0.55, count: [2, 3], announce: 'The Leader beckons, and challengers vault the rail!' },
-          { atLifeFrac: 0.22, count: [3, 4], announce: 'A last cry to the stands, and the faithful answer!' },
+          { atLifeFrac: 0.55, count: [2, 3], arrival: 'railVault', announce: 'The Leader beckons, and challengers vault the rail!' },
+          { atLifeFrac: 0.22, count: [3, 4], arrival: 'pledgeStandard', announce: 'A last cry to the stands, and the faithful answer!' },
         ],
-        disperseOnBossDeathSec: 3.2,
+        disperseOnBossDeathSec: 3.2, disperseMoment: 'standardLowered',
         disperseAnnounce: 'The stands fall silent; the crowd melts away from a fallen crown.',
       },
     },
@@ -269,6 +274,12 @@ registerKillHandler({
     ctx.bumpLedger('crusade_zones_cleared');
     ctx.grantXp(Math.round((150 + ctx.zone.level * 30) * mul));
     for (let i = 0; i < 1 + Math.floor(mul); i++) ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice(`The crusade is driven from ${ctx.zone.name}! (×${mul.toFixed(1)} spoils)`, '#ffd700', 18, 'war');
+    const cfg=ctx.sim.crusadeField?.surge() ?? CRUSADE_SURGE;
+    const faction=ctx.actor.faction ?? 'crusade', crest=cfg.heraldry?.[faction] ?? 'pike';
+    const beat=cfg.tiers.find(t=>t.leaderTag===ctx.actor.tag)?.release ?? 'cut';
+    ctx.retireMoments?.(campaignGroup(ctx.zone.id,faction));
+    ctx.flash(ctx.actor.pos,Math.max(22,ctx.actor.radius),FACTION_COLORS[faction] ?? cfg.color ?? '#d8b040',
+      CAMPAIGN_TIME[beat],worldMoment(campaignKey(crest,beat)),ctx.actor.tier);
+    ctx.rememberNews?.(`The crusade is driven from ${ctx.zone.name}! (×${mul.toFixed(1)} spoils)`);
   },
 });

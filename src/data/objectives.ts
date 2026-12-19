@@ -20,7 +20,7 @@
 
 import type { World } from '../engine/world';
 import { registerAttentionSource, type AttentionPoint } from '../world/attention';
-import { lairRows } from '../engine/lairs';
+import { lairOf, lairRows } from '../engine/lairs';
 import { landmarkOf, type GeneratedLayout } from '../engine/levelgen';
 import { sidezoneOf } from './sidezones';
 import type { ObjectiveSpec, ZoneDef } from './zones';
@@ -389,6 +389,8 @@ export interface PackageAskState {
 /** One package's adoptable presence — registered by the package's own module
  *  (never listed by hand here). */
 export interface PackageAskRow {
+  /** The guest already illustrates each surviving outcome, including expiry. */
+  visualResolution?: boolean;
   /** The package id (keys the row; stamped on the spec as `pkg`). */
   pkg: string;
   /** The ask's prose title (the map pane + HUD speak it; stamped on the
@@ -499,6 +501,10 @@ export interface VentureAskState {
 /** One fabric's adoptable venture — registered by the fabric's own module
  *  (packages/overlays/holdfast.ts is the debut; never listed by hand here). */
 export interface VentureAskRow {
+  /** Opt in only when the registry row has a visual for the standing ask. */
+  trailmark?: (world:World)=>import('../world/trailmark').Trailmark|undefined;
+  /** The physical event shows the result. Keep its bounty in the configured XP channel. */
+  visualResolution?: boolean;
   /** Row id (keys the row + the stamp's `venture`; rows consult sorted —
    *  import-order-proof, the package class's law). */
   id: string;
@@ -739,8 +745,12 @@ export function maybeAdoptObjective(
 // the destination is visible the whole hunt (the offering's doctrine).
 registerAttentionSource((world: World): AttentionPoint[] => {
   const v = world.lairAskView();
-  if (!v || v.done || !v.pos) return [];
+  const o=world.zone.objective;
+  if (!v || v.done || !v.pos || o.kind!=='lair') return [];
   return [{
+    waymark: v.mode==='den'
+      ? {kind:'den',phase:'mouth',art:o.mouthKind?sidezoneOf(o.mouthKind)?.denFinish:undefined}
+      : {kind:'keepers',phase:v.remain===1?'last':'pack',remaining:v.remain,art:lairOf(o.lairId)?.huntFinish},
     id: 'lair_adopt', pos: v.pos, color: ADOPT_CFG.accent, glyph: ADOPT_CFG.glyph,
     label: v.label, z: 2,
   }];
@@ -753,6 +763,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const v = world.ventureAskView();
   if (!v || v.verdict !== 'standing' || !v.pos) return [];
   return [{
+    waymark:ventureAskRow(v.ventureId)?.trailmark?.(world),
     id: 'venture_adopt', pos: v.pos, color: ADOPT_CFG.accent, glyph: ADOPT_CFG.ventureGlyph,
     label: v.label, z: 2,
   }];
@@ -764,8 +775,11 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const v = world.objectiveStragglersView();
   if (!v) return [];
   const cfg = STRAGGLER_CFG[v.kind];
-  return v.points.map((p, i) => ({
-    id: `straggler_${v.kind}_${i}`, pos: p.pos, color: STRAGGLER_CFG.color,
+  return v.points.map((p):AttentionPoint => ({
+    waymark:v.kind==='clear'
+      ? {kind:'straggler',phase:'clear',actorId:p.actorId,remaining:v.points.length}
+      : {kind:'nest',phase:'spawning',actorId:p.actorId,art:p.art,remaining:v.points.length},
+    id: `straggler_${v.kind}_${p.actorId}`, pos: p.pos, color: STRAGGLER_CFG.color,
     glyph: cfg.glyph, label: p.name, z: 1,
   }));
 });
@@ -777,6 +791,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   if (!v || v.done) return [];
   return [{
     id: 'offering_altar', pos: v.pos, color: OFFERING_CFG.accent, glyph: OFFERING_CFG.glyph,
+    waymark: {kind:'altar', art:v.art, tint:v.color, offered:v.offered, need:v.need, phase:v.stalled?'hungry':'feeding'},
     label: v.stalled ? 'the altar hungers' : `feed the altar — ${v.offered}/${v.need}`, z: 2,
   }];
 });

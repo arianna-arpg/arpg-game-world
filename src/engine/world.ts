@@ -1,8 +1,25 @@
+import { FootingContacts } from './footing';
+import { IMPACTS, type NamedImpact } from './combatSymbols';
+import { noteMend, paidRecovery } from './mendCue';
 import { MartialInscriptions } from './martialInscriptions';
 import { projectileBurstVoice } from "../data/projectileBursts";
-import { noteSupportShape, noteSupportFired, noteSupportStat, noteSupportMechanic } from './supportPresentation';
-import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, worldMoment } from '../data/worldMoments';
-import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
+import { noteSocketEffect, noteSupportFired, noteSupportStat, noteSupportShape, noteSupportMechanic } from './supportPresentation';
+import { huntSignKey, HUNT_SIGN_SECONDS, type HuntSignBeat } from '../data/huntSigns';
+import { gateArrival, REST, THRESHOLDS, thresholdKey, type ThresholdSignal, type Welcome } from '../data/thresholdArt';
+import type { SlateSignal } from './slateSignal';
+import { cargoPiece, cargoGuard, cargoObstruction, type CargoCue } from './cargoSignal';
+import { CONTRACT_COLORS, CONTRACT_SECONDS, contractKey, contractMark, gatherMark, type ContractOutcome } from '../data/contractArt';
+import { furyOf, FURY_PROFILES, CALL_TIME, CALL_VARIANTS, type EnemySignal } from '../data/furyArt';
+import { BEARINGS, wayfindingKey, type BearingArt } from '../data/wayfinding';
+import { HUNT_BREAKS, huntBreak, FERRY_SHORES, ferryCall, shoreOf, quaySignal, portMark, type PortMark } from '../data/wakeways';
+import { EXIT_INKS, PACK_INKS, ROAD_HOLDERS, type ExitBarrier, type PackAction, type PackBarrier } from '../data/fieldBarriers';
+import { PARLEY_SIGNS, RECRUIT_LOOKS, recruitKind, type ParleySign } from '../data/musterArt';
+import { levelFinish, ascentKey, ASCENT_STYLE, type AscentStage } from '../data/ascentArt';
+import { callingKey, CALLING_STYLE, type CallingStage } from '../data/callingArt';
+import { burrowSurface, burrowMoment } from '../data/monsterEntrances';
+import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, QUARRY_TRACKS, worldMoment, witnessMomentGaps, witnessMomentPoint, swarmHabitatKind, type QuarryTrack, type WorldMoment } from '../data/worldMoments';
+import { refusalDuration, type SkillRefusalKind } from '../render/vis/skillRefusal';
+import type { SkyView } from '../render/vis/weatherFx';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
 import { SECONDARY_LOOKS } from '../data/secondaryVisuals';
@@ -21,7 +38,7 @@ import {
   type DamageTextInputMeta, type DamageTextSummary,
 } from '../world/damageText';
 import { CarriedFields } from './carriedFields';
-import { BattleDoctrines } from './battleDoctrines';
+import { BattleDoctrines, type DoctrineBlock } from './battleDoctrines';
 import { refreshTransmutation } from './minionTransmutation';
 import { minionBodyTags } from './skillScopes';
 import { SummonPacts, deriveSummonPactSupports } from './summonPacts';
@@ -30,8 +47,12 @@ import { SkillInputOrder } from './skillInputOrder';
 import { markBodyAction } from './bodyAction';
 import { markBodyWalk } from './bodyWalk';
 import { bagSkillSupport } from './gemitems';
-import { applyUnawakenedPassiveParity, skillInstanceName, treeInstanceNodeRanks, treePointBudget } from './skillEmpowerment';
+import { applyUnawakenedPassiveParity, empowermentRank, skillInstanceName, treeInstanceNodeRanks, treePointBudget } from './skillEmpowerment';
 import { skillMergePlan } from './skillMerge';
+import type { MerchantBlock } from './merchantBlock';
+import type { QuestPledge } from './questPledge';
+import { RELIQUARY_HINT, type ReliquaryBlock, type StorageBlock } from './storageBlock';
+import { mergeBlock, type MemoryBlock, type DisciplineBlock } from './memoryBlock';
 import { updateCastAim } from './castAim';
 import { MECHANIC_FIELD_KINDS, deathBurstVoice, mechanicBurst, mechanicLink, procImpactVoice, type MechanicField, type MechanicLink } from '../data/mechanicVisuals';
 import { skillBurstVoice } from '../data/skillVisuals';
@@ -51,7 +72,7 @@ import { fieldLayoutSeed, type FieldImpactDetail, type SkillFieldVisual, placeme
 import { concealmentActive, isConcealed, PERCEPTION_CFG } from './perception';
 import { anatomyCueState, anatomyFlash, notePartScar, clearPartScar } from './anatomyCues';
 import { takeWeakPointBreaks } from './weakpoints';
-import { feedingCueFlash, restorationCueFlash, noteRestoreGain, noteResourceFlow } from './feedingCues';
+import { feedingCueFlash, restorationCueFlash, noteOrbPour, noteRestoreGain, noteResourceFlow } from './feedingCues';
 import { companionCueFlash, companionCueSpec, type CompanionCueEvent } from './companionCues';
 import { RECOVERY_CUES, type RecoveryCueKind } from '../data/companionCues';
 import { CompanionGrants, COMPANION_GRANT_PREFIX, companionGrantStat, summonReservationUnit } from './companionGrants';
@@ -82,7 +103,7 @@ import { CelestialInscriptions } from './celestialInscriptions';
 import { CelestialArts, crescentTravel } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
-  CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
+  CULTIVAR_CFG, cultivarCapacity, cultivarPulseRadius, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
   cultivarStrainColor, resolveCultivarStage, resolveScionFromTags, stepCultivarGrowth,
   type CultivarSpec, type CultivarStage, type CultivarStrain,
 } from './cultivars';
@@ -95,11 +116,11 @@ import {
 import {
   BESPOKE_ULT_CFG, pointSegDistSq,
   type ActiveGestaltBeam, type ActiveGlassCage, type ActiveTemporalAnchor, type ActiveTemporalReplay,
-  type DomainLawKind,
+  type CrucibleRim,
   type GestaltConductorSpec,
 } from './bespokeUltimates';
 import { instanceTemporalAnchor } from './skills';
-import { cosmeticPortalLoadout, cosmeticSkillPaint, settleCosmetics } from '../meta/cosmetics';
+import { cosmeticLoadoutFor, cosmeticPick, cosmeticPortalLoadout, cosmeticSkillPaint, settleCosmetics } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
 // World — owns every entity and runs the unified skill pipeline.
@@ -183,11 +204,11 @@ import { HIVECALL, hivecallNode, hivecallState, hivecallRescueFactor, hivecallFo
 import { SEG_CFG, bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, tickSegFlash, woundCount, type SegBody } from './segments';
 import { DEFENSE_CFG } from './defense';
 import { MASS_CFG, impactFrac, impactScale, shoveAuthority } from './mass';
-import { COMMAND_CFG, hasCommandKind, isDormant, issueCommand, NEUTRAL_RESET, obedienceOf, ROUSE_RULES } from './ai';
-import { alertScale, BEHAVIOR_CFG, BEHAVIOR_STATS, normalizeBrain, type ArenaRadius, type CommandState } from './brain';
+import { COMMAND_CFG, hasCommandKind, isDormant, issueCommand, NEUTRAL_RESET, obedienceOf, ROUSE_RULES, type RouseCfg } from './ai';
+import { alertScale, BEHAVIOR_CFG, BEHAVIOR_STATS, normalizeBrain, type ArenaRadius, type TeleportCue, type CommandState } from './brain';
 import { aiKitInstance, runAIActions } from './aiActions';
 import {
-  convertRuleHolds, crewBoardingOpen, effectiveSkillLevel, grantedTags, grimoireForm, guardBashSpec, guardBashReady, hostSockets, socketsWithGrafts, instanceAim, instanceBaseUseTime, instanceBrood, instanceCascadePlan, instanceChargeCost, instanceSideFeasts, instanceChargeGain, instanceConvert, instanceDelivery, instanceEchoes, instanceFollowUps, instanceFuse, instanceInnateMods, instanceMeta, instanceMetas, instanceMods, instanceOvercharge, instancePulsePlan, instanceSelfStack, instanceSizeOver, instanceStrikeTimings, instanceBirth, instanceSummon, instanceTameMod, instanceTargeting, instanceTethers, instanceThrongSources, instanceTrail, instanceTurret, instanceUseCharges, instanceVariance, instanceSequels, instanceContagion, instanceFissureTrail, instanceCurseField, instanceTrigger, instanceTriggerArmed, instanceTriggerLimit, instanceTriggerPermit, makeSkillGem, makeSkillInstance, rampValue, registerConvertRule, resolveSizeOver, rollCount, rollSkillRarity, rollSkillRarityWeighted, socketSpec, treeNodeOf, treeNodeRefusal, validTreeNodes, instanceChannel, bandPointsAt, BASH_CFG, CLASS_KIT_RARITY, CONSTRUCT_FORWARD_CFG, UNLEASH_CFG,
+  convertRuleHolds, crewBoardingOpen, effectiveSkillLevel, grantedTags, grimoireForm, guardBashSpec, guardBashReady, hostSockets, socketsWithGrafts, instanceAim, instanceBaseUseTime, instanceBrood, instanceCascadePlan, instanceChargeCost, instanceSideFeasts, instanceChargeGain, instanceConvert, instanceDelivery, instanceEchoes, instanceFollowUps, instanceFuse, instanceInnateMods, instanceMeta, instanceMetas, instanceMods, instanceOvercharge, instancePulsePlan, instanceSelfStack, instanceSizeOver, instanceStrikeTimings, instanceBirth, instanceSummon, instanceTameMod, instanceTargeting, instanceTethers, instanceThrongSources, instanceTrail, instanceTurret, instanceUseCharges, instanceVariance, instanceSequels, instanceContagion, instanceFissureTrail, instanceCurseField, instanceTrigger, instanceTriggerArmed, instanceTriggerLimit, instanceTriggerPermit, makeSkillGem, makeSkillInstance, rampValue, registerConvertRule, resolveSizeOver, rollCount, rollSkillRarity, rollSkillRarityWeighted, socketSpec, treeNodeOf, treeNodeBlock, type TreeBlock, validTreeNodes, instanceChannel, bandPointsAt, BASH_CFG, CLASS_KIT_RARITY, CONSTRUCT_FORWARD_CFG, UNLEASH_CFG,
   CONCENTRATION_CFG, CONSTRUCT_KIND_AIMS, ECHO_STRIKE_LIFE_MAX, META_CHAIN_INTERVAL, TRIGGER_CFG, SEQUEL_CFG, CONTAGION_CFG, REFLEX_CFG, TAME_CFG, type TriggerKind, type EchoRiderSpec, AOE_SHAPE, AOE_BAND_DEPTH, bandSwingGeo,
   mechanismHolds, skillContextTags, skillCooldownSeconds, skillMaxLevel, SKILL_RARITIES, essenceTierForLevel, summonCrewOf, supportFitsInst,
   type SkillRarity,
@@ -226,7 +247,7 @@ import {
 import {
   memoryProvenanceLabel, MEMORY_CFG, MEMORY_KIND_IDS, MEMORY_KINDS, MEMORY_TRADED_PROVENANCE,
   facetRng, findMemoryItem, makeMemoryItem, memoryFacetAttrs, memoryFormOf, memoryGroupKey, memoryGroups,
-  memoryKindForSeed, memoryKindOf, memoryRarityLean, memoryUnitsOf, mergeMemory, pickSeeded, rollSeededRarity,
+  memoryKindDefByBase, memoryKindForSeed, memoryKindOf, memoryRarityLean, memoryUnitsOf, mergeMemory, pickSeeded, rollSeededRarity,
   seedLaneFrac,
   type MemoryKind, type MemoryPin, type MemoryProvenance, type MemoryRecallGroup, type MemoryRecallResult,
   type MemoryRecallViewData,
@@ -250,11 +271,19 @@ import {
 } from '../data/essences';
 import { EQUIP_SLOTS, ITEM_CFG, ITEM_RARITIES, ITEM_RARITY_IDS, SLOT_BY_ID, baseComplexityOf, slotsForCategory, socketCap, type ItemCategory, type ItemInstance, type ItemRarity, type RoughMemoryUnit } from './items';
 import { DROP_CFG, GEM_DROP_CFG, resolveLootTable, rollVestigeId, gemFloorFor, type GemFloor } from './loot';
-import { epitaphFor, VESTIGES } from '../data/vestiges';
+import { VESTIGES } from '../data/vestiges';
+import { inlayReceipt, type InlayReceipt } from './inlay';
+import { counterSale, type CounterSale } from './counterSale';
+import type { Rekindled, ArtGraft, StockTurn } from './homecoming';
+import { salvageReceipt, type SalvageReceipt } from './salvageReceipt';
+import type { WorkshopCue, WorkshopBlock } from './workshop';
+import type { FontRite } from './fontRite';
 import { MONSTER_THEMES } from '../data/infrequents';
 import { VENDORS, VENDOR_CFG, type VendorDef } from '../data/vendors';
 import { ITEM_BASES } from '../data/itembases';
-import { treeSpentCount } from './skilltree'; // THE SKILL-TREE GRAPH — ranked spends (pickTreeNode)
+import { treeGraph, treeSealedSet, treeSpentCount } from './skilltree'; // THE SKILL-TREE GRAPH — ranked spends (pickTreeNode)
+import type { HireBarrier, PanelOath } from './panelOath';
+import type { QuaySignal, CounterInvitation } from './quaySignal';
 import {
   awakenMemoryFromDrop, awakenMemoryFromFontMerge, memoryProgressionOpen,
   memoryProven, memorySecondaryOpen, memorySecondaryOwned, proveMemoryFromLevel, provenLegendaryPool,
@@ -305,6 +334,14 @@ import {
 } from './harvest';
 import { HARVEST_HUSK_KIND, harvestRowsFor, type HarvestNodeDef } from '../data/harvest';
 import type { ContestRecoupSpec, ContestSpec } from '../data/objectives';
+import { QUICK_TIME, quickKey, quickGround, quickGroup, type QuickLandscape, type QuickNews } from '../data/quickeningArt';
+import { WRIT_SECONDS, writKey, type WritNews, type WritToken } from '../data/writArt';
+import { gateMoment, GATE_BEATS, GATE_BEARINGS, type GateSiteBeat } from '../data/harborGateArt';
+import { frontKey, FRONT_TIME, FRONT_PRIORITY, regaliaKey, REGALIA_TIME, MAX_TRIBUTE_MARKS, type FrontNews } from '../data/campaignFrontArt';
+import { campaignKey, campaignGroup, CAMPAIGN_TIME } from '../data/campaignArt';
+import { apparitionKey, apparitionGroup, APPARITION_TIME, type ApparitionNews, type ApparitionForm } from '../data/apparitionArt';
+import { quayMoment, quayFrame, settledQuayLook, QUAY_SIGNAL_TIME, type QuayBeat } from '../data/quaySignals';
+import { CONVOY_LOADS, CONVOY_SECONDS, ROBBER_COVER, convoyKey, coverKey, carriesRoadCover, convoyLoad, waitingWagon } from '../data/convoyArt';
 import { PROCESSION_CFG } from '../data/processions';
 import { BOUNTY_CFG } from '../data/bounties';
 import { ADOPT_CFG, CLEAR_CFG, CONTEST_CFG, OFFERING_CFG, STRAGGLER_CFG, maybeAdoptObjective, packageAskRow, pressureRampAt, pressureRampCadence, ventureAskRow } from '../data/objectives';
@@ -323,7 +360,7 @@ import {
   type EmergeGroundId, type EmergeSpec, type ResolvedEmerge,
 } from './emerge'; // THE EMERGENCE GRAMMAR — the arrival's pure leaf (World.emergeBody)
 import { WritInscriptions } from './writInscriptions';
-import { deathVoiceOf, dominantTypeOf, hitVoiceOf, skillBaseTypeOf } from './bodyVoices'; // THE BODY'S VOICES — a death by material, an impact by type (M-HIT/DEATH)
+import { BODY_FALL_SECONDS, bodyFallOf, type BodyFall, deathVoiceOf, dominantTypeOf, hitVoiceOf, skillBaseTypeOf } from './bodyVoices'; // THE BODY'S VOICES — a death by material, an impact by type (M-HIT/DEATH)
 import { DEATH_PRESENTATION } from '../data/deathPresentation';
 import { deathPresentationPose } from './deathPresentation';
 import { WoundHistory, debitLife } from './deathRecap';
@@ -356,6 +393,7 @@ import { annexKindDef, annexParentIdOf } from '../data/annexes';
 import type { AnnexSpec, HollowSpec } from './levelgen';
 import { DWELL_CFG, npcDwellReach, npcDwellRadius, transitDwell, transitRadius, transitReach } from '../data/transit';
 import type { DwellReach } from '../data/transit';
+import { ARENA_BINDINGS } from '../data/arenaBindingArt';
 import type { ArenaCrowdSpec, ArenaSpec, ArenaWardSpec } from '../data/arenas';
 import '../data/arenas'; // side-effect: the ward-seal doodad rules register
 import '../data/sympathies'; // side-effect: the sympathy link registry fills
@@ -366,6 +404,8 @@ import '../data/trapworks'; // side-effect: the trapworks kit (riders + tells) r
 import { WAVE_CFG, type WaveFrenzySpec } from '../data/waves';
 import { connectFloatingZone, countRoads, generateZone, mintCave, placeZoneAt, projectCoord, nearestNode, randomizeStarterWeb, setRouteGuard, spacedExitAt, chordClearsNodes, footprintBars, roadBudgetOf, settleWeb, webDisturbance, WEB_CFG, MIN_PORTAL_SEP, PORTAL_RADIUS, PORTAL_EDGE_INSET } from './worldgen';
 import { VOYAGE_CFG, VOYAGE_ZONE_ID, ISLAND_FIELD, islandsNear, islandAtCell, type IslandSpot } from '../world/voyage';
+import { wraithsailRooms } from '../packages/overlays/wraithsail';
+import { VOYAGE_SIGNS, voyageKey, type VoyageSign } from '../data/voyageSignals';
 import { VOYAGE_ISLANDS } from '../data/voyageIslands';
 import { shipOf, type ShipDef } from '../data/ships';
 import { expandedTown, townTier, townSiteAt, townSiteStructure, townStationFeatures, TOWN_TIERS, type TownSiteId } from '../data/townBuild';
@@ -379,6 +419,7 @@ import {
   TRACE_CFG, buildTracePath, freshTraceState, traceBandFor, traceFeed as traceFeedStep,
   traceSlipCapFor, traceVerdict, type TracePath, type TraceState,
 } from './trace';
+import { handRank, handRanks, type ForgeBlock, type ForgeResult } from './forgeSignal';
 import { traceShapeForCategory } from '../data/traceShapes';
 import {
   type BountyPosting, type BountyRollHost,
@@ -399,9 +440,12 @@ import { QUEST_GIVER_IDS, QUESTS } from '../quests/defs';
 import { RELIQUARY_LESSON, resolveQuestZone } from '../quests/reliquary';
 import type { QuestDef, QuestGateCtx } from '../quests/types';
 import { imbuedItem, imbueOptions, mintQuestImbue, restoreQuestImbues, type QuestImbue } from './questImbue';
+import { showQuestFieldCue } from './questFieldCue';
+import { InscriptionReplies, type BindingAddress, type InscriptionBlock } from './inscriptionReply';
+import { queueLodestar, queueWaystar, type Waystar } from './waystar';
 import { QuestRescues } from './questRescues';
 import { questRewardChoices } from './questRewardChoices';
-import { passiveRefund } from './passiveRefund';
+import { passiveRefund, type StarBlock } from './passiveRefund';
 import { QUEST_CATEGORY_CAPS, DEFAULT_QUEST_CATEGORY, questStandingLine, type QuestCategory, type QuestStanding } from '../quests/types';
 import { Rng, rollSeed, withSeededRandom } from '../core/rng';
 import { ALTARS, INTERACT_PLACE_CFG, SHRINES, type AltarDef, type ShrineDef } from '../data/shrines';
@@ -448,6 +492,7 @@ import { bountyRoutes } from '../world/bountyRoutes';
 import type { TravelRoute } from '../world/travelRoutes';
 import { factionAllowed } from '../world/zonePolicy';
 import type { WalkField, PathProfile } from '../world/walk';
+import { FLOOD_SURF, paintArenaFloor, type ArenaDisc, type CrackLining, type ArenaLining, type ArenaPockets, type ArenaFloorPaint, type ArenaFloorUpdate, type ArenaSinkFloor } from '../world/arenaFloor';
 import { GridWalkField, WALK_CFG } from '../world/gridWalk';
 import { isCellWalkField, TiledWalkField, type CellWalkField } from '../world/tiledWalk';
 import { compactInPlace, isSeamlessSurfaceZone, SEAMLESS_CFG, SeamlessAtlasLayout, type RegionSeatRect, type ThemeBlendSample } from '../world/seamlessRegions';
@@ -503,6 +548,7 @@ import {
 import {
   MOUNT_CFG, seatCount, seatPos, type MountSlotSpec,
 } from './mounts';
+import { changePose } from './tellMotion';
 import { resolveTell, TELL_CFG } from './tells';
 import { bodyTellSpecs } from './intent';
 import { aiMotorChance, aiMotorRange, aiMotorRoll } from './aiRng';
@@ -519,7 +565,7 @@ import { instanceAmalgam, instanceArmature, instanceChargeUp, instanceChrono, in
 import { RESERVE_CUE_CFG } from '../data/reserveCues';
 import { defenseCueFlash } from './defenseCues';
 import { combatCueFlash, timingCueFlash, guardArcRadians } from './combatCues';
-import { castingEventFlash } from './castingCues';
+import { castingEventFlash, MULTITUDE_LIMIT } from './castingCues';
 import { guardBashGeometry } from './warningCues';
 import { DEFENSE_CUE_CFG } from '../data/defenseCues';
 import { speechTell, speechWindowFor, speechAvailable, type SpeechMemory } from './speech'; // THE TRANSIENT TELLING — the speech fabric's world half (residentPrompt)
@@ -539,6 +585,7 @@ import {
 } from './watch';
 import { updateWatchGaze } from './watchGaze';
 import type { WispKindRow, WisplightSurge } from '../packages/overlays/wisplight';
+import { DROVE_BEATS, droveKey, type DroveBeat, type StockForm } from '../data/droveArt';
 import type { DroveSurge } from '../packages/overlays/drove';
 import type { QuickeningField } from '../packages/overlays/quickening';
 import { plyCountOf, plyFloorOf } from './plies';
@@ -601,22 +648,57 @@ const LEVITATE_DISP: DisplacementPolicy = { ignoreFall: true };
 import type { ExpeditionManifest } from '../packages/manifest';
 import type { Ledger } from '../packages/types';
 import { bumpLedger, mergeLedger } from '../packages/ledger';
+import { OUTBREAK_TIME, outbreakKey } from '../data/outbreakArt';
+import type { ContagionInfo } from '../packages/overlays/contagion';
 import { strainByStatus, strainOf, type StrainDef } from '../packages/contagionStrains';
 import type { InvasionInfo } from '../packages/overlays/demonInvasion';
 import type { CrusadeInfo } from '../packages/overlays/crusade';
+import { DEPTH_SIGNALS, depthKey, type DepthSignal } from '../data/depthSignals';
+import { CROSSING_CUES, crossingKey, type CrossingCue } from '../data/crossingCues';
+import { dispatchKey, type ChartDispatchForm } from '../data/chartDispatch';
+import { PASSAGE_STYLES, passageKey, type PassageForm, type PortalBlock, type WaypointBlock } from '../data/passageArt';
+import { STUDY_FORMS, studyKey, type StudyForm } from '../data/fieldStudyArt';
+import { ARRIVAL_STYLES, arrivalKey, type ArrivalForm } from '../data/arrivalArt';
+import { OMEN_CUES, omenKey, type EncounterOmen } from '../data/encounterOmens';
+import { COMPANY_CUES, companyKey, type CompanyBeat, type CompanyDevice } from '../data/companyArt';
+import { FACTION_HERALDRY } from '../data/campaignArt';
+import { FACTION_COLORS, FALLBACK_FACTION_COLOR } from '../world/palette';
+import { RETURN_CUES, returnMoment } from '../data/soulReturnArt';
+import { DEED_CUES, type DeedKind, type SagaDeedSign, type SagaImpression, GRUDGE_TIME, grudgeKeyFor, sagaKeyFor, SAGA_TIME } from '../data/sagaArt';
+import { HUNT_TIME, sutureKey } from '../data/sutureHuntArt';
+import { BONEWORK_TIME, boneworkKey, type BoneOffering, type BoneworkBeat, type BonePart } from '../data/boneworkArt';
+import { CHAMBER_TIME, chamberKey, type ChamberSeal } from '../data/chamberArt';
+import { lairOf } from './lairs';
+import { escapeWakeFor, ESCAPE_WAKE_SECONDS } from '../data/escapeWake';
+import { HOLD_BLEND, holdPhase, stampHoldSignal, type HoldSignal, type HoldSignalWire, type HoldStamp } from './holdSignal';
+import { assaultArt } from '../data/assaultFinish';
+import { isKeeperFinish } from '../data/keeperFinish';
+import { RIFT_WAKE_SECONDS, type RiftWake } from '../data/riftWake';
+import { fieldFinishKey, fieldFinishSeconds, type FieldFinish } from '../data/fieldFinish';
+import { puzzleFinishKey, COURT_FINISH_SECONDS } from '../data/puzzleFinish';
+import { visitFinishPaths } from './puzzleFinish';
+import { QUENCH_CUES, quenchKey } from '../data/quenchArt';
+import { wildSignKey, WILD_SIGN_SECONDS, type WakeSign } from '../data/wildSigns';
+import { RIFTWORK_TIME, riftworkClosure, riftworkKey, type RiftworkForm } from '../data/riftworkArt';
+import { SEETHE_SECONDS, seetheKey, type SeetheCue } from '../data/seetheArt';
+import { COURT_SECONDS, courtKey, type CourtCue } from '../data/nightCourtArt';
+import { columnKey, commandKey, hallKey, WAKE_TIMING, type TideForm } from '../data/deadwakeArt';
 import type { DeadwakeInfo, DeadwakeSurge } from '../packages/overlays/deadwake';
 import type { MigrationInfo, MigrationSurge } from '../packages/overlays/migration';
 import type { SwarmInfo, SwarmingSurge } from '../packages/overlays/swarming';
+import { ROAD_RAID_TIME, roadRaidKey, type BrigandGesture } from '../data/roadRaidArt';
 import type { BrigandInfo, BrigandSurge } from '../packages/overlays/brigands';
 import type { FractureCapstone, FractureSurge } from '../packages/overlays/fractures';
 import { INCURSION_ARCHETYPES, type IncursionArchetype } from '../packages/overlays/incursion';
 import { holdfastTollCost, holdfastTollLabel, type GuardianSpec, type PocketSpec } from '../packages/holdfast';
 import { pocketFormOf, DEFAULT_POCKET_FORM, type PocketFormDef } from '../data/pocketForms';
+import { ENTRY_STYLES, FACTION_ENTRY_ART, type EntryArt } from '../data/factionEntrances';
 import { lordDef } from '../packages/lords';
 import { allEncounterSpecs, allFurnishSpecs, packageSeed } from '../packages/registry';
 import { CLASSIC_EXTRACT_TEMPER, ENCOUNTER_CFG } from '../packages/encounters';
 import type { BoroughSpec, ExtractDisperseSpec, ExtractSpec, ExtractTemperSpec } from '../packages/encounters';
 import { gateOf } from '../packages/weighting';
+import { COURT_ENTRANCES } from '../data/veilgate';
 import { courtLord, courtLordForZone } from '../packages/courts';
 import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
@@ -654,6 +736,12 @@ import { WEATHER_DRESS_CFG, dressPlanFor, rollDressPieces } from './weatherDress
 import { dayCycle, inPhases, DAY_LENGTH } from '../world/daynight';
 import { activeAnnexKey, clampToBounds, exitInside, hullOf, insideBounds, samplePoint, unionArea, type Bounds } from '../world/shape';
 import { distFromHome, traitsOf, isDeathAligned, factionTemper } from '../world/traits';
+import { FEN_LIGHTS, FEN_BEATS, GRIEF_BEATS, fenKey, griefKey, type FenForm, type FenBeat, type GriefBeat } from '../data/spiritArt';
+import { CLAIM_SIGNS, claimKey, traceKey, type ClaimArrival } from '../data/claimSigns';
+import { foldFixtures, foldKey, foldSeconds, type FoldCue, type FoldMotion, type FoldPhase } from '../data/foldArt';
+import { holdfastKey, holdfastSeconds, tollPalette, type HoldfastCue, type HoldfastStage } from '../data/holdfastArt';
+import { boroughKey, boroughSeconds, type BoroughPersonal, type BoroughPhase } from '../data/boroughArt';
+import { MARROW_SECONDS, MARROW_REACH_PER_RADIUS, marrowKey, type MarrowStage } from '../data/marrowArt';
 import { extractionLookFor } from '../data/extraction';
 import { REMNANT_KINDS, remnantDropStat } from '../data/remnants';
 import { orbHitChance } from './orbGeneration';
@@ -721,7 +809,7 @@ import { NEMESIS_RANKS } from '../data/nemesis';
 import { saveCharacter, rebuildSkill } from '../meta/character';
 import { saveAccount, saveAccountDurable } from '../meta/persistence';
 import { SIM_TAP } from './tap';
-import { captureLoot, skillToLoot, DEATH_SCHEMA, MAX_DEATH_RECORDS, CORPSE_MATCH_RADIUS, type DeathRecord, type SavedLoot } from '../meta/death';
+import { captureLoot, skillToLoot, fallenName, DEATH_SCHEMA, MAX_DEATH_RECORDS, CORPSE_MATCH_RADIUS, type DeathRecord, type SavedLoot } from '../meta/death';
 import {
   WORLD_SCHEMA_VERSION, WORLDSTATE_CFG, sanitizeBountyBoard, sanitizeEnemyMemo, sanitizeMercSheets, sanitizeProcessionMemo,
   sanitizeVendorHolds, sanitizeWorldZones,
@@ -760,6 +848,8 @@ export interface Shrine {
   pos: Vec2;
   def: ShrineDef;
   used: boolean;
+  /** Zone-local animation clock. Returning to a spent stone never replays it. */
+  drunkAt?: number;
 }
 
 /** A standing field whose modifiers apply to EVERYONE inside. The behavior
@@ -1265,6 +1355,7 @@ export interface Projectile {
   bankReturns?: Set<number>;
   glassVisits?: Set<number>;
   palmSoftened?: boolean;
+  rimSoftenedCue?: boolean;
   projectileOrbit?: ProjectileOrbit;
   /** Replica identity only; live flights resolve their originating instance. */
   skillVisualId?: string;
@@ -1453,7 +1544,7 @@ export interface Projectile {
     color?: string; nativeElement?: DamageType; foliarElement?: DamageType; foliarBaseColor?: string;
     inst: SkillInstance; radius: number; linger: number; dmgMult: number;
     tickInterval: number; shape: number; arcRad?: number;
-    healTick?: number; forceDamage?: boolean;
+    fieldVisualId?: string; healSymbol?: string; healTick?: number; forceDamage?: boolean;
     sizeOver?: ReturnType<typeof resolveSizeOver>;
     grow?: number;
     exposureAfter?: number; exposureDomain?: boolean;
@@ -1592,6 +1683,8 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  /** Optional artwork during this placement’s actual impact countdown. */
+  forecastFx?: string;
   /** First segment of a closing pass added by the Inscription. */
   inscribedClose?: boolean;
   duskBody?: Projectile;
@@ -1749,6 +1842,7 @@ interface Zone {
   seek?: { speed: number; range: number };
   /** HEALING GROUND (SupportDef.healField): the tick MENDS allies in the
    *  area instead of striking enemies. */
+  healSymbol?: string;
   healTick?: number;
   /** MADDENING GROUND (SupportDef.madden): the skill instance's MADNESS
    *  BANK, shared by every placement of every cast (World.maddenBankOf). */
@@ -1833,6 +1927,7 @@ interface FloatingText {
    *  gates the draw per-kind off the player's own Settings.floatKinds.
    *  Absent = unkinded, always drawn (story beats need no enrollment). */
   kind?: string;
+  symbolSource?: string;
   damage?: DamageTextSummary;
 }
 
@@ -1853,6 +1948,22 @@ export interface DissolveBreak {
   debris: Doodad | null;
 }
 
+/** An enterable invasion gate, including its owner and the material seen by co-op guests. */
+/** Visual identity travels with the gate. Old views without a creation time are already open. */
+export interface RealmGateView {
+  pos: Vec2;
+  kind: string;
+  color?: string;
+  prompt?: string;
+  crest?: CrusadeGate['crest'];
+  riftForm?: RiftworkForm;
+  court?: import('../data/veilgate').CourtArrival;
+  variant?: string;
+  openedAt?: number;
+}
+export interface CrusadeGate {pos:Vec2; crusadeId:string; crest:import('../data/campaignArt').CampaignCrest; color:string; openedAt:number}
+export interface DemonGate {pos:Vec2; invId:string; form:RiftworkForm; color:string; openedAt?:number}
+
 /** THE EMERGENCE GRAMMAR's live arrival (World.emergences — the flash idiom,
  *  pruned by life): which body arrives, where it was at the instant, the
  *  folded spec and the seat-hash seed. The renderer poses the body and
@@ -1860,6 +1971,10 @@ export interface DissolveBreak {
  *  beyond the hold it names on the actor. It never persists; records marked
  *  recoveryCueTier also ride the presentation wire. */
 export interface EmergeRecord {
+  /** Independently budgeted births never take an existing mechanic's emergence slot. */
+  factionBirth?: 'troop' | 'featured';
+  /** Live equipment bound to this moving entrance on a render-only client. */
+  partIds?: number[];
   /** Presentation-only recovery: retained on the wire and culled by its story. */
   recoveryCueTier?: number;
   actorId: number; pos: Vec2; radius: number; seed: number; spec: ResolvedEmerge;
@@ -1888,7 +2003,51 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
   return { layoutSeed: patterned ? fieldLayoutSeed(z) : undefined, flowAt, strength: z.fieldStrength, edge: z.edge, seg: seg && { ...seg } };
 }
 
+interface ObjectiveCasualty {
+  actor: Actor;
+  parts?: import('../data/apparitionArt').ApparitionBodyPart[];
+  writ?: Flash;
+}
+
+function portraitPart(part:Actor, origin:Vec2) {
+  return {shape:part.shape, look:part.look, color:part.color, material:part.material, adorn:part.adorn,
+    radius:part.radius, facing:part.facing, dx:part.pos.x-origin.x, dy:part.pos.y-origin.y};
+}
+
 interface Flash {
+  /** Host-only clock and pose. Guests receive the resulting timed flash. */
+  burrowOwner?: number;
+  sagaDeed?: SagaDeedSign;
+  apparitionBody?: import('../data/apparitionArt').ApparitionBody;
+  companyDevices?: CompanyDevice[];
+  campaignRival?: import('../data/campaignFrontArt').FrontDevice;
+  portalTrace?: import('../data/passageArt').PortalTrace;
+  studySubject?: string;
+  objectiveQuota?: number;
+  surveyMarks?: number[];
+  faultTrace?: import('../data/riftWake').FaultTrace;
+  bonework?: import('../data/boneworkArt').BoneworkCue;
+  realmHouse?: import('../data/warFallArt').WarHouse;
+  tributeDrops?: import('../data/campaignFrontArt').TributeMark[];
+  chartBearing?: number;
+  /** Host-only identity for related cues that stop together when their source changes state. */
+  momentGroup?: string;
+  harborOffer?:number;
+  odysseyAtlas?: import('../data/odysseyAtlas').OdysseyAtlas;
+  harborWave?: import('../data/quaySignals').HarborWave;
+  convoyCrossing?: Vec2;
+  seetheCue?: SeetheCue;
+  courtCue?: CourtCue;
+  foldCue?: FoldCue;
+  holdfastCue?: HoldfastCue;
+  boroughCue?: import('../data/boroughArt').BoroughCue;
+  marrowDraw?: import('../data/marrowArt').MarrowDraw;
+  swarmSite?: boolean;
+  /** Some arrival artwork belongs to the moving body. Ground impressions keep their birth position. */
+  arrivalActorId?: number;
+  /** A tracking visual may point toward a second living, visible actor. */
+  bearingActorId?: number;
+  fall?: BodyFall;
   meridian?: Meridian;
   taper?: [number, number];
   /** Times the motion of this particular door or lever, including on a co-op client. */
@@ -2090,6 +2249,7 @@ export const REMNANT_COLORS: Record<RemnantElement, string> = {
 
 /** The ephemeral remnant a slain enemy leaves behind, briefly usable. */
 export interface Corpse {
+  fall?: BodyFall;
   pos: Vec2;
   defId: string;
   level: number;
@@ -2438,6 +2598,8 @@ export function emptyAbilityEssences(): Record<string, number> {
  *  its input comes from, and the per-seat timers (dwell/idle, revive progress)
  *  that MUST be per-player once there is more than one. Single-player is just a
  *  one-seat roster; `localSeat` is this client's own seat (camera + input). */
+export interface ReviveTarget { id:number; pos:Vec2; radius:number; frac:number; kind:string; name:string }
+
 export interface Seat {
   /** 'p0' = local/host, 'p1'… = co-op. Matches DeathRecord.owner. */
   id: string;
@@ -2448,6 +2610,7 @@ export interface Seat {
    *  home, World.seatHero). `actor` above is always the CONTROLLED body;
    *  unset = the seat is home and `actor` IS the hero. */
   home?: Actor;
+  borrowedHud?: import('./borrowedHud').BorrowedHud;
   /** This seat's character build + carry. */
   meta: PlayerMeta;
   /** Where this seat's per-frame intent comes from (OS / scripted / remote). */
@@ -2743,8 +2906,8 @@ const MIREILLE_LESSON_LEDGER = 'mireille_lesson_lived';
  *  account graduates, and every later character spawns with the flasks
  *  dealt outright (dealVeteranFlasks) instead of re-walking the tutorial. */
 const MIREILLE_FILL_LEDGER = LEDGER_FLASK_LESSON;
-const MIREILLE_XP_BUFF_SEC = 300;   // a 5-minute blessing
-const MIREILLE_XP_BUFF_MULT = 0.05; // +5% experience while it lasts
+export const MIREILLE_XP_BUFF_SEC = 300;   // a 5-minute blessing
+export const MIREILLE_XP_BUFF_MULT = 0.05; // +5% experience while it lasts
 const MIREILLE_XP_REFRESH = 240;    // only (re)grant when below this (no spam)
 const QUESTGIVER_RADIUS = 150;   // how close to stand to the quartermaster
 const QUESTGIVER_DWELL = 0.9;    // seconds lingering before he hands you a quest
@@ -2855,6 +3018,8 @@ interface ArenaBossSpec {
   /** Manifest bulletin; '{name}' = the champion's def name. */
   announce?: string;
   announceColor?: string;
+  /** When set, place a native cue on the champion and keep the bulletin in history. */
+  announceCue?: ({ effect:WorldMoment; guide?:WorldMoment } | { effect?:never; guide:WorldMoment }) & { seconds:number; guideSeconds?:number; house?:ChamberSeal['house'] };
 }
 
 /** A prior run's death spot, spawned in-zone by coordinate match. SEPARATE from
@@ -2865,7 +3030,7 @@ interface PlayerCorpse {
   /** Index into account.deaths (O(1) clear on reclaim; account.deaths is stable per load). */
   recordIndex: number;
   owner: string;
-  who: { classId: string; level: number };
+  who: { classId: string; level: number; charName?: string };
   dwell: number;
   reclaimed: boolean;
 }
@@ -2904,6 +3069,7 @@ function makeArena(def: ZoneDef): Bounds {
  *  pointer). Zone-local, rebuilt each loadZone, never serialized. Exported so the
  *  renderer can draw the fissure crack + chasm maw. */
 export interface FractureRun {
+  openedAt?: number;
   id: string;
   faction: string;
   color: string;
@@ -2945,6 +3111,8 @@ export interface FractureRun {
    *  fracture reads as "it never spawned". Spent by first engagement (entering
    *  chaseRadius) or by expiry, whichever first; 0 = armed (normal nested rules). */
   grace: number;
+  /** Mirror the exact proximity decision, including allied pursuers. */
+  waymarkChasing?: boolean;
 }
 
 /** The live, in-zone runtime of the UNMADE boss fight — the choreography state for
@@ -3087,6 +3255,7 @@ interface ZoneMemory {
 interface HoldFixture {
   pos: Vec2; charge: number; doodad: Doodad; pourAt: number; recoup: number;
   holdRead?: { contested: boolean; draining: boolean; recouping: boolean };
+  holdCue?: HoldStamp;
 }
 
 /** One RESOURCE-HARVEST node standing in the zone (engine/harvest.ts — the
@@ -3103,7 +3272,7 @@ interface HarvestSession {
   seatId: string; node: HarvestNode; ix: number; seq: number[];
   done: number; misses: number;
   left: number; window: number;
-  held: boolean; missT: number;
+  held: boolean; missT: number; pauseStarted?: number;
 }
 
 /** The live, in-zone runtime of a Conclave RITUAL SITE — the pentagram + its ring
@@ -3127,6 +3296,8 @@ interface RitualSite {
  *  AmalgamationField overlay holds ALL durable build state; this is zone-local,
  *  rebuilt each loadZone, never serialized (so leaving never loses progress). */
 interface AmalgamSite {
+  huntRefused?:boolean;
+  graves:Doodad[];
   /** The overlay's amalgamation id (matches AmalgamationField.activeIn) + its zone. */
   id: string;
   zoneId: string;
@@ -3179,6 +3350,7 @@ interface DescentRun {
 class Dwell {
   private t = 0;
   private consumed = false;
+  get spent(): boolean { return this.consumed; }
   /** World seconds when the latch last fired (or was consumed) — THE SHIMMY
    *  LAW's reference: a willed step taken AFTER this re-arms it. */
   private consumedAt = -Infinity;
@@ -3249,7 +3421,7 @@ interface VoyageRun {
 /** THE WISPLIGHT's zone-local scene rows (the overlay owns the durable slot
  *  ledger; these are body refs + transient walk state, rebuilt on entry). */
 interface WispSceneWisp {
-  slot: number; a: Actor; kind: string;
+  slot: number; a: Actor; kind: string; form: FenForm;
   state: 'standing' | 'kindled' | 'seeking';
   route: Vec2[]; routeAt: number;
   wanderLeft: number; seekLeft: number;
@@ -3261,7 +3433,7 @@ interface WispSceneWisp {
 interface WispScene {
   id: string;
   wisps: WispSceneWisp[];
-  hosts: { slot: number; a: Actor }[];
+  hosts: { slot: number; a: Actor; form: FenForm }[];
   sweepAcc: number;
 }
 
@@ -3356,7 +3528,7 @@ export class World {
   /** Replicated paint only. Never added to the simulation's damage zones. */
   remoteSkillFields?: SkillFieldVisual[];
   remoteSkillTethers?: SkillTetherVisual[];
-  remoteCrucibleRims?: { pos: Vec2; radius: number; color: string; tier: number; kind: DomainLawKind }[];
+  remoteCrucibleRims?: CrucibleRim[];
   private lightningFlashes = new WeakMap<Projectile, Flash>();
   private movementFlashes = new WeakMap<Actor, Flash>();
   /** Mints unique sheet-source keys for domain zones. */
@@ -3381,6 +3553,9 @@ export class World {
    *  construction: the canvas composites under the DOM). */
   pickupFeed: PickupFeedEntry[] = [];
   flashes: Flash[] = [];
+  /** Presentation on a remote client. Undefined for local play and old hosts,
+   * null when the host reports clear skies. The host owns shelter per seat. */
+  mirroredSky?: (SkyView & { wind: Vec2 & { strength: number } | null }) | null;
   /** Clients receive the host's field rows. Hosts expose the actual active objects. */
   mirroredMechanicFields?: MechanicField[];
   mechanicFields(): MechanicField[] {
@@ -3624,7 +3799,7 @@ export class World {
    *  dwell gate compares it against the player's tier, so a door seated
    *  down in the root galleries can never ghost-trigger under the feet of
    *  a surface walker crossing the duct line above it. */
-  private caveEntrances: { pos: Vec2; seed: number; kind: string; roof?: PlacedStructure | null; underSpan?: string; mouthTier?: number }[] = [];
+  private caveEntrances: { pos: Vec2; seed: number; kind: string; mouth?: Doodad; roof?: PlacedStructure | null; underSpan?: string; mouthTier?: number }[] = [];
   /** SECRET HOLLOWS in the current zone (layout.hollows — the hollows
    *  fabric) and which have been opened. Opened ids persist through zone
    *  memory (a revealed secret stays revealed) and ride the co-op snapshot
@@ -3799,9 +3974,9 @@ export class World {
    *  `front_<zone>` / `seat_<zone>` (one spring per visit, materialized-set idiom). */
   private materializedHellWar = new Set<string>();
   /** Open demon-realm portals placed in the current zone (cleared per loadZone). */
-  private demonPortals: { pos: Vec2; invId: string }[] = [];
+  private demonPortals: DemonGate[] = [];
   /** The invasion + reward in play while inside a demon realm (off-graph). */
-  private realmContext: { invId: string; rewardMul: number } | null = null;
+  private realmContext: { invId: string; rewardMul: number; seal:ChamberSeal } | null = null;
   /** Crusade-held zones whose forces (structures + garrison + leader) were already
    *  materialized this zone visit — one muster per visit. Cleared per loadZone. */
   private materializedCrusades = new Set<string>();
@@ -3817,13 +3992,14 @@ export class World {
   private hauntStreamTimer = 0;
   /** Strayings whose scene announced itself this visit (per call id). */
   private materializedStrayings = new Set<string>();
+  private foldDressChecked?: string;
   /** THE STRAYING's live scene in the current zone (null between calls) —
    *  the concrete half of packages/overlays/straying.ts: body refs + per-head
    *  bell clocks. Zone-local and rebuilt on entry; the overlay owns the counts. */
   private strayScene: {
     id: string;
     fold: Vec2; rally: Vec2;
-    strays: { a: Actor; state: 'loose' | 'homing'; bellLeft: number }[];
+    strays: { a: Actor; state: 'loose' | 'homing'; bellLeft: number; warned?: boolean }[];
     callers: Actor[];
     thralls: Actor[];
     /** Last overlay phase seen (transition edge detection). */
@@ -3843,7 +4019,7 @@ export class World {
     penAt: Vec2;
     /** drivenFor = seconds of pressure-quiet left before a driven head
      *  settles back to milling (0 = milling at its post). */
-    heads: { a: Actor; drivenFor: number }[];
+    heads: { a: Actor; drivenFor: number; heldInPen?: boolean }[];
     reeve: Actor | null;
     /** Last overlay phase seen (transition edge detection). */
     phase: string;
@@ -3870,6 +4046,7 @@ export class World {
   /** Feeding grounds whose parked coach already stood up this visit (per
    *  ground id) — the Long Night's twin of materializedHaunts. */
   private materializedLongNights = new Set<string>();
+  private materializedNightCourts = new Set<string>();
   private longNightStreamTimer = 0;
   /** Countdown to the next Deadwake stream-pour while a tide floods this zone. */
   private deadwakeStreamTimer = 0;
@@ -3897,6 +4074,7 @@ export class World {
    *  despawned live if its instance departs unbeaten). */
   private wbBoss: Actor | null = null;
   private wbBossKey = '';
+  private wbForm?: ApparitionForm;
   /** Brigand band ids whose pack has already been DROPPED in this zone (one pack + ledger
    *  per band per visit; cleared per loadZone). The nomadic raid is driven by
    *  updateBrigandRaid — a band that arrives spawns ONE wandering pack, then retires. */
@@ -3990,7 +4168,7 @@ export class World {
   } | null = null;
   /** The live Holdfast in the current zone: the keeper to dwell, the wardens to track
    *  for the slaughter outcome, and the gate doodads to splice away on unlock. */
-  private holdfastSite: { zoneId: string; lockId: string; defId: string; keeperId: number; banditIds: number[]; gateDoodads: Doodad[] } | null = null;
+  private holdfastSite: { zoneId: string; lockId: string; defId: string; keeperId: number; banditIds: number[]; gateDoodads: Doodad[]; apparatus: Doodad; cue: HoldfastCue; sighted: boolean } | null = null;
   /** Dwell-to-pay latch on the toll keeper (renderer ring), like the realm-gate dwell. */
   private holdfastDwellKey = '';
   private holdfastDwellPos: Vec2 = { x: 0, y: 0 };
@@ -3998,14 +4176,15 @@ export class World {
   /** Open gates to the (off-graph) Necropolis arena in the current zone — placed
    *  when the player's charted zone nears the seat's drifting coord, removed when it
    *  drifts on (cleared per loadZone). */
-  private necropolisPortals: { pos: Vec2 }[] = [];
+  private necropolisPortals: { pos: Vec2; openedAt?: number }[] = [];
+  private pendingNecropolisCrumble=false;
   /** The Necropolis purge reward in play while inside its arena (cleared on the
    *  boss kill; NOT reset per loadZone, so it survives the descent into the arena). */
   private necropolisRealmContext: { reward: { xpBase: number; xpPerLevel: number; gems: number } } | null = null;
   /** Open crusade SANCTUM gates placed in the current (converted capital) zone. */
-  private crusadePortals: { pos: Vec2; crusadeId: string }[] = [];
+  private crusadePortals: CrusadeGate[] = [];
   /** The crusade + reward in play while inside a crusade sanctum (off-graph). */
-  private crusadeRealmContext: { crusadeId: string; faction: string; rewardMul: number } | null = null;
+  private crusadeRealmContext: { crusadeId: string; faction: string; rewardMul: number; color?:string } | null = null;
   /** THE HUNT: the footprint in THIS zone (dwell to read the trail) + its dwell
    *  timer; the live hunted beast (for cross-zone health sync); and the hunts
    *  whose beast was already materialized this zone visit. Cleared per loadZone. */
@@ -4022,8 +4201,8 @@ export class World {
   /** FRACTURE CAPSTONE: open reward rifts in the current zone (cleared per
    *  loadZone, like demon/crusade portals) + the rift + reward in play while
    *  inside a capstone boss chamber (off-graph, like realmContext). */
-  private fractureRifts: { id: string; pos: Vec2; faction: string; color: string; variant: string; level: number; cap: FractureCapstone }[] = [];
-  private fractureRealmContext: { variant: string; faction: string; color: string; rewardMul: number } | null = null;
+  private fractureRifts: { openedAt?: number; id: string; pos: Vec2; faction: string; color: string; variant: string; level: number; cap: FractureCapstone }[] = [];
+  private fractureRealmContext: { variant: string; faction: string; color: string; rewardMul: number; seal:ChamberSeal } | null = null;
   /** CONCLAVE: the live ritual site in THIS zone (pentagram + its cultists) and
    *  the rituals already materialized this zone visit ('id@zone'), both cleared
    *  per loadZone. The ConclaveField overlay carries WHICH zones host a ritual. */
@@ -4035,6 +4214,8 @@ export class World {
    *  (accept-a-hunt; per-offered-part pick) reset per loadZone too. */
   private amalgamSite: AmalgamSite | null = null;
   private materializedAmalgam = new Set<string>();
+  private netBoneOfferings?:BoneOffering[];
+  applyNetBoneOfferings(offers:BoneOffering[]):void{this.netBoneOfferings=offers;}
   private amalgamNecroDwell = 0;
   private amalgamPickDwell: number[] = [];
   /** The rare-undead minibosses already materialized this visit ('id@zone'). */
@@ -4105,6 +4286,7 @@ export class World {
   private zoneMemory = new Map<string, ZoneMemory>();
   townPortals: TownPortal[] = [];
   townPortalDestination: string | undefined;
+  reviveClientTargets: ReviveTarget[] | null = null;
   townPortalClientViews: TownPortalView[] | null = null;
   netMouthSeals: Record<string, 'hour' | 'seal'> | null = null;
   private townPortalDwell = new Map<string, number>();
@@ -4144,7 +4326,7 @@ export class World {
   private realmDwellStart = 0;
   /** The live arena WARD RITUAL (data/arenas.ts): standing seals + the boss
    *  they gate. Null when the current zone runs no ritual. */
-  private arenaWard: { spec: ArenaWardSpec; boss: ArenaBossSpec; seals: Doodad[]; total: number } | null = null;
+  private arenaWard: { spec: ArenaWardSpec; boss: ArenaBossSpec; seals: Doodad[]; displays?: Doodad[]; total: number } | null = null;
   /** The live arena CROWD (data/arenas.ts): the stands watch the boss — its
    *  champion-call ladder + the dispersal-on-death. Null = no crowd here. */
   private arenaCrowd: {
@@ -4224,6 +4406,20 @@ export class World {
    *  and delivery destinations (or failed hand-back) — shown in the Payout
    *  Showcase until dismissed or `receiptSec` elapses. Transient by design. */
   bountyReceipt: BountyReceipt | null = null;
+
+  /** Transient, per-seat board feedback. Keep the exact wording in the journal. */
+  readonly lastCargo = new WeakMap<Seat, CargoCue>();
+  readonly lastSlate = new WeakMap<Seat, SlateSignal>();
+  private signSlate(p: BountyPosting, seat: Seat, action: SlateSignal['action'], news?: string, receipt?: BountyReceipt): void {
+    if (news) this.rememberNews(news);
+    this.lastSlate.set(seat, {
+      action, id: p.id, boardId: p.boardId, receipt,
+      mark: contractMark(p, 'ready', this.zoneMap[p.zoneId]?.objective.kind),
+      lane: bountyPayLane(p.pay),
+      pins: action === 'full' ? this.bountyLockCapacity() : 0,
+      choice: !!receipt?.items.some(item => this.bountyRewards.some(r => r.item.uid === item.uid && r.group)),
+    });
+  }
   /** ONE-SHOT: the Sacrificial Font dwell — the main loop opens the Font
    *  screen (Merge / Convert / Reset; docs/design/skill-modes.md §7). */
   fontDwellRequested = false;
@@ -4332,6 +4528,9 @@ export class World {
   questRewardRequested = false;
   private questRewardShown: string | null = null;
   private readonly questRewardItems = new Map<string, ItemInstance>();
+  /** Local receipts for the journal, the giver and the board. Compare by
+   * identity around the request so a stale click cannot replay a reward. */
+  readonly lastPledge = new WeakMap<Seat, QuestPledge>();
   questImbues: QuestImbue[] = [];
   readonly questRescues = new QuestRescues(this);
   /** ONE-SHOT: the run wrote something ACCOUNT-scoped mid-run (a vocation
@@ -4463,7 +4662,7 @@ export class World {
   /** Underwater air-pocket discs (centre + radius) — the renderer draws a round wash
    *  + rising bubbles inside each (the air-pocket indicator). Empty outside the sea.
    *  Also reused by the Unmade's flood phase for its shrinking relief islands. */
-  airPockets: { x: number; y: number; r: number }[] = [];
+  airPockets: ArenaDisc[] = [];
   /** Plan STRUCTURES raised in this zone (rects/roofs/doors/slots) — the one
    *  record the roof renderer, the garrison AI, and door interactions read. */
   structures: PlacedStructure[] = [];
@@ -4553,6 +4752,8 @@ export class World {
   entryFrom: string | null = null;
   /** Set once the zone's objective is met (pays the bounty, unseals exits). */
   objectiveDone = false;
+  /** Only carried from the death to the next objective tick. No borrowed death on an empty or reloaded floor. */
+  private objectiveCasualty: ObjectiveCasualty | null = null;
   /** THE ADOPTED GUEST's engagement latch (kind 'package' — the SURVIVE
    *  CONTRACT, updateObjective): true once the player has ENGAGED the bound
    *  guest THIS visit (the fracture's run-over trigger). Zone-local by law —
@@ -4615,6 +4816,9 @@ export class World {
   /** Conditioned pour rows (LiteSwarmRow.when) whose hour hadn't come at
    *  boot: the announce waits with the tide — fired once, at the first
    *  regrowth sweep that finds the hour held. Zone-local. */
+  private readonly unseenSwarms = new Map<LiteSwarmRow, { slot: number; seat: number; site?: Doodad }[]>();
+  private readonly seenSwarmRows = new Set<LiteSwarmRow>();
+  private swarmSightIn = 0;
   private liteWhenAnnounces: { when: LiteCond; text: string; color?: string }[] = [];
   /** THE VENT SEAT's deferred rows (LiteSwarmRow.seat 'vents'): stashed by
    *  bootLite, seated by bootLiteVentSeats once the geyser field stands. */
@@ -4644,6 +4848,7 @@ export class World {
   readonly odyssey = new OdysseyRuntime(this);
   /** Quests finished THIS run (chain gating + re-offer suppression). Per-run. */
   completedQuests = new Set<string>();
+  readonly waystars: Waystar[] = [];
   private questGiverDwell = 0;
   /** Escape objectives: countdown to the next trickle spawn. */
   private escapeTimer = 0;
@@ -4652,6 +4857,10 @@ export class World {
 
   wave = 0;
   waveTimer = WAVE_CFG.firstDelay; // countdown to next wave while no enemies remain
+  // Re-entering a sleeping arena restarts the short entry clock even mid-run.
+  waveDuration = WAVE_CFG.firstDelay;
+  waveReleasedAt = -Infinity;
+  netAssaultStandard?: import('./assaultStandard').AssaultStandard;
   waveActive = false;
   /** The zone's live SURVEY SPIRES (beacon objective): each stone's stand,
    *  banked charge, and the fixture whose kind flips dormant → lit. ONE entry
@@ -4698,8 +4907,12 @@ export class World {
    *  it — an unattended march never plays out off-screen). */
   private procession: {
     cartId: number | null;
+    lastPos: Vec2;
+    lastTier: number;
     /** Rolling right now (false = dormant, waiting on the rally dwell). */
     rolling: boolean;
+    /** Last movement decision. Rolling alone means the escort is active. */
+    waymarkBlocked?: boolean;
     /** Ever rallied (keeps the progress denominator honest across re-entries). */
     started: boolean;
     startPos: Vec2;
@@ -4803,6 +5016,7 @@ export class World {
   private mercDwell = 0;
   private mercDwellFired = false;
   private mercHintAt = -999;
+  private mercSign?:ParleySign;
   /** The captain's parley dwell completed — main.ts opens the outpost menu. */
   mercOutpostRequested = false;
   /** THE COMPANY — every blade currently under contract (rides the character
@@ -4820,6 +5034,8 @@ export class World {
   /** The foe whose blow last dropped a player seat — the slayer-formation
    *  seed consumed by concludeWipe (kill() stamps it; may be null). */
   private lastPlayerKiller: Actor | null = null;
+  /** The earned impression shown by this wipe's epilogue, including an immediate covenant fall. */
+  lastSagaFall: SagaImpression | null = null;
   /** Nemesis record ids already fielded THIS RUN (zone re-entry / memory
    *  restores never double-manifest the same grudge in one run). */
   private manifestedThisRun = new Set<string>();
@@ -4968,6 +5184,7 @@ export class World {
   private mireilleCd = 0;
   /** Seconds left on Mireille's +5% experience blessing (a town pitstop buff). */
   mireilleXpBuff = 0;
+  netLeadingFavor?: [string,number];
   /** THE AFTERGLOW: set the moment her lesson's brim reward pays, cleared
    *  when the player steps out of her reach. While it holds, her prompt is
    *  the warm send-off — never a mid-breath pivot from teacher into the
@@ -5646,6 +5863,7 @@ export class World {
     body.aiTargetId = undefined;
     hero.vacated = { seatId: seat.id };
     seat.home = hero;
+    ride.embodiedAt = this.time;
     body.possession = ride;
     body.team = 'player';
     body.kind = 'player'; // the ROLE axis: seat-driven now (co-op ships the seat id off this)
@@ -5753,12 +5971,12 @@ export class World {
       const stunBase = STATUS_DEFS['stun']?.duration ?? 1;
       hero.applyStatus('stun', 0, POSSESS_CFG.eject.selfStun / stunBase, 'Backlash');
     }
-    if (!hero.dead && reason !== 'travel') {
-      this.text(vec(hero.pos.x, hero.pos.y - hero.radius - 12),
-        reason === 'huskPain' ? 'the pain calls you home'
-          : reason === 'huskSeized' ? 'torn back to your flesh'
-            : reason === 'bodyDied' ? 'the body fails you'
-              : 'you return to yourself', '#b8a8e8', 12);
+    if (!hero.dead && reason !== 'travel' && !(reason === 'released' && this.runEndReason === 'forfeit')) {
+      const cue = RETURN_CUES[reason];
+      const mark = this.witnessedMoment(hero, returnMoment(cue.beat), cue.color, cue.seconds, 'embodiment:' + seat.id);
+      // The impending death removes the bearer before its next draw.
+      if (reason === 'huskDying') mark.arrivalActorId = undefined;
+      mark.chartBearing = dist(hero.pos, body.pos) > 1 ? angleTo(hero.pos, body.pos) : body.facing;
     }
     this.markMetaDirty(seat);
     if (hiveForm) this.hivecallReturn(body, reason);
@@ -5955,8 +6173,6 @@ export class World {
    *  improvised_strike) — the floor holds still so every real gem outgrows
    *  it. WeakMap: dead actors just fall out. */
   private improvisedInst = new WeakMap<Actor, SkillInstance>();
-  /** Seats whose first improvised swing already introduced itself. */
-  private improvisedHinted = new WeakSet<Actor>();
   private improvisedFor(a: Actor): SkillInstance {
     let inst = this.improvisedInst.get(a);
     if (!inst) {
@@ -6081,12 +6297,6 @@ export class World {
           // arrives here.
           if (held[i] && this.useSkill(a, this.improvisedFor(a), aim, true)) {
             if (a === this.player) sceneNoteCast(this);
-            if (!this.improvisedHinted.has(a)) {
-              // Found, not taught: the first swing names itself once.
-              this.improvisedHinted.add(a);
-              this.text(vec(a.pos.x, a.pos.y - 46),
-                'Bare hands answer an empty slot (Options can quiet them)', '#b8b0a0', 13);
-            }
           }
           continue;
         }
@@ -6380,7 +6590,9 @@ export class World {
       const saga = touchSaga(this.account, seat.merc.name);
       const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'felled_hireling', Math.random,
         { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
-      this.text(vec(killer.pos.x, killer.pos.y - 30), `${nemesisTitle(n)} marks ${seat.merc.name}.`, '#e07840', 13);
+      this.rememberNews(`${nemesisTitle(n)} marks ${seat.merc.name}.`);
+      this.showSagaDeed(this.sagaDeed('creditor', n), killer);
+      this.showSagaDeed(this.sagaDeed('debtor', n), actor);
       this.events.emit('nemesis/formed', { saga: sagaKey(seat.merc.name), nemesis: n.name, deed: 'felled_hireling' });
       this.sagaDirty(true);
     }
@@ -6468,7 +6680,7 @@ export class World {
   /** THE CLAIM SWEEP (data/classTiers.ts CLASS_WEB_CFG.sweepSec): re-read the
    *  objective web against the merged view and let the world CLAIM any class
    *  whose deed now holds — its gems drop from the very next kill (the pool
-   *  reads the account live) and the notice feed says so. Meta-gated: a
+   *  reads the account live) and the discovery appears beside the hero. Meta-gated: a
    *  sealed stage claims nothing. Cheap by construction (a few dozen rows,
    *  every couple of seconds). */
   private readonly combatDeeds = new DeedTracker(COMBAT_DEEDS);
@@ -6528,6 +6740,7 @@ export class World {
   // Observe each contributing affliction BEFORE timers remove its last tick.
   // Pool mitigation stays unchanged; account credit gets only its source's share.
   private readonly dotTextSources = new Map<string, {
+    symbolSource?:string;
     amount: number;
     type?: DamageType | 'untyped';
     crit?: boolean;
@@ -6569,12 +6782,14 @@ export class World {
       }
       const prev = this.dotTextSources.get(label);
       if (prev) {
+        if(prev.symbolSource!=='effect:'+status.id)prev.symbolSource=undefined;
         prev.amount += amount;
         if (status.crit) prev.crit = true;
         if (!prev.type) prev.type = type;
         if (!prev.attacker && source) prev.attacker = source;
       } else {
         this.dotTextSources.set(label, {
+          symbolSource:'effect:'+status.id,
           amount,
           type,
           crit: status.crit || undefined,
@@ -6674,6 +6889,30 @@ export class World {
     }
     return autoPlace(seat.meta.items, item);
   }
+  /** Level credit and discovery can land on the same hit. The left shoulder
+   * belongs to the level, the right presents one newly earned item at a time.
+   * Only presentation waits. The account already owns the entire batch. */
+  private readonly ascentRewards:{stage:'discover'|'cloth';id:string;color:string}[]=[];
+  private ascentMoment(actor:Actor,stage:AscentStage,id:string,color:string):void {
+    const key=ascentKey(stage,id);
+    if(!key)return;
+    const style=ASCENT_STYLE[stage];
+    const group=(stage==='level'?'level:':'discovery:')+actor.id;
+    if(this.flashes.some(f=>f.momentGroup===group&&f.life>0)){
+      // A large XP payment may cross several thresholds in the same frame.
+      if(stage!=='level')this.ascentRewards.push({stage,id,color});
+      return;
+    }
+    this.stagedMoment(key,actor.pos,style.radius,color,style.seconds,style.facing,actor.tier,actor.id,group);
+  }
+
+  private showNextAscentReward():void {
+    if(!this.ascentRewards.length || this.player.dead)return;
+    if(this.flashes.some(f=>f.momentGroup==='discovery:'+this.player.id && f.life>0))return;
+    const next=this.ascentRewards.shift()!;
+    this.ascentMoment(this.player,next.stage,next.id,next.color);
+  }
+
   private sweepClassClaims(): void {
     if (this.time < this.classClaimNextAt) return;
     this.classClaimNextAt = this.time + CLASS_WEB_CFG.sweepSec;
@@ -6681,7 +6920,8 @@ export class World {
     const cosmeticRewards = settleCosmetics(this.account, this.ledgerView());
     if (cosmeticRewards.length) {
       this.accountDirty = true;
-      this.notice('New cosmetics unlocked in your Wardrobe.', '#c4b2f2', 16, 'world');
+      this.rememberNews('New cosmetics unlocked in your Wardrobe.');
+      for (const id of cosmeticRewards) this.ascentMoment(this.player,'cloth',id,'#c4b2f2');
     }
     const got = settleClassUnlocks(this.account, this.ledgerView());
     if (!got.length) return;
@@ -6689,7 +6929,8 @@ export class World {
     for (const u of got) {
       if (u.kind !== 'class') continue;
       const name = CLASSES.find(c => c.id === u.payload.classId)?.name ?? u.payload.classId;
-      this.notice(`The ${name} ${isVaultAvailable(this.account) ? 'is ready in the Vault' : 'has been discovered'}. Its arts can now be found, and a new vessel awaits your next waking.`, '#8fa8d8', 18, 'world');
+      this.rememberNews(`The ${name} ${isVaultAvailable(this.account) ? 'is ready in the Vault' : 'has been discovered'}. Its arts can now be found, and a new vessel awaits your next waking.`);
+      this.ascentMoment(this.player,'discover',u.payload.classId,CLASSES.find(c=>c.id===u.payload.classId)?.color ?? '#8fa8d8');
     }
   }
 
@@ -6817,7 +7058,7 @@ export class World {
       for (const id of new Set(s.actor.statuses.map(st => st.id))) s.actor.endStatus(id);
       s.reviveDwellBy.clear();
     }
-    this.loadZone(START_ZONE);
+    this.loadZone(START_ZONE, undefined, 'wipe');
     if (this.seamless?.active) this.seamless.refreshMountedPlayerCorpses();
     const p = this.player;
     for (const s of this.seats) {
@@ -6902,9 +7143,8 @@ export class World {
   }
 
   /** The waking: every seat back on its feet (statuses shed, resources full),
-   *  the party landed in the sanctuary, and the stage's own words overhead. */
+   *  the party landed in the sanctuary, and the crossing's last links on the ground. */
   private performModeRespawn(): void {
-    const stage = this.modeStageDef();
     for (const s of this.seats) {
       s.actor.woundHistory?.reset();
       s.actor.dead = false;
@@ -6920,23 +7160,18 @@ export class World {
       for (const id of new Set(s.actor.statuses.map(st => st.id))) s.actor.endStatus(id);
       s.reviveDwellBy.clear();
     }
-    this.loadZone(START_ZONE);
+    this.loadZone(START_ZONE, undefined, 'wipe');
     if (this.seamless?.active) this.seamless.refreshMountedPlayerCorpses();
     const p = this.player;
     for (const s of this.seats) {
       if (s.actor !== p) s.actor.pos = this.clampPos(vec(p.pos.x + rand(-60, 60), p.pos.y + rand(30, 70)), s.actor.radius);
       s.actor.fillResources();
     }
-    this.text(vec(p.pos.x, p.pos.y - 52), stage.wakeText ?? 'You wake in the sanctuary.', '#b8a0e0', 16);
-    if (this.lastRespawnPayout > 0) {
-      this.text(vec(p.pos.x, p.pos.y - 28),
-        `+${this.lastRespawnPayout} ${META_CURRENCY_LABEL} — the crossing's tithe`, '#d8b048', 13);
+    const tithe = this.lastRespawnPayout;
+    this.atThreshold(tithe > 0 ? 'tithe' : 'sworn', p, '#b8a0e0', rand(-10,10));
+    if (tithe > 0) {
+      this.text(vec(p.pos.x, p.pos.y - 28), `+${tithe} ${META_CURRENCY_LABEL}`, '#d8b048', 13, 'gains', 2.4);
     }
-    this.flashes.push({
-      fx: worldMoment('respawn'), recoveryCueTier: p.tier,
-      pos: vec(p.pos.x, p.pos.y), radius: p.radius * 2.4,
-      color: '#b8a0e0', life: 0.5, maxLife: 0.5,
-    });
   }
 
   /** The run has ended. Sets gameOver; main.ts books credits and (only for a
@@ -6974,7 +7209,7 @@ export class World {
       tier: hero.tier,
       zoneId: ownerDef.id,
       loot,
-      classId: this.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
+      charName: fallenName(this.meta.name), classId: this.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
       owner: this.localSeat.id,
       timestamp: Date.now(),
     };
@@ -7009,7 +7244,7 @@ export class World {
       tier: hero.tier,
       zoneId: ownerDef.id,
       loot,
-      classId: seat.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
+      charName: fallenName(seat.meta.name), classId: seat.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
       owner: seat.id,
       timestamp: Date.now(),
     };
@@ -9407,7 +9642,8 @@ export class World {
    * the player and their mobile minions through. Zones regenerate on every
    * visit (constructs, drops, and corpses stay behind).
    */
-  loadZone(zoneId: string, from?: string): void {
+  loadZone(zoneId: string, from?: string, departure: 'travel' | 'wipe' = 'travel'): void {
+    let remembered: SagaDeedSign[] = [];
     const staging = this.stagingSeamlessMount;
     let suspendedSeamless = false;
     if (!staging && this.seamless && !this.clientActionHook) {
@@ -9459,7 +9695,7 @@ export class World {
           this.runCombatDeeds.reset();
           for (const s of this.seats) if (s.home) this.seatEject(s, 'travel');
           this.couchConfine = null;
-          this.scanNemesisSurvivors();
+          if (departure === 'travel') remembered = this.scanNemesisSurvivors();
           this.captureZoneMemory();
           this.caveReturn = null;
           this.caveStack.length = 0;
@@ -9547,7 +9783,7 @@ export class World {
       if (!suspendedSeamless) {
         // THE SURVIVOR TRIGGER: before the zone we're LEAVING is torn down, the
         // world may decide to remember a foe we bloodied and left standing.
-        this.scanNemesisSurvivors();
+        if (departure === 'travel') remembered = this.scanNemesisSurvivors();
         // ZONE MEMORY: snapshot the zone we're LEAVING (its seed + surviving base
         // enemies) before we switch away, so returning within the TTL restores it.
         this.captureZoneMemory();
@@ -9563,6 +9799,7 @@ export class World {
     if (def.locale && def.complex && def.localeDecoration === undefined
       && migrateAdventureDecoration(this.zoneMap, def.complex.root)) this.invalidateZonesSaveMemo();
     this.zone = def;
+    this.pendingNecropolisCrumble=false;
     // The zone's own entry beat: the renderer exempts LOAD-time population
     // from the spawn-in grow (only true mid-play arrivals swell in).
     this.zoneEnteredAt = this.time;
@@ -9601,7 +9838,8 @@ export class World {
       // active tides, reset the cycle, and the icon vanishes (the cycle begins anew).
       if (this.sim.deadwakeField?.necropolisInfo()?.defeated) {
         this.sim.deadwakeField.cullNecropolis();
-        this.notice('The Necropolis crumbles behind you — the tides disperse, the cycle begins anew.', '#e8dcb0', 17, 'events');
+        this.pendingNecropolisCrumble=true;
+        this.rememberNews('The Necropolis crumbles behind you — the tides disperse, the cycle begins anew.');
       }
     }
     this.entryFrom = from ?? null;
@@ -9611,6 +9849,7 @@ export class World {
     // TTL never un-clears it. (Caves re-arm fresh.)
     // SIDE AREAS clear ONCE too now: caves honor completedObjectives (run-long), so a
     // cleared cave returns cleared (exits open, no re-reward) instead of re-arming.
+    this.objectiveCasualty = null;
     this.objectiveDone = this.completedObjectives.has(zoneId);
     this.exitDwellIdx = -1; // dwell-to-travel resets on every zone change
     this.caveDwellIdx = -1; // dwell-to-enter-a-cave resets too (entrances rebuild)
@@ -9624,6 +9863,10 @@ export class World {
     this.arenaCrowd = null; // the stands are zone-local too
     this.escapeTimer = 2.5;
     this.lockHint = 0;
+    this.exitBarrierCue = undefined;
+    this.pendingBearings.length = 0;
+    this.nextBearingAt = 0;
+    this.sailHoist = 0;
     this.mireilleDwell = 0; // dwell resets on zone change (cooldown intentionally persists)
 
     // Transient entities don't cross zones. Domain zones must strip their
@@ -9638,6 +9881,7 @@ export class World {
     this.remoteSkillFields = undefined;
     this.remoteSkillTethers = undefined;
     this.remoteCrucibleRims = undefined;
+    this.mirroredSky = undefined;
     this.mirroredMechanicFields = undefined;
     this.tethers = [];
     this.texts = [];
@@ -9674,7 +9918,7 @@ export class World {
     this.flashes = [];
     for (const a of this.actors) {
       a.procCuePulses.length = 0; a.procPopEvents.length = 0;
-      a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
+      a.mendCue = undefined; a.orbPours = undefined; a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
       a.writCount = 0; a.writRemain = 0; a.writStages = 0; a.writColor = '';
       a.syzygyOverload = a.syzygyStarMana = a.syzygyStars = 0; a.removeBuff('equinox_transit');
       a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
@@ -9719,7 +9963,9 @@ export class World {
     this.transientDoodads = []; // terraform growths are zone-local (the doodad list itself was just rebuilt)
     this.vocationSites = [];    // secret-vocation shrines re-place per load (deterministic)
     this.wave = 0;
-    this.waveTimer = WAVE_CFG.firstDelay;
+    this.waveTimer = this.waveDuration = WAVE_CFG.firstDelay;
+    this.waveReleasedAt = -Infinity;
+    this.netAssaultStandard = undefined;
     this.waveActive = false;
     this.spires = [];       // beacon fixtures re-place below (charges ride Zone Memory)
     this.rifts = [];        // …and the contest-law kin: rift seals,
@@ -9730,6 +9976,8 @@ export class World {
     this.spireReinforceAt = 0;
     this.wpRefusedAt = -1e9;
     this.heldFixture = null;
+    this.netHoldRings.length = 0;
+    this.netHoldsComplete = false;
     this.procession = null; // the escort re-stages below (state rides Zone Memory)
     this.offering = null;   // the hungering altar re-stages below (fed count rides Zone Memory)
     this.cull = null;       // the cull re-stamps below (tally + ask ride Zone Memory)
@@ -9973,6 +10221,7 @@ export class World {
     // plant and its dressing stand down, so a recipe's dock is a real PLACE
     // (piers, planks, lanterns), never doubled by the fallback. Legacy
     // ports without one keep the old shape byte-true.
+    let firstPort = false, firstRiver = false;
     if (def.port && !this.doodads.some(d => d.kind === 'dock')) {
       const a = this.oceanBearing(def.map);
       const dock = vec(
@@ -10023,7 +10272,8 @@ export class World {
       const seaName = this.seaNameOf(def);
       if (!this.ledger.first_port_found) {
         bumpLedger(this.ledger, 'first_port_found');
-        this.notice(`you have found ${seaName ?? 'the sea'} — the dock casts off, the board knows the water`, '#7fd0ff', 16, 'world');
+        firstPort = true;
+        this.rememberNews(`you have found ${seaName ?? 'the sea'} — the dock casts off, the board knows the water`);
       }
       if (def.seaId && !this.seasSeen.has(def.seaId)) {
         this.seasSeen.add(def.seaId);
@@ -10035,7 +10285,8 @@ export class World {
     // untethered river is one river, met again — the first meeting speaks).
     if (!staging && isSoulriverId(def.id) && !this.ledger.soul_river_found) {
       bumpLedger(this.ledger, 'soul_river_found');
-      this.notice('the River of Souls — board the Pale Ferry; the dead pour this way through every country of the deep', '#9fd8ec', 16, 'world');
+      firstRiver = true;
+      this.rememberNews('the River of Souls — board the Pale Ferry; the dead pour this way through every country of the deep');
     }
     // THE BREACH (bottom of the cave ladder): the torn way into the Underworld.
     this.breachPos = null;
@@ -10073,6 +10324,8 @@ export class World {
     // sets bossRun) — the late overlay-reset block runs AFTER the population spawn
     // and would otherwise clobber a freshly-inited bossRun.
     this.bossRun = null;
+    this.arenaFloorUpdates = [];
+    this.risingFloors.clear();
     this.arenaSinks.clear(); // per-boss collapse records are zone-transient
     this.migrantSquadId = undefined; // each zone's herd is its own squad
     this.arenaWash = null;
@@ -10171,7 +10424,7 @@ export class World {
       this.caveEntrances.push({
         pos,
         seed: hashStr(`${zoneId}:${d.kind}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`),
-        kind: d.kind,
+        kind: d.kind, mouth: d,
         roof: sz.indoorsOnly ? this.roofedStructureAt(pos) : null,
         mouthTier: d.tier,
       });
@@ -10277,8 +10530,7 @@ export class World {
     // nothing announces itself on every entry — an hour farmed here must
     // read as the bargain it is, never as a broken drop table.
     if (!staging && def.spoils === 'none') {
-      this.text(vec(p.pos.x, p.pos.y - 96),
-        'this ground keeps no spoils — it pays in experience alone', '#c8b070', 14);
+      this.atThreshold('pit', p, '#eabd67', rand(-10,10));
     }
 
     // Remembered DOOR STATES re-apply first (an opened gate stays open across the
@@ -10306,6 +10558,18 @@ export class World {
     // state, not the memory).
     if (def.harborhold) this.bootHarborhold(def);
     else if (def.holdAnchor) this.bootQuay(def);
+    // Only now are the actual dock, exits and the arrival point all known.
+    if (firstPort) {
+      const dock = this.doodads.find(d => d.kind === 'dock');
+      const closed = this.holdStateFor(def)?.state;
+      this.showPortLandmark(def.portTier ?? 'dock', dock?.pos, !!closed && closed !== 'open');
+    }
+    if (firstRiver) {
+      const palette = (def.layoutParams as { dockBiomes?: string[] } | undefined)?.dockBiomes ?? [];
+      const plan = soulriverPlan(def.seed ?? 0, def.size.w, def.size.h, palette);
+      const closest = plan.docks.reduce((a,b) => dist(p.pos,a.apron) < dist(p.pos,b.apron) ? a : b);
+      this.showPortLandmark('ferry', closest.apron, false);
+    }
     // Remembered HOLLOWS re-open (the hollows fabric): the layout regenerated
     // them sealed above; re-carve each remembered id through the shared
     // openHollow path — revive mode furnishes STRUCTURE (the crevice shaft,
@@ -10497,6 +10761,8 @@ export class World {
       : [...layout.pois];
     // A SPECIAL arena (boss set-piece) spawns NOTHING ambient — no packs, no faction
     // contest. Only its authored boss (below) populates it.
+    let fieldSides: string[] = [];
+    let rulingFaction: string | undefined;
     if (!def.special && o.kind !== 'waves' && o.kind !== 'safe') {
       // Day/night, weather, and faction territory bend the table and the count;
       // a conquered zone draws from its new ruler's roster (see baseTable).
@@ -10504,16 +10770,18 @@ export class World {
       this.spawnPacks(def, (o.kind === 'escape' ? 0.6 : 1) * e.countMul, e.table);
       // A node two hostile factions both hold spawns both — let them brawl.
       // (Hand-authored factionWar zones stage their own fight below.)
-      if (!def.factionWar) this.spawnContest(def, e.inject);
+      if (!def.factionWar) fieldSides = this.spawnContest(def, e.inject);
     }
     // FACTION WAR: two rival hosts spawn mid-brawl at a contested point,
     // with skirmishing packs of each side scattered wider. Wade in, or
     // circle the carnage and pick off whoever limps away.
     if (def.factionWar) {
       const battlefield = this.farPoint(700);
+      fieldSides = [...new Set(def.factionWar.filter(id => FACTIONS[id]?.table.length))];
+      if (fieldSides.length < 2) fieldSides = [];
       def.factionWar.forEach((factionId, side) => {
         const roster = FACTIONS[factionId];
-        if (!roster) return;
+        if (!roster?.table.length) return;
         const dir = side === 0 ? -1 : 1;
         // the front line
         for (let pk = 0; pk < 2; pk++) {
@@ -10521,6 +10789,7 @@ export class World {
           const n = randInt(3, 5);
           for (let k = 0; k < n; k++) {
             const mw = this.createMonster(type, Math.max(1, def.level), 'enemy');
+            mw.faction = factionId;
             mw.pos = this.clampPos(vec(
               battlefield.x + dir * (70 + rand(0, 60)),
               battlefield.y + (pk - 0.5) * 90 + rand(-40, 40)), mw.radius);
@@ -10532,13 +10801,11 @@ export class World {
         const type2 = this.weightedPick(roster.table, Math.max(1, def.level));
         for (let k = 0; k < randInt(3, 5); k++) {
           const mw = this.createMonster(type2, Math.max(1, def.level), 'enemy');
+          mw.faction = factionId;
           mw.pos = this.clampPos(vec(at.x + rand(-80, 80), at.y + rand(-80, 80)), mw.radius);
           this.actors.push(mw);
         }
       });
-      this.text(vec(p.pos.x, p.pos.y - 70),
-        `${FACTIONS[def.factionWar[0]]?.name ?? def.factionWar[0]} wars with ${FACTIONS[def.factionWar[1]]?.name ?? def.factionWar[1]}!`,
-        '#e85050', 15);
     }
     if (o.kind === 'boss') {
       // ONE-SHOT UBER lifecycle: a recorded forever-dead boss never re-spawns (the
@@ -10727,10 +10994,12 @@ export class World {
         cart.untargetable = true; // dormant cargo — nothing chews it before the rally
         cart.invulnerable = true;
         cart.tag = 'procession_cart';
+        cart.look = waitingWagon(convoyLoad(o.cargo));
+        cart.facing = angleTo(cart.pos, dest);
         cart.eventKey = `procession:${def.id}`;
         this.actors.push(cart);
         this.procession = {
-          cartId: cart.id, rolling: false, started: !!rider?.started,
+          cartId: cart.id, lastPos: cart.pos, lastTier: cart.tier, rolling: false, started: !!rider?.started,
           startPos: rider?.sx !== undefined && rider?.sy !== undefined
             ? vec(rider.sx, rider.sy) : vec(cart.pos.x, cart.pos.y),
           dest, destIdx: destIdx >= 0 ? destIdx : null,
@@ -11163,12 +11432,11 @@ export class World {
         }));
       }
     }
-    if (!staging) this.text(vec(p.pos.x, p.pos.y - 46), def.name, def.theme.accent, 24);
+    if (!staging) this.text(vec(p.pos.x, p.pos.y - 46), def.name, def.theme.accent, 24, 'zoneTitle');
     // If a warband is storming this ground as you arrive, you'll know it.
     const invader = !staging ? this.sim.zoneStatus(def).invadedBy : undefined;
     if (invader && FACTIONS[invader]) {
-      this.text(vec(p.pos.x, p.pos.y - 92),
-        `${FACTIONS[invader].name} storms ${def.name}!`, '#e8a050', 16);
+      this.rememberNews(`${FACTIONS[invader].name} storms ${def.name}!`);
     }
 
     // A faction's WARLORD rules its capital — walking in is a boss fight, and
@@ -11185,9 +11453,10 @@ export class World {
         wl.pos = this.clampPos(this.farPoint(700), wl.radius);
         this.actors.push(wl);
         if (!staging) {
-          const wname = (FACTIONS[lord.faction]?.name ?? lord.faction).replace(/^the /, '');
-          this.text(vec(p.pos.x, p.pos.y - 116), `${wname} warlord rules ${def.name}!`, '#e85050', 16);
-        }
+        const wname = (FACTIONS[lord.faction]?.name ?? lord.faction).replace(/^the /, '');
+        rulingFaction = lord.faction;
+        this.rememberNews(`${wname} warlord rules ${def.name}!`);
+      }
       }
     }
 
@@ -11268,6 +11537,34 @@ export class World {
     if (!isCave && !staging) {
       this.manifestNemeses(def);
       this.applyGrudgeEffects(def);
+    }
+
+    // Present the field report on settled seats. A host already represented in the
+    // battle report gets its own drum on the actual column, without a second entry alarm.
+    if (memory && fieldSides.length) {
+      // Fresh generation is replaced by the remembered survivors. A cleared
+      // battlefield cannot announce another clash on the way back through.
+      const standing = new Set(this.actors.filter(a => a.team === 'enemy' && !a.dead).map(a => a.faction));
+      const remaining = fieldSides.filter(f => standing.has(f));
+      fieldSides = fieldSides.length > 1 && remaining.length < 2 ? [] : remaining;
+    }
+    if (fieldSides.length) {
+      const names = fieldSides.map(f => FACTIONS[f].name);
+      const beat = fieldSides.length === 1 ? 'breach' : def.factionWar ? 'battle' : 'contest';
+      const news = beat === 'breach' ? names[0] + ' invades!' : names[0] + (beat === 'battle' ? ' wars with ' : ' contests ') + names.slice(1).join(', ') + '!';
+      this.rememberNews(news);
+      this.companyReport(beat, fieldSides);
+    }
+    if (invader && FACTIONS[invader] && !fieldSides.includes(invader)) this.companyReport('approach',[invader]);
+    if (rulingFaction) this.companyReport('capital',[rulingFaction]);
+
+    // The old battlefield is gone. Deliver newly remembered escapes at the
+    // arrival, independently of whether a hunter happens to manifest here.
+    for (const sign of remembered) {
+      for (const seat of this.seats) {
+        if (seat.merc || seat.actor.dead || seat.actor.downed) continue;
+        this.showSagaDeed(sign, seat.actor);
+      }
     }
 
     // CORPSE RUN: spawn any prior death whose coordinate matches this zone.
@@ -11547,7 +11844,7 @@ export class World {
         // The Straying's scene is zone-local body refs — a zone change drops
         // them (the overlay keeps the head ledger; re-entry re-stages from it).
         id: 'straying',
-        reset: () => { this.materializedStrayings.clear(); this.strayScene = null; },
+        reset: () => { this.materializedStrayings.clear(); this.strayScene = null; this.foldDressChecked = undefined; },
       },
       {
         // The Drove's scene is zone-local body refs — a zone change drops
@@ -11568,7 +11865,7 @@ export class World {
         // seated Countess — at their overlay-remembered wounds) via the
         // per-frame updateLongNight; the haunting row's exact contract.
         id: 'long_night',
-        reset: () => { this.materializedLongNights.clear(); this.longNightStreamTimer = 0; },
+        reset: () => { this.materializedLongNights.clear(); this.materializedNightCourts.clear(); this.longNightStreamTimer = 0; },
       },
       {
         // Extraction: the seam itself re-rolls with the zone (encounter
@@ -11699,6 +11996,7 @@ export class World {
         // rare-undead miniboss — including a build that migrated here.
         id: 'amalgamation',
         reset: () => {
+          this.netBoneOfferings=undefined;
           this.amalgamSite = null; this.materializedAmalgam.clear();
           this.materializedAmalgamMobs.clear(); this.amalgamNecroDwell = 0; this.amalgamPickDwell = [];
         },
@@ -11768,8 +12066,34 @@ export class World {
       warrant.level = Math.max(warrant.level, level + spec.warrant.levelBonus);
       this.promoteRarity(warrant, spec.warrant.promote);
       warrant.xpValue = Math.max(warrant.xpValue, spec.warrant.xpFloor);
+      const token = vf.tokenFor(spec.faction, spec.tier);
+      warrant.writToken = token;
+      this.stagedMoment(writKey(token.rig, 'display', token.rank), warrant.pos, warrant.radius, token.color,
+        WRIT_SECONDS.display, warrant.facing, warrant.tier, warrant.id, spec.writId);
+      this.guideToMoment(writKey(token.rig, 'track', token.rank), warrant.pos, token.color, WRIT_SECONDS.track, 30, warrant.tier, spec.writId);
+      this.rememberNews(`${spec.tierLabel} — hunters spring the ambush!`);
     }
-    this.notice(`${spec.tierLabel} — hunters spring the ambush!`, spec.color, 16, 'events');
+  }
+
+  /** The overlay carries the issuer and writ ID all the way to its witnesses. */
+  showWritNews(news: WritNews, token: WritToken): void {
+    this.rememberNews(news.text);
+    for (const a of this.actors) {
+      if (a.tag !== 'vendetta_warrant' || a.eventKey !== news.id) continue;
+      a.writToken = news.beat === 'settle' || news.beat === 'expire' ? undefined : token;
+    }
+    if (news.beat !== 'issue') {
+      for (const f of this.flashes) {
+        if (f.momentGroup === news.id) f.life = Math.min(f.life, .12);
+      }
+    }
+    // Settlement is visible at the actual body. The companion bulletin goes into history once.
+    if (news.beat === 'settle') return;
+    for (const { actor } of this.seats) {
+      if (actor.dead) continue;
+      const effect = writKey(token.rig, news.beat, token.rank);
+      this.witnessedMoment(actor, effect, token.color, WRIT_SECONDS[news.beat], news.id);
+    }
   }
 
   /** The Hunt's per-zone work: drop a footprint to read (while the beast is
@@ -11838,13 +12162,28 @@ export class World {
     this.actors.push(beast);
     this.huntBeast = beast;
     bumpLedger(this.ledger, 'hunt_seen');
-    this.flashes.push({
-      fx: worldMoment('quarryArrives'), recoveryCueTier: beast.tier,
-      pos: vec(beast.pos.x, beast.pos.y), radius: 150,
-      color: info.color, life: 0.8, maxLife: 0.8,
-    });
-    this.text(vec(beast.pos.x, beast.pos.y - 60),
-      `${beast.name} — the hunt is on!`, info.color, 18);
+    const hunter = this.nearestSeatPos(beast.pos, beast.tier);
+    this.huntSign('arrival', beast.pos, beast.tier, info.beastDefId, beast.radius,
+      hunter ? angleTo(beast.pos, hunter) : beast.facing);
+  }
+
+  /** A road sign points through a real gate, including one charted on this very tick. */
+  private huntRoadBearing(at: Vec2, destination: string, fallback: number): number {
+    let gate: ZoneExit | undefined;
+    for (const exit of this.exits) {
+      if (exit.to !== destination && this.zone.exits[exit.defIndex]?.to !== destination) continue;
+      if (!gate || dist(at, exit.pos) < dist(at, gate.pos)) gate = exit;
+    }
+    if (!gate) return fallback;
+    return dist(at, gate.pos) > 1 ? angleTo(at, gate.pos) :
+      angleTo(vec(this.arena.w / 2, this.arena.h / 2), gate.pos);
+  }
+
+  private huntSign(beat: HuntSignBeat, at: Vec2, tier: number, monster: string | undefined,
+    radius: number, facing: number): void {
+    const shape = monster && beat !== 'trail' ? this.sim.huntField?.surge().beasts.find(b => b.defId === monster)?.sign : undefined;
+    this.stagedMoment(huntSignKey(shape ?? 'unread', beat), at, Math.max(23, Math.min(radius, 40)),
+      '#c4ab77', HUNT_SIGN_SECONDS[beat], facing, tier);
   }
 
   /** Fire content that ATTACHES to the zone the player is already standing in (an
@@ -11908,6 +12247,7 @@ export class World {
     let leader: Actor | null = null;
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
+      m.faction = host.faction;
       // Invasion hosts have a leader/retinue; magicPack rolls belong to ambient cohorts.
       if (k === 0) {
         const apex = crowned && chance(0.05);
@@ -11938,10 +12278,9 @@ export class World {
       leader.patrolIdx = 1; // head for the destination first, not back to the entry
       for (const m of pack) if (m !== leader) m.patrolFollow = leader.id;
       this.warbandMarches.push({ leader, members: pack, goal });
+      this.companyMark('muster',[this.companyDevice(host.faction)],leader);
+      this.rememberNews(`${roster.name ?? host.faction} warband marches in from the ${this.compassFrom(at)}!`);
     }
-    this.flashes.push({ fx: worldMoment('warbandMarch'), pos: vec(at.x, at.y), radius: 90, color: '#e85050', life: 0.6, maxLife: 0.6 });
-    this.text(vec(at.x, at.y - 44),
-      `${roster.name ?? host.faction} warband marches in from the ${this.compassFrom(at)}!`, '#e85050', 16);
   }
 
   /** A destination the materialized warband marches toward — a goal they want to
@@ -11995,8 +12334,16 @@ export class World {
       if (dist(wb.leader.pos, wb.goal) > ARRIVE) return true; // still marching
       const alive = wb.members.filter(m => !m.dead);
       for (const m of alive) { const i = this.actors.indexOf(m); if (i >= 0) this.actors.splice(i, 1); }
-      this.flashes.push({ fx: worldMoment('warbandDeparts'), pos: vec(wb.goal.x, wb.goal.y), radius: 70, color: '#e85050', life: 0.5, maxLife: 0.5 });
-      this.text(vec(wb.goal.x, wb.goal.y - 40), 'The warband marches on…', '#e8a050', 14);
+      const devices = [this.companyDevice(wb.leader.faction ?? '')];
+      const bearing = angleTo(wb.leader.patrolRoute?.[0] ?? wb.leader.pos, wb.goal);
+      const cue = COMPANY_CUES.depart;
+      const flag = this.stagedMoment(companyKey('depart'),wb.goal,28,devices[0].color,cue.seconds,bearing,wb.leader.tier);
+      flag.companyDevices = devices; flag.chartBearing = bearing;
+      for (const m of alive) {
+        const trail = this.stagedMoment(companyKey('spoor'),m.pos,m.radius,devices[0].color,COMPANY_CUES.spoor.seconds,bearing,m.tier);
+        trail.companyDevices = devices;
+      }
+      this.rememberNews('The warband marches on…');
       return false;
     });
   }
@@ -12211,7 +12558,11 @@ export class World {
       m.pos = this.clampPos(vec(e.pos.x + Math.cos(ang) * rr, e.pos.y + Math.sin(ang) * rr), m.radius);
       e.spawned.add(m.id);
       this.actors.push(m);
-      if (spec.announce) this.text(vec(m.pos.x, m.pos.y - 30), spec.announce, e.def.trigger.color, 14);
+      if (spec.arrivalMoment) {
+        void rand(-10, 10); // Retain the original caption's cosmetic draw in seeded encounters.
+        this.flashes.push({ fx: worldMoment(spec.arrivalMoment), arrivalActorId: m.id,
+          pos: vec(m.pos.x, m.pos.y), radius: m.radius * 2.2, color: e.def.trigger.color, life: 1.3, maxLife: 1.3 });
+      } else if (spec.announce) this.text(vec(m.pos.x, m.pos.y - 30), spec.announce, e.def.trigger.color, 14);
     }
   }
 
@@ -12275,8 +12626,11 @@ export class World {
       run.deepened = true;
       const lord = e.lordId ? courtLord(e.lordId) : undefined;
       if (lord) {
-        this.text(vec(e.pos.x, e.pos.y - 48), lord.deeds.deepen, lord.color, 16);
-        this.flashes.push({ fx: worldMoment('veilDeepens'), pos: vec(e.pos.x, e.pos.y), radius: 90, color: lord.color, life: 0.6, maxLife: 0.6 });
+        if (lord.veilArt) void rand(-10, 10);
+        else this.text(vec(e.pos.x, e.pos.y - 48), lord.deeds.deepen, lord.color, 16);
+        const life = lord.veilArt ? 1.45 : 0.6;
+        this.flashes.push({ fx: worldMoment(lord.veilArt?.threshold ?? 'veilDeepens'), pos: vec(e.pos.x, e.pos.y),
+          radius: 90, color: lord.color, life, maxLife: life });
       }
     }
     let drained = 0;
@@ -12347,7 +12701,13 @@ export class World {
     e.phase = 'collapsing';
     run.collapseFrom = Math.max(1, e.radius);
     run.pending.length = 0;
-    this.text(vec(e.pos.x, e.pos.y - 30), v.text.collapse, e.def.trigger.color, 18);
+    const lord = e.lordId ? courtLord(e.lordId) : undefined;
+    if (lord?.veilArt) {
+      void rand(-10, 10);
+      const life = Math.max(0.1, v.collapseSec);
+      this.flashes.push({ fx: worldMoment(lord.veilArt.recoil), pos: vec(e.pos.x, e.pos.y),
+        radius: run.collapseFrom, color: lord.color, life, maxLife: life });
+    } else this.text(vec(e.pos.x, e.pos.y - 30), v.text.collapse, e.def.trigger.color, 18);
   }
 
   /** THE COLLAPSE (phase collapsing): the rim recedes at a size-proportional
@@ -12404,7 +12764,8 @@ export class World {
     if (e.def.court?.door && lord && run.deepened) {
       e.phase = 'door';
       e.doorAt = this.clearTransitSpot(vec(e.pos.x, e.pos.y), 60);
-      this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.doorAt.x, e.doorAt.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
+      e.doorOpenedAt = this.time;
+      if (!lord.arrivalArt) this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.doorAt.x, e.doorAt.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
     } else {
       e.phase = 'closing';
       this.flashes.push({
@@ -12456,6 +12817,7 @@ export class World {
       boss: {
         monsterId: lord.vessel, faction: facId, tag: 'court_vessel',
         levelBonus: 0, announce: lord.deeds.manifest, announceColor: lord.color,
+        announceCue: lord.arrivalArt ? COURT_ENTRANCES[lord.arrivalArt] : undefined,
       },
     });
   }
@@ -12474,7 +12836,7 @@ export class World {
       m.pos = this.clampPos(vec(e.pos.x + Math.cos(ang) * r, e.pos.y + Math.sin(ang) * r), m.radius);
       e.spawned.add(m.id);
       this.actors.push(m);
-      this.emergeBody(m, {}); // THE EMERGENCE GRAMMAR: a pour's bodies arrive by the ground they stand on
+      this.presentFactionEntrance(m, undefined, 'ground');
     }
   }
 
@@ -12517,7 +12879,11 @@ export class World {
       // from here no clearing rate holds the door; the clock only falls.
       if (!e.waned && e.def.timePerKill > 0 && e.bonusUsed >= e.scale.maxBonusTime) {
         e.waned = true;
-        if (e.def.waneText) this.text(vec(e.pos.x, e.pos.y - 30), e.def.waneText, e.def.trigger.color, 16);
+        if (e.def.waneMoment) {
+          void rand(-10, 10);
+          this.flashes.push({ fx: worldMoment(e.def.waneMoment), pos: vec(e.pos.x, e.pos.y),
+            radius: Math.min(76, e.radius), color: e.def.trigger.color, life: 1.5, maxLife: 1.5 });
+        } else if (e.def.waneText) this.text(vec(e.pos.x, e.pos.y - 30), e.def.waneText, e.def.trigger.color, 16);
       }
       e.radius = Math.min(e.scale.maxRadius, e.radius + e.def.radiusPerKill);
       break; // one breach per kill
@@ -12587,7 +12953,7 @@ export class World {
         ex.dwellStart = this.time;
         if (!ex.spoke) {
           ex.spoke = true;
-          this.text(vec(e.pos.x, e.pos.y - 40), spec.text.found, extractionLookFor(this.zone.biome).accent, 13);
+          this.showExtractionMoment(e, 'found');
         }
       }
       if (this.time - ex.dwellStart >= transitDwell('extraction', spec.arm.dwellSec)) this.armExtraction(e);
@@ -12624,9 +12990,25 @@ export class World {
     if (e.timer <= 0) this.settleExtraction(e, 'depleted');
   }
 
+  private showExtractionMoment(e: ActiveEncounter, stage: MarrowStage): void {
+    const look = extractionLookFor(this.zone.biome);
+    const node = this.actorById(e.ex!.nodeId);
+    const temper = this.extractTemperOf(e);
+    const defender = this.localHumanSeats().map(s => s.actor).filter(a => !a.dead && !a.downed)
+      .sort((a, b) => dist(a.pos, e.pos) - dist(b.pos, e.pos))[0];
+    const beds = 1 + e.def.scales.filter(s => s.baseTime < e.scale.baseTime).length;
+    const seconds = MARROW_SECONDS[stage];
+    void rand(-10, 10); // The removed caption consumed one jitter draw on the simulation stream.
+    this.flashes.push({ fx: worldMoment(marrowKey(look.material ?? 'crystal', stage)),
+      pos: vec(e.pos.x, e.pos.y), radius: (node?.radius ?? 20) * MARROW_REACH_PER_RADIUS,
+      recoveryCueTier: node?.tier, color: look.accent, life: seconds, maxLife: seconds,
+      facing: defender ? Math.atan2(defender.pos.y - e.pos.y, defender.pos.x - e.pos.x) : 0,
+      marrowDraw: { beds, focus: temper.focus, defender: !!defender && temper.heroThreat > 0,
+        ...(stage === 'depleted' && node?.defId ? { drainedNode: node.defId, bodyFacing: node.facing } : {}) } });
+  }
+
   /** The dwell fires: the clock starts and the ground answers. */
   private armExtraction(e: ActiveEncounter): void {
-    const spec = e.def.extract!;
     const ex = e.ex!;
     const node = this.actorById(ex.nodeId);
     if (!node || node.dead) return;
@@ -12637,11 +13019,7 @@ export class World {
     node.untargetable = false;
     node.invulnerable = false;
     bumpLedger(this.ledger, e.def.ledger.onEncounter); // DISCOVERY — the Vault card surfaces
-    const look = extractionLookFor(this.zone.biome);
-    // The armed line names the roll ("Deep Seam, a wary swarm — …"): the
-    // swarm's conduct is the rest of the tell.
-    this.text(vec(e.pos.x, e.pos.y - 30), `${e.scale.label}, ${this.extractTemperOf(e).label} — ${spec.text.armed}`, look.accent, 16);
-    this.flashes.push({ fx: worldMoment('extractionArmed'), pos: vec(e.pos.x, e.pos.y), radius: 90, color: look.accent, life: 0.6, maxLife: 0.6 });
+    this.showExtractionMoment(e, 'tapped');
   }
 
   /** Living swarmers THIS extraction fielded (its own cap, below the shared
@@ -12765,23 +13143,20 @@ export class World {
     if (ex.settled) return;
     ex.settled = outcome;
     e.phase = 'closing';
-    const look = extractionLookFor(this.zone.biome);
     const full = outcome === 'depleted';
     const frac = full ? 1 : clamp(ex.stood / Math.max(1, e.scale.baseTime), 0, 1);
     this.payExtraction(e, frac, full);
     if (full) bumpLedger(this.ledger, e.def.ledger.onClose);
     else bumpLedger(this.ledger, spec.ledgerLost);
-    this.text(vec(e.pos.x, e.pos.y - 30), full ? spec.text.depleted : spec.text.shattered, look.accent, 16);
-    this.flashes.push({
-      fx: worldMoment(full ? 'seamDrained' : 'seamShattered'),
-      pos: vec(e.pos.x, e.pos.y), radius: 130,
-      color: look.accent, life: 0.6, maxLife: 0.6,
-    });
+    this.showExtractionMoment(e, outcome);
     // The node body: a drained seam empties quietly; a shattered one already fell.
     const node = this.actorById(ex.nodeId);
-    if (node && !node.dead && full) this.slipAway(node, '');
+    if (node && !node.dead && full) this.removeDepartingBody(node);
     // The well stills — the same painter, spent (the ward-seal kind-swap).
-    if (ex.well && !ex.well.kind.endsWith('_spent')) ex.well.kind = `${ex.well.kind}_spent`;
+    if (ex.well && !ex.well.kind.endsWith('_spent')) {
+      ex.well.kind += '_spent';
+      this.markDoodadsChanged(ex.well);
+    }
     const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : this.zone.id;
     // Map memory: this ground is spent until it replenishes.
     this.sim.extractionField?.markSpent(ownerId, this.time);
@@ -12981,7 +13356,9 @@ export class World {
     const lvl = Math.max(1, this.zone.level + spec.folk.levelBonus);
     // The hearth + ring dressing (small kinds only — a runtime stamp must
     // never wall a path; the extraction ring-scatter idiom).
-    this.doodads.push({ pos: vec(e.pos.x, e.pos.y + 6), radius: 18, kind: spec.site.center.kind });
+    const siteKey = 'borough_' + e.pos.x + '_' + e.pos.y;
+    const hearth: Doodad = { pos: vec(e.pos.x, e.pos.y + 6), radius: 18, kind: spec.site.center.kind, curioNetId: siteKey + '_hearth' };
+    this.doodads.push(hearth);
     for (const row of spec.site.dressing) {
       const n = this.encRng.int(row.count[0], row.count[1]);
       for (let i = 0; i < n; i++) {
@@ -13010,6 +13387,29 @@ export class World {
       f.eventKey = `borough:${this.zone.id}`;
       bo.folkIds.push(f.id);
       this.actors.push(f);
+    }
+    bo.hearth = hearth;
+    if (spec.site.signal) {
+      const {offset, radius} = spec.site.signal;
+      const size = 1 + e.def.scales.filter(s => s.baseTime < e.scale.baseTime).length * .13;
+      bo.signal = { pos: vec(e.pos.x + offset[0], e.pos.y + offset[1]), radius: radius*size,
+        tier: hearth.tier, kind: 'borough_signal_idle', curioNetId: siteKey + '_signal' };
+      this.doodads.push(bo.signal);
+    }
+    if (spec.site.bench) {
+      const { offsets, radius } = spec.site.bench;
+      const folk = this.actors.filter(a => bo.folkIds.includes(a.id));
+      const nearby = this.doodads.filter(d => dist(d.pos, e.pos) < 110);
+      let best = -Infinity;
+      for (const [dx, dy] of offsets) {
+        const pos = this.clampPos(vec(e.pos.x + dx, e.pos.y + dy), radius);
+        if (this.pointInSolid(pos.x, pos.y, radius * .7, hearth.tier) || (this.walk && !this.walk.isWalkable(pos.x, pos.y))) continue;
+        const clearance = Math.min(...nearby.map(d => dist(d.pos, pos) - d.radius), ...folk.map(a => dist(a.pos, pos) - a.radius));
+        if (clearance <= best) continue;
+        best = clearance;
+        bo.bench = { pos, radius, tier: hearth.tier, kind: 'borough_bench_idle', curioNetId: siteKey + '_bench' };
+      }
+      if (bo.bench) this.doodads.push(bo.bench);
     }
     e.bo = bo;
   }
@@ -13110,6 +13510,28 @@ export class World {
     }
   }
 
+  private showBoroughPhase(e: ActiveEncounter, phase: BoroughPhase): void {
+    const bench = e.bo!.bench;
+    if (bench) {
+      bench.kind = 'borough_bench_' + phase;
+      this.markDoodadsChanged(bench);
+    }
+    const signal = e.bo!.signal;
+    if (signal) {
+      signal.kind = 'borough_signal_' + phase;
+      if (phase === 'held') {
+        const exit = this.nearestExitPos(signal.pos);
+        if (exit) signal.rot = angleTo(signal.pos, exit);
+      }
+      this.markDoodadsChanged(signal);
+    }
+    const seconds = boroughSeconds[phase], pos = signal?.pos ?? e.pos;
+    void rand(-10, 10); // Preserve the retired caption's simulation jitter.
+    this.flashes.push({ fx: worldMoment(boroughKey(phase)), pos: vec(pos.x, pos.y),
+      radius: signal?.radius ?? 20, color: e.def.trigger.color, life: seconds, maxLife: seconds,
+      recoveryCueTier: signal?.tier, boroughCue: { fixture: !!signal, site: e.bo!.hearth?.curioNetId, fromMuster: e.bo!.stage === 'muster' } });
+  }
+
   /** The sighting: the muster clock starts and the stand becomes REAL — the
    *  folk step out of shelter (targetable, killable, losable). */
   private startBoroughMuster(e: ActiveEncounter): void {
@@ -13121,8 +13543,7 @@ export class World {
     e.hudLabel = `${e.scale.label} — the horde comes`;
     bumpLedger(this.ledger, e.def.ledger.onEncounter); // DISCOVERY — the Vault card surfaces
     for (const f of this.boroughFolkAlive(e)) { f.untargetable = false; f.invulnerable = false; }
-    this.text(vec(e.pos.x, e.pos.y - 34), spec.text.found, e.def.trigger.color, 15);
-    this.flashes.push({ fx: worldMoment('boroughMuster'), pos: vec(e.pos.x, e.pos.y), radius: 110, color: e.def.trigger.color, life: 0.6, maxLife: 0.6 });
+    this.showBoroughPhase(e, 'muster');
   }
 
   /** The muster lapses: the horde breaks (spawner armed, clock re-set). */
@@ -13135,8 +13556,7 @@ export class World {
     e.maxTimer = e.scale.baseTime;
     e.spawnTimer = 1.4; // one breath before the first pour — see it begin
     e.hudLabel = `${e.scale.label} — hold the line!`;
-    this.text(vec(e.pos.x, e.pos.y - 34), e.def.borough!.text.assault, '#d85a4a', 16);
-    this.flashes.push({ fx: worldMoment('boroughAssault'), pos: vec(e.pos.x, e.pos.y), radius: 150, color: '#d85a4a', life: 0.7, maxLife: 0.7 });
+    this.showBoroughPhase(e, 'assault');
   }
 
   /** Pour one pulse: the zone's OWN population (conquest-aware), each body
@@ -13200,12 +13620,11 @@ export class World {
     const survivors = this.boroughFolkAlive(e);
     if (held) bumpLedger(this.ledger, e.def.ledger.onClose);
     else bumpLedger(this.ledger, spec.ledgerLost);
-    this.text(vec(e.pos.x, e.pos.y - 30), held ? spec.text.held : spec.text.lost, e.def.trigger.color, 16);
-    this.flashes.push({
-      fx: worldMoment(held ? 'holdSaved' : 'holdLost'),
-      pos: vec(e.pos.x, e.pos.y), radius: 130,
-      color: e.def.trigger.color, life: 0.6, maxLife: 0.6,
-    });
+    this.showBoroughPhase(e, outcome);
+    if (!held && bo.hearth && spec.site.center.spent) {
+      bo.hearth.kind = spec.site.center.spent;
+      this.markDoodadsChanged(bo.hearth);
+    }
     const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : this.zone.id;
     // Map memory: this ground is settled (either way) until it resettles.
     this.sim.boroughField?.markSpent(ownerId, this.time);
@@ -13234,6 +13653,10 @@ export class World {
         f.aiTuning = undefined;
         const goal = this.nearestExitPos(f.pos) ?? vec(e.pos.x, e.pos.y);
         f.aiFleeGoal = vec(goal.x, goal.y);
+        const seconds = boroughSeconds.road;
+        this.flashes.push({ fx: worldMoment(boroughKey('road')), pos: vec(f.pos.x, f.pos.y), radius: f.radius,
+          color: e.def.trigger.color, life: seconds, maxLife: seconds, facing: angleTo(f.pos, goal),
+          recoveryCueTier: f.tier, boroughCue: { actor: f.id } });
         this.boroughRefugees.push({ id: f.id, goal: vec(goal.x, goal.y), arrive: spec.refugees.arriveDist });
       }
     }
@@ -13253,7 +13676,7 @@ export class World {
       a.facing = angleTo(a.pos, r.goal);
       this.moveActor(a, r.goal.x - a.pos.x, r.goal.y - a.pos.y, dt);
       if (dist(a.pos, r.goal) < r.arrive) {
-        this.slipAway(a, '');
+        this.removeDepartingBody(a);
         this.boroughRefugees.splice(i, 1);
       }
     }
@@ -13308,17 +13731,26 @@ export class World {
   }
 
   /** "Linger to arm…" prompt near a villager (the campfire-hint fabric). */
-  boroughHint(): { pos: Vec2; text: string } | null {
+  boroughHint(): { pos: Vec2; text: string; reach: number; dwell: number } | null {
     for (const e of this.encounters) {
       if (!e.def.borough || e.phase !== 'open' || !e.bo) continue;
       const spec = e.def.borough;
       if (spec.muster.armWindow === 'muster' && e.bo.stage !== 'muster') continue;
       const radius = transitRadius('borough_arm', spec.arming.radius);
+      let nearest: Actor | undefined, best = radius + 60;
       for (const id of e.bo.folkIds) {
         const f = this.actorById(id);
         if (!f || f.dead) continue;
-        if (dist(this.player.pos, f.pos) > radius + 60) continue;
-        return { pos: vec(f.pos.x, f.pos.y), text: `${f.name}` };
+        const d = dist(this.player.pos, f.pos);
+        if (d < best && this.dwellReachable(this.player.pos, f.pos, transitReach('borough_arm'), this.storyPair(this.player, f))) {
+          nearest = f; best = d;
+        }
+      }
+      if (nearest && !e.bo.armAsked.has(nearest.id)) {
+        const start = e.bo.armDwellStart.get(nearest.id);
+        const dwell = start ? clamp((this.time-start)/transitDwell('borough_arm', spec.arming.dwellSec),0,1) : 0;
+        return { pos: vec(nearest.pos.x, nearest.pos.y), text: nearest.name, dwell,
+          reach: clamp((radius+60-best)/32,0,1) };
       }
     }
     return null;
@@ -13340,12 +13772,21 @@ export class World {
     return arms;
   }
 
+  private showBoroughOffering(seat: Seat, folk: Actor, motion: BoroughPersonal, color: string,
+    count: number, capacity: number, item?: string, recipient = folk.id): void {
+    const seconds = boroughSeconds[motion];
+    void rand(-10, 10);
+    this.flashes.push({ fx: worldMoment(boroughKey(motion)), pos: vec(folk.pos.x, folk.pos.y), radius: folk.radius,
+      color, life: seconds, maxLife: seconds, recoveryCueTier: folk.tier,
+      boroughCue: { actor: folk.id, recipient, dx: seat.actor.pos.x-folk.pos.x, dy: seat.actor.pos.y-folk.pos.y, count, capacity, item } });
+  }
+
   /** Any first arm clears the huddle — the villager's own brain takes over
    *  and it fights through the one shared pipeline. */
   private armBoroughFolk(folk: Actor): void {
     if (folk.tag === 'borough_huddled') {
       folk.tag = undefined;
-      this.text(vec(folk.pos.x, folk.pos.y - 38), 'armed!', '#e8c87a', 12);
+      void rand(-10, 10); // The accepted offering already shows the first arming.
     }
     folk.fillResources(); // re-seat life/mana so the graft shows immediately
   }
@@ -13386,7 +13827,11 @@ export class World {
     const found = this.boroughOf(folkId);
     if (!found) return false;
     // THE KEEPER'S MARK HOLDS: a locked piece is never gifted away either.
-    if (this.bagItem(seat, uid)?.locked) { this.failNote(seat.actor, 'borough:' + folkId, 'that piece is locked'); return false; }
+    const offered = this.bagItem(seat, uid);
+    if (offered?.locked) {
+      this.failNote(seat.actor, 'borough:' + folkId, () => this.showBoroughOffering(seat, seat.actor, 'locked', '#dab77b', 0, 0, offered.baseId, folkId));
+      return false;
+    }
     const { e, spec } = found;
     if (spec.muster.armWindow === 'muster' && e.bo!.stage !== 'muster') return false;
     const folk = this.actorById(folkId);
@@ -13394,7 +13839,7 @@ export class World {
     if (dist(seat.actor.pos, folk.pos) > transitRadius('borough_arm', spec.arming.radius) + 60) return false;
     const arms = this.boroughArmsOf(e, folkId);
     if (arms.gifts >= spec.arming.maxGifts) {
-      this.failNote(seat.actor, 'borough:' + folkId, `${folk.name} carries all they can`);
+      this.failNote(seat.actor, 'borough:' + folkId, () => this.showBoroughOffering(seat, folk, 'packFull', '#bf9466', arms.gifts, spec.arming.maxGifts, offered?.baseId));
       return false;
     }
     const idx = seat.meta.items.findIndex(i => i.uid === uid);
@@ -13412,7 +13857,7 @@ export class World {
       ...compileItemMods(item),
     ]);
     this.armBoroughFolk(folk);
-    this.text(vec(folk.pos.x, folk.pos.y - 24), `${folk.name} takes up ${item.name}!`, ITEM_RARITIES[item.rarity].color, 13);
+    this.showBoroughOffering(seat, folk, 'gift', ITEM_RARITIES[item.rarity].color, arms.gifts, spec.arming.maxGifts, item.baseId);
     this.markMetaDirty(seat);
     if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
     return true;
@@ -13434,18 +13879,18 @@ export class World {
     const arms = this.boroughArmsOf(e, folkId);
     const stacks = arms.stacks[tint] ?? 0;
     if (stacks >= pkg.maxStacks) {
-      this.failNote(seat.actor, 'borough:' + folkId, `${folk.name} can hold no more ${ESSENCES[tintId].label}`);
+      this.failNote(seat.actor, 'borough:' + folkId, () => this.showBoroughOffering(seat, folk, 'sated', ESSENCES[tintId].color, stacks, pkg.maxStacks));
       return false;
     }
-    if (!this.spendEssence(seat, { essence: tintId, count: pkg.cost }, 'borough:' + folkId)) return false;
+    if (!this.spendEssence(seat, { essence: tintId, count: pkg.cost }, 'borough:' + folkId,
+      () => this.showBoroughOffering(seat, seat.actor, 'short', ESSENCES[tintId].color, seat.meta.essences[tintId] ?? 0, pkg.cost, undefined, folkId))) return false;
     arms.stacks[tint] = stacks + 1;
     // Linear stacking: ONE named source per tint, mods × stack count —
     // setSource replaces, so re-application is idempotent by construction.
     folk.sheet.setSource(`borough:ess:${tint}`,
       pkg.mods.map(m => ({ ...m, value: m.value * (stacks + 1) })));
     this.armBoroughFolk(folk);
-    this.text(vec(folk.pos.x, folk.pos.y - 24),
-      `${ESSENCES[tintId].glyph} ${folk.name} strengthens!`, ESSENCES[tintId].color, 13);
+    this.showBoroughOffering(seat, folk, tintId, ESSENCES[tintId].color, stacks + 1, pkg.maxStacks);
     this.markMetaDirty(seat);
     if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
     return true;
@@ -13472,10 +13917,18 @@ export class World {
   }
 
   /** Open demon-realm rifts in the current zone, for the renderer. */
-  demonPortalsView(): readonly { pos: Vec2; invId: string }[] { return this.demonPortals; }
+  demonPortalsView(): readonly DemonGate[] { return this.demonPortals; }
+  applyNetDemonGates(gates:readonly DemonGate[]):void {
+    if(!gates.length){this.demonPortals.length=0;return;}
+    this.demonPortals=gates.map(g=>({...g,pos:{...g.pos}}));
+  }
 
   /** Open crusade SANCTUM gates in the current zone, for the renderer. */
-  crusadePortalsView(): readonly { pos: Vec2; crusadeId: string }[] { return this.crusadePortals; }
+  crusadePortalsView(): readonly CrusadeGate[] { return this.crusadePortals; }
+  applyNetCrusadeGates(gates:readonly CrusadeGate[]):void {
+    if(!gates.length){this.crusadePortals.length=0;return;}
+    this.crusadePortals=gates.map(g=>({...g,pos:{...g.pos}}));
+  }
 
   /** Open NECROPOLIS gates in the current zone, for the renderer. */
   necropolisPortalsView(): readonly { pos: Vec2 }[] { return this.necropolisPortals; }
@@ -13486,32 +13939,22 @@ export class World {
    *  variant's — for look slots authored as '@event'. The Underworld breach is
    *  a DOODAD (its painter already rides the visual fabric), so not repeated
    *  here. A new enterable realm joins with one push + one registered look. */
-  realmGatesView(): { pos: Vec2; kind: string; color?: string; prompt?: string }[] {
-    const out: { pos: Vec2; kind: string; color?: string; prompt?: string }[] = [];
+  realmGatesView(): RealmGateView[] {
+    const out: RealmGateView[] = [];
     if (this.demonPortals.length) {
-      for (const dp of this.demonPortals) {
-        const dpZone = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(dp, dp.pos) ?? this.zone.id) : this.zone.id;
-        const dpDef = this.zoneMap[dpZone] ?? this.zone;
-        const c = this.sim.demonFieldFor(dpDef.dimension)?.invasionOn(dpDef.id)?.color;
-        out.push({ pos: dp.pos, kind: 'demon', ...(c ? { color: c } : {}) });
-      }
+      for (const dp of this.demonPortals) out.push({ pos: dp.pos, kind: 'demon', color: dp.color, riftForm:dp.form, openedAt:dp.openedAt });
     }
-    if (this.crusadePortals.length) {
-      for (const cp of this.crusadePortals) {
-        const cpZone = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(cp, cp.pos) ?? this.zone.id) : this.zone.id;
-        const c = this.sim.crusadeField?.crusadeOn(cpZone)?.color;
-        out.push({ pos: cp.pos, kind: 'crusade', ...(c ? { color: c } : {}) });
-      }
-    }
-    for (const np of this.necropolisPortals) out.push({ pos: np.pos, kind: 'necropolis' });
-    for (const fr of this.fractureRifts) out.push({ pos: fr.pos, kind: 'fracture', color: fr.color });
+    for(const gate of this.crusadePortals)out.push({pos:gate.pos,kind:'crusade',crest:gate.crest,color:gate.color,openedAt:gate.openedAt});
+    for (const np of this.necropolisPortals) out.push({ pos: np.pos, kind: 'necropolis', openedAt: np.openedAt });
+    for (const fr of this.fractureRifts) out.push({ pos: fr.pos, kind: 'fracture', color: fr.color, variant: fr.variant, openedAt: fr.openedAt });
     // COURT DOORS (encounter fabric): a fed veiled field's standing way into
     // its lord's domain — tinted and prompted by the lord's own row.
     for (const e of this.encounters) {
       if (e.phase !== 'door' || !e.doorAt) continue;
       const lord = e.lordId ? courtLord(e.lordId) : undefined;
       const kind = e.def.court?.door?.gateKind ?? 'court';
-      out.push({ pos: e.doorAt, kind, ...(lord ? { color: lord.color, prompt: lord.gatePrompt } : {}) });
+      out.push({ pos: e.doorAt, kind, openedAt: e.doorOpenedAt,
+        ...(lord ? { color: lord.color, prompt: lord.gatePrompt, court: lord.arrivalArt } : {}) });
     }
     return out;
   }
@@ -14011,8 +14454,10 @@ export class World {
     }
     this.caveReturn = null; // the breach consumes the ladder — you cross, not climb
     this.caveStack.length = 0;
-    this.notice('the world tears open…', dim.color, 15, 'events');
+    this.rememberNews('the world tears open…');
     this.loadZone(gateId);
+    // Zone loading clears flashes. Only place the threshold on the far side.
+    if (this.zone.id === gateId) this.atThreshold(gateArrival.get(dim.id) ?? 'breach', this.player, dim.color);
   }
 
   /** Legacy alias — the underworld's cave-breach gate (kept for dev tooling). */
@@ -14335,7 +14780,7 @@ export class World {
    *  lifecycle (surveyed-markable, never force-charted). Returns how many
    *  nodes are newly known. If the CURRENT zone gains exits, the next
    *  frame's syncZoneExits drain places the live portals ("a path opens!"). */
-  private surveyAround(origin: ZoneDef, radius: number, cap?: number): number {
+  private surveyAround(origin: ZoneDef, radius: number, cap?: number, marks?: number[]): number {
     const dim = origin.dimension ?? 'surface';
     const inPulse = (z: ZoneDef): boolean =>
       (z.dimension ?? 'surface') === dim && z.caveDepth == null && !z.pocket
@@ -14363,6 +14808,7 @@ export class World {
           z.concealed = false;        // recon out-scries concealment
           z.veiled = false;           // …and pierces the forechart's veil
           this.surveyed.add(z.id);
+          marks?.push(Math.atan2(z.map.y - origin.map.y, z.map.x - origin.map.x));
         }
       } finally {
         this.mintVeil = false;
@@ -14731,13 +15177,49 @@ export class World {
    *  run may murmur the same rumor once more — the world repeating itself is
    *  no lie, and the reveal re-stamps ground already surveyed (idempotent). */
   private omenWhisperedAt = new Map<string, number>();
-  /** Whispers FIRED per omen instance — the ordinal half of the keyed line
-   *  pick below (transient with the pair around it: a resumed run re-murmurs
-   *  from the top of its pool). */
-  private omenWhisperN = new Map<string, number>();
+  // A survey is immediate. Its illustration can wait for a clear direction.
+  // Pending bearings live only in their original zone and never advance RNG.
+  private pendingBearings: { id:string; mark:BearingArt; color:string; angle:number; band:number; mapped:boolean }[] = [];
+  private nextBearingAt = 0;
+
+  private signalOmen(o:Omen, mapped:boolean, distance:number):void {
+    const angle = distance ? angleTo(this.zone.map, o.at) : Math.PI/2;
+    const mark = o.bearingArt ?? 'lodestone';
+    const band = distance ? 1 + OMEN_CFG.distBands.findIndex(b => distance <= b.upTo) : 0;
+    const pending = this.pendingBearings;
+    const prior = pending.findIndex(p => p.id === o.id);
+    if (prior >= 0) pending.splice(prior,1);
+    // Nearby ports can all murmur on the same tick. Group equivalent whispers
+    // only. Each newly charted place keeps its own direction and pin.
+    if (!mapped && pending.some(p => !p.mapped && p.mark === mark && p.band === band
+      && Math.cos(p.angle-angle) > .94)) return;
+    const cue = {id:o.id,mark,color:o.color??OMEN_CFG.color,angle,band,mapped};
+    if (mapped) {
+      const first = pending.findIndex(p => !p.mapped);
+      pending.splice(first<0?pending.length:first,0,cue);
+    } else if (pending.length < BEARINGS.backlog) pending.push(cue);
+  }
+
+  private publishBearings():void {
+    const pending = this.pendingBearings;
+    if (!pending.length || this.time < this.nextBearingAt || this.gameOver || this.player.dead) return;
+    this.nextBearingAt = this.time + BEARINGS.stagger;
+    const hero = this.player;
+    const active = this.flashes.filter(f => f.arrivalActorId === hero.id && f.life > 0 && f.fx && witnessMomentGaps.has(f.fx));
+    if (active.length >= BEARINGS.concurrent) return;
+    const i = pending.findIndex(p => active.every(f =>
+      Math.cos((f.facing??0)-p.angle) < Math.cos(BEARINGS.separation)));
+    if (i < 0) return;
+    const [p] = pending.splice(i,1);
+    const at = witnessMomentPoint(hero,p.angle,BEARINGS.gap);
+    const sign = this.stagedMoment(wayfindingKey(p.mark,p.mapped), at, 22 + 5*p.band, p.color,
+      p.mapped ? BEARINGS.chartSec : BEARINGS.whisperSec, p.angle, hero.tier, hero.id);
+    if (p.band) sign.chartBearing = p.angle;
+  }
+
   private omenRevealed = new Set<string>();
-  /** Harbor charts PAID for (omen ids) — the counterpoint to the transient
-   *  trio above: a purchase is a purchase across saves (WorldStateSave
+  /** Harbor charts PAID for (omen ids) — unlike the transient omen memory
+   *  above: a purchase is a purchase across saves (WorldStateSave
    *  .chartsBought), so a resumed board neither re-lists nor re-charges a
    *  bought row, while the FREE whisper/reveal channels keep their blessed
    *  re-murmur. Stale ids gate nothing (the completedQuests idiom). */
@@ -14771,27 +15253,17 @@ export class World {
           // surveyAround's own refresh; no waiting for the next zone load).
           if (news) this.refreshExitLabels();
           const line = o.lines.length ? omenLine(o, o.lines[0], here) : 'something waits out there';
-          this.notice(`${line} — it is marked on your map.`, o.color ?? OMEN_CFG.color, OMEN_CFG.size + 1, 'world');
+          this.rememberNews(`${line} — it is marked on your map.`);
+          this.signalOmen(o,true,d);
         }
         continue;
       }
-      // THE WHISPER: a murmured bearing, cooled per omen so it never nags.
-      if (d <= reach.whisper && o.lines.length) {
+      // Don't echo the hint right after a reveal, including paid charts.
+      if (d <= reach.whisper && o.lines.length && !this.omenRevealed.has(o.id)) {
         const last = this.omenWhisperedAt.get(o.id);
         if (last !== undefined && this.time - last < OMEN_CFG.whisperCooldownSec) continue;
         this.omenWhisperedAt.set(o.id, this.time);
-        // The line pick AND the toast's own position jitter are keyed on
-        // (omen id, whisper ordinal) — an always-on geographic source must
-        // never move the global stream, or every seeded rig near its
-        // geography re-rolls its stream lottery (THE OFF-STREAM LAW;
-        // probe_straying H8 was the casualty).
-        const n = this.omenWhisperN.get(o.id) ?? 0;
-        this.omenWhisperN.set(o.id, n + 1);
-        const key = hashStr(`${o.id}:${n}`);
-        const line = omenLine(o, o.lines[key % o.lines.length], here);
-        withSeededRandom(key, () => this.text(
-          vec(this.player.pos.x, this.player.pos.y - 110),
-          line, o.color ?? OMEN_CFG.color, OMEN_CFG.size));
+        this.signalOmen(o,false,d);
       }
     }
   }
@@ -16150,7 +16622,7 @@ export class World {
    *  target, erupting there (stepBurrow drives the ride). Off its kinds =
    *  no ride — the counterplay IS the ground you choose to stand on. */
   startBurrow(a: Actor, act: { kinds: string[]; range?: number; damageFrac?: number; emergeRadius?: number; announce?: string }, target: Actor): void {
-    const on = this.doodads.some(d =>
+    const on = this.doodads.find(d =>
       act.kinds.includes(d.kind) && !d.gone && dist(a.pos, d.pos) <= d.radius + a.radius * 0.5);
     if (!on) return;
     // Destination: the qualifying patch nearest the TARGET; emerge at the
@@ -16177,7 +16649,10 @@ export class World {
       damageFrac: act.damageFrac ?? 0.22,
       emergeRadius: act.emergeRadius ?? 70,
       dustAcc: 0, color: '#c8b070',
+      start:burrowSurface(on.kind), end:burrowSurface(best.kind),
     };
+    this.flashes.push({fx:worldMoment(burrowMoment(a.burrow.start,'dive')),pos:{...a.pos},
+      recoveryCueTier:a.tier,radius:a.radius*1.75,color:a.burrow.color,life:a.burrow.t,maxLife:a.burrow.t});
     a.untargetable = true;
   }
 
@@ -16190,7 +16665,8 @@ export class World {
     if (b.dustAcc >= 0.1 && b.phase !== 'emerge') {
       b.dustAcc = 0;
       this.flashes.push({
-        fx: worldMoment('burrowDust'), recoveryCueTier: a.tier,
+        fx: worldMoment(burrowMoment(b.phase==='submerge'?b.start:b.end,'trail')), recoveryCueTier: a.tier,
+        facing: angleTo(a.pos,b.to),
         pos: vec(a.pos.x + rand(-6, 6), a.pos.y + rand(-6, 6)), radius: 12 + rand(0, 6),
         color: b.color, life: 0.3, maxLife: 0.3,
       });
@@ -16206,28 +16682,20 @@ export class World {
       const step = b.speed * dt;
       if (d <= step) {
         a.pos.x = b.to.x; a.pos.y = b.to.y;
-        b.phase = 'emerge'; b.t = 0.55; b.dustAcc = 0.1;
+        b.phase = 'emerge'; b.t = 0.55;
+        this.flashes.push({fx:worldMoment(burrowMoment(b.end,'rise')),burrowOwner:a.id,recoveryCueTier:a.tier,
+          pos:{...a.pos},radius:b.emergeRadius,color:b.color,life:b.t,maxLife:b.t});
       } else {
         a.pos.x += (dx / d) * step;
         a.pos.y += (dy / d) * step;
       }
       return;
     }
-    // Show the full danger zone while the body is committed to emerging.
-    // Short renewals also retire the warning promptly if the burrower disappears.
     b.t -= dt;
-    if (b.t > 0) {
-      if (b.dustAcc >= 0.08) {
-        b.dustAcc = 0;
-        const life = Math.min(b.t, 0.12);
-        this.flashes.push({ fx: worldMoment('burrowWarning'), recoveryCueTier: a.tier,
-          pos: vec(a.pos.x, a.pos.y), radius: b.emergeRadius, color: b.color, life, maxLife: life });
-      }
-      return;
-    }
+    if (b.t > 0) return;
     a.burrow = undefined;
     a.untargetable = false;
-    this.burstDamage(vec(a.pos.x, a.pos.y), b.emergeRadius, a.maxLife() * b.damageFrac, 'physical', b.color, a.team, a.tier, undefined, undefined, mechanicBurst('burrowEruption'));
+    this.burstDamage(vec(a.pos.x, a.pos.y), b.emergeRadius, a.maxLife() * b.damageFrac, 'physical', b.color, a.team, a.tier, undefined, undefined, worldMoment(burrowMoment(b.end,'break')));
   }
 
   /** THE FAUNA PROVENANCE RESOLVER — which WILDLIFE table a zone's ambient
@@ -16404,7 +16872,7 @@ export class World {
         at = vec(s.pos.x + Math.cos(ang) * (s.radius + 26), s.pos.y + Math.sin(ang) * (s.radius + 26));
       }
       const squadId = this.nextSquadId();
-      let landed = 0;
+      let firstLanded: Actor | undefined;
       for (let k = 0; k < n; k++) {
         const m = this.createMonster(w.id, Math.max(1, def.level), 'enemy');
         if (m.habitat && !this.placeInHabitat(m)) continue;
@@ -16422,11 +16890,13 @@ export class World {
           }
         }
         this.actors.push(m);
-        landed++;
+        firstLanded ??= m;
       }
       // THE ARRIVAL LINE (WildlifeRow.announce): an EVENT row tells the
       // heroes it landed — the "something stirs in this zone" beat, pure data.
-      if (w.announce && landed > 0) {
+      if (firstLanded && w.arrivalArt) {
+        this.fieldArrival(w.arrivalArt,firstLanded.pos,firstLanded.radius,firstLanded.color,w.announce,firstLanded);
+      } else if (w.announce && firstLanded) {
         this.notice(w.announce, '#e8c84a', 13, 'war'); // THE NOTICE FEED: once for the world, not once per seat
       }
     }
@@ -17651,6 +18121,10 @@ export class World {
       const specs = a.tellSpecs;
       if (!specs || a.dead || a.seamlessSleep || t < a.tellNextAt) continue;
       a.tellNextAt = t + TELL_CFG.sweepSec;
+      if (a.tellMotion?.some(e => t >= e.at + e.seconds)) {
+        const live = a.tellMotion.filter(e => t < e.at + e.seconds);
+        a.tellMotion = live.length ? live : undefined;
+      }
       let vals = a.tells;
       if (!vals || vals.length !== specs.length) {
         vals = a.tells = new Array<number>(specs.length).fill(0);
@@ -17658,7 +18132,15 @@ export class World {
       }
       for (let i = 0; i < specs.length; i++) {
         const v = resolveTell(specs[i], a, this);
-        if (v !== vals[i]) { vals[i] = v; a.tellRev++; }
+        if (v === vals[i]) continue;
+        const ch = specs[i].channel;
+        if (ch.kind === 'part' && ch.part.unfold) {
+          const prepare = specs[i].source.startsWith('impulsePose:') && a.aiImpulsePending && v === .5
+            ? a.aiImpulsePending.commitAt - t : undefined;
+          a.tellMotion = changePose(a.tellMotion, i, vals[i], v, t, ch.part.unfold, prepare);
+        }
+        vals[i] = v;
+        a.tellRev++;
       }
     }
   }
@@ -18758,19 +19240,55 @@ export class World {
    *  speed / damage-reduction MODS rode in on phase.mods, applied by the resolver).
    *  The Hunt beast extends this to hand its flee off for cross-zone migration. */
   onBrainPhaseEnter(actor: Actor, phase: BrainPhase): void {
-    if (phase.announce) this.text(vec(actor.pos.x, actor.pos.y - 26), phase.announce, '#ffd700', 16);
+    if (phase.enemySignal) {
+      this.showEnemySignal(actor,phase.enemySignal,null,rand(-10,10));
+    } else if (phase.announce) this.text(vec(actor.pos.x, actor.pos.y - 26), phase.announce, '#ffd700', 16);
     if (phase.rewardGems) for (let i = 0; i < phase.rewardGems; i++) this.dropGemAt(actor.pos, undefined, false, this.provenanceOf(actor));
     if (phase.flee) {
       const exit = this.nearestExit(actor.pos);
       actor.aiFleeing = true;
       actor.aiFleeGoal = exit ? vec(exit.pos.x, exit.pos.y) : undefined;
-      this.onBeastFleeBegin(actor, exit); // Hunt hook (no-op unless it's the beast)
-      this.flashes.push({
-        fx: worldMoment('beastFlees'), recoveryCueTier: actor.tier,
-        pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 2.2,
-        color: '#e8d44a', life: 0.4, maxLife: 0.4,
-      });
+      this.onBeastFleeBegin(actor, exit, phase.fleeTrack); // Hunt hook (no-op unless it's the beast)
+      actor.aiFleeTrail = undefined;
+      if (phase.fleeTrack) {
+        if (exit) {
+          const at = vec(actor.pos.x, actor.pos.y);
+          actor.aiFleeTrail = { track: phase.fleeTrack, at, tier: actor.tier, side: -1 };
+          this.quarryPrint(actor, phase.fleeTrack, angleTo(at, exit.pos), 1);
+        }
+      } else {
+        this.flashes.push({
+          fx: worldMoment('beastFlees'), recoveryCueTier: actor.tier,
+          pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 2.2,
+          color: '#e8d44a', life: 0.4, maxLife: 0.4,
+        });
+      }
     }
+  }
+
+  private quarryPrint(actor: Actor, track: QuarryTrack, facing: number, side: number): void {
+    const profile = QUARRY_TRACKS[track];
+    const lateral = profile.lateral * actor.radius * side;
+    const pos = vec(actor.pos.x - Math.sin(facing) * lateral, actor.pos.y + Math.cos(facing) * lateral);
+    if (lateral && this.pointInSolid(pos.x, pos.y, 2, actor.tier)) Object.assign(pos, actor.pos);
+    this.flashes.push({ fx: worldMoment(track), pos, facing,
+      radius: actor.radius * profile.scale, color: actor.color, recoveryCueTier: actor.tier,
+      life: profile.seconds, maxLife: profile.seconds });
+  }
+
+  /** Sample on locomotion, so a halted beast leaves no fresh spoor and a turn follows the ground it crossed. */
+  markFleeStride(actor: Actor): void {
+    const trail = actor.aiFleeTrail;
+    if (!trail) return;
+    const distance = dist(trail.at, actor.pos);
+    const stride = Math.max(12, actor.radius * QUARRY_TRACKS[trail.track].stride);
+    if (distance < stride && actor.tier === trail.tier) return;
+    if (distance < stride * 3 && actor.tier === trail.tier) {
+      this.quarryPrint(actor, trail.track, angleTo(trail.at, actor.pos), trail.side);
+      trail.side = -trail.side;
+    }
+    trail.at = vec(actor.pos.x, actor.pos.y);
+    trail.tier = actor.tier;
   }
 
   /** A fleeing actor reached its exit and LEAVES the zone. Generic monsters just
@@ -18778,6 +19296,8 @@ export class World {
   onFleeArrive(actor: Actor): void {
     if (this.odyssey.escaped(actor)) return;
     actor.aiFleeing = false;
+    actor.aiFleeTrail = undefined;
+    if (actor.tag === 'hunt_beast') this.retireMoments('huntBreak:' + actor.id);
     if (this.onBeastEscape(actor)) return; // the Hunt handled it (migrated + despawned)
     this.slipAway(actor, '', actor.color, worldMoment('beastFlees'));
   }
@@ -18795,15 +19315,20 @@ export class World {
     }
   }
 
+  /** Remove a departing body and its parts without running the kill or loot pipeline. */
+  removeDepartingBody(actor: Actor): void {
+    this.despawnPartsOf(actor);
+    const i = this.actors.indexOf(actor);
+    if (i >= 0) this.actors.splice(i, 1);
+  }
+
   /** SILENT DEPARTURE — the actor leaves the world without dying: no corpse,
    *  no credit, no rattles (a fled hare, the frog's dive into its refuge
    *  pond, rift-spawn the collapsing veil reclaims). A soft flash + a line
    *  mark the exit; nothing else fires. `color` tints both (the default is
    *  the wildlife gold; the veil passes its own). */
   slipAway(actor: Actor, text: string, color = '#c8a850', fx?: string): void {
-    this.despawnPartsOf(actor);
-    const i = this.actors.indexOf(actor);
-    if (i >= 0) this.actors.splice(i, 1);
+    this.removeDepartingBody(actor);
     // THE EFFECT VOICE: a refuge row may name its exit's painter (the
     // squirrel's 'scramble' leaf-flick); every unkeyed departure keeps the
     // classic soft flash — the honored generic (absent == identical).
@@ -18815,18 +19340,24 @@ export class World {
    * keeping a target alive or emitting narration, deaths, XP or loot. */
   fleeIntoRefuge(actor: Actor, target: Vec2): void {
     const { cue, duration } = refugeDeparture(actor, target);
-    this.despawnPartsOf(actor);
-    const i = this.actors.indexOf(actor);
-    if (i >= 0) this.actors.splice(i, 1);
+    this.removeDepartingBody(actor);
     this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: 60,
       color: actor.color, life: duration, maxLife: duration, fx: 'refuge', departure: cue });
   }
 
-  /** The Hunt beast begins a flee — a bulletin so the player knows to give chase
+  /** The Hunt beast breaks away. Its flanks signal the start of the chase
    *  (the flee goal + speed/damage-reduction mods are already set by the phase). */
-  private onBeastFleeBegin(actor: Actor, _exit: ZoneExit | null): void {
-    if (actor.tag !== 'hunt_beast') return;
-    this.notice('Beast Fleeing', '#d8a83a', 15, 'events');
+  private onBeastFleeBegin(actor: Actor, exit: ZoneExit | null, track?: QuarryTrack): void {
+    if (actor.tag !== 'hunt_beast' || !exit) return;
+    this.rememberNews('Beast Fleeing');
+    if (!track) return; // Unprofiled beasts already have the generic launch in onBrainPhaseEnter.
+    const heading = angleTo(actor.pos, exit.pos);
+    const group = 'huntBreak:' + actor.id;
+    this.retireMoments(group);
+    // A zero-gap witness follows the moving body's leading edge, without
+    // replacing its appearance or the prints left on the ground.
+    this.stagedMoment(huntBreak(track), witnessMomentPoint(actor,heading,0), actor.radius,
+      HUNT_BREAKS[track], 1.32, heading, actor.tier, actor.id, group);
   }
 
   /** The Hunt beast reached its exit: resolve the destination zone (generating the
@@ -18851,7 +19382,7 @@ export class World {
       // + damage-reduction buffs that let it run): a beast that migrates respawns with a
       // clean sheet, so a cornered one must drop them too, or it fights as a near-
       // unkillable sponge at 70-75% damage reduction.
-      actor.sheet.setSource('aiPhase', []);
+      actor.sheet.setSource(actor.brain?.script?.length ? 'aiRetreat' : 'aiPhase', []);
       actor.aiFleeGoal = undefined;
       // A cornered stand is still a STAND: record the wound + the spent phase
       // into the remembrance (migrate-in-place) exactly as a migration would,
@@ -18859,8 +19390,9 @@ export class World {
       // threshold fires again — an extra migration beyond the authored count.
       hf.setLife(actor.life / Math.max(1, actor.maxLife()));
       hf.migrate(beastOriginId, actor.aiPhaseIdx);
-      this.text(vec(actor.pos.x, actor.pos.y - 30),
-        `${actor.name} is cornered — it turns to fight!`, '#d8a83a', 15);
+      const hunter = this.nearestSeatPos(actor.pos, actor.tier);
+      this.huntSign('stand', actor.pos, actor.tier, actor.defId, actor.radius,
+        hunter ? angleTo(actor.pos, hunter) : actor.facing);
       return true;
     }
     hf.setLife(actor.life / Math.max(1, actor.maxLife())); // last sync before it leaves
@@ -18897,13 +19429,8 @@ export class World {
     const i = this.actors.indexOf(actor);
     if (i >= 0) this.actors.splice(i, 1);
     this.huntBeast = null;
-    this.flashes.push({
-      fx: worldMoment('quarryEscapes'), recoveryCueTier: actor.tier,
-      pos: vec(actor.pos.x, actor.pos.y), radius: 90,
-      color: '#d8a83a', life: 0.6, maxLife: 0.6,
-    });
-    this.text(vec(actor.pos.x, actor.pos.y - 30),
-      `${actor.name} flees to ${this.zoneMap[dest]?.name ?? dest}!`, '#d8a83a', 15);
+    this.huntSign('escape', actor.pos, actor.tier, actor.defId, actor.radius,
+      this.huntRoadBearing(actor.pos, dest, actor.facing));
     return true;
   }
 
@@ -18950,6 +19477,7 @@ export class World {
         && this.dwellReachable(this.player.pos, fpRec.fp.pos, DWELL_CFG.reach, this.storyPair(this.player))) {
         this.huntFootprintDwell += dt;
         if (this.huntFootprintDwell >= hf.surge().dwellSeconds) {
+          const at = fpRec.fp.pos;
           fpRec.clear();
           this.huntFootprintDwell = 0;
           bumpLedger(this.ledger, 'hunt_seen');
@@ -18959,11 +19487,15 @@ export class World {
             const where = dest ?? fpRec.ownerId;
             hf.locateBeast(where);
             this.seamless?.reconcileRegion(where);
-            this.notice(`Cornered · ${this.zoneMap[where]?.name ?? where}`, '#d8a83a', 16, 'events');
+            this.huntSign(dest ? 'lair' : 'den', at, this.player.tier, hf.peek()?.beastDefId,
+              31, dest ? this.huntRoadBearing(at, dest, this.player.facing) : this.player.facing);
+            this.rememberNews(`Cornered · ${this.zoneMap[where]?.name ?? where}`);
           } else {
             hf.relocateTrack(dest);
             this.seamless?.reconcileRegion(dest);
-            this.notice(`Beast Tracks · ${this.zoneMap[dest]?.name ?? dest}`, '#d8a83a', 16, 'events');
+            this.huntSign('trail', at, this.player.tier, undefined, 31,
+              this.huntRoadBearing(at, dest, this.player.facing));
+            this.rememberNews(`Beast Tracks · ${this.zoneMap[dest]?.name ?? dest}`);
           }
         }
       } else {
@@ -18988,10 +19520,10 @@ export class World {
    *  fabric), or null — a pure read: the live actor's position and name while
    *  the quarry is up (dead or migrated hands back null; the per-zone reset
    *  already clears the pointer on load). */
-  huntBeastView(): { pos: Vec2; name: string } | null {
+  huntBeastView(): { pos: Vec2; name: string; health:number; fleeing:boolean } | null {
     const b = this.huntBeast;
     if (!b || b.dead) return null;
-    return { pos: b.pos, name: b.name };
+    return { pos: b.pos, name: b.name, health:clamp(b.life/Math.max(1,b.maxLife()),0,1), fleeing:!!b.aiFleeing };
   }
 
   // --- FRACTURES: the player-driven chase/timer module -----------------------
@@ -19088,6 +19620,7 @@ export class World {
     const surge = ff.surge();
     if (run.phase === 'fissure') {
       const chasing = this.touchers().some(h => dist(h.pos, run.head) <= surge.chaseRadius + h.radius);
+      run.waymarkChasing = chasing;
       if (chasing) {
         run.grace = 0; // first engagement SPENDS the arrival grace — nested rules own it now
         this.advanceFissure(dt, surge);
@@ -19143,6 +19676,16 @@ export class World {
     else { run.stuck += dt; if (run.stuck >= 1.4) this.openChasm(); }
   }
 
+  /** Sample the outgoing crack before the next leg resets its geometry. */
+  private riftWake(run:FractureRun, form:RiftWake, at:Vec2, heading=0):void {
+    const life=RIFT_WAKE_SECONDS[form];
+    const mark=this.stagedMoment(fieldFinishKey(form),at,form==='faultHush'?90:150,run.color,life,heading);
+    mark.faultTrace={
+      variant:run.variant,rock:this.zone.theme.obstacleEdge,seed:Math.floor(run.origin.x*13+run.origin.y*7),
+      trail:form==='faultGate'?[]:run.crack.slice(-24).map(p=>vec(p.x,p.y)),
+    };
+  }
+
   /** Tear open the chasm pseudo-spawner: a real (collidable) chasm doodad for its
    *  lifetime, plus the faction spawn config; the timer now TICKS. */
   private openChasm(): void {
@@ -19167,11 +19710,8 @@ export class World {
     this.doodads.push(dood);
     this.markDoodadsChanged(dood);
     run.chasmDoodad = dood;
-    this.flashes.push({
-      fx: worldMoment('chasmOpens'),
-      pos: vec(run.chasm.x, run.chasm.y), radius: surge.chasm.radius,
-      color: run.color, life: 0.6, maxLife: 0.6,
-    });
+    run.openedAt = this.time;
+    this.riftWake(run,'faultBloom',run.chasm);
   }
 
   /** The chasm's foes are cleared in time: small reward, then split a fresh
@@ -19185,14 +19725,15 @@ export class World {
     this.removeFractureChasmDoodad();
     run.chasmsSealed++;
     bumpLedger(this.ledger, 'fracture_chasms_cleared');
-    this.flashes.push({ fx: worldMoment('chasmSeals'), pos: vec(at.x, at.y), radius: surge.chasm.radius, color: run.color, life: 0.5, maxLife: 0.5 });
     this.grantXp(Math.round(surge.chasmRewardXp + this.zone.level * surge.chasmXpPerLevel));
     this.dropGemAt(at);
     if (run.chasmsSealed < run.chasmsTarget) {
+      const next=this.fracturePoint(at);
+      this.riftWake(run,'faultTurn',at,angleTo(at,next));
       run.phase = 'fissure';
       run.head = vec(at.x, at.y);
       run.crack = [vec(at.x, at.y)];
-      run.endpoint = this.fracturePoint(at);
+      run.endpoint = next;
       run.timer = run.maxTimer; // REFRESH
       run.trickle = 0;
       run.stuck = 0;
@@ -19220,7 +19761,7 @@ export class World {
         if (this.seamlessSurfaceActive) this.seamless!.reconcileRegion(dest);
         this.grantXp(Math.round((surge.chasmRewardXp + this.zone.level * surge.chasmXpPerLevel) * surge.divertRewardMul));
         this.dropGemAt(at);
-        this.flashes.push({ fx: worldMoment('fractureDiverts'), pos: vec(at.x, at.y), radius: 130, color: run.color, life: 0.7, maxLife: 0.7 });
+        this.riftWake(run,'faultFlight',at,angleTo(this.zone.map,this.zoneMap[dest].map));
         run.phase = 'done';
         this.clearFractureRun(false);
         return;
@@ -19230,7 +19771,7 @@ export class World {
     bumpLedger(this.ledger, 'fractures_sealed');
     this.grantXp(Math.round(surge.sealReward.xpBase + this.zone.level * surge.sealReward.xpPerLevel));
     for (let i = 0; i < surge.sealReward.gems; i++) this.dropGemAt(at);
-    this.flashes.push({ fx: worldMoment('chasmSeals'), pos: vec(at.x, at.y), radius: 150, color: run.color, life: 0.7, maxLife: 0.7 });
+    this.riftWake(run,'faultSeal',at);
     // STACKED RNG (the capstone): only a FULL max-span run (span ≥ minSpan) gets a
     // chance to tear open its variant's reward RIFT — an off-graph boss chamber.
     // Rolled on the SEEDED fracture rng (determinism), BEFORE the run is cleared.
@@ -19263,14 +19804,14 @@ export class World {
       faction: run.faction, color: run.color, variant: run.variant,
       level: this.zone.level, cap,
     });
-    this.placeFractureRiftContent(this.zone);
+    this.placeFractureRiftContent(this.zone, this.time);
     bumpLedger(this.ledger, 'fracture_rifts_opened');
-    this.flashes.push({ fx: worldMoment('fractureRift'), pos: vec(p.x, p.y), radius: 150, color: run.color, life: 1.1, maxLife: 1.1 });
+    this.riftWake(run,'faultGate',p);
   }
 
   /** Materialize the pending rift's portal in this zone — on open AND on every
    *  re-entry (until its boss is slain). Idempotent (guarded by the rift list). */
-  private placeFractureRiftContent(def: ZoneDef): void {
+  private placeFractureRiftContent(def: ZoneDef, openedAt?: number): void {
     const ff = this.sim.fractureField;
     if (!ff || this.inCave) return;
     const info = ff.riftIn(def.id);
@@ -19281,7 +19822,7 @@ export class World {
     const p = this.clampPos(worldTarget, 30);
     const fr = {
       id: info.id, pos: vec(p.x, p.y), faction: info.faction, color: info.color,
-      variant: info.variant, level: info.level, cap: info.cap,
+      variant: info.variant, level: info.level, cap: info.cap, openedAt,
     };
     if (this.seamlessSurfaceActive) this.seamless!.tagObject(fr, def.id);
     this.fractureRifts.push(fr);
@@ -19293,7 +19834,8 @@ export class World {
   private enterFractureRift(fr: { id: string; pos: Vec2; faction: string; color: string; variant: string; level: number; cap: FractureCapstone }): void {
     const ownerId = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(fr, fr.pos) ?? this.zone.id) : this.zone.id;
     const ownerZone = this.zoneMap[ownerId] ?? this.zone;
-    this.fractureRealmContext = { variant: fr.variant, faction: fr.faction, color: fr.color, rewardMul: fr.cap.rewardMul };
+    const seal:ChamberSeal={form:fr.cap.chamberArt??'scar',color:fr.color};
+    this.fractureRealmContext = { seal, variant: fr.variant, faction: fr.faction, color: fr.color, rewardMul: fr.cap.rewardMul };
     bumpLedger(this.ledger, 'fracture_rifts_entered');
     this.enterRealmArena({
       caveId: `cave_fracture_${fr.id}`, // unique per rift → a fresh chamber each time
@@ -19309,6 +19851,7 @@ export class World {
       boss: {
         monsterId: fr.cap.boss, faction: fr.faction, tag: 'fracture_boss',
         far: 440, garrison: { count: [5, 9], spread: 120 },
+        announceCue:this.chamberAnnouncement(seal),
         announce: '{name} awaits in the rift!', announceColor: fr.color,
       },
     });
@@ -19323,7 +19866,7 @@ export class World {
     const run = this.fractureRun;
     if (!ff || !run) return;
     const at = run.chasm ?? run.head;
-    this.flashes.push({ fx: worldMoment('fractureFades'), pos: vec(at.x, at.y), radius: 90, color: '#5a3a8a', life: 0.5, maxLife: 0.5 });
+    this.riftWake(run,run.phase==='fissure'?'faultHush':'faultSink',at);
     ff.endFracture();
     run.phase = 'done';
     this.clearFractureRun(true);
@@ -19427,11 +19970,22 @@ export class World {
   /** Per-boss sink record: the rect it may collapse, the anchor, the dry dais,
    *  the last paint (mode + radius, so pocket-shrinks repaint), and the
    *  PERMANENT cracks that survive every later collapse. */
-  private arenaSinks = new Map<number, {
-    anchor: Vec2; rect: { x0: number; y0: number; x1: number; y1: number };
-    dais: number; mode: 'ground' | 'deep_water'; radius: number;
-    cracks: { x: number; y: number; r: number }[];
-  }>();
+  private arenaSinks = new Map<number, ArenaSinkFloor>();
+  private risingFloors = new Map<Actor, {sink:ArenaSinkFloor; pockets:ArenaDisc[]}>();
+  /** Latest paint per footprint in application order. Missed snapshots can catch up independently. */
+  arenaFloorUpdates: ArenaFloorUpdate[] = [];
+  arenaFloorRevision = 0;
+
+  private recordArenaFloor(paint: ArenaFloorPaint): void {
+    const rect=paint.rect;
+    // A crack or an older active sink may repaint the same footprint mid-ascent.
+    if(!paint.rise && this.risingFloors.size){
+      for(const rise of this.risingFloors.values())if(rise.sink.rect===rect){paint={...paint,rise};break;}
+    }
+    this.arenaFloorUpdates=this.arenaFloorUpdates.filter(({rect:r})=>
+      r.x0!==rect.x0 || r.y0!==rect.y0 || r.x1!==rect.x1 || r.y1!==rect.y1);
+    this.arenaFloorUpdates.push({...structuredClone(paint),revision:++this.arenaFloorRevision});
+  }
 
   /** Resolve an ArenaRadius against a sink rect's short half-extent. */
   private arenaRadiusOf(
@@ -19480,41 +20034,74 @@ export class World {
    *  Repaint-safe — phases shrink the same arena again and again. */
   sinkArena(actor: Actor, opts: {
     radius: ArenaRadius; mode: 'ground' | 'deep_water'; rectRadius?: number;
-    dais?: number; pockets?: { count: number; radius: number; ringFrac?: number };
+    dais?: number; riseSeconds?:number; lining?: ArenaLining; pockets?: ArenaPockets;
   }): void {
     if (!isCellWalkField(this.walk)) return;
-    const rec = this.sinkRecordOf(actor, opts.rectRadius);
+    const prior = this.sinkRecordOf(actor, opts.rectRadius);
+    const rec = {...prior};
+    this.risingFloors.delete(actor);
     rec.radius = this.arenaRadiusOf(opts.radius, rec.rect);
     rec.mode = opts.mode;
+    rec.lining = opts.lining;
+    rec.openedAt = this.time;
+    rec.riseSeconds = opts.riseSeconds;
+    rec.sunken = true;
     if (opts.dais !== undefined) rec.dais = opts.dais;
+    const pockets = opts.pockets ? [] as ArenaDisc[] : this.airPockets;
     if (opts.pockets) {
-      this.airPockets = [];
       const ringR = rec.radius * (opts.pockets.ringFrac ?? 0.58);
       for (let i = 0; i < opts.pockets.count; i++) {
         const ang = (i / opts.pockets.count) * Math.PI * 2 + Math.PI / opts.pockets.count;
-        this.airPockets.push({
-          x: rec.anchor.x + Math.cos(ang) * ringR,
-          y: rec.anchor.y + Math.sin(ang) * ringR,
+        const seat = opts.pockets.seats?.[i];
+        pockets.push({
+          x: rec.anchor.x + (seat ? seat.x * rec.radius : Math.cos(ang) * ringR),
+          y: rec.anchor.y + (seat ? seat.y * rec.radius : Math.sin(ang) * ringR),
           r: opts.pockets.radius,
+          ...(rec.lining==='gullet' ? {surface:'breathingFold' as const} : {}),
         });
       }
     }
+    if (rec.riseSeconds && rec.riseSeconds > 0) {
+      const rise = {sink:rec,pockets};
+      this.risingFloors.set(actor,rise);
+      this.recordArenaFloor({rect:prior.rect,sink:prior,pockets:this.airPockets,rise});
+    } else this.finishArenaSink(actor,rec,pockets);
+  }
+
+  private advanceRisingFloors():void {
+    for (const [actor, rise] of this.risingFloors) {
+      if (actor.dead || !this.actors.includes(actor)) { this.restoreArena(actor); continue; }
+      if (this.time < rise.sink.openedAt! + rise.sink.riseSeconds!) continue;
+      this.risingFloors.delete(actor);
+      this.finishArenaSink(actor,rise.sink,rise.pockets);
+    }
+  }
+
+  private finishArenaSink(actor:Actor,rec:ArenaSinkFloor,pockets:ArenaDisc[]):void {
+    this.arenaSinks.set(actor.id,rec);
+    this.airPockets=pockets;
     this.paintSink(actor, rec);
+    if (rec.mode === 'deep_water' && !rec.lining) {
+      for (const p of this.airPockets) this.floodSurf(p, p.r, p.r + FLOOD_SURF.width);
+      if (rec.dais > 0) this.floodSurf(rec.anchor, rec.dais, rec.dais + FLOOD_SURF.width);
+    }
+  }
+
+  /** Surf travels inward over wet cells. The live grid already owns the safe shoreline. */
+  private floodSurf(pos: Vec2, inner: number, outer: number): void {
+    if (outer <= inner || inner < 0) return;
+    this.flashes.push({fx:worldMoment('breakingSurf'), pos:vec(pos.x,pos.y), radius:outer,
+      edgeFrac:inner/outer, onGround:['deep_water'], recoveryCueTier:0, color:FLOOD_SURF.color,
+      life:FLOOD_SURF.seconds, maxLife:FLOOD_SURF.seconds});
   }
 
   /** The ONE painter: void rect → mode disc → pockets → dais → cracks → snap. */
-  private paintSink(actor: Actor, rec: {
-    anchor: Vec2; rect: { x0: number; y0: number; x1: number; y1: number };
-    dais: number; mode: 'ground' | 'deep_water'; radius: number;
-    cracks: { x: number; y: number; r: number }[];
-  }): void {
+  private paintSink(actor: Actor, rec: ArenaSinkFloor): void {
     const grid = isCellWalkField(this.walk) ? this.walk : null;
     if (!grid) return;
-    grid.fillRegion(rec.rect.x0, rec.rect.y0, rec.rect.x1, rec.rect.y1, 'void');
-    grid.fillDisc(rec.anchor.x, rec.anchor.y, rec.radius, rec.mode);
-    for (const ap of this.airPockets) grid.fillDisc(ap.x, ap.y, ap.r, 'air_pocket');
-    if (rec.dais > 0) grid.fillDisc(rec.anchor.x, rec.anchor.y, rec.dais, 'ground');
-    for (const c of rec.cracks) grid.fillDisc(c.x, c.y, c.r, 'void');
+    const paint = {rect:rec.rect, sink:rec, pockets:this.airPockets};
+    paintArenaFloor(grid,paint);
+    this.recordArenaFloor(paint);
     // Snap the fight's participants off collapsed cells — the sinking boss
     // usually levitates (no fall damage), but stranded off-mesh it could
     // never path back; heroes and their minions likewise.
@@ -19530,22 +20117,24 @@ export class World {
   /** Punch PERMANENT void cracks in a ring around the anchor (never under
    *  the acting boss); remembered so every later sink re-carves them — the
    *  compounding hazard. */
-  crackArena(actor: Actor, opts: { count: number; ring: ArenaRadius; radius?: number }): void {
+  crackArena(actor: Actor, opts: { count: number; ring: ArenaRadius; radius?: number; lining?:CrackLining }): void {
     // SOVEREIGNTY: seat — cracks seated clear of bodies (the derived census, probe_tiers RIG T).
     const grid = isCellWalkField(this.walk) ? this.walk : null;
     if (!grid) return;
     const rec = this.sinkRecordOf(actor);
     const rr = this.arenaRadiusOf(opts.ring, rec.rect);
     const cr = opts.radius ?? 58;
+    const previousCracks = rec.cracks.length;
     for (let i = 0; i < opts.count; i++) {
       const ang = (i / opts.count) * Math.PI * 2 + 0.5;
       const cx = rec.anchor.x + Math.cos(ang) * rr;
       const cy = rec.anchor.y + Math.sin(ang) * rr;
       if (Math.hypot(cx - actor.pos.x, cy - actor.pos.y) < cr + actor.radius + 40) continue;
       grid.fillDisc(cx, cy, cr, 'void');
-      rec.cracks.push({ x: cx, y: cy, r: cr });
-      this.flashes.push({ fx: worldMoment('floorRupture'), pos: vec(cx, cy), radius: cr, color: '#2a1038', life: 0.5, maxLife: 0.5 });
+      rec.cracks.push({ x: cx, y: cy, r: cr, lining:opts.lining, openedAt:this.time });
+      if (!opts.lining) this.flashes.push({ fx: worldMoment('floorRupture'), pos: vec(cx, cy), radius: cr, color: '#2a1038', life: 0.5, maxLife: 0.5 });
     }
+    if (rec.cracks.length !== previousCracks) this.recordArenaFloor({rect:rec.rect, sink:rec, pockets:this.airPockets});
     for (const a of this.actors) {
       if (a.dead) continue;
       if ((a.team === 'player' || a === actor) && !grid.isWalkable(a.pos.x, a.pos.y)) {
@@ -19559,8 +20148,12 @@ export class World {
    *  the drowning noose tightening. */
   shrinkArenaPockets(actor: Actor, by: number, min: number): void {
     if (!this.airPockets.length) return;
-    for (const ap of this.airPockets) ap.r = Math.max(min, ap.r - by);
     const rec = this.arenaSinks.get(actor.id);
+    for (const ap of this.airPockets) {
+      const old = ap.r;
+      ap.r = Math.max(min, old - by);
+      if (rec?.mode === 'deep_water' && !rec.lining && ap.r < old) this.floodSurf(ap, ap.r, old + 3);
+    }
     if (rec && rec.radius > 0) this.paintSink(actor, rec);
   }
 
@@ -19574,13 +20167,20 @@ export class World {
     const rec = this.arenaSinks.get(actor.id);
     const rect = rec?.rect
       ?? (bossRun && actor.defId === bossRun.bossId ? bossRun.rect : null);
+    const cancelled = this.risingFloors.delete(actor);
     this.arenaSinks.delete(actor.id);
+    if (cancelled && rec && !rec.sunken && !rec.cracks.length) {
+      this.recordArenaFloor({rect:rec.rect,sink:rec,pockets:this.airPockets});
+      if (this.bossRun?.bossId === actor.defId) this.bossRun=null;
+      return;
+    }
     this.airPockets = [];
     const grid = isCellWalkField(this.walk) ? this.walk : null;
     if (grid && rect) {
-      grid.fillRegion(rect.x0, rect.y0, rect.x1, rect.y1, 'ground');
       const exits = ownerRt && this.seamless ? this.seamless.exitAnchorsFor(ownerRt.zoneId) : this.activeExitAnchors();
-      for (const ex of exits) grid.fillDisc(ex.pos.x, ex.pos.y, 110, 'ground');
+      const paint = {rect, pockets:[], exits:exits.map(ex=>({...ex.pos}))};
+      paintArenaFloor(grid,paint);
+      this.recordArenaFloor(paint);
     }
     if (ownerRt?.bossRun && actor.defId === ownerRt.bossRun.bossId) ownerRt.bossRun = null;
     if (this.bossRun && actor.defId === this.bossRun.bossId) this.bossRun = null;
@@ -19654,7 +20254,8 @@ export class World {
     }
     this.ritualSite = { id: info.id, zoneId: def.id, center: vec(center.x, center.y), cultistIds, subdued: false };
     bumpLedger(this.ledger, 'rituals_seen'); // DISCOVERY — surfaces the Vault unlock
-    this.text(vec(center.x, center.y - cfg.pentagramRadius - 14), 'An Occult ritual is underway…', '#a86ad8', 15);
+    const opening = this.encounterOmen('rite', center, cfg.pentagramRadius, '#a86ad8', dood.tier ?? 0, 'An Occult ritual is underway…', undefined, dood.rot);
+    opening.momentGroup = 'ritual-site:' + info.id;
   }
 
   /** Resolve the rite once every cultist has fallen: pay the subdue reward, clear
@@ -19669,6 +20270,7 @@ export class World {
       for (const id of site.cultistIds) { const a = this.actorById(id); if (a && !a.dead) alive++; }
       if (alive > 0) continue;
       site.subdued = true;
+      this.retireMoments('ritual-site:' + site.id);
       this.sim.conclaveField?.clearRitual(site.zoneId);
       bumpLedger(this.ledger, 'rituals_subdued');
       const cfg = this.sim.conclaveField?.surge().ritual;
@@ -19677,11 +20279,6 @@ export class World {
         this.grantXp(Math.round(cfg.clearReward.xpBase + zLvl * cfg.clearReward.xpPerLevel));
         for (let i = 0; i < cfg.clearReward.gems; i++) this.dropGemAt(site.center);
       }
-      this.flashes.push({
-        fx: worldMoment('ritualEnds'),
-        pos: vec(site.center.x, site.center.y), radius: (cfg?.pentagramRadius ?? 80) * 1.6,
-        color: '#a86ad8', life: 0.7, maxLife: 0.7,
-      });
     }
   }
 
@@ -19834,6 +20431,7 @@ export class World {
     // physical + projectile blocking while keeping `blocksSight: false` so SightVeil peers
     // straight through the tollgate into the live mounted Holdfast hoard/delve beyond!
     const gateDoodads: Doodad[] = [];
+    const stand = gdef.tollStand ?? (gdef.unlock.kind === 'pay-gem' ? 'gemClaw' : 'weighbeam');
     const barKind = hasSeamlessGate ? '' : (gdef.barKind ?? 'wall');
     if (barKind) {
       const barR = 13;
@@ -19912,13 +20510,35 @@ export class World {
       stampPost(c);
       this.actors.push(c); banditIds.push(c.id);
     }
-    this.holdfastSite = { zoneId: def.id, lockId: info.lockId, defId: gdef.id, keeperId: keeper.id, banditIds, gateDoodads };
-    this.flashes.push({
-      fx: worldMoment('holdfastFound'),
-      pos: vec(standC.x, standC.y), radius: 120,
-      color: gdef.marker?.color ?? '#c8a04a', life: 0.7, maxLife: 0.7,
-    });
-    this.text(vec(standC.x, standC.y - 54), `${gdef.name}`, gdef.marker?.color ?? '#c8a04a', 16);
+    for (const side of [-1,1]) {
+      const reach = throat.mouthWidth*.5*side;
+      this.doodads.push({ pos: vec(throat.inner.x+tx*reach,throat.inner.y+ty*reach),
+        radius: 7, tier: keeper.tier, kind: 'toll_' + stand + '_hinge', curioNetId: info.lockId + '_hinge_' + side });
+    }
+    const side = ((keeper.pos.x-standC.x)*tx + (keeper.pos.y-standC.y)*ty) < 0 ? 1 : -1;
+    const pos = this.clampPos(vec(standC.x + tx*side*32 - inward.x*17, standC.y + ty*side*32 - inward.y*17), 18);
+    const apparatus: Doodad = { kind: 'toll_' + stand + '_ready', pos, radius: 18, tier: keeper.tier,
+      curioNetId: info.lockId + '_toll' };
+    this.doodads.push(apparatus);
+    const cue: HoldfastCue = { stand, fromX: 0, fromY: 0, barX: throat.inner.x-pos.x, barY: throat.inner.y-pos.y,
+      tangent: Math.atan2(ty,tx), halfWidth: throat.mouthWidth/2 };
+    this.holdfastSite = { zoneId: def.id, lockId: info.lockId, defId: gdef.id, keeperId: keeper.id, banditIds, gateDoodads, apparatus, cue, sighted: false };
+    void rand(-10,10); // The old discovery caption consumed its jitter on zone entry.
+  }
+
+  private showHoldfast(stage: HoldfastStage, from?: Vec2, gem?: string, site = this.holdfastSite): void {
+    if (!site) return;
+    const { apparatus, cue } = site;
+    if (stage === 'paid' || stage === 'sealed' || stage === 'burst') {
+      apparatus.kind = 'toll_' + cue.stand + '_' + stage;
+      this.markDoodadsChanged(apparatus);
+    }
+    if (stage !== 'burst' && stage !== 'found') void rand(-10,10); // Preserve the retired floater's simulation draw.
+    const life = holdfastSeconds[stage], pos = apparatus.pos;
+    this.flashes.push({ fx: worldMoment(holdfastKey(stage)), pos: vec(pos.x,pos.y),
+      radius: Math.max(110, Math.hypot(cue.barX,cue.barY)+cue.halfWidth, from ? dist(pos,from) : 0),
+      color: tollPalette[cue.stand], life, maxLife: life, recoveryCueTier: apparatus.tier,
+      holdfastCue: { ...cue, fromX: from ? from.x-pos.x : 0, fromY: from ? from.y-pos.y : 0, gem } });
   }
 
   /** Per-frame: if every warden of an UNPAID holdfast has fallen, resolve the slaughter
@@ -19938,13 +20558,19 @@ export class World {
     for (const ent of entries) {
       const site = ent.site;
       if (!site || !hf.isLocked(site.zoneId, site.lockId)) continue;
+    if (!site.sighted && this.seats.some(s => !s.actor.dead && dist(s.actor.pos,site.apparatus.pos) <= 265 &&
+        this.lineOfSight(s.actor.pos,site.apparatus.pos,s.actor.tier,site.apparatus.tier ?? 0))) {
+      site.sighted = true;
+      this.showHoldfast('found', undefined, undefined, site);
+    }
       if (site.banditIds.some(id => { const a = this.actorById(id); return !!a && !a.dead; })) continue;
       const gdef = hf.def(site.defId);
       if (gdef && chance(gdef.slaughterOpensChance)) {
-        this.openHoldfastExit('the wardens fall — the gate bursts open!', site);
+        this.showHoldfast('burst',undefined,undefined,site);
+        this.openHoldfastExit(site);
       } else {
         hf.markFailed(site.zoneId); // sealed for the run — reroute
-        this.text(vec(this.player.pos.x, this.player.pos.y - 40), 'the wardens are dead — the gate stays shut', '#d05050', 14);
+        this.showHoldfast('sealed',undefined,undefined,site);
         ent.clear();
       }
     }
@@ -19987,6 +20613,24 @@ export class World {
     return k;
   }
 
+  /** Remote price signal for an adopted gate. Distance gates the actual
+   *  parley, not this read of the wardens and the local seat's purse. */
+  holdfastTrailmark(): import('../world/trailmark').Trailmark|undefined {
+    const site=this.holdfastSite;
+    const def=site && this.sim.holdfastField?.def(site.defId);
+    if(!def)return;
+    const u=def.unlock,seat=this.localSeat;
+    const stand=def.tollStand??(u.kind==='pay-gem'?'gemClaw':'weighbeam');
+    if(!this.holdfastKeeper())return {kind:'toll',phase:'hostile',stand};
+    let ready:boolean;
+    if(u.kind==='pay-gem')ready=seat.meta.items.some(i=>i.gem?.kind==='support');
+    else if(u.kind==='pay-currency' && u.currency==='mortal'){
+      const amount=u.tint ? (seat.meta.essences[u.tint]??0) : this.mortalValueOf(seat);
+      ready=amount>=holdfastTollCost(def,this.zone.level);
+    }else return;
+    return {kind:'toll',phase:ready?'ready':'short',stand};
+  }
+
   /** The live holdfast's guardian spec (rouse knobs), or null. */
   private holdfastGuardian(): GuardianSpec | null {
     const site = this.resolveActiveHoldfastSite(this.player?.pos);
@@ -20026,11 +20670,9 @@ export class World {
       // accepts ONE essence and no other, counted in that tint's own units;
       // the plain gate takes mixed wallet value at the strict rates.
       const cost = holdfastTollCost(gdef, siteLevel);
-      const ask = holdfastTollLabel(gdef, siteLevel);
       if (u.tint) {
         if ((seat.meta.essences[u.tint] ?? 0) < cost) {
-          this.text(seat.actor.pos,
-            `the wardens take only ${ESSENCES[u.tint].label} — ${ask}, counted out`, '#d05050', 13);
+          this.showHoldfast('short', seat.actor.pos, undefined, site);
           return false;
         }
         if (!this.spendEssence(seat, { essence: u.tint, count: cost }, 'holdfast:toll')) return false;
@@ -20038,21 +20680,20 @@ export class World {
         if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
       } else {
         if (this.mortalValueOf(seat) < cost) {
-          this.text(seat.actor.pos,
-            `the wardens want essence worth ${cost} — come back richer`, '#d05050', 13);
+          this.showHoldfast('short', seat.actor.pos, undefined, site);
           return false;
         }
         if (!this.spendMortalValue(seat, cost, 'holdfast:toll')) return false;
       }
-      this.text(keeper.pos, `the wardens take ${ask}`, gdef.marker?.color ?? '#c8a04a', 14);
-      this.openHoldfastExit('the toll is paid — the gate opens!', site);
+      this.showHoldfast('paid', seat.actor.pos, undefined, site);
+      this.openHoldfastExit(site);
       return true;
     }
     if (u.kind === 'pay-gem') {
       // THE RESIDENCE: loose supports are bag wrapper items now.
       const loose = seat.meta.items.filter(i => i.gem?.kind === 'support');
       if (loose.length === 0) {
-        this.text(seat.actor.pos, 'the wardens sneer — you carry nothing worth taking', '#d05050', 13);
+        this.showHoldfast('short', seat.actor.pos, undefined, site);
         return false; // no loose gems → the gate stays sealed (find another road)
       }
       const pick = loose[Math.floor(rand(0, loose.length))]; // random-take: the warden chooses
@@ -20060,8 +20701,8 @@ export class World {
       removeFromBag(seat.meta.items, pick.uid); // the warden TAKES it (consumed, not dropped)
       this.markMetaDirty(seat);
       if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
-      this.text(keeper.pos, `the wardens take your ${gem?.def.name ?? pick.name}`, gem?.def.color ?? '#c8a04a', 14);
-      this.openHoldfastExit('the toll is paid — the gate opens!', site);
+      this.showHoldfast('paid', seat.actor.pos, gem?.def.color, site);
+      this.openHoldfastExit(site);
       return true;
     }
     return false; // unimplemented unlock kinds never pay (pickDef keeps them from rolling)
@@ -20070,7 +20711,7 @@ export class World {
   /** Open the holdfast gate: unlock the overlay, splice the sealed BAR out of
    *  the mouth (the façade + road are terrain and remain — a paid toll leaves
    *  a kept waypost), and flash + toast the open path. */
-  private openHoldfastExit(_msg: string, explicitSite?: World['holdfastSite']): void {
+  private openHoldfastExit(explicitSite?: World['holdfastSite']): void {
     const site = explicitSite ?? this.resolveActiveHoldfastSite(this.player?.pos);
     const hf = this.sim.holdfastField;
     if (!site || !hf) return;
@@ -20082,15 +20723,11 @@ export class World {
       this.markDoodadsChanged(site.gateDoodads);
     }
     const siteDef = this.zoneMap[site.zoneId] ?? this.zone;
-    const portal = this.exits.find(e =>
-      (!this.seamlessSurfaceActive || this.seamless!.ownerOfObject(e, e.pos) === site.zoneId)
-      && siteDef.exits[e.defIndex]?.lock === site.lockId);
     const lockExit = siteDef.exits.find(e => e.lock === site.lockId);
     const seam = this.seamlessSurfaceActive && this.seamless && lockExit && lockExit.to !== '?'
       ? this.seamless.findSeamBetween(site.zoneId, lockExit.to)
       : undefined;
     const seamMouth = seam ? (seam.aId === site.zoneId ? seam.mouthA : seam.mouthB) : undefined;
-    const at = portal ? portal.pos : (seamMouth ?? this.player.pos);
     // Have surviving calm roadwardens step aside to flank the open road rather than blocking the throat!
     if (seam) {
       const mySide = seam.aId === site.zoneId ? seam.sideOnA : seam.sideOnB;
@@ -20107,7 +20744,6 @@ export class World {
         w.aiPost = vec(parted.x, parted.y);
       }
     }
-    this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(at.x, at.y), radius: 90, color: '#9ad0e0', life: 0.8, maxLife: 0.8 });
     if (this.holdfastSite === site) this.holdfastSite = null;
     if (this.seamlessSurfaceActive && this.seamless) {
       const rt = this.seamless.runtimeOf(site.zoneId);
@@ -20128,7 +20764,7 @@ export class World {
    *  or null. An essence toll ADVERTISES its price — and the pocket's rolled
    *  FORM pitches what the price buys (a hoard, a whole delve) — so the
    *  player weighs purse against promise before dwelling, no menu needed. */
-  holdfastTollPrompt(): { pos: Vec2; text: string } | null {
+  holdfastTollPrompt(): { pos: Vec2; keeper: Vec2; stand: Vec2; text: string; amount: number; glyph: string; color: string } | null {
     if (this.seamlessSurfaceActive && !this.holdfastSite && !this.seamless?.hasMountedLockedGateOrPocket) {
       return null;
     }
@@ -20136,14 +20772,18 @@ export class World {
     if (!k || dist(this.player.pos, k.pos) > transitRadius('holdfast', 78) + 30) return null;
     const site = this.resolveActiveHoldfastSite(this.player?.pos);
     const gdef = site ? this.sim.holdfastField?.def(site.defId) : null;
-    const u = gdef?.unlock;
+    if (!gdef || !site) return null;
     const siteLevel = (site ? this.zoneMap[site.zoneId]?.level : undefined) ?? this.zone.level;
-    const price = gdef && u?.kind === 'pay-currency' && u.currency === 'mortal'
+    const u = gdef.unlock;
+    const price = u.kind === 'pay-currency' && u.currency === 'mortal'
       ? holdfastTollLabel(gdef, siteLevel)
-      : 'a Memory';
+      : 'one loose Inscription Memory';
     const pitch = site ? this.holdfastPocketPitch(site.zoneId, site.lockId) : null;
     return {
-      pos: vec(k.pos.x, k.pos.y - 34),
+      pos: vec(k.pos.x, k.pos.y - 34), keeper: k.pos, stand: site.apparatus.pos,
+      amount: u.kind === 'pay-currency' ? holdfastTollCost(gdef,this.zone.level) : 1,
+      glyph: u.tint ? ESSENCES[u.tint].glyph : u.kind === 'pay-gem' ? '◇' : '◈',
+      color: u.tint ? ESSENCES[u.tint].color : tollPalette[site.cue.stand],
       text: `dwell to pay the toll (${price})${pitch ? ` — ${pitch}` : ''}`,
     };
   }
@@ -20239,10 +20879,8 @@ export class World {
         // FOUND: latch the overworld marker on the pocket's host zone (the
         // sole exit home — pockets are off-graph, the parent carries the pin).
         const parent = def.exits[0]?.to;
-        if (parent && uf.foundTomb(parent, def.id)) {
-          bumpLedger(this.ledger, 'unsealing_tomb_found');
-          this.notice('You have found the REGENT\'S TOMB — the map remembers it', cfg.gold, 17, 'world');
-        }
+        const discovered = parent && uf.foundTomb(parent, def.id);
+        if (discovered) bumpLedger(this.ledger, 'unsealing_tomb_found');
         // The door at the deep end, its talisman arc facing the way in.
         const at = this.findUnsealingSpot(cfg.door.radius + cfg.door.brazierRing);
         const toEntry = Math.atan2(this.zoneEntry.y - at.y, this.zoneEntry.x - at.x);
@@ -20252,6 +20890,7 @@ export class World {
           kind: opened ? 'regent_door_open' : 'regent_door', rot: toEntry,
         };
         this.doodads.push(door);
+        if (discovered) this.encounterOmen('tomb', at, door.radius, cfg.gold, door.tier ?? 0, "You have found the REGENT'S TOMB — the map remembers it");
         const braziers: (Doodad | null)[] = [];
         for (let i = 0; i < cfg.wards.length; i++) {
           const spread = (i - (cfg.wards.length - 1) / 2) * 0.55;
@@ -20303,7 +20942,7 @@ export class World {
               g.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), g.radius);
               this.actors.push(g);
             }
-            this.notice(`${m.name} · ${ward.label}`, cfg.gold, 15, 'events');
+            this.encounterOmen(ward.omen ?? 'jar', m.pos, m.radius, cfg.gold, m.tier, `${m.name} · ${ward.label}`, m);
           }
         }
       }
@@ -20369,17 +21008,20 @@ export class World {
     necro.tag = 'amalgam_necromancer';
     necro.pos = this.clampPos(vec(center.x, center.y), necro.radius);
     this.actors.push(necro);
-    // A ring of graves — one per part to gather; the ones already grafted are CRACKED
-    // open (a viscera pool), the visual countdown to the Amalgamation's rising.
+    // Each chosen part leaves a split headstone. Re-entry restores the same count.
+    const graves:Doodad[]=[];
     const tilt = rng.range(-0.3, 0.3);
     for (let i = 0; i < info.partsNeeded; i++) {
       const ang = -Math.PI / 2 + tilt + (i / Math.max(1, info.partsNeeded)) * Math.PI * 2;
       const gp = this.clampPos(vec(center.x + Math.cos(ang) * AMALGAM_GRAVE_RING, center.y + Math.sin(ang) * AMALGAM_GRAVE_RING), 16);
-      this.doodads.push({ pos: gp, radius: 14, kind: i < info.stage ? 'gore' : 'tombstone', rot: rng.range(-0.3, 0.3) });
+      const grave={pos:gp,radius:14,kind:i<info.stage?'bonewright_grave_spent':'bonewright_grave',curioNetId:info.id+':grave:'+i,rot:rng.range(-0.3,0.3)};
+      graves.push(grave);
+      this.doodads.push(grave);
     }
-    this.amalgamSite = { id: info.id, zoneId: def.id, center: vec(center.x, center.y), necroId: necro.id, bossId: null };
+    this.amalgamSite = { graves, id: info.id, zoneId: def.id, center: vec(center.x, center.y), necroId: necro.id, bossId: null };
     bumpLedger(this.ledger, 'necromancers_seen'); // DISCOVERY — surfaces the Vault unlock
-    this.text(vec(center.x, center.y - cfg.ringRadius - 14), 'The Bonewright', '#9ad0b0', 15);
+    this.showBonework('tools',center,necro.radius,necro.tier,[]);
+    this.rememberNews('The Bonewright');
     if (info.quest === 'boss') this.riseAmalgamation();
   }
 
@@ -20398,11 +21040,19 @@ export class World {
     const m = this.createMonster(mb.defId, Math.max(1, def.level + cfg.minibossLevelBonus), 'enemy');
     m.faction = 'amalgam';
     m.tag = 'amalgam_miniboss';
+    m.eventKey=mb.id;
+    m.quarryCut=cfg.quarryArt?.[mb.defId]??'stitch';
     this.promoteRarity(m, 'champion');
     m.pos = this.clampPos(this.farPoint(420, true), m.radius);
     this.actors.push(m);
-    this.flashes.push({ fx: worldMoment('amalgamChampion'), pos: vec(m.pos.x, m.pos.y), radius: 130, color: '#e8e0c8', life: 0.8, maxLife: 0.8 });
-    this.text(vec(m.pos.x, m.pos.y - 50), `${m.name}`, '#e8e0c8', 16);
+    this.stagedMoment(sutureKey(m.quarryCut,'mark'),m.pos,m.radius,m.color,HUNT_TIME.mark,0,m.tier,m.id);
+    for(const {actor} of this.seats){
+      if(actor.dead||(actor.tier===m.tier&&dist(actor.pos,m.pos)<140&&this.lineOfSight(actor.pos,m.pos,actor.tier,m.tier)))continue;
+      const sign=this.witnessedMoment(actor,sutureKey(m.quarryCut,'trail'),m.color,HUNT_TIME.trail,'quarry:'+mb.id);
+      sign.bearingActorId=m.id;
+      sign.chartBearing=angleTo(actor.pos,m.pos);
+    }
+    this.rememberNews(m.name);
   }
 
   /** ASSEMBLE + raise the Amalgamation from the chosen parts: their stat mods (one
@@ -20475,7 +21125,13 @@ export class World {
     boss.life = Math.max(1, boss.maxLife() * clamp(info.bossLifeFrac, 0.02, 1)); // preserved health
     this.actors.push(boss);
     site.bossId = boss.id;
-    this.flashes.push({ fx: worldMoment('amalgamRises'), pos: vec(boss.pos.x, boss.pos.y), radius: 180, color: '#9ad0b0', life: 0.9, maxLife: 0.9 });
+    boss.boneGrafts=info.chosenParts.map(id=>af.partById(id)?.art??'specimen');
+    this.showBonework('rise',boss.pos,boss.radius,boss.tier,boss.boneGrafts,boss.id);
+  }
+
+  private showBonework(beat:BoneworkBeat,at:Vec2,radius:number,tier:number,parts:BonePart[],owner?:number,target?:Vec2):void{
+    const flash=this.stagedMoment(boneworkKey(beat),at,radius,'#a5b49a',BONEWORK_TIME[beat],0,tier,owner);
+    flash.bonework={parts,target:target&&{...target}};
   }
 
   /** Per-part dwell-spot positions ringing the Bonewright (one per offered part). */
@@ -20523,7 +21179,7 @@ export class World {
         && this.dwellReachable(this.player.pos, necro.pos, npcDwellReach('bonewright'), this.storyPair(this.player, necro))) {
         this.amalgamNecroDwell += dt;
         if (this.amalgamNecroDwell >= AMALGAM_DWELL) { this.amalgamNecroDwell = 0; this.acceptAmalgamHunt(site); }
-      } else this.amalgamNecroDwell = 0;
+      } else {this.amalgamNecroDwell=0;site.huntRefused=false;}
     } else if (info.quest === 'choose') {
       this.amalgamNecroDwell = 0;
       const spots = this.amalgamPickSpots(site.center, info.offered);
@@ -20552,14 +21208,25 @@ export class World {
     if (!site || !af) return;
     const cfg = af.surge();
     const zoneId = this.pickAmalgamMinibossZone(site);
-    if (!zoneId) { this.text(this.player.pos, 'The Bonewright finds no quarry nearby…', '#9ad0b0', 14); return; }
+    if(!zoneId){
+      if(!site.huntRefused){
+        this.stagedMoment(sutureKey('stitch','empty'),site.center,24,'#b7afa0',HUNT_TIME.empty,0,this.actorById(site.necroId)?.tier);
+        this.rememberNews('The Bonewright finds no quarry nearby…');
+        site.huntRefused=true;
+      }
+      return;
+    }
+    site.huntRefused=false;
     const stage = af.peek()?.stage ?? 0;
     const rng = new Rng((packageSeed(this.manifest.seed, 'amalgamation') ^ hashStr(`${site.id}:def:${stage}`)) >>> 0);
     const defId = cfg.minibossIds[rng.int(0, cfg.minibossIds.length - 1)] ?? cfg.minibossIds[0];
     af.acceptQuest(zoneId, defId);
     this.seamless?.reconcileRegion(zoneId);
     const zn = this.zoneMap[zoneId]?.name ?? 'the wilds';
-    this.notice(`Slay the undead at ${zn}, then return. (M)`, '#9ad0b0', 16, 'civic');
+    const cut=cfg.quarryArt?.[defId]??'stitch';
+    this.stagedMoment(sutureKey(cut,'issue'),site.center,24,'#d7c5a5',HUNT_TIME.issue,0,this.actorById(site.necroId)?.tier);
+    this.showDestinationChart(sutureKey(cut,'chart'),zoneId,'#b8ceb4',HUNT_TIME.chart,'hunt:'+site.id);
+    this.rememberNews(`Slay the undead at ${zn}, then return. (M)`);
   }
 
   /** Graft a chosen part: advance the build, flash the site, and — if it completed
@@ -20568,12 +21235,18 @@ export class World {
     const site = explicitSite ?? this.resolveActiveAmalgamSite(this.player?.pos);
     const af = this.sim.amalgamationField;
     if (!site || !af) return;
-    const part = af.partById(partId);
-    const done = af.pickPart(partId);
-    this.flashes.push({ fx: worldMoment('graftTakes'), pos: vec(site.center.x, site.center.y), radius: 90, color: '#9ad0b0', life: 0.6, maxLife: 0.6 });
-    this.text(vec(site.center.x, site.center.y - 40),
-      done ? `${part?.label ?? 'A part'} grafted — the Amalgamation stirs!` : `${part?.label ?? 'A part'} grafted.`,
-      '#9ad0b0', 15);
+    const info=af.activeIn(site.zoneId),part=af.partById(partId);
+    if(!info||info.quest!=='choose'||!part||!info.offered.includes(partId)||info.chosenParts.includes(partId))return;
+    const done=af.pickPart(partId);
+    const grave=site.graves[info.stage],target=grave?.pos??site.center;
+    if(grave){grave.kind='bonewright_grave_spent';this.markDoodadsChanged(grave);}
+    const tier=this.actorById(site.necroId)?.tier??this.player.tier;
+    for(const spot of this.amalgamPickSpots(site.center,info.offered)){
+      const selected=spot.partId===partId;
+      this.showBonework(selected?'graft':'stow',spot.pos,selected?dist(spot.pos,target)+24:22,tier,
+        [af.partById(spot.partId)?.art??'specimen'],undefined,selected?target:undefined);
+    }
+    this.rememberNews(done?`${part.label} grafted — the Amalgamation stirs!`:`${part.label} grafted.`);
     if (done) this.riseAmalgamation(site);
   }
 
@@ -20640,7 +21313,8 @@ export class World {
   }
 
   /** The live part-pick dwell spots ringing the Bonewright (renderer), or empty. */
-  amalgamPickView(): { pos: Vec2; glyph: string; label: string; frac: number }[] {
+  amalgamPickView(): BoneOffering[] {
+    if(this.netBoneOfferings)return this.netBoneOfferings;
     const af = this.sim.amalgamationField;
     const site = this.resolveActiveAmalgamSite(this.player?.pos);
     if (!af || !site) return [];
@@ -20650,7 +21324,7 @@ export class World {
     return spots.map((s, i) => {
       const part = af.partById(s.partId);
       return {
-        pos: s.pos, glyph: part?.glyph ?? '?', label: part?.label ?? s.partId,
+        pos: s.pos, art:part?.art??'specimen', glyph: part?.glyph ?? '?', label: part?.label ?? s.partId,
         frac: clamp((this.amalgamPickDwell[i] ?? 0) / AMALGAM_PICK_DWELL, 0, 1),
       };
     });
@@ -20721,7 +21395,7 @@ export class World {
       seed: pocketSeed,
       kind: 'sky_geyser',
     });
-    this.text(vec(at.x, at.y - 36), 'A geyser roars toward the sky…', '#9fd8ff', 15);
+    this.depthSignal('spring', at, 0, 'A geyser roars toward the sky…');
   }
 
   /** DEV: force a sky geyser to vent beside the player (Events tab) — the
@@ -20786,7 +21460,7 @@ export class World {
     // sealed until the dive resolves (THE PROVING LAW — delverShopOpen).
     this.descentStock = this.descentStocks.get(def.id) ?? this.mintDelverStock(def);
     bumpLedger(this.ledger, 'delvers_seen'); // DISCOVERY — surfaces the Vault unlock
-    this.text(vec(center.x, center.y - 30), 'A Delver lingers by a gaping shaft…', '#7fe0d8', 15);
+    if (!this.descentSpent.has(def.id)) this.depthSignal('shaft', platform, delver.tier, 'A Delver lingers by a gaping shaft…');
   }
 
   /** Mint one Delver's shelf (THE LOCKED SHELF): Brandt's own grammar —
@@ -20886,7 +21560,7 @@ export class World {
     if (!this.player.survival) this.player.survival = new Map();
     this.player.survival.set('light', df.surge().lightMax);
     this.descentSpawnTimer = 0;
-    this.notice('You descend into the dark…', '#7fe0d8', 16, 'world');
+    this.depthSignal('lower', run.origin, this.player.tier, 'You descend into the dark…');
   }
 
   /** Leave the abyss: bank Echoes (full on a voluntary climb, ×keptOnDeath when the
@@ -20928,11 +21602,19 @@ export class World {
     const msg = reason === 'climb' ? 'You climb back into the light.'
       : reason === 'consumed' ? 'The dark consumes you — you scramble out.'
       : 'You are dragged from the deep.';
-    this.notice(`${msg}  The Delver's counter opens.`, '#7fe0d8', 16, 'civic');
+    const delver=this.descentSite && this.actorById(this.descentSite.delverId);
+    if (delver) this.depthSignal('stock', delver.pos, delver.tier);
+    this.depthSignal(reason === 'died' ? 'hauled' : reason, this.player.pos, this.player.tier, `${msg}  The Delver's counter opens.`);
     // The haul lands in the ONE economy — every player seat paid in full
     // (the XP-share law's generosity); floats + wallet sync ride
     // grantEssence itself, so the payout explains itself on screen.
     for (const s of this.seats) for (const c of banked) this.grantEssence(s, c);
+    const carried = ESSENCE_IDS.reduce((total, id) => total + (run.haul[id] ?? 0), 0);
+    if (carried > 0) {
+      const received = banked.reduce((total, packet) => total + packet.count, 0);
+      const reward = received === 0 ? 'lost' : received < carried ? 'share' : 'whole';
+      this.depthSignal(reward, this.player.pos, this.player.tier);
+    }
   }
 
   /** Delver-cave tick: dwell the platform to descend (the wares open in the skill
@@ -21090,37 +21772,24 @@ export class World {
     const entry = this.descentStock[index];
     if (!entry || !this.delverShopOpen(seat)) return false;
     const refusal = this.vendorTradeRefusal();
-    if (refusal) { this.failNote(seat.actor, 'vendortrade', refusal); return false; }
+    if (refusal) return this.blockMerchant(seat, 'vendortrade', this.merchantTradeBlock());
     // (The gem case's face-seal retired with the one-shelf fold — the
     // delver's shelf gates its gem rolls at MINT, mirroring the town law.)
     const lock = this.delverEntryRefusal(entry);
-    if (lock) { this.failNote(seat.actor, 'delver:' + index, lock); return false; }
+    if (lock) return this.blockMerchant(seat, 'delver:' + index, this.merchantDepthBlock(entry));
     const price = this.vendorPrice(entry);
     const short = price.find(c => !this.canAffordEssence(seat, c));
-    if (short) {
-      this.failNote(seat.actor, 'delver:' + index, `needs ${short.count}× ${ESSENCES[short.essence].label}`);
-      return false;
-    }
+    if (short) return this.blockMerchant(seat, 'delver:' + index, this.merchantPaymentBlock(seat, short));
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
       ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
-    if (!landed) {
-      this.failNote(seat.actor, 'bagfull', 'inventory full');
-      return false;
-    }
+    if (!landed) return this.blockMerchant(seat, 'bagfull', { kind: 'full' });
     for (const c of price) m.essences[c.essence] -= c.count;
     this.descentStock.splice(index, 1); // the map holds this same array — the purchase persists
     this.vendorBought('delver', entry, seat, this.descentStock); // holdless — the market stamp alone
-    if (entry.kind === 'skill') {
-      this.text(seat.actor.pos, `bought ${skillInstanceName(entry.inst)}`, '#7fe0d8', 13);
-    } else if (entry.kind === 'support') {
-      this.text(seat.actor.pos, `bought ${entry.gem.def.name}`, '#7fe0d8', 13);
-    } else {
-      this.text(seat.actor.pos, `bought ${entry.item.name}`, ITEM_RARITIES[entry.item.rarity].color, 13);
-    }
     this.markMetaDirty(seat);
     if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
     return true;
@@ -21657,7 +22326,7 @@ export class World {
     const phase = gf.phaseNow();
     if (this.gloamPrevPhase !== 'idle' && phase === 'idle' && gf.isWitnessed()) {
       bumpLedger(this.ledger, 'gloaming_survived');
-      this.text(this.player.pos, 'the gloaming is outlasted', '#d8cfa8', 13);
+      this.depthSignal('recede', this.player.pos, this.player.tier, 'the gloaming is outlasted');
     }
     this.gloamPrevPhase = phase;
 
@@ -21767,19 +22436,23 @@ export class World {
     if (this.gloomCur >= 0.9 && !gf.isWitnessed()) {
       gf.markWitnessed();
       bumpLedger(this.ledger, 'gloaming_seen');
-      this.text(this.player.pos, 'THE GLOAMING — the dark itself, risen', '#a89ad0', 15);
+      this.depthSignal('night', this.player.pos, this.player.tier, 'THE GLOAMING — the dark itself, risen');
     }
 
     // CO-OCCURRENCE (surge.pairs, open by overlay id): another event live in
     // THIS zone under real gloom — the three-way light war and its kin —
-    // announced once per front through the field's own news queue. Detection
+    // shown once per front. Rows without art keep their authored bulletin. Detection
     // is fully generic: Sim.overlayFor + the overlay's own activityAt.
     if (this.gloomCur > 0.4) {
       for (const pid of Object.keys(cfg.pairs)) {
-        const act = this.sim.overlayFor(pid)?.activityAt?.(this.zone.id) ?? 0;
-        if (act > 0 && gf.markPairTold(pid)) {
-          const row = cfg.pairs[pid];
-          this.text(this.player.pos, row.text, row.color, 13);
+        const overlay = this.sim.overlayFor(pid);
+        if ((overlay?.activityAt?.(this.zone.id) ?? 0) <= 0) continue;
+        const row = cfg.pairs[pid];
+        const variant = row.variants && overlay?.activityVariantAt?.(this.zone.id);
+        const cue = (variant && row.variants?.[variant]) || row.cue;
+        if (gf.markPairTold(pid, !cue)) {
+          if (cue) this.depthSignal(cue, this.player.pos, this.player.tier, row.text);
+          else this.text(this.player.pos, row.text, row.color, 13);
         }
       }
     }
@@ -22190,7 +22863,7 @@ export class World {
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'physical';
     if (Math.round(taken) >= 1) {
-      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Growth lash', victim.pos, undefined, { type: 'physical' });
+      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.growthLash, victim.pos, undefined, { type: 'physical' });
     } else {
       void rand(-10, 10);
     }
@@ -22222,7 +22895,8 @@ export class World {
     if (healed <= 0) return;
     kin.life = Math.min(kin.life + amount, kin.maxLife());
     const col = eff.color ?? '#8ae0a8';
-    this.text(kin.pos, '+' + Math.round(healed), col, 12);
+    const symbolSource = noteMend(kin, healed, 'thicket');
+    this.text(kin.pos, '+' + Math.round(healed), col, 12, 'healing', 1, undefined, undefined, symbolSource);
     const reach = dist(d.pos, kin.pos);
     if (!eff.impactFx && reach <= kin.radius) {
       // Underfoot, the entire path is behind the recipient. Let petals rise
@@ -22251,7 +22925,7 @@ export class World {
     victim.hitFlashType = 'chaos';
     this.pushActor(victim, angleTo(d.pos, victim.pos), 60);
     if (Math.round(taken) >= 1) {
-      this.damageText(victim, taken, undefined, undefined, 'Tentacle', victim.pos, undefined, { type: 'chaos' });
+      this.damageText(victim, taken, undefined, undefined, IMPACTS.tentacle, victim.pos, undefined, { type: 'chaos' });
     } else {
       void rand(-10, 10);
     }
@@ -22292,7 +22966,7 @@ export class World {
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'physical';
     if (Math.round(taken) >= 1) {
-      this.damageText(victim, taken, undefined, undefined, 'Maw', vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'physical' });
+      this.damageText(victim, taken, undefined, undefined, IMPACTS.maw, vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'physical' });
     } else {
       void rand(-10, 10);
     }
@@ -22315,7 +22989,7 @@ export class World {
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'chaos';
     if (Math.round(taken) >= 1) {
-      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Trap', vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'chaos' });
+      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.trap, vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'chaos' });
     } else {
       void rand(-10, 10);
     }
@@ -22353,7 +23027,7 @@ export class World {
       a.hitFlash = 0.15;
       a.hitFlashType = element;
       if (Math.round(taken) >= 1) {
-        this.damageText(a, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Crystal beam', vec(a.pos.x, a.pos.y - 14), undefined, { type: element });
+        this.damageText(a, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.crystalBeam, vec(a.pos.x, a.pos.y - 14), undefined, { type: element });
       } else {
         void rand(-10, 10);
       }
@@ -22573,10 +23247,7 @@ export class World {
     obs.xpValue = Math.max(obs.xpValue, 160);
     obs.pos = this.clampPos(this.farPoint(440, true), obs.radius);
     this.actors.push(obs);
-    // The crowned body draws over ground effects. Place its eye above the crown.
-    this.flashes.push({ fx: worldMoment('observerArrives'), pos: vec(obs.pos.x, obs.pos.y - obs.radius * 2.4 - 10),
-      recoveryCueTier: obs.tier, radius: 150, color: '#7fce6a', life: 0.8, maxLife: 0.8 });
-    this.text(vec(obs.pos.x, obs.pos.y - 50), 'The Observer turns its gaze upon you.', '#7fce6a', 18);
+    this.encounterOmen('gaze', obs.pos, obs.radius, '#7fce6a', obs.tier, 'The Observer turns its gaze upon you.', obs);
   }
 
   // --- ZONE MEMORY: "crossing a zone boundary never punishes you" -------------
@@ -22808,38 +23479,56 @@ export class World {
 
   /** Shared refusal for the button, menu, input and the authoritative cast. */
   townPortalRefusal(seat: Seat = this.localSeat): string | null {
+    const block = this.townPortalBlock(seat) ?? (seat.actor.casting?'occupied':
+      (seat.actor.cooldowns.get(TOWN_PORTAL_CFG.skillId)??0)>0?'waiting':null);
+    return block ? PASSAGE_STYLES[block].hint : null;
+  }
+
+  private townPortalBlock(seat:Seat): PortalBlock | null {
     const a = seat.actor;
-    if (a.dead || a.downed || seat.merc) return 'Cannot open a portal now.';
-    if (this.traversal || this.scene?.hudVeil || a.heldBy !== undefined) return 'Finish the current action first.';
+    if (a.dead || a.downed || seat.merc) return 'fallen';
+    if (this.traversal || this.scene?.hudVeil || a.heldBy !== undefined) return 'occupied';
     const seatZone = this.seamlessSurfaceActive
       ? (this.zoneMap[this.seamless!.regionIdAt(a.pos.x, a.pos.y) ?? this.zone.id] ?? this.zone)
       : this.zone;
-    if (seatZone.objective.kind === 'safe') return 'Use your return portal to leave town.';
-    if (seatZone.boundless || seatZone.townPortals === false) return 'Town portals are sealed here.';
+    if (seatZone.objective.kind === 'safe') return 'home';
+    if (seatZone.boundless || seatZone.townPortals === false) return 'sealed';
     const target = this.zoneMap[this.townPortalDestination ?? TOWN_PORTAL_CFG.destination];
-    if (!target || target.objective.kind !== 'safe') return 'No safe portal destination is configured.';
+    if (!target || target.objective.kind !== 'safe') return 'unmoored';
     if (!this.clientActionHook && !this.zoneMap[this.zone.id]) {
       const ladder = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
       if (!ladder.length || ladder.some(r => !r.kind || !sidezoneOf(r.kind) || !Number.isFinite(r.seed))) {
-        return 'This passage has no stable return route.';
+        return 'severed';
       }
     }
     return null;
   }
 
+  private denyTownPortal(seat:Seat,form:PortalBlock):false {
+    const previous=seat.actor.portalRefusal,style=PASSAGE_STYLES[form];
+    if(previous?.form!==form || this.time-previous.at>=style.seconds)this.rememberNews(style.hint);
+    seat.actor.portalRefusal={form,at:this.time};
+    return false;
+  }
+
   castTownPortal(seat: Seat = this.localSeat): boolean {
-    const reason = this.townPortalRefusal(seat);
-    if (reason) { this.text(seat.actor.pos, reason, TOWN_PORTAL_CFG.color, 13); return false; }
-    if (seat.actor.casting) return false;
+    const block = this.townPortalBlock(seat);
+    if (block) {
+      void rand(-10,10); // Preserve the retired floater's simulation draw.
+      return this.denyTownPortal(seat,block);
+    }
+    if (seat.actor.casting) return this.denyTownPortal(seat,'occupied');
     const { pos, facing } = seat.actor;
     const aim = vec(pos.x + Math.cos(facing) * TOWN_PORTAL_CFG.spawnOffset,
       pos.y + Math.sin(facing) * TOWN_PORTAL_CFG.spawnOffset);
-    return this.useSkill(seat.actor, makeSkillGem(SKILLS[TOWN_PORTAL_CFG.skillId], 1, 'common'), aim, true);
+    const cast=this.useSkill(seat.actor, makeSkillGem(SKILLS[TOWN_PORTAL_CFG.skillId], 1, 'common'), aim, true);
+    if (cast) { seat.actor.portalRefusal=undefined; return true; }
+    return this.denyTownPortal(seat,'waiting');
   }
 
   /** Invoked by the utility skill's effect, after its ordinary cast completes. */
   private openTownPortal(seat: Seat, aim: Vec2): void {
-    if (this.townPortalRefusal(seat)) return;
+    if (this.townPortalBlock(seat)) return;
     const origin = this.serializePlayerSpot();
     if (!origin) return;
     delete origin.vitals; // travelling never rolls back healing, costs or damage
@@ -22874,7 +23563,9 @@ export class World {
       sourceEntryFrom: this.entryFrom ?? undefined, sourceSeed, destination: this.townPortalDestination ?? TOWN_PORTAL_CFG.destination, returning: false });
     this.townPortalDwell.delete(seat.id);
     this.townPortalArrival.delete(seat.id);
-    this.text(worldSourcePos, 'Town Portal', TOWN_PORTAL_CFG.color, 14);
+    void rand(-10,10); // former floater jitter
+    const mark = this.passageReport('opened',worldSourcePos,seat.actor.tier,'portal-open:'+seat.id);
+    mark.portalTrace = { kit: cosmeticPortalLoadout(this,seat.id), clock:this.time };
   }
 
   townPortalViews(): TownPortalView[] {
@@ -22890,7 +23581,8 @@ export class World {
         ? this.seamless!.toWorld(p.returning ? p.destination : source, rawPos)
         : rawPos;
       const target = p.returning ? source : p.destination;
-      return [{ pos, tier: p.returning ? 0 : p.originTier, owner: p.owner,
+      const opening = !p.returning && this.flashes.find(f=>f.momentGroup==='portal-open:'+p.owner && f.pos.x===pos.x && f.pos.y===pos.y && f.life>.14);
+      return [{ ...(opening ? {opening:1-opening.life/opening.maxLife} : {}), pos, tier: p.returning ? 0 : p.originTier, owner: p.owner,
         cosmeticLoadout: cosmeticPortalLoadout(this, p.owner),
         label: `${p.returning ? 'Return to' : 'Travel to'} ${(this.zoneMap[target] ?? this.caveMap[target])?.name ?? 'your expedition'}`,
         frac: Math.min(1, (this.townPortalDwell.get(p.owner) ?? 0) / TOWN_PORTAL_CFG.dwellSeconds) }];
@@ -22927,7 +23619,8 @@ export class World {
         const knownSeed = mountedSeed ?? this.zoneMemory.get(source)?.seed;
         if (knownSeed !== p.sourceSeed) {
           this.townPortals = this.townPortals.filter(q => q !== p);
-          this.notice('The old return passage has faded.', TOWN_PORTAL_CFG.color, 14, 'world');
+          const mark = this.passageReport('frayed',view.pos,view.tier,'portal-close:'+seat.id);
+          mark.portalTrace = { kit: view.cosmeticLoadout ?? cosmeticPortalLoadout(this,seat.id), clock:this.time };
           continue;
         }
         if (TOWN_PORTAL_CFG.consumeOnReturn) this.townPortals = this.townPortals.filter(q => q !== p);
@@ -22995,12 +23688,8 @@ export class World {
       this.seamless.resetAll(this.manifest.seed);
       this.seamless.bootSurface(curId, { exactLocalPos: localHere, exactTier: curTier });
     }
-    this.notice('You bank the campfire — the wilds stir anew.', '#ffb84a', 16, 'world');
-    this.flashes.push({
-      fx: worldMoment('campfireBanked'),
-      pos: vec(this.player.pos.x, this.player.pos.y), radius: 120,
-      color: '#ff9a3a', life: 0.7, maxLife: 0.7,
-    });
+    const hearth = this.stationAnchor('campfire');
+    this.passageReport('banked',hearth?.pos ?? this.player.pos,hearth?.tier ?? this.player.tier,'campfire-banked');
   }
 
   // --- WORLDSTATE PERSISTENCE (meta/worldstate.ts — the world half of a save) ---
@@ -23899,16 +24588,15 @@ export class World {
    *  field rosters and brawl over it. Mirrors the factionWar staging; the
    *  dominant side simply fields more. The existing diplomacy (hostileTo)
    *  already turns them loose on each other. */
-  private spawnContest(def: ZoneDef, factions: string[]): void {
-    if (factions.length < 1) return;
-    const multi = factions.length >= 2;
-    const order = multi ? this.sim.rankContest(def.id, factions) : factions;
+  private spawnContest(def: ZoneDef, factions: string[]): string[] {
+    if (factions.length < 1) return [];
+    const ranked = factions.length > 1 ? this.sim.rankContest(def.id, factions) : factions;
+    const order = [...new Set(ranked.filter(id => FACTIONS[id]?.table.length))];
     order.forEach((fid, rank) => {
       const roster = FACTIONS[fid];
-      if (!roster) return;
       // Two+ contenders: the dominant fields more. A lone invader pours in a
       // full warband — the zone's own packs are the defenders it crashes into.
-      const packs = multi ? (rank === 0 ? 2 : 1) : 2;
+      const packs = rank === 0 ? 2 : 1;
       for (let pk = 0; pk < packs; pk++) {
         const at = this.farPoint(650);
         const type = this.weightedPick(roster.table, Math.max(1, def.level));
@@ -23924,11 +24612,77 @@ export class World {
         }
       }
     });
-    if (multi) {
-      this.notice(`${FACTIONS[order[0]]?.name ?? order[0]} contests ${FACTIONS[order[1]]?.name ?? order[1]}!`, '#e85050', 15, 'war');
-    } else {
-      this.notice(`${FACTIONS[order[0]]?.name ?? order[0]} invades!`, '#e8a050', 15, 'war');
-    }
+    return order;
+  }
+
+  discoverTitanWake(form: WakeSign, at: Vec2, heading: number, color: string, news: string): void {
+    const effect=wildSignKey(form), life=WILD_SIGN_SECONDS.wake;
+    this.rememberNews(news);
+    this.stagedMoment(effect,at,34,color,life,heading,0);
+    this.guideToMoment(effect,at,color,life,38,0);
+  }
+
+  private fieldDispatch(form:ChartDispatchForm,news:string,color:string,destination?:string):void {
+    this.rememberNews(news);
+    const key=dispatchKey(form),group=key+':'+(destination??'');
+    if(destination)this.showDestinationChart(key,destination,color,2.4,group);
+    else for(const {actor} of this.seats)if(!actor.dead)this.witnessedMoment(actor,key,color,2.4,group);
+  }
+
+  private passageReport(form:PassageForm,at:Vec2,tier:number,group:string):Flash {
+    const style=PASSAGE_STYLES[form];
+    this.rememberNews(style.hint);
+    this.retireMoments(group);
+    return this.stagedMoment(passageKey(form),at,28,style.color,style.seconds,0,tier,undefined,group);
+  }
+
+  private passageRefusal(form:WaypointBlock,seat:Seat):void {
+    void rand(-10,10);
+    const group='travel-refusal:'+seat.id;
+    const voice=worldMoment(passageKey(form));
+    if(this.flashes.some(f=>f.momentGroup===group && f.fx===voice && f.life>.15))return;
+    const actor=seat.actor;
+    this.passageReport(form,vec(actor.pos.x,actor.pos.y-actor.radius-14),actor.tier,group);
+  }
+
+  private studyReport(form:StudyForm, pos:Vec2, tier:number, color:string, news:string, subject?:string, reader?:Actor):Flash {
+    // Preserve the jitter draw of a replaced floater. Witness and capture were feed notices.
+    if (form !== 'witnessed' && form !== 'captured') void rand(-10, 10);
+    this.rememberNews(news);
+    const mark = this.stagedMoment(studyKey(form), pos, 22, color, STUDY_FORMS[form].seconds, -Math.PI/2, tier, reader?.id);
+    mark.studySubject = subject;
+    return mark;
+  }
+
+  private fieldArrival(form:ArrivalForm,at:Vec2,radius:number,color:string,news?:string,carrier?:{id?:number;tier?:number}):void {
+    if(news)this.rememberNews(news);
+    this.stagedMoment(arrivalKey(form),at,radius,color,ARRIVAL_STYLES[form].seconds,0,carrier?.tier??0,carrier?.id);
+  }
+
+  private encounterOmen(beat: EncounterOmen, at: Vec2, radius: number, color: string,
+      tier: number, news: string, carrier?: Actor, facing = 0): Flash {
+    this.rememberNews(news);
+    const key = omenKey(beat);
+    if (carrier) return this.witnessedMoment(carrier, key, color, OMEN_CUES[beat], 'omen:'+beat+':'+carrier.id);
+    return this.stagedMoment(key, at, radius, color, OMEN_CUES[beat], facing, tier);
+  }
+
+  private companyDevice(faction:string):CompanyDevice {
+    return {
+      crest:this.sim.crusadeField?.surge().heraldry?.[faction] ?? FACTION_HERALDRY[faction],
+      color:FACTION_COLORS[faction] ?? FALLBACK_FACTION_COLOR,
+      weave:(hashStr(faction)>>>0)%6,
+    };
+  }
+
+  private companyMark(beat:CompanyBeat,devices:CompanyDevice[],bearer:Actor):void {
+    const mark=this.witnessedMoment(bearer,companyKey(beat),devices[0].color,COMPANY_CUES[beat].seconds,'company:'+beat+':'+bearer.id);
+    mark.companyDevices=devices;
+  }
+
+  private companyReport(beat:CompanyBeat,factions:string[]):void {
+    const devices=factions.map(f=>this.companyDevice(f));
+    for(const s of this.seats) if(!s.merc && !s.actor.dead && !s.actor.downed) this.companyMark(beat,devices,s.actor);
   }
 
   /** Storm fronts call lightning down on the zone you stand in. The harder the
@@ -24233,6 +24987,7 @@ export class World {
     balor.faction = facId;
     if (this.sim.factionInvasionActive(facId, this.player.level)) this.promoteRarity(balor, 'crowned');
     balor.tag = 'balor_epicenter';
+    balor.eventKey = info.id;
     balor.pos = this.clampPos(vec(at.x, at.y), balor.radius);
     this.actors.push(balor);
     const pool = roster.table.filter(e => e.id !== champId);
@@ -24244,25 +24999,21 @@ export class World {
       this.actors.push(m);
     }
     bumpLedger(this.ledger, 'demon_invasion_seen'); // DISCOVERY — surfaces the Vault tiers
-    this.flashes.push({ fx: worldMoment('demonBreach'), pos: vec(at.x, at.y), radius: 130, color: info.color, life: 0.7, maxLife: 0.7 });
-    // An attributed strike is announced under its LORD'S name — the tie-in the
-    // War Below exists for: the surface reads WHO reached up, not just what.
-    const lord = info.lordId ? lordDef(info.lordId) : undefined;
-    const champName = lord ? `${lord.short}'s marshal` : 'the Balor';
+    const lord=info.lordId ? lordDef(info.lordId) : undefined;
+    const form=info.type.breachArt??'scar', beat=live?'erupt':'occupied';
+    this.stagedMoment(riftworkKey(form,beat),at,40+5*info.stageIdx,info.color,RIFTWORK_TIME[beat],0,balor.tier);
+    this.guideToMoment(riftworkKey(form,'bearing'),at,info.color,RIFTWORK_TIME.bearing,26,balor.tier);
+    this.presentFactionEntrance(balor,lord?.entrances?.front??'pitBrand','immediate');
     if (live) {
-      // A STORM OF FIRE heralds the descent — a burst of (cosmetic) meteor flashes
-      // around the champion as it lands, the alert/warning the player gets when an
-      // invasion erupts ON the zone they're already in. (The real, damaging Demon
-      // Storm then rains via updateDemonStorm, since this zone is now an epicenter.)
-      for (let i = 0; i < 7; i++) {
-        const mp = vec(at.x + rand(-120, 120), at.y + rand(-120, 120));
-        this.flashes.push({ fx: worldMoment('demonRain'), pos: mp, radius: 34 + rand(0, 30), color: info.color, life: 0.45 + rand(0, 0.5), maxLife: 1 });
+      // Fallout is cosmetic. The damaging Demon Storm keeps its own upcoming-impact telegraphs.
+      for(let i=0;i<7;i++){
+        const mp=vec(at.x+rand(-120,120),at.y+rand(-120,120));
+        this.stagedMoment(riftworkKey(form,'cinders'),mp,34+rand(0,30),info.color,.45+rand(0,.5),0,balor.tier);
       }
-      this.notice(`${info.type.label} ERUPTS — ${champName} descends in a storm of fire!`, info.color, 19, 'events');
-    } else {
-      this.text(vec(at.x, at.y - 50),
-        lord ? `${info.type.label} — ${lord.short}, ${lord.epithet}, sends his marshal!`
-          : `${info.type.label} — the Balor holds court!`, info.color, 18);
+      this.rememberNews(`${info.type.label} erupts — ${lord?lord.short+"'s marshal":'the Balor'} takes the field.`);
+    }else{
+      void rand(-10,10); // Preserve the retired floater's jitter draw in seeded encounters.
+      this.rememberNews(lord?`${info.type.label} — ${lord.short}, ${lord.epithet}, sends his marshal!`:`${info.type.label} — the Balor holds court!`);
     }
   }
 
@@ -24292,14 +25043,16 @@ export class World {
     this.promoteRarity(marshal, 'champion');
     marshal.pos = this.clampPos(vec(at.x, at.y), marshal.radius);
     this.actors.push(marshal);
+    if (lord.entrances) this.presentFactionEntrance(marshal, lord.entrances.front);
     const n = randInt(3, 5);
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       m.faction = lord.faction;
       m.pos = this.clampPos(vec(at.x + rand(-90, 90), at.y + rand(-90, 90)), m.radius);
       this.actors.push(m);
+      this.presentFactionEntrance(m);
     }
-    this.text(vec(at.x, at.y - 40), `${lord.short}'s marshal drives the front!`, lord.color, 15);
+    if (!lord.entrances) this.text(vec(at.x, at.y - 40), `${lord.short}'s marshal drives the front!`, lord.color, 15);
   }
 
   /** THE LORD MANIFESTS: deep sanctum ground fields the lord itself —
@@ -24325,14 +25078,16 @@ export class World {
     this.promoteRarity(body, 'crowned');
     body.pos = this.clampPos(vec(at.x, at.y), body.radius);
     this.actors.push(body);
+    if (lord.entrances) this.presentFactionEntrance(body, lord.entrances.court);
     const n = randInt(6, 9);
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       m.faction = lord.faction;
       m.pos = this.clampPos(vec(at.x + rand(-110, 110), at.y + rand(-110, 110)), m.radius);
       this.actors.push(m);
+      this.presentFactionEntrance(m);
     }
-    this.text(vec(at.x, at.y - 48),
+    if (!lord.entrances) this.text(vec(at.x, at.y - 48),
       `${lord.name} MANIFESTS — this ground is ${lord.throne.name} now. ${lord.creed}`, lord.color, 17);
   }
 
@@ -24340,11 +25095,20 @@ export class World {
    *  home realm tears open at the epicenter — the "let it grow for a bigger
    *  reward" fork. Placed once; stepping into it (below) loads the realm. */
   private maybeOpenDemonPortal(): void {
-    const hasHere = this.seamlessSurfaceActive
-      ? this.demonPortals.some(p => this.seamless!.ownerOfObject(p, p.pos) === this.zone.id)
-      : this.demonPortals.length > 0;
-    if (this.inCave || hasHere || this.realmContext) return;
+    if (this.inCave || this.realmContext) return;
     const dfz = this.sim.demonFieldFor(this.zone.dimension);
+    const gate=this.demonPortals.find(p => !this.seamlessSurfaceActive || this.seamless!.ownerOfObject(p,p.pos) === this.zone.id);
+    if(gate){
+      if(dfz?.ownsEpicenter(this.zone.id,gate.invId))return;
+      this.demonPortals.splice(this.demonPortals.indexOf(gate),1);
+      // A passage can lose its owner mid-opening. Continue from the exposed silhouette.
+      const maxLife = RIFTWORK_TIME.threshold;
+      const life = maxLife * (1 - riftworkClosure(this.time, gate.openedAt));
+      if (life > 0) this.flashes.push({
+        fx: worldMoment(riftworkKey(gate.form, 'threshold')), pos: {...gate.pos}, radius: 32,
+        color: gate.color, life, maxLife,
+      });
+    }
     const info = dfz?.invasionOn(this.zone.id);
     if (!info || !info.isEpicenter) return;
     // WHEN the rift stands is surge data: 'epicenter' = every epicenter always
@@ -24352,10 +25116,9 @@ export class World {
     // 'stage'/unset = the classic fester-gate (age/opensPortal).
     if (!(info.portalReady || dfz?.surge()?.portal.openAt === 'epicenter')) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(420), 30));
-    const dp = { pos: vec(at.x, at.y), invId: info.id };
+    const dp = { pos: vec(at.x, at.y), invId: info.id, form:info.type.breachArt??'scar', color:info.color, openedAt:this.time };
     if (this.seamlessSurfaceActive) this.seamless!.tagObject(dp, this.zone.id);
     this.demonPortals.push(dp);
-    this.flashes.push({ fx: worldMoment('demonGate'), pos: vec(at.x, at.y), radius: 120, color: info.color ?? '#c81e3a', life: 0.9, maxLife: 0.9 });
   }
 
   /** Step through the rift into THIS invasion type's own underworld — minted
@@ -24372,8 +25135,8 @@ export class World {
     const dfz = this.sim.demonFieldFor(ownerDef.dimension);
     const surge = dfz?.surge();
     if (!surge) return;
-    const info = dfz?.invasionOn(ownerDef.id);
-    if (!info || info.id !== invId) return; // invasion burned out / moved on — no stale realm
+    const info = dfz?.invasionOn(ownerDef.id,invId);
+    if (!info?.isEpicenter) return; // invasion burned out / moved on — no stale realm
     const stageIdx = info.stageIdx;
     // An attributed strike's realm is its LORD'S demesne: the lord's marshal
     // holds it at the head of the lord's own host (the War Below's banner all
@@ -24382,7 +25145,8 @@ export class World {
     const realmFaction = info.faction;
     // The realm pays the OVERWORLD stage reward PLUS a per-stage portal premium —
     // strictly more than felling the overworld Balor, the payoff for the deep risk.
-    this.realmContext = { invId, rewardMul: info.rewardMul * (1 + surge.portal.rewardMulPerStage * stageIdx) };
+    const seal:ChamberSeal={form:info.type.breachArt??'scar',color:info.color,house:info.lordId?lordDef(info.lordId)?.defeatArt:undefined};
+    this.realmContext = { seal, invId, rewardMul: info.rewardMul * (1 + surge.portal.rewardMulPerStage * stageIdx) };
     bumpLedger(this.ledger, 'demon_portals_opened'); // surfaces the Infernal Dominion tier
     this.enterRealmArena({
       caveId: `cave_realm_${invId}`, // 'cave_' prefix ⇒ off-graph + cave-return travel
@@ -24399,6 +25163,7 @@ export class World {
         levelBonus: surge.portal.champion.levelBonus + stageIdx,
         tag: 'balor_realm',
         garrison: { count: [6, 10], squad: true }, // the demesne guard fights as one warband
+        announceCue:this.chamberAnnouncement(seal),
         announce: info.lordId ? 'The lord\'s marshal awaits in its master\'s demesne!'
           : 'The Balor awaits in its infernal demesne!',
         announceColor: info.color ?? '#c81e3a',
@@ -24503,7 +25268,25 @@ export class World {
       this.actors.push(m);
     }
     if (spec.announce) {
-      this.notice(spec.announce.replace('{name}', MONSTERS[bossId]?.name ?? boss.name), spec.announceColor ?? '#e86a4a', 18, 'events');
+      const line=spec.announce.replace('{name}', MONSTERS[bossId]?.name ?? boss.name);
+      const color=spec.announceColor??'#e86a4a', cue=spec.announceCue;
+      if(cue){
+        if(cue.effect){
+          const sign=this.stagedMoment(cue.effect,boss.pos,boss.radius,color,cue.seconds,0,boss.tier,boss.id);
+          sign.realmHouse=cue.house;
+        }
+        const guideSeconds=cue.guideSeconds??cue.seconds;
+        if(cue.guide && witnessMomentGaps.has(worldMoment(cue.guide))){
+          for(const {actor} of this.seats){
+            if(actor.dead || (actor.tier===boss.tier && dist(actor.pos,boss.pos)<140 && this.lineOfSight(actor.pos,boss.pos,actor.tier,boss.tier)))continue;
+            const horn=this.witnessedMoment(actor,cue.guide,color,guideSeconds,'arena-command:'+boss.id);
+            horn.realmHouse=cue.house;
+            horn.bearingActorId=boss.id;
+            horn.chartBearing=angleTo(actor.pos,boss.pos);
+          }
+        }else if(cue.guide)this.guideToMoment(cue.guide,boss.pos,color,guideSeconds);
+        this.rememberNews(line);
+      }else this.notice(line,color,18,'events');
     }
     return boss;
   }
@@ -24513,7 +25296,8 @@ export class World {
    *  one is dwell-broken. The seal look is its doodad kind's visual row; the
    *  linger feel is the 'ward_seal' transit row. */
   private raiseArenaWards(spec: ArenaWardSpec, boss: ArenaBossSpec): void {
-    const kind = spec.doodadKind ?? 'ward_seal';
+    const art = spec.binding && ARENA_BINDINGS[spec.binding];
+    const kind = spec.doodadKind ?? art?.kind ?? 'ward_seal';
     const total = randInt(spec.count[0], spec.count[1]);
     const seals: Doodad[] = [];
     const placedPts: Vec2[] = [];
@@ -24529,11 +25313,52 @@ export class World {
       }
       const p = at ?? this.clearTransitSpot(this.clampPos(this.farPoint(300 + i * 60), 40), 90);
       const seal: Doodad = { pos: vec(p.x, p.y), radius: 26, kind };
+      if (art) seal.curioNetId = 'arena_ward_' + i;
       this.doodads.push(seal);
       seals.push(seal);
       placedPts.push(p);
     }
+    // Nav cells are point samples. The whole plinth needs standable ground,
+    // and the random-placement fallback can put several seals on one patch.
+    // Repair those sites deterministically, after the original rolls finish.
+    const radius = Math.max(26,this.player.radius);
+    const standable = (p: Vec2) => (!this.walk || this.walk.isWalkable(p.x,p.y)) && !this.pointInSolid(p.x,p.y,radius,0);
+    const installed: Doodad[] = [];
+    for (const seal of seals) {
+      const separated = installed.every(s => dist(s.pos,seal.pos) >= 80);
+      installed.push(seal);
+      if (standable(seal.pos) && separated) continue;
+      const origin = seal.pos, step = Math.max(20,this.walk?.cellSize ?? 30);
+      let nearest: Vec2 | undefined;
+      for (let ring = 1; ring*step < Math.max(this.arena.w,this.arena.h) && !nearest; ring++) {
+        const samples = 8 * ring;
+        for (let i = 0; i < samples; i++) {
+          const a = i * Math.PI * 2 / samples;
+          const p = vec(origin.x + Math.cos(a)*ring*step,origin.y + Math.sin(a)*ring*step);
+          if (p.x<40 || p.y<40 || p.x>this.arena.w-40 || p.y>this.arena.h-40 || !standable(p)) continue;
+          if (!this.clearOfDoors(p,90) || dist(p,this.player.pos)<260 || seals.some(s=>s!==seal && dist(s.pos,p)<80)) continue;
+          nearest=p;break;
+        }
+      }
+      if (nearest) seal.pos = nearest;
+    }
     this.arenaWard = { spec, boss, seals, total };
+    if (art && seals.length) {
+      // A small tally at the entrance repeats the actual fittings on every seal.
+      const where = this.clampPos(vec(this.player.pos.x + 36, this.player.pos.y + 8), 16);
+      const tally: Doodad = { pos: this.walk?.snapToWalkable(where) ?? where, radius: 19,
+        kind: art.kind + '_tally', curioNetId: 'arena_ward_tally', tier: this.player.tier };
+      this.doodads.push(tally);
+      const displays = this.arenaWard.displays = [...seals, tally];
+      for (const d of displays) {
+        d.wardCount = { held: total, total };
+        this.flashes.push({ fx: worldMoment(art.bind), pos: { ...d.pos }, radius: d.radius * 1.65,
+          color: art.light, life: 1.45, maxLife: 1.45, recoveryCueTier: d.tier ?? 0 });
+      }
+      this.markDoodadsChanged(displays);
+      void rand(-10, 10); // Former caption jitter occupied this draw in seeded realms.
+      return;
+    }
     this.text(vec(this.player.pos.x, this.player.pos.y - 60),
       `${total} seals bind this place — break them all`, '#ff9a50', 16);
   }
@@ -24546,9 +25371,17 @@ export class World {
     const idx = ward.seals.indexOf(seal);
     if (idx < 0) return;
     ward.seals.splice(idx, 1);
-    seal.kind = `${ward.spec.doodadKind ?? 'ward_seal'}_broken`;
-    this.flashes.push({ fx: worldMoment('sealBroken'), pos: vec(seal.pos.x, seal.pos.y), radius: seal.radius + 12,
-      recoveryCueTier: seal.tier ?? 0, color: '#ff9a50', life: 0.6, maxLife: 0.6 });
+    const art = ward.spec.binding && ARENA_BINDINGS[ward.spec.binding];
+    const held = ward.seals.length;
+    seal.kind = (ward.spec.doodadKind ?? art?.kind ?? 'ward_seal') + '_broken';
+    if (ward.displays) {
+      for (const d of ward.displays) d.wardCount = { held, total: ward.total };
+    }
+    this.markDoodadsChanged();
+    const life = art ? (held ? 1.35 : 1.65) : 0.6;
+    this.flashes.push({ fx: worldMoment(art ? (held ? art.break : art.free) : 'sealBroken'),
+      pos: { ...seal.pos }, radius: seal.radius * (art ? 1.75 : 1) + (art ? 0 : 12),
+      recoveryCueTier: seal.tier ?? 0, color: art?.light ?? '#ff9a50', life, maxLife: life });
     // The seal's guard answers the break.
     const guards = ward.spec.guards;
     if (guards) {
@@ -24565,6 +25398,7 @@ export class World {
       }
     }
     if (ward.seals.length > 0) {
+      if (art) { void rand(-10, 10); return; }
       const line = (ward.spec.announceBreak ?? 'A seal shatters — {n} of {total} remain!')
         .replace('{n}', String(ward.seals.length)).replace('{total}', String(ward.total));
       this.text(vec(seal.pos.x, seal.pos.y - 40), line, '#ff9a50', 15);
@@ -24573,10 +25407,14 @@ export class World {
     // The last seal: the ward falls, the boss manifests.
     const boss = ward.boss;
     this.arenaWard = null;
-    this.notice(ward.spec.announceAll ?? 'The last seal breaks — the warded one manifests!', '#ffd700', 18, 'events');
+    if (!art) this.notice(ward.spec.announceAll ?? 'The last seal breaks — the warded one manifests!', '#ffd700', 18, 'events');
     const manifested = this.spawnArenaBoss(boss);
-    if (manifested) this.flashes.push({ fx: worldMoment('wardFalls'), pos: { ...manifested.pos }, radius: manifested.radius + WARD_LINK_TRAVEL,
-      recoveryCueTier: manifested.tier, color: '#efbb73', life: 0.9, maxLife: 0.9 });
+    if (manifested) {
+      const duration = art ? 1.55 : 0.9;
+      this.flashes.push({ fx: worldMoment(art?.manifest ?? 'wardFalls'), pos: { ...manifested.pos },
+        arrivalActorId: art ? manifested.id : undefined, radius: manifested.radius + WARD_LINK_TRAVEL,
+        recoveryCueTier: manifested.tier, color: art?.light ?? '#efbb73', life: duration, maxLife: duration });
+    }
     if (this.arenaCrowd) this.arenaCrowd.bossId = manifested?.id ?? null; // the stands turn to watch
   }
 
@@ -24602,8 +25440,11 @@ export class World {
         const stagger = (hashStr(`${d.pos.x | 0},${d.pos.y | 0}`) % 997) / 997;
         const life = win * (0.35 + 0.65 * stagger);
         d.wilt = 0;
+        if (ac.spec.disperseMoment) this.flashes.push({ fx: worldMoment(ac.spec.disperseMoment),
+          pos: { ...d.pos }, radius: d.radius, color: '#b88e61', life, maxLife: life, recoveryCueTier: d.tier ?? 0 });
         this.transientDoodads.push({ d, ttl: life, maxTtl: life, owner: boss, kind: 'arena_crowd' });
       }
+      if (ac.spec.disperseMoment) { void rand(-10, 10); return; }
       this.text(vec(boss.pos.x, boss.pos.y - 70),
         ac.spec.disperseAnnounce ?? 'The stands fall silent — and empty.', '#e8d8a8', 16);
       return;
@@ -24633,12 +25474,17 @@ export class World {
       m.pos = this.clampPos(vec(row.pos.x + (dx / dl) * 70, row.pos.y + (dy / dl) * 70), m.radius);
       this.actors.push(m);
       called++;
-      this.flashes.push({ fx: worldMoment('crowdCalled'), pos: vec(row.pos.x, row.pos.y), radius: 46, color: '#e8c85a', life: 0.4, maxLife: 0.4 });
+      const duration = call.arrival ? 1.35 : 0.4;
+      this.flashes.push({ fx: worldMoment(call.arrival ?? 'crowdCalled'), pos: { ...row.pos },
+        facing: call.arrival ? Math.atan2(m.pos.y-row.pos.y,m.pos.x-row.pos.x) : undefined,
+        radius: call.arrival ? dist(row.pos,m.pos) : 46, recoveryCueTier: row.tier ?? 0,
+        color: '#e8c85a', life: duration, maxLife: duration });
       const life = 0.7;
       row.wilt = 0;
       this.transientDoodads.push({ d: row, ttl: life, maxTtl: life, owner: boss, kind: 'arena_crowd' });
     }
     if (called > 0) {
+      if (call.arrival) { void rand(-10, 10); return; }
       this.text(vec(boss.pos.x, boss.pos.y - 64),
         call.announce ?? 'Challengers vault the rail!', '#e8c85a', 17);
     }
@@ -24652,6 +25498,37 @@ export class World {
   // tier ladder — to raise the faction's works in ground you enter. Nothing
   // overworld is minted; works rise AND collapse with the field, because
   // generation re-asks it every load.
+
+  private campaignRoofAt(p:Vec2):string | undefined {
+    return this.structures.find(s=>s.roofs.some(r=>p.x>=r.x && p.x<=r.x+r.w && p.y>=r.y && p.y<=r.y+r.h))?.id;
+  }
+
+  /** Pick one visible patch of the forecourt when its garrison musters. */
+  private crusadeStandardSeat(center:Vec2,wide:boolean):Vec2 {
+    const props=this.doodads.filter(d=>!d.gone && dist(d.pos,center)<135+d.radius);
+    const units=this.actors.filter(a=>!a.dead && dist(a.pos,center)<125+a.radius);
+    const occupied=[...props,...units];
+    const nearby=this.seats.map(s=>s.actor).filter(a=>!a.dead && dist(a.pos,center)<140)
+      .map(actor=>({actor,roof:this.campaignRoofAt(actor.pos)}));
+    let best=center, bestRoom=-Infinity;
+    for (const dx of [0,-34,34,-64,64,-82,82]) for (const dy of [14,35,-8,51]) {
+      const candidate=vec(center.x+dx,center.y+dy),foot=this.clampPos(candidate,18);
+      if (dist(center,foot)>100 || this.pointInSolid(foot.x,foot.y,9) || (this.walk && !this.walk.isWalkable(foot.x,foot.y))) continue;
+      // Reserve the visible strip of cloth as well as the feet of the standard.
+      let room=52;
+      const half=wide?31:15, top=foot.y-(wide?52:38);
+      for (const item of occupied) {
+        const ox=Math.max(0,Math.abs(item.pos.x-foot.x)-half);
+        const oy=Math.max(top-item.pos.y,item.pos.y-foot.y,0);
+        room=Math.min(room,Math.hypot(ox,oy)-item.radius);
+      }
+      const roof=this.campaignRoofAt(foot);
+      const seen=nearby.filter(v=>v.roof===roof && this.lineOfSight(v.actor.pos,foot,v.actor.tier,0)).length;
+      const score=room-.14*dist(center,foot)+seen*180-(!nearby.length&&roof?100:0);
+      if (score>bestRoom){best=foot;bestRoom=score;}
+    }
+    return best;
+  }
 
   /** Raise a Crusade's works in the zone you've entered, scaled to its influence
    *  TIER: an outpost (touched) → war camp (occupied) → fortress (entrenched) →
@@ -24687,9 +25564,20 @@ export class World {
       }
       this.actors.push(m);
     }
-    this.flashes.push({ fx: worldMoment('crusadeMarch'), pos: vec(center.x, center.y), radius: 110, color: info.color, life: 0.6, maxLife: 0.6 });
+    const crest=this.sim.crusadeField?.surge().heraldry?.[info.faction] ?? 'pike';
+    const beat=info.standard ?? 'picket', group=campaignGroup(this.zone.id,info.faction);
+    const foot=this.crusadeStandardSeat(center,beat==='city');
+    this.stagedMoment(campaignKey(crest,beat),foot,38,info.color,CAMPAIGN_TIME[beat],0,undefined,undefined,group);
+    const route=`to_${beat}` as const, roof=this.campaignRoofAt(foot);
+    for (const {actor} of this.seats) {
+      if (actor.dead) continue;
+      if (dist(actor.pos,center)<140 && this.campaignRoofAt(actor.pos)===roof && this.lineOfSight(actor.pos,foot,actor.tier,0)) continue;
+      const facing=angleTo(actor.pos,center);
+      const at=vec(actor.pos.x+Math.cos(facing)*27,actor.pos.y+Math.sin(facing)*27);
+      this.stagedMoment(campaignKey(crest,route),at,actor.radius,info.color,CAMPAIGN_TIME[route],facing,actor.tier,undefined,group);
+    }
     const fname = (roster.name ?? info.faction).replace(/^the /, '');
-    this.notice(`${fname} — ${info.label} crusade ground!`, info.color, 16, 'war');
+    this.rememberNews(`${fname} — ${info.label} crusade ground!`);
   }
 
   /** THE CRUSADE WORKS AS FIXTURES: compute this held zone's tier structures
@@ -24820,9 +25708,15 @@ export class World {
     // source wherever it is caught.
     const pz = cf.patientZeroIn(def.id);
     if (pz && MONSTERS[pz.bossDefId]) {
-      this.spawnPatientZero(pz);
+      this.spawnPatientZero(pz, info, 'source');
     } else if (roster?.table?.length) {
-      this.notice(strain?.arrive ?? 'The air here is thick with rot…', cfg.color, 15, 'events');
+      const beat = info.curing ? 'wane' : 'exposure';
+      const effect = outbreakKey(strain?.encounterArt ?? 'miasma', beat);
+      for (const {actor} of this.seats) {
+        if (!actor.dead) this.stagedMoment(effect, actor.pos, 26 + 26 * info.intensity,
+          strain?.color ?? cfg.color, OUTBREAK_TIME[beat], 0, actor.tier);
+      }
+      this.rememberNews(info.curing ? 'The contagion here is receding.' : strain?.arrive ?? 'The air here is thick with rot…');
     }
   }
 
@@ -24834,7 +25728,8 @@ export class World {
    *  the door itself, not its callers: the zone-enter muster is DEFERRED to
    *  the first update in some boots, landing in the same frame as the
    *  sweep's walk-in — whichever knocks first wins, the other refuses. */
-  private spawnPatientZero(pz: { bossDefId: string; promote: 'none' | 'champion' | 'crowned'; name?: string }): void {
+  private spawnPatientZero(pz: { bossDefId: string; promote: 'none' | 'champion' | 'crowned'; name?: string },
+    info: ContagionInfo, beat: 'source' | 'walk'): void {
     const cfg = this.sim.contagionField?.surge();
     if (!cfg) return;
     if (this.actors.some(x => !x.dead && x.tag === 'patient_zero')) return;
@@ -24850,9 +25745,11 @@ export class World {
     }
     boss.pos = this.clampPos(this.farPoint(520, true), boss.radius);
     this.actors.push(boss);
-    this.flashes.push({ fx: worldMoment('patientZero'), pos: vec(boss.pos.x, boss.pos.y), radius: 150, color: cfg.color, life: 0.8, maxLife: 0.8 });
-    this.text(vec(boss.pos.x, boss.pos.y - 60),
-      `${boss.name} festers here — cut out the source!`, cfg.color, 18);
+    const strain = strainOf(info.strain), form = strain?.encounterArt ?? 'miasma', color = strain?.color ?? cfg.color;
+    this.stagedMoment(outbreakKey(form, beat), boss.pos, boss.radius, color, OUTBREAK_TIME[beat], 0, boss.tier, boss.id);
+    this.guideToMoment(outbreakKey(form, 'bearing'), boss.pos, color, OUTBREAK_TIME.bearing, 30, boss.tier);
+    void rand(-10, 10); // Retain the retired name floater's seeded jitter draw.
+    this.rememberNews(`${boss.name} festers here — cut out the source!`);
   }
 
   /** THE INFECTION SWEEP (Movement II — the plague as a population-process
@@ -24900,7 +25797,7 @@ export class World {
     // gates the seat); and while the player stands in its zone the seat is
     // PINNED by the overlay's cornered hold, so body and seat cannot desync.
     const pzHere = cf.patientZeroIn(this.zone.id);
-    if (pzHere && MONSTERS[pzHere.bossDefId]) this.spawnPatientZero(pzHere);
+    if (pzHere && MONSTERS[pzHere.bossDefId]) this.spawnPatientZero(pzHere, info, 'walk');
     const strain = strainOf(info.strain);
     if (!strain || !STATUS_DEFS[strain.statusId]) return;
     const fr = cfg.infection.frac;
@@ -25036,6 +25933,35 @@ export class World {
     return iced.length > 0;
   }
 
+  /** Show each seat the nearest real source. A distant source also leaves a small
+   *  directional sign on the approach. Seats sharing a source share its visual. */
+  private signalClaim(sign: ClaimArrival, tag: string, color: string): void {
+    const style = CLAIM_SIGNS[sign];
+    const owners = this.actors.filter(a => !a.dead && a.tag === tag);
+    const shown = new Set<number>();
+    for (const {actor: witness} of this.seats) {
+      if (witness.dead) continue;
+      let nearest: Actor | undefined, distance = Infinity;
+      for (const owner of owners) {
+        const d = dist(witness.pos, owner.pos);
+        if (d < distance) { distance = d; nearest = owner; }
+      }
+      if (!nearest) continue;
+      const life = style.seconds;
+      if (!shown.has(nearest.id)) {
+        shown.add(nearest.id);
+        this.flashes.push({fx:worldMoment(claimKey(sign)), pos:vec(nearest.pos.x,nearest.pos.y),
+          arrivalActorId:nearest.id, recoveryCueTier:nearest.tier, radius:Math.max(style.reach,nearest.radius*2.75),
+          color, life, maxLife:life});
+      }
+      if (distance > style.reach * 3) {
+        this.flashes.push({fx:worldMoment(traceKey(sign)), pos:vec(witness.pos.x,witness.pos.y),
+          facing:angleTo(witness.pos,nearest.pos), recoveryCueTier:witness.tier, radius:62,
+          color, life, maxLife:life});
+      }
+    }
+  }
+
   /** Does a Deepwinter front hold the zone underfoot? THE MID-VISIT WIRE's
    *  serialize read (the snapshot's `dwf` bit — see freezeStandingWater).
    *  Pure and cheap at the 20 Hz beat (frostOn is a map lookup). */
@@ -25126,12 +26052,12 @@ export class World {
       }
       boss.pos = this.clampPos(daisAt ?? this.farPoint(520, true), boss.radius);
       this.actors.push(boss);
-      this.flashes.push({ fx: worldMoment('winterThrone'), pos: vec(boss.pos.x, boss.pos.y), radius: 150, color: cfg.color, life: 0.8, maxLife: 0.8 });
-      this.text(vec(boss.pos.x, boss.pos.y - 60),
-        `${boss.name} holds his court here — break the winter!`, cfg.color, 18);
+      this.signalClaim('throne','winter_king',cfg.color);
+      void rand(-10,10); // Keep the retired floater's simulation draw.
     } else if (roster?.table?.length) {
-      this.notice(info.thawing ? 'The frost here is in retreat — the court covers its withdrawal…'
-          : 'The winter holds this land — the air itself bites…', cfg.color, 15, 'events');
+      this.signalClaim(info.thawing ? 'thaw' : 'frost','deepwinter',cfg.color);
+      this.rememberNews(info.thawing ? 'The frost here is in retreat — the court covers its withdrawal…'
+          : 'The winter holds this land — the air itself bites…');
     }
   }
 
@@ -25195,10 +26121,11 @@ export class World {
       king.tag = 'rat_king_manifest';
       king.pos = this.clampPos(this.farPoint(520, true), king.radius);
       this.actors.push(king);
-      this.text(vec(king.pos.x, king.pos.y - 60),
-        `${king.name} still walks the broken warren!`, cfg.color, 18);
+      this.signalClaim('ratReturn','rat_king_manifest',cfg.color);
+      void rand(-10,10);
     } else if (info.nestsRemaining > 0) {
-      this.notice('The ground here is riddled with warrens…', cfg.color, 15, 'events');
+      this.signalClaim('warren','warren_nest',cfg.color);
+      this.rememberNews('The ground here is riddled with warrens…');
     }
   }
 
@@ -25257,7 +26184,9 @@ export class World {
       : info.vigil
         ? 'The Wax Court processes here — candle-shrines hold the dark open.'
         : 'The Parliament convenes — the dark here is a chamber in session.';
-    this.notice(line, info.vigil ? cfg.waxColor : cfg.umbralColor, 15, 'events');
+    if (info.vigil) this.signalClaim(info.convene ? 'feud' : 'vigil','candle_shrine',cfg.waxColor);
+    if (info.convene) this.signalClaim('convene','umbral_parliament',cfg.umbralColor);
+    this.rememberNews(line);
   }
 
   // ------------------------------------------------------- starfall materialize
@@ -25279,6 +26208,7 @@ export class World {
     this.materializedStarfall.add(def.id);
     bumpLedger(this.ledger, 'starfall_seen');
     const cfg = STARFALL_CFG;
+    let impact: Actor | undefined;
     const lvl = Math.max(1, def.level);
     const roster = FACTIONS[cfg.faction];
     if (roster?.table?.length) {
@@ -25291,6 +26221,7 @@ export class World {
           const m = this.createMonster(type, lvl, 'enemy');
           m.faction = cfg.faction;
           m.tag = 'starfall';
+          impact ??= m;
           m.pos = this.clampPos(vec(at.x + rand(-80, 80), at.y + rand(-80, 80)), m.radius);
           this.actors.push(m);
         }
@@ -25301,10 +26232,11 @@ export class World {
       const heart = this.createMonster(cfg.heartDefId, lvl, 'enemy');
       heart.faction = cfg.faction;
       heart.tag = 'fallen_star';
+      impact = heart;
       heart.pos = this.clampPos(this.farPoint(500, true), heart.radius);
       this.actors.push(heart);
     }
-    this.notice('The sky is coming down in crystal — and something grew where it landed…', cfg.color, 15, 'events');
+    if (impact) this.encounterOmen('star', impact.pos, impact.radius, cfg.color, impact.tier, 'The sky is coming down in crystal — and something grew where it landed…');
   }
 
   /** The composed EVENT-density multiplier for a zone: the per-zone (encounterDensity)
@@ -25379,11 +26311,11 @@ export class World {
       }
       boss.pos = this.clampPos(this.farPoint(520, true), boss.radius);
       this.actors.push(boss);
-      this.flashes.push({ fx: worldMoment('mycelialCrown'), pos: vec(boss.pos.x, boss.pos.y), radius: 150, color: cfg.color, life: 0.8, maxLife: 0.8 });
-      this.text(vec(boss.pos.x, boss.pos.y - 60),
-        `${boss.name} pulses at the bloom's heart — strike it to collapse the spread!`, cfg.color, 18);
+      this.signalClaim('bloom','mycelia_heart',cfg.color);
+      void rand(-10,10);
     } else if (roster?.table?.length) {
-      this.notice('Spores choke the air — the Bloom has taken this ground…', cfg.color, 15, 'events');
+      this.signalClaim(mf.activeBloom()?.state === 'withdraw' ? 'recede' : 'thread','mycelia',cfg.color);
+      this.rememberNews('Spores choke the air — the Bloom has taken this ground…');
     }
   }
 
@@ -25442,7 +26374,21 @@ export class World {
     const df = this.sim.deepwinterField;
     if (!df) return;
     for (const line of df.consumeNews()) {
-      this.notice(line, df.surge().color, 16, 'events');
+      this.rememberNews(line);
+      const eye = df.eyeWarp();
+      if (!eye) continue;
+      const home = this.zoneMap[START_ZONE]?.map;
+      // The same town-relative direction as the map bulletin. A remote
+      // ignition never freezes the player's ground.
+      if (dist(eye,this.zone.map) < .001 && (this.zone.dimension ?? 'surface') === 'surface') {
+        this.atThreshold('frost',this.player,df.surge().color);
+      } else {
+        for (const {actor} of this.seats) if (!actor.dead) {
+          const key = thresholdKey('winter');
+          const mark = this.witnessedMoment(actor,key,df.surge().color,THRESHOLDS[key].seconds,'winter:'+actor.id);
+          mark.chartBearing = angleTo(home ?? vec(0,0),eye);
+        }
+      }
     }
     const want = new Set<string>(df.convertedZones());
     const wcfg = df.surge();
@@ -25514,7 +26460,10 @@ export class World {
     for (const at of df.drainEbbed()) {
       const def = this.zoneMap[this.zone.id];
       if (def && coordDist(def.map, at) <= df.surge().radius) {
-        this.notice(df.surge().ebbText, df.surge().color ?? '#7a5aa6', 18, 'events');
+        const opening=this.deadwakeEntryPoint({coord:at}), color=df.surge().color??'#7a5aa6';
+        this.stagedMoment(hallKey('ebb'),opening,28,color,WAKE_TIMING.ebb);
+        this.guideToMoment(hallKey('ebb'),opening,color,WAKE_TIMING.ebb,35);
+        this.rememberNews(df.surge().ebbText);
       }
     }
     if (this.inCave || this.zone.special || this.zone.objective.kind === 'safe') {
@@ -25527,13 +26476,12 @@ export class World {
     if (!this.materializedDeadwakes.has(info.id)) {
       this.materializedDeadwakes.add(info.id);
       bumpLedger(this.ledger, 'deadwake_seen'); // surfaces the Vault tuning
-      this.spawnDeadwakeLeader(info);
-      this.flashes.push({
-        fx: worldMoment('deadwake'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 150,
-        color: info.color, life: 0.8, maxLife: 0.8,
-      });
-      this.notice(`An undead tide pours into ${this.zone.name} — the Deadwake breaks!`, info.color, 18, 'events');
+      const source=this.spawnDeadwakeLeader(info), at=source?.pos??this.deadwakeEntryPoint(info);
+      const cfg=df.surge(), form=this.deadwakeFormation(info,cfg);
+      const inward=angleTo(at,{x:this.arena.w/2,y:this.arena.h/2});
+      this.stagedMoment(columnKey('entry',form),at,32,info.color,WAKE_TIMING.entry,inward,source?.tier);
+      this.guideToMoment(columnKey('bearing',form),at,info.color,WAKE_TIMING.bearing);
+      this.rememberNews(`An undead tide pours into ${this.zone.name} — the Deadwake breaks!`);
     }
     // The relentless STREAM: refill toward the strength-scaled live cap on a cadence.
     const cfg = df.surge();
@@ -25587,11 +26535,6 @@ export class World {
     if (!this.materializedHaunts.has(info.id)) {
       this.materializedHaunts.add(info.id);
       bumpLedger(this.ledger, 'haunt_seen'); // surfaces the Vault tuning
-      this.flashes.push({
-        fx: worldMoment('hauntArrives'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 130,
-        color: info.color, life: 0.7, maxLife: 0.7,
-      });
       if (info.anchorBroken) {
         // The grief already has its throat — no anchor stands; the Wailing One
         // walks at once, still wearing whatever was done to it.
@@ -25601,7 +26544,8 @@ export class World {
         boss.life = Math.max(1, boss.maxLife() * clamp(info.bossLifeFrac, 0.02, 1)); // PRESERVED wounds
         boss.pos = this.findFreeSpot(this.clampPos(this.farPoint(520), 24), boss.radius);
         this.actors.push(boss);
-        this.notice(`An unfinished grief holds ${this.zone.name} — the WAILING ONE walks${info.bossLifeFrac < 1 ? ', still wounded' : ''}.`, info.color, 18, 'events');
+        this.griefSighting(boss,info.bossLifeFrac<1?'wounded':'walks',info.color);
+        this.rememberNews(`An unfinished grief holds ${this.zone.name} — the WAILING ONE walks${info.bossLifeFrac < 1 ? ', still wounded' : ''}.`);
       } else {
         // The anchor stands where you'll FIND it, not on your toes.
         const at = this.clampPos(this.farPoint(520), 24);
@@ -25613,7 +26557,8 @@ export class World {
         }
         anchor.pos = this.findFreeSpot(at, anchor.radius);
         this.actors.push(anchor);
-        this.notice(`A grief holds ${this.zone.name} — find its anchor${info.anchorLifeFrac < 1 ? ' (already cracked)' : ''}.`, info.color, 18, 'events');
+        this.griefSighting(anchor,info.anchorLifeFrac<1?'cracked':'intact',info.color);
+        this.rememberNews(`A grief holds ${this.zone.name} — find its anchor${info.anchorLifeFrac < 1 ? ' (already cracked)' : ''}.`);
       }
     }
     // The slow pour: one apparition at a time toward the dread ceiling. While
@@ -25631,6 +26576,17 @@ export class World {
     this.actors.push(m);
   }
 
+  private griefSighting(source:Actor, beat:GriefBeat, color:string):void {
+    const life=GRIEF_BEATS[beat];
+    this.flashes.push({fx:worldMoment(griefKey(beat)),arrivalActorId:source.id,pos:vec(source.pos.x,source.pos.y),
+      radius:source.radius,color,recoveryCueTier:source.tier,life,maxLife:life});
+    for(const {actor} of this.seats){
+      if(actor.dead || dist(actor.pos,source.pos)<=160)continue;
+      this.flashes.push({fx:worldMoment(griefKey('trail')),pos:vec(actor.pos.x,actor.pos.y),radius:actor.radius,
+        color,recoveryCueTier:actor.tier,facing:angleTo(actor.pos,source.pos),life,maxLife:life});
+    }
+  }
+
   /** The light dissolves a haunt where the player stands: every standing spawn
    *  it stamped (HAUNT_TAGS) fades out where it is — no kill(), no bounty, no
    *  corpse (mirrors slipAway). The effort is not lost: the overlay banked the
@@ -25640,12 +26596,16 @@ export class World {
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i];
       if (a.dead || !a.tag || !HAUNT_TAGS.has(a.tag) || !this.inRegion(a, zoneId)) continue;
-      this.flashes.push({ fx: worldMoment('hauntFades'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: 46, color, life: 0.5, maxLife: 0.5 });
+      const {cue}=refugeDeparture(a,vec(a.pos.x,a.pos.y-14));
+      cue.fx=worldMoment(griefKey('dawn'));cue.rise=0;cue.shrink=.24;
+      if(a.life<a.maxLife())cue.woundPose={loss:1-a.life/a.maxLife(),time:this.time};
+      const life=GRIEF_BEATS.dawn;
+      this.flashes.push({fx:'refuge',departure:cue,recoveryCueTier:a.tier,pos:vec(a.pos.x,a.pos.y),radius:a.radius,color,life,maxLife:life});
       this.actors.splice(i, 1);
       swept++;
     }
     if (swept && zoneId === this.zone.id) {
-      this.notice('The light comes — the grief and its shades fade from this ground…', color, 17, 'events');
+      this.rememberNews('The light comes — the grief and its shades fade from this ground…');
     }
     if (zoneId === this.zone.id) this.hauntStreamTimer = 0;
   }
@@ -25669,6 +26629,74 @@ export class World {
   // post is the rally and the changed body walks there still dormant; the
   // roused march is the same flip aimed at the fold. No new AI anywhere.
 
+  private foldFlash(motion:FoldMotion, at:Vec2, color:string, facing:number, cue:FoldCue={}, tier=0, life=foldSeconds[motion]):void {
+    this.flashes.push({fx:worldMoment(foldKey(motion)),pos:vec(at.x,at.y),facing,color,radius:Math.max(56,(cue.body??0)*3),
+      life,maxLife:life,recoveryCueTier:tier,foldCue:cue});
+  }
+
+  private foldAnimal(motion:'warning'|'touch'|'home'|'turn'|'lost', a:Actor, toward:Vec2, color:string, seconds?:number, source=a, from?:number):void {
+    const animal=this.sim.strayField?.surge().visuals?.animals[source.defId??'']??'wool';
+    const attached=motion!=='lost';
+    if(motion!=='warning'){
+      for(const flash of this.flashes)if(flash.foldCue?.actor===source.id && flash.fx===worldMoment(foldKey('warning')))flash.life=0;
+    }
+    const cue:FoldCue={animal,actor:attached?a.id:undefined,body:a.radius,from};
+    if(motion==='turn'){
+      const {shape,radius,color:coat,material,adorn,look}=source;
+      cue.previous={shape,radius,color:coat,material,adorn,look};cue.previousFacing=source.facing;
+    }
+    this.foldFlash(motion,a.pos,color,angleTo(a.pos,toward),cue,a.tier,seconds);
+  }
+
+  private leaveFold(a:Actor,fold:Vec2,rally:Vec2,color:string):void {
+    const dir=angleTo(fold,rally),target=this.clampPos(vec(a.pos.x+Math.cos(dir)*42,a.pos.y+Math.sin(dir)*42),a.radius);
+    const {cue}=refugeDeparture(a,target);
+    cue.facing=dir;cue.fx=worldMoment(foldKey('leave'));cue.shrink=.34;cue.rise=0;
+    const cfg=this.sim.strayField?.surge();
+    const original=Object.entries(cfg?.convertTo??{}).find(([,id])=>id===a.defId)?.[0];
+    const animal=cfg?.visuals?.animals[original??'']??'yoke';
+    this.removeDepartingBody(a);
+    const life=foldSeconds.leave;
+    this.flashes.push({fx:'refuge',departure:cue,pos:vec(a.pos.x,a.pos.y),radius:68,color,facing:dir,
+      recoveryCueTier:a.tier,life,maxLife:life,foldCue:{animal,body:a.radius}});
+  }
+
+  private setStrayTack(actor:Actor,stage?:'loose'|'homing'):void {
+    const parts=actor.extraParts?.filter(part=>part.kind!=='strayTack')??[];
+    if(stage)parts.push({kind:'strayTack',params:{home:stage==='homing'}});
+    actor.extraParts=parts.length?parts:undefined;
+  }
+
+  private retireFoldDress(keep?:string):void {
+    for(const d of this.doodads){
+      if(!d.curioNetId?.startsWith('straying-post:') || (keep && d.curioNetId.startsWith(keep)) || d.evap || d.gone)continue;
+      d.evap={t:2.5,rate:12};this.evaporating.push(d);
+    }
+  }
+
+  private showFoldPhase(id:string,phase:FoldPhase,fold:Vec2,rally:Vec2|undefined,color:string):void {
+    const prefix='straying-post:'+id+':';
+    this.retireFoldDress(prefix);
+    const site=(role:'pen'|'bell',at:Vec2)=>{
+      const key=prefix+role;
+      let d=this.doodads.find(d=>d.curioNetId===key&&!d.gone);
+      if(!d){
+        const fixture=foldFixtures[role];
+        const pos=this.clampPos(vec(at.x+fixture.x,at.y+fixture.y),fixture.radius);
+        d={kind:'stray_'+role+'_'+phase,curioNetId:key,pos,radius:fixture.radius};this.doodads.push(d);
+      }
+      d.kind='stray_'+role+'_'+phase;
+      this.markDoodadsChanged(d);
+      this.foldFlash(phase,d.pos,color,0,{fixture:true},d.tier);
+    };
+    site('pen',fold);if(rally)site('bell',rally);
+    const target=(phase==='raid'||phase==='broken'?rally:fold)??fold;
+    for(const seat of this.seats){
+      if(!seat.actor.dead && dist(seat.actor.pos,target)>185)
+        this.foldFlash('trail',seat.actor.pos,color,angleTo(seat.actor.pos,target),{},seat.actor.tier);
+    }
+  }
+
   /** Per-frame: THE STRAYING's presence in a called zone. */
   private updateStrayingScene(dt: number): void {
     // SOVEREIGNTY: seat — scene seating (the derived census, probe_tiers RIG T).
@@ -25676,28 +26704,33 @@ export class World {
     if (!sf) { this.strayScene = null; return; }
     if (this.inCave || this.zone.special || this.zone.objective.kind === 'safe') return;
     const info = sf.strayingOn(this.zone.id);
-    if (!info) { this.strayScene = null; return; }
+    if (!info) {
+      if(this.foldDressChecked!==this.zone.id){this.retireFoldDress();this.foldDressChecked=this.zone.id;}
+      this.strayScene = null; return;
+    }
+    this.foldDressChecked=undefined;
     const cfg = sf.surge();
     const lvl = Math.max(1, this.zone.level);
 
     // THE MATERIALIZE BEAT (once per visit per call): the discovery line +
     // the Vault-surfacing ledger, the haunting's exact pattern.
-    if (!this.materializedStrayings.has(info.id)) {
+    const firstSighting=!this.materializedStrayings.has(info.id);
+    if (firstSighting) {
       this.materializedStrayings.add(info.id);
       bumpLedger(this.ledger, 'straying_seen');
-      this.flashes.push({
-        fx: worldMoment('straying'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 130,
-        color: info.color, life: 0.7, maxLife: 0.7,
-      });
-      this.notice(info.phase === 'overrun'
-          ? `${this.zone.name} has gone feral — the fold is broken here.`
-          : `The fold has gone astray in ${this.zone.name} — a bell calls it away. Walk the strays home.`, info.color, 18, 'events');
+      this.rememberNews(info.phase==='overrun' ? `${this.zone.name} has gone feral — the fold is broken here.` :
+        `The fold has gone astray in ${this.zone.name} — a bell calls it away. Walk the strays home.`);
     }
 
     // A lost fold needs no scene — the ground just wears the feral hold
     // (affectSpawns) until the land settles.
     if (info.phase === 'overrun' && (!this.strayScene || this.strayScene.phase === 'overrun')) {
+      if(firstSighting){
+        const stock=this.actors.filter(a=>!a.dead && a.faction==='beast' && a.defId && MONSTERS[a.defId]?.tag==='critter');
+        const anchor=stock.length ? vec(stock.reduce((n,a)=>n+a.pos.x,0)/stock.length,stock.reduce((n,a)=>n+a.pos.y,0)/stock.length) :
+          vec(this.zone.size.w/2,this.zone.size.h/2);
+        this.showFoldPhase(info.id,'feral',anchor,undefined,info.color);
+      }
       this.strayScene = null;
       return;
     }
@@ -25747,9 +26780,11 @@ export class World {
         m.postSpec = { hold: false, slack: 60, pace: 0.5 }; // it grazes where it wandered
         m.aiPost = vec(at.x, at.y);
         this.actors.push(m);
+        this.setStrayTack(m,'loose');
         strays.push({ a: m, state: 'loose', bellLeft: rand(cfg.bellPull[0], cfg.bellPull[1]) });
       }
       this.strayScene = { id: info.id, fold, rally, strays, callers, thralls, phase: info.phase, sweepAcc: 0 };
+      this.showFoldPhase(info.id,info.phase==='raid'?'raid':'found',fold,rally,info.color);
     }
     const sc = this.strayScene!;
 
@@ -25765,18 +26800,20 @@ export class World {
           a.postSpec = undefined;
           a.aiPost = undefined;
         }
-        this.flashes.push({ fx: worldMoment('bellTurns'), pos: vec(sc.rally.x, sc.rally.y), radius: 150, color: info.color, life: 0.8, maxLife: 0.8 });
-        this.notice('THE BELL TURNS — the changed march on the steading!', info.color, 18, 'events');
+        this.showFoldPhase(info.id,'raid',sc.fold,sc.rally,info.color);
+        this.rememberNews('THE BELL TURNS — the changed march on the steading!');
       } else if (info.phase === 'relieved') {
-        this.strayingRelief(sf, info.id, info.color, lvl, 'The call breaks — the strays remember themselves.');
+        this.strayingRelief(sf, info.id, info.color, lvl, sc.callers.length ? (info.returned ? 'gathered' : 'empty') : 'broken');
         return;
       } else if (info.phase === 'overrun') {
         // The raid pressed its whole ttl: the bell recedes with what it took.
         for (const a of [...sc.callers, ...sc.thralls]) {
-          if (!a.dead) this.slipAway(a, '', info.color);
+          if (!a.dead) this.leaveFold(a,sc.fold,sc.rally,info.color);
         }
         bumpLedger(this.ledger, 'strayings_overrun');
-        this.notice('The bell recedes — the changed go with it. The fields run feral.', info.color, 18, 'events');
+        for(const s of sc.strays)this.setStrayTack(s.a);
+        this.showFoldPhase(info.id,'withdraw',sc.fold,sc.rally,info.color);
+        this.rememberNews('The bell recedes — the changed go with it. The fields run feral.');
         this.strayScene = null;
         return;
       }
@@ -25818,7 +26855,13 @@ export class World {
     }
 
     // BELL CLOCKS tick every frame (cheap — a handful of heads).
-    for (const s of sc.strays) if (s.state === 'loose' && !s.a.dead) s.bellLeft -= dt;
+    const warning=cfg.visuals?.warningSeconds??foldSeconds.warning;
+    for (const s of sc.strays) if (s.state === 'loose' && !s.a.dead) {
+      s.bellLeft-=dt;
+      if(!s.warned && s.bellLeft>0 && s.bellLeft<=warning){
+        s.warned=true;this.foldAnimal('warning',s.a,sc.rally,info.color,s.bellLeft);
+      }
+    }
 
     // THE SWEEP (throttled): proximity herding, arrivals, conversions, deaths.
     sc.sweepAcc += dt;
@@ -25830,7 +26873,9 @@ export class World {
       if (s.a.dead) {
         // A head simply died out there (a wolf, a stray blade) — lost.
         sf.noteStrayLost(info.id);
-        this.text(vec(s.a.pos.x, s.a.pos.y - 24), 'a head is lost…', '#c8b890', 12);
+        void rand(-10,10); // Preserve the retired floater's simulation draw.
+        this.setStrayTack(s.a);
+        this.foldAnimal('lost',s.a,sc.fold,info.color);
         sc.strays.splice(i, 1);
         continue;
       }
@@ -25840,15 +26885,15 @@ export class World {
         // A head in someone's HANDS is not herded (the Drove's pen law, one
         // law for both events): the grip owns its feet, so the trek home
         // begins the moment it is set down — never while it is carried.
-        let touched = false;
+        let touched:Actor|undefined;
         if (!s.a.heldBy) {
           for (const seat of this.seats) {
-            if (!seat.actor.dead && dist(seat.actor.pos, s.a.pos) <= cfg.herdRadius) { touched = true; break; }
+            if (!seat.actor.dead && dist(seat.actor.pos, s.a.pos) <= cfg.herdRadius) { touched = seat.actor; break; }
           }
           if (!touched) {
             for (const f of this.actors) {
               if (f.dead || f.faction !== 'freehold' || isDormant(f) || !this.inActiveRegion(f)) continue;
-              if (dist(f.pos, s.a.pos) <= cfg.assistRadius) { touched = true; break; }
+              if (dist(f.pos, s.a.pos) <= cfg.assistRadius) { touched = f; break; }
             }
           }
         }
@@ -25858,7 +26903,9 @@ export class World {
           s.state = 'homing';
           s.a.postSpec = undefined;
           s.a.aiPost = undefined;
-          this.text(vec(s.a.pos.x, s.a.pos.y - 24), `${s.a.name} remembers the fold`, info.color, 12);
+          void rand(-10,10);
+          this.setStrayTack(s.a,'homing');
+          this.foldAnimal('touch',s.a,sc.fold,info.color,undefined,s.a,angleTo(s.a.pos,touched.pos));
         } else if (s.bellLeft <= 0) {
           // THE BELL'S WORK: the head turns where it stands — silent swap, no
           // bounty, no corpse — and the changed body walks to the rally still
@@ -25877,9 +26924,9 @@ export class World {
             m.pos = at;
             this.actors.push(m);
             sc.thralls.push(m);
+            this.foldAnimal('turn',m,sc.rally,info.color,undefined,s.a);
           }
-          this.flashes.push({ fx: worldMoment('thrallTaken'), pos: at, radius: 44, color: info.color, life: 0.5, maxLife: 0.5 });
-          this.text(vec(at.x, at.y - 24), 'a head goes to the bell…', info.color, 13);
+          void rand(-10,10);
           sf.noteConverted(info.id);
         }
       } else if (!s.a.heldBy && dist(s.a.pos, sc.fold) <= cfg.arriveRadius) {
@@ -25890,7 +26937,9 @@ export class World {
         sf.noteReturned(info.id);
         bumpLedger(this.ledger, 'strays_returned');
         this.grantXp(cfg.reward.xpPerHead + cfg.reward.xpPerHeadPerLevel * lvl);
-        this.text(vec(s.a.pos.x, s.a.pos.y - 24), 'home safe', '#b8e890', 12);
+        void rand(-10,10);
+        this.setStrayTack(s.a);
+        this.foldAnimal('home',s.a,sc.fold,info.color);
         s.a.postSpec = { hold: false, slack: 200 };
         s.a.aiPost = vec(sc.fold.x, sc.fold.y);
         sc.strays.splice(i, 1);
@@ -25907,30 +26956,32 @@ export class World {
 
     // THE DEFENSE: a marching court broken to the last body holds the fold.
     if (info.phase === 'raid' && sc.callers.length === 0 && sc.thralls.length === 0) {
-      this.strayingRelief(sf, info.id, info.color, lvl, 'The fold holds. The drovers breathe.');
+      this.strayingRelief(sf, info.id, info.color, lvl, 'held');
     }
   }
 
   /** The relief/defense beat: remaining loose heads drift back to the pasture,
    *  any still court slinks off beaten, the drovers' purse pays, and the
    *  overlay resolves (starting the reprieve). ONE path for both endings. */
-  private strayingRelief(sf: NonNullable<WorldSim['strayField']>, id: string, color: string, lvl: number, line: string): void {
+  private strayingRelief(sf: NonNullable<WorldSim['strayField']>, id: string, color: string, lvl: number, ending: 'broken'|'held'|'gathered'|'empty'): void {
     const sc = this.strayScene;
     if (sc) {
       for (const s of sc.strays) {
         if (s.a.dead) continue;
+        this.setStrayTack(s.a);
         s.a.postSpec = { hold: false, slack: 200, pace: 0.8 };
         s.a.aiPost = vec(sc.fold.x, sc.fold.y);
       }
       for (const a of [...sc.callers, ...sc.thralls]) {
-        if (!a.dead) this.slipAway(a, '', color);
+        if (!a.dead) this.leaveFold(a,sc.fold,sc.rally,color);
       }
+      this.showFoldPhase(id,ending,sc.fold,sc.rally,color);
       const cfg = sf.surge();
       this.grantXp(cfg.reward.reliefXpBase + cfg.reward.reliefXpPerLevel * lvl);
       for (let i = 0; i < cfg.reward.reliefGems; i++) this.dropGemAt(vec(sc.fold.x, sc.fold.y));
     }
     bumpLedger(this.ledger, 'strayings_relieved');
-    this.notice(line, color, 18, 'events');
+    this.rememberNews(ending==='held'?'The fold holds. The drovers breathe.':'The call breaks — the strays remember themselves.');
     sf.resolve(id);
     this.strayScene = null;
   }
@@ -26004,13 +27055,18 @@ export class World {
 
     // THE MATERIALIZE BEAT (once per visit per collapse): the discovery line
     // + the Vault-surfacing ledger, the straying's exact pattern.
-    if (!this.materializedDroves.has(info.id)) {
+    const firstVisit = !this.materializedDroves.has(info.id);
+    if (firstVisit) {
       this.materializedDroves.add(info.id);
       bumpLedger(this.ledger, 'drove_seen');
-      this.flashes.push({ fx: worldMoment('drove'), pos: vec(this.player.pos.x, this.player.pos.y), radius: 130, color: info.color, life: 0.7, maxLife: 0.7 });
-      this.notice(info.phase === 'scattered'
+      this.rememberNews(info.phase === 'scattered'
           ? `The fold of ${this.zone.name} is gone — scavengers range the shires.`
-          : `A pen gave way in ${this.zone.name} — drive the fold back to it ALIVE.`, info.color, 18, 'events');
+          : `A pen gave way in ${this.zone.name} — drive the fold back to it ALIVE.`);
+      if(info.phase==='scattered'){
+        const site=info.penAt;
+        for(const {actor} of this.seats)if(!actor.dead)this.droveSign('scavenged',actor.pos,13,
+          site?angleTo(actor.pos,site):actor.facing,'plain',actor.tier);
+      }
     }
 
     // A scattered fold needs no scene — the ground just wears the scavenger
@@ -26076,15 +27132,23 @@ export class World {
       this.droveScene = { id: info.id, penAt, heads, reeve, phase: info.phase, sweepAcc: 0 };
     }
     const sc = this.droveScene!;
+    if(firstVisit && info.phase==='loose'){
+      const mouth=this.droveMouth(sc.penAt,cfg);
+      this.droveSign('wreck',mouth,18,this.droveGapDir(sc.penAt));
+      for(const {actor} of this.seats)if(!actor.dead && dist(actor.pos,mouth)>140){
+        this.droveSign('approach',actor.pos,actor.radius,angleTo(actor.pos,mouth),'plain',actor.tier);
+      }
+    }
 
     // PHASE EDGES (the overlay flips, the engine performs):
     if (info.phase !== sc.phase) {
       if (info.phase === 'gathered') {
-        this.droveGathered(df, info.id, info.color, lvl);
+        this.droveGathered(df, info.id, lvl);
         return;
       } else if (info.phase === 'scattered') {
         bumpLedger(this.ledger, 'droves_scattered');
-        this.notice('The last head is lost. The fold is gone — scavengers range the shires.', info.color, 18, 'events');
+        this.droveSign('abandoned',this.droveMouth(sc.penAt,cfg),18,this.droveGapDir(sc.penAt));
+        this.rememberNews('The last head is lost. The fold is gone — scavengers range the shires.');
         this.evapDroveDress(2, 30);
         this.droveScene = null;
         return;
@@ -26101,7 +27165,9 @@ export class World {
     // re-plants its milling post where it stands.
     for (const h of sc.heads) {
       const a = h.a;
-      if (a.dead || a.heldBy) continue;
+      if (a.dead) continue;
+      if (a.heldBy!==undefined) {h.heldInPen=dist(a.pos,sc.penAt)<=cfg.penRadius;continue;}
+      if (h.heldInPen && dist(a.pos,sc.penAt)>cfg.penRadius)h.heldInPen=false;
       let px = 0, py = 0, pressed = false;
       const press = (from: Vec2, radius: number): void => {
         const d = dist(from, a.pos);
@@ -26121,7 +27187,12 @@ export class World {
       if (pressed) {
         const n = Math.hypot(px, py);
         if (n > 1e-4) {
-          if (h.drivenFor <= 0) { a.postSpec = undefined; a.aiPost = undefined; }
+          if (h.drivenFor <= 0) {
+            a.postSpec = undefined; a.aiPost = undefined;
+            if(dist(a.pos,sc.penAt)>cfg.penRadius){
+              this.droveSign('press',a.pos,a.radius,Math.atan2(py,px),cfg.stockSigns?.[a.defId??''],a.tier);
+            }
+          }
           h.drivenFor = cfg.calmSec;
           a.facing = Math.atan2(py, px);
           this.moveActor(a, px / n, py / n, dt * cfg.drivePace);
@@ -26145,17 +27216,21 @@ export class World {
       if (h.a.dead) {
         // The teeth found it first (a wolf, a fox, a careless swing) — lost.
         df.noteLost(info.id);
-        this.text(vec(h.a.pos.x, h.a.pos.y - 24), 'a head is lost…', '#c8b890', 12);
+        this.droveSign('lost',h.a.pos,h.a.radius,h.a.facing,cfg.stockSigns?.[h.a.defId??''],h.a.tier);
+        void rand(-10,10); // Keep the retired floater's simulation draw.
         sc.heads.splice(i, 1);
         continue;
       }
       // PENNED: standing the pen ground, out of anyone's hands (a carried
       // head counts the moment it is set down inside — the grab lane's due).
-      if (!h.a.heldBy && dist(h.a.pos, sc.penAt) <= cfg.penRadius) {
+      if (h.a.heldBy===undefined && dist(h.a.pos, sc.penAt) <= cfg.penRadius) {
         df.notePenned(info.id);
         bumpLedger(this.ledger, 'drove_heads_penned');
         this.grantXp(cfg.reward.xpPerHead + cfg.reward.xpPerHeadPerLevel * lvl);
-        this.text(vec(h.a.pos.x, h.a.pos.y - 24), 'penned!', '#b8e890', 12);
+        const form=cfg.stockSigns?.[h.a.defId??''];
+        this.droveSign(h.heldInPen?'setDown':'penned',h.a.pos,h.a.radius,h.a.facing,form,h.a.tier);
+        this.droveSign('counted',h.a.pos,h.a.radius,h.a.facing,form,h.a.tier,h.a.id);
+        void rand(-10,10);
         h.a.postSpec = { hold: false, slack: Math.max(28, cfg.penRingR * 0.55), pace: 0.4 };
         h.a.aiPost = vec(
           sc.penAt.x + rand(-cfg.penRingR * 0.4, cfg.penRingR * 0.4),
@@ -26171,7 +27246,7 @@ export class World {
    *  chance from the drover's chest, and the flawless bonus when not one
    *  head died. The mended pen stands a while, then dries away — the
    *  transience doctrine: the event borrows the farm, never owns it. */
-  private droveGathered(df: NonNullable<WorldSim['droveField']>, id: string, color: string, lvl: number): void {
+  private droveGathered(df: NonNullable<WorldSim['droveField']>, id: string, lvl: number): void {
     const sc = this.droveScene;
     const info = df.droveOn(this.zone.id);
     if (sc && info) {
@@ -26180,27 +27255,50 @@ export class World {
       this.grantXp(cfg.reward.gatherXpBase + cfg.reward.gatherXpPerLevel * lvl);
       if (chance(cfg.reward.gemChance)) this.dropGemAt(at, undefined, true);
       const { potency } = this.contentLootProfile(undefined, at);
+      let paidAt:Vec2|undefined;
       const pay = (tableId: string): void => {
         for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
           const p = this.clampPos(vec(at.x + rand(-26, 26), at.y + rand(-26, 26)), 10);
           this.mintLootResult(p, res, true);
+          paidAt=p;
         }
       };
       pay(cfg.reward.purseTable);
-      if (info.lost === 0 && info.penned > 0) {
+      const flawless=info.lost===0 && info.penned>0;
+      if (flawless) {
         pay(cfg.reward.flawlessTable);
-        this.text(vec(at.x, at.y - 44), 'every head alive — the flawless rate', color, 14);
+        void rand(-10,10);
       }
-      if (sc.reeve && !sc.reeve.dead) {
-        this.text(vec(sc.reeve.pos.x, sc.reeve.pos.y - 28), 'That’s the lot. Dig in the chest.', color, 13);
+      const mouth=this.droveMouth(at,cfg);
+      const hand=sc.reeve&&!sc.reeve.dead?sc.reeve:undefined;
+      if(paidAt){
+        // The reeve unstrings the pay at the yard edge. The ground items and
+        // their inspection labels occupy the middle of the pen.
+        const station=hand?.pos??mouth, gap=this.droveGapDir(at);
+        const bag=this.clampPos(vec(station.x-Math.sin(gap)*24,station.y+Math.cos(gap)*24),8);
+        this.droveSign(flawless?'flawless':'purse',bag,14,angleTo(bag,paidAt),'plain',hand?.tier);
+        if(hand)this.droveSign('reeve',hand.pos,hand.radius,angleTo(hand.pos,paidAt),'plain',hand.tier,hand.id);
       }
+      if(hand)void rand(-10,10);
+      this.droveSign('mended',mouth,18,this.droveGapDir(at));
       this.evapDroveDress(45, 8); // the mended pen stands a while, then dries away
       this.droveDressChecked = this.zone.id;
     }
     bumpLedger(this.ledger, 'droves_gathered');
-    this.notice('The fold is gathered — the reeve settles up.', color, 18, 'events');
+    this.rememberNews('The fold is gathered — the reeve settles up.');
     df.resolve(id);
     this.droveScene = null;
+  }
+
+  private droveSign(beat:DroveBeat,at:Vec2,radius:number,facing:number,form:StockForm='plain',tier?:number,owner?:number):void{
+    const life=DROVE_BEATS[beat];
+    this.flashes.push({fx:worldMoment(droveKey(beat,form)),pos:vec(at.x,at.y),radius,facing,
+      recoveryCueTier:tier,arrivalActorId:owner,color:this.sim.droveField?.surge().color??'#c9964b',life,maxLife:life});
+  }
+
+  private droveMouth(at:Vec2,cfg:DroveSurge):Vec2{
+    const angle=this.droveGapDir(at);
+    return this.clampPos(vec(at.x+Math.cos(angle)*cfg.penRingR,at.y+Math.sin(angle)*cfg.penRingR),12);
   }
 
   /** A pure per-pen hash stream (no rng draws — re-entry rebuilds the same
@@ -26292,6 +27390,31 @@ export class World {
   // pulse onto every living enemy, and the SURGE ECHO staging (once per
   // arc, champion-promoted, paid by its kill row in the def file).
 
+  showQuickeningNews(news: QuickNews, landscape?: QuickLandscape): void {
+    this.rememberNews(news.text);
+    const zone = this.zoneMap[news.zoneId], ground = quickGround(zone, landscape);
+    const local = !this.inCave && this.zone.id === news.zoneId;
+    if (local && news.beat === 'open') return; // First entry already wakes the soil underfoot.
+    const beat = local ? 'rest' : news.beat === 'open' ? 'mapOpen' : 'mapClose';
+    const group = quickGroup(news.zoneId, news.arcId);
+    if (news.beat === 'close') {
+      this.retireMoments(group);
+      this.retireMoments(group + ':echo');
+    }
+    for (const { actor } of this.seats) {
+      if (actor.dead) continue;
+      if (local) {
+        this.stagedMoment(quickKey(ground, beat), actor.pos, 53, news.color, QUICK_TIME[beat], 0, actor.tier);
+      } else {
+        const effect = quickKey(ground, beat);
+        const signal = this.witnessedMoment(actor, effect, news.color, QUICK_TIME[beat], group);
+        if (zone && (zone.dimension ?? 'surface') === (this.zone.dimension ?? 'surface') && dist(zone.map, this.zone.map) > 0) {
+          signal.chartBearing = angleTo(this.zone.map, zone.map);
+        }
+      }
+    }
+  }
+
   /** Per-frame: THE QUICKENING's stamps + its presence underfoot. */
   private updateQuickening(dt: number): void {
     const fields = this.sim.quickeningFieldsAll();
@@ -26352,12 +27475,11 @@ export class World {
     if (!info.seen) {
       f.noteSeen(info.id);
       bumpLedger(this.ledger, 'quickenings_seen');
-      this.flashes.push({
-        fx: worldMoment('quickening'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 140,
-        color: cfg.color, life: 0.8, maxLife: 0.8,
-      });
-      this.notice(`The ground here runs QUICK — level ${info.level} while the window holds. Reap it.`, cfg.color, 18, 'events');
+      for (const { actor } of this.seats) {
+        if (!actor.dead) this.stagedMoment(quickKey(quickGround(this.zone, cfg.landscape), 'wake'), actor.pos,
+          53, cfg.color, QUICK_TIME.wake, 0, actor.tier, undefined, quickGroup(this.zone.id, info.id));
+      }
+      this.rememberNews(`The ground here runs QUICK — level ${info.level} while the window holds. Reap it.`);
     }
 
     // THE KIN PULSE: every living enemy on quick ground wears the mark.
@@ -26385,7 +27507,11 @@ export class World {
       m.pos = this.findFreeSpot(this.clampPos(this.farPoint(520), 60), m.radius);
       this.promoteRarity(m, 'champion');
       this.actors.push(m);
-      this.notice(cfg.echo.announce.replace('{zone}', this.zone.name), cfg.color, 16, 'events');
+      m.eventKey = info.id;
+      const ground = quickGround(this.zone, cfg.landscape), group = quickGroup(this.zone.id, info.id) + ':echo';
+      this.stagedMoment(quickKey(ground, 'form'), m.pos, m.radius, cfg.color, QUICK_TIME.form, 0, m.tier, m.id, group);
+      this.guideToMoment(quickKey(ground, 'bearing'), m.pos, cfg.color, QUICK_TIME.bearing, 44, m.tier, group);
+      this.rememberNews(cfg.echo.announce.replace('{zone}', this.zone.name));
     }
   }
 
@@ -26416,17 +27542,15 @@ export class World {
     if (!info) { this.wispScene = null; return; }
     const cfg = wf.surge();
     const lvl = Math.max(1, this.zone.level);
-    const col = cfg.color ?? '#b8f0a0';
-
     // THE MATERIALIZE BEAT (once per visit per gathering): the discovery
     // line + the Vault-surfacing ledger, the haunting's exact pattern.
-    if (!this.materializedWisplights.has(info.id)) {
+    const firstVisit=!this.materializedWisplights.has(info.id);
+    if (firstVisit) {
       this.materializedWisplights.add(info.id);
       bumpLedger(this.ledger, 'wisplights_seen');
-      this.flashes.push({ fx: worldMoment('wisplight'), pos: vec(this.player.pos.x, this.player.pos.y), radius: 130, color: col, life: 0.7, maxLife: 0.7 });
-      this.notice(info.ridden > 0 && info.standing === 0 && info.kindled === 0
+      this.rememberNews(info.ridden > 0 && info.standing === 0 && info.kindled === 0
           ? `Something ridden waits in ${this.zone.name} — a light found a body here.`
-          : `Lights wait in the reeds of ${this.zone.name}. Touch one, and see.`, col, 18, 'events');
+          : `Lights wait in the reeds of ${this.zone.name}. Touch one, and see.`);
     }
 
     // STAGE (fresh entry, or a fresh gathering): roll the kinds ONCE, stand
@@ -26449,8 +27573,10 @@ export class World {
         if (slot.state === 'standing' || slot.state === 'kindled') {
           const m = this.mintWispBody(kind.monster, cfg.standMinDist);
           if (!m) return;
+          const form=kind.visual??'frost';
+          m.look=FEN_LIGHTS[form].look;
           const w: WispSceneWisp = {
-            slot: i, a: m, kind: kind.id, state: 'standing',
+            slot: i, a: m, kind: kind.id, form, state: 'standing',
             route: [], routeAt: 0, wanderLeft: 0, seekLeft: 0, target: null,
             bloomAcc: 0, bloomsLeft: cfg.bloom?.max ?? 0, pulseAcc: 0,
             stallAcc: 0, stallD: Infinity,
@@ -26479,12 +27605,21 @@ export class World {
             wf.noteRidden(live.id, i, defId);
             host = m;
           }
-          sc.hosts.push({ slot: i, a: host });
+          sc.hosts.push({ slot: i, a: host, form:kind.visual??'frost' });
         }
       });
       this.wispScene = sc;
     }
     const sc = this.wispScene!;
+    if(firstVisit){
+      const sources=[...sc.wisps.map(w=>({a:w.a,form:w.form,beat:w.state==='standing'?'found' as const:'kindle' as const})),...sc.hosts.map(h=>({a:h.a,form:h.form,beat:'returned' as const}))];
+      for(const source of sources)this.fenMoment(source.a,source.form,source.beat);
+      for(const {actor} of this.seats){
+        if(actor.dead)continue;
+        const source=sources.reduce<typeof sources[number]|undefined>((best,s)=>!best||dist(actor.pos,s.a.pos)<dist(actor.pos,best.a.pos)?s:best,undefined);
+        if(source&&dist(actor.pos,source.a.pos)>160)this.fenMoment(actor,source.form,'trail',angleTo(actor.pos,source.a.pos));
+      }
+    }
 
     // THE GLIDE (the wheel's bodiless cousin): a light has no body and no
     // brain — it drifts dead straight between its validated waypoints,
@@ -26545,7 +27680,8 @@ export class World {
           // turns purposeful.
           w.state = 'seeking';
           w.seekLeft = cfg.seekSec;
-          this.text(vec(w.a.pos.x, w.a.pos.y - 18), 'the light grows purposeful…', col, 13);
+          this.fenMoment(w.a,w.form,'seek');
+          void rand(-10,10); // Preserve the original floater's simulation draw.
         }
         // THE FLOURISH: the blessing pulsed around the glow as it walks.
         w.pulseAcc += dt;
@@ -26575,7 +27711,10 @@ export class World {
         }
       } else if (w.state === 'seeking') {
         w.seekLeft -= dt;
-        if (w.target && (w.target.dead || riderRefusal(w.target) !== null)) w.target = null;
+        if (w.target && (w.target.dead || riderRefusal(w.target) !== null)) {
+          this.clearFenAim(w.a);
+          w.target=null;
+        }
         if (w.target) {
           // THE DRAWL: the same glide, slower — and straight through the
           // target's own body (no separation: it is going INSIDE).
@@ -26590,7 +27729,9 @@ export class World {
         if (w.seekLeft <= 0) {
           // Nothing worth blessing in reach: the light gutters out.
           wf.noteGuttered(sc.id, w.slot);
-          this.slipAway(w.a, '', col, worldMoment('lightSpent'));
+          this.clearFenAim(w.a);
+          this.removeDepartingBody(w.a);
+          this.fenMoment(w.a,w.form,'spent');
           sc.wisps.splice(wi, 1);
         }
       }
@@ -26618,6 +27759,7 @@ export class World {
     for (const w of sc.wisps) {
       if (w.state !== 'seeking' || w.target) continue;
       w.target = this.wispSeekTarget(w.a, cfg);
+      if(w.target)this.fenMoment(w.a,w.form,'aim',0,w.target,w.seekLeft);
     }
     // THE BOUNTY WATCH: a broken host spills the light's hoard.
     for (let i = sc.hosts.length - 1; i >= 0; i--) {
@@ -26628,12 +27770,19 @@ export class World {
       bumpLedger(this.ledger, 'wisplight_hosts_slain');
       this.grantXp(cfg.reward.xpBase + cfg.reward.xpPerLevel * lvl);
       for (let g = 0; g < cfg.reward.gems; g++) this.dropGemAt(vec(h.a.pos.x, h.a.pos.y), undefined, false, this.provenanceOf(h.a));
-      this.flashes.push({
-        fx: worldMoment('wispFreed'), recoveryCueTier: h.a.tier,
-        pos: vec(h.a.pos.x, h.a.pos.y), radius: 90,
-        color: col, life: 0.6, maxLife: 0.6,
-      });
+      this.fenMoment(h.a,h.form,'freed');
     }
+  }
+
+  private clearFenAim(lamp:Actor):void {
+    for(const f of this.flashes)if(f.arrivalActorId===lamp.id && f.bearingActorId!==undefined)f.life=0;
+  }
+
+  private fenMoment(owner:Actor, form:FenForm, beat:FenBeat, facing=0, aim?:Actor, duration:number=FEN_BEATS[beat]):void {
+    const tracked=beat!=='freed' && beat!=='spent' && beat!=='trail';
+    this.flashes.push({fx:worldMoment(fenKey(form,beat)),color:FEN_LIGHTS[form].glow,
+      pos:vec(owner.pos.x,owner.pos.y),radius:owner.radius,arrivalActorId:tracked?owner.id:undefined,
+      bearingActorId:aim?.id,recoveryCueTier:owner.tier,facing,life:duration,maxLife:duration});
   }
 
   /** Stand one light body: untargetable, invulnerable, brainless — neutral
@@ -26645,6 +27794,9 @@ export class World {
     if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     m.untargetable = true;
     m.invulnerable = true;
+    // The gathering owns its whole route. A lamp with no skills would otherwise
+    // run the fallback enemy chase even while it is waiting to be touched.
+    m.passive = true;
     let at: Vec2 | null = null;
     const box = this.activeRegionBox();
     for (let i = 0; i < 24 && !at; i++) {
@@ -26670,11 +27822,7 @@ export class World {
     if (announce) {
       bumpLedger(this.ledger, 'wisplights_kindled');
       this.grantXp(cfg.reward.kindleXp);
-      this.flashes.push({
-        fx: worldMoment('wispKindled'), recoveryCueTier: w.a.tier,
-        pos: vec(w.a.pos.x, w.a.pos.y), radius: 70,
-        color: cfg.color ?? '#b8f0a0', life: 0.6, maxLife: 0.6,
-      });
+      this.fenMoment(w.a,w.form,'kindle');
     }
   }
 
@@ -26732,19 +27880,16 @@ export class World {
     const kind = cfg.kinds.find(k => k.id === w.kind);
     const wf = this.sim.wisplightField;
     if (!kind || !wf) return;
-    const at = vec(host.pos.x, host.pos.y);
+    this.clearFenAim(w.a);
+    const incoming=angleTo(host.pos,w.a.pos);
     const idx = this.actors.indexOf(w.a);
     if (idx >= 0) this.actors.splice(idx, 1);
     this.applyWispRide(host, kind, cfg);
     wf.noteRidden(sc.id, w.slot, host.defId ?? '');
     bumpLedger(this.ledger, 'wisplights_ridden');
-    sc.hosts.push({ slot: w.slot, a: host });
-    this.flashes.push({
-      fx: worldMoment('wispRides'), recoveryCueTier: host.tier,
-      pos: at, radius: host.radius + 30,
-      color: cfg.color ?? '#b8f0a0', life: 0.6, maxLife: 0.6,
-    });
-    this.text(vec(at.x, at.y - host.radius - 14), kind.line, cfg.color ?? '#b8f0a0', 15);
+    sc.hosts.push({ slot: w.slot, a: host, form:w.form });
+    this.fenMoment(host,w.form,'ride',incoming);
+    void rand(-10,10);
   }
 
   /** The kind row, worn: the ride status (texture percentages + the
@@ -26802,16 +27947,23 @@ export class World {
       }
       if (under.length) lnf.markBloodmoon(under);
     }
-    // World-facing beats → toasts + ledgers (conversions announce wherever
-    // the player is — a zone quietly turning is the one thing this event
-    // must never do silently; the map pulse + warp label carry the rest).
-    for (const a of lnf.consumeAnnouncements()) {
-      const name = this.zoneMap[a.zoneId]?.name ?? 'charted ground';
+    // Deliver distant news at its map bearing. Local signs need the bodies below.
+    const announcements=lnf.consumeAnnouncements();
+    for (const a of announcements) {
+      const estate=this.zoneMap[a.zoneId], royal=a.kind==='court';
+      const name = estate?.name ?? 'charted ground';
+      if(estate && estate.id!==this.zone.id){
+        const beat=royal?'royalHerald':'claimHerald';
+        for(const {actor} of this.seats)if(!actor.dead){
+          this.stagedMoment(courtKey(beat),actor.pos,actor.radius+(royal?12:0),lnf.surge().color,COURT_SECONDS[beat],
+            angleTo(this.zone.map,estate.map),actor.tier);
+        }
+      }
       if (a.kind === 'converted') {
         bumpLedger(this.ledger, 'long_night_converted');
-        this.notice(`Three nights fed — ${name} belongs to the Court now. Burn its coach by day.`, lnf.surge().color, 17, 'events');
+        this.rememberNews(`${lnf.surge().nightsToConvert} nights fed — ${name} belongs to the Court now. Burn its coach by day.`);
       } else {
-        this.notice(`The COUNTESS takes court at ${name} — the Long Night deepens.`, lnf.surge().color, 18, 'events');
+        this.rememberNews(`The COUNTESS takes court at ${name} — the Long Night deepens.`);
       }
     }
     this.reconcileLongNightWarps();
@@ -26844,23 +27996,40 @@ export class World {
       }
       coach.pos = this.findFreeSpot(this.clampPos(this.farPoint(520), 24), coach.radius);
       this.actors.push(coach);
-      this.flashes.push({ fx: worldMoment('longNight'), pos: vec(coach.pos.x, coach.pos.y), radius: 130, color: info.color, life: 0.7, maxLife: 0.7 });
-      this.notice(info.converted
+      const beat=info.converted?'estate':'coach',life=COURT_SECONDS[beat];
+      this.flashes.push({fx:worldMoment(courtKey(beat)),pos:vec(coach.pos.x,coach.pos.y),radius:coach.radius,
+        color:info.color,life,maxLife:life,recoveryCueTier:coach.tier,arrivalActorId:coach.id,
+        courtCue:{fed:info.fedNights,capacity:info.nightsToConvert,warded:inPhases(this.time,['dusk','night'])}});
+      this.rememberNews(info.converted
           ? `The Court holds ${this.zone.name} — its coach stands gloom-warded. Burn it by day.`
-          : `A gloom coach is parked in ${this.zone.name} — the Court is feeding here (night ${Math.min(info.fedNights + 1, info.nightsToConvert)} of ${info.nightsToConvert}).`, info.color, 17, 'events');
-      // A SEATED COURT: the Countess walks her most-fed estate, crowned.
-      if (info.countessHere && MONSTERS[info.countessId]) {
-        const boss = this.createMonster(info.countessId,
-          Math.max(1, this.zone.level + info.countessLevelBonus), 'enemy');
-        boss.tag = 'long_night_court';
+          : `A gloom coach is parked in ${this.zone.name} — the Court is feeding here (night ${Math.min(info.fedNights + 1, info.nightsToConvert)} of ${info.nightsToConvert}).`);
+    }
+    // Seating can happen at dawn while the player and the coach are already here.
+    if (info.countessHere && !this.materializedNightCourts.has(info.id) && MONSTERS[info.countessId]) {
+      this.materializedNightCourts.add(info.id);
+      const boss = this.createMonster(info.countessId, Math.max(1, this.zone.level + info.countessLevelBonus), 'enemy');
+      boss.tag = 'long_night_court';
         if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) boss.homeRegionId = this.zone.id;
-        if (info.countessLifeFrac < 1) {
-          boss.life = Math.max(1, boss.maxLife() * clamp(info.countessLifeFrac, 0.02, 1));
-        }
-        this.promoteRarity(boss, 'crowned');
-        boss.pos = this.findFreeSpot(this.clampPos(this.farPoint(420), 24), boss.radius);
-        this.actors.push(boss);
-        this.notice(`The COUNTESS holds court here${info.countessLifeFrac < 1 ? ', still wounded' : ''} — break it and the Long Night breaks.`, info.color, 18, 'events');
+      this.promoteRarity(boss, 'crowned');
+      // Promotion changes maximum life and refills the body. Restore the ledger afterwards.
+      if (info.countessLifeFrac < 1) boss.life = Math.max(1,boss.maxLife()*clamp(info.countessLifeFrac,.02,1));
+      boss.pos = this.findFreeSpot(this.clampPos(this.farPoint(420), 24), boss.radius);
+      this.actors.push(boss);
+      const audience=info.countessLifeFrac<1?'wounded':'audience';
+      this.stagedMoment(courtKey(audience),boss.pos,boss.radius,info.color,COURT_SECONDS[audience],0,boss.tier,boss.id);
+      this.rememberNews(`The COUNTESS holds court here${info.countessLifeFrac < 1 ? ', still wounded' : ''} — break it and the Long Night breaks.`);
+    }
+    for(const a of announcements){
+      if(a.zoneId!==this.zone.id)continue;
+      const royal=a.kind==='court', beat=royal?'accession':'claim', herald=royal?'royalHerald':'claimHerald';
+      const host=this.actors.find(body=>body.tag===(royal?'long_night_court':'long_night_coach')&&!body.dead);
+      if(host){
+        const at=vec(host.pos.x+(royal?0:-host.radius-13),host.pos.y+(royal?-6:8));
+        this.stagedMoment(courtKey(beat),at,host.radius,info.color,COURT_SECONDS[beat],0,host.tier);
+        this.guideToMoment(courtKey(herald),host.pos,info.color,COURT_SECONDS[herald]);
+      }else{
+        // A coach destroyed before dawn returns on a later visit. Only news travels now.
+        for(const {actor} of this.seats)if(!actor.dead)this.stagedMoment(courtKey(herald),actor.pos,actor.radius,info.color,COURT_SECONDS[herald],actor.facing,actor.tier);
       }
     }
     // THE POUR: Court bodies stream in ONLY through the dark hours — by day
@@ -26927,7 +28096,7 @@ export class World {
    *  the Deadwake's node sits on, relative to the player's zone node. The host marches
    *  in from that avenue (a Warband, not a random scatter), a touch inward from the
    *  very edge. Falls back to an arena-edge point in the tide's direction. */
-  private deadwakeEntryPoint(info: DeadwakeInfo): Vec2 {
+  private deadwakeEntryPoint(info: Pick<DeadwakeInfo,'coord'>): Vec2 {
     const box = this.activeRegionBox();
     const cx = box.cx, cy = box.cy;
     // Node-space direction the tide comes FROM (its coord relative to this zone's
@@ -26981,12 +28150,15 @@ export class World {
     const at = this.deadwakeEntryPoint(info);
     m.pos = this.clampPos(vec(at.x + rand(-55, 55), at.y + rand(-55, 55)), m.radius);
     this.actors.push(m);
+    const form=this.deadwakeFormation(info,cfg), life=WAKE_TIMING.track;
+    this.stagedMoment(columnKey('track',form),m.pos,m.radius,info.color,life,
+      angleTo(m.pos,{x:this.arena.w/2,y:this.arena.h/2}),m.tier);
   }
 
   /** Place the Deadwake's host-LEADER — a unique boss rolled from the leaderPool,
    *  Crowned, tagged so its fall ROUTS the wake. It leads the column in from the
    *  same entry the host pours from. Distinct from the streamed trash. */
-  private spawnDeadwakeLeader(info: DeadwakeInfo): void {
+  private spawnDeadwakeLeader(info: DeadwakeInfo): Actor | undefined {
     const cfg = this.sim.deadwakeField?.surge();
     if (!cfg?.leaderPool.length) return;
     const lvl = Math.max(1, this.zone.level + info.leaderLevelBonus);
@@ -27001,6 +28173,90 @@ export class World {
     const at = this.deadwakeEntryPoint(info);
     leader.pos = this.clampPos(vec(at.x + rand(-30, 30), at.y + rand(-30, 30)), leader.radius);
     this.actors.push(leader);
+    const form=cfg.commandArt?.[leaderId]??'standard';
+    this.stagedMoment(commandKey('muster',form),leader.pos,leader.radius,info.color,WAKE_TIMING.muster,0,leader.tier,leader.id);
+    return leader;
+  }
+
+  private deadwakeFormation(info:DeadwakeInfo,cfg:DeadwakeSurge):TideForm {
+    // Existing active wakes store the authored variant name, including old saves.
+    return cfg.variants.find(v=>v.name===info.variant)?.formationArt??'file';
+  }
+
+  /** Keep the flash on the source's skin even during movement. A rally
+   *  follows the adopted target. Fury is a single onset on the AI latch. */
+  showEnemySignal(actor:Actor,signal:EnemySignal,target?:Actor|null,jitter=0):void {
+    const id=furyOf(actor.defId);
+    const beat=CALL_VARIANTS[actor.defId??'']?.[signal]??signal;
+    const fury=beat==='fury';
+    const fx:WorldMoment=fury?`fury_${id}`:`call_${beat}`;
+    const mark=this.stagedMoment(fx,fury?actor.pos:witnessMomentPoint(actor,0,0),actor.radius,
+      fury?FURY_PROFILES[id].light:actor.color,fury?1.28:CALL_TIME[beat],0,actor.tier,actor.id);
+    // Reuse the old floater's single draw for a slight tilt. An unused
+    // random draw gets erased from the release bundle, shifting AI rolls.
+    if (fury) mark.facing=jitter*.008;
+    else {
+      // A strafing dancer often faces away from the attacker. Leave the
+      // approach clear and hold the direction for the life of the mirage.
+      const foe=beat==='mirage' && actor.aiTargetId!==undefined ? this.actorById(actor.aiTargetId) : undefined;
+      mark.chartBearing=(foe&&!foe.dead ? angleTo(actor.pos,foe.pos) : actor.facing)+jitter*.008;
+    }
+    if(target&&(beat==='answer'||beat==='muster'))mark.bearingActorId=target.id;
+  }
+
+  /** Ground arrivals stay where they happened. Services are attached to
+   *  the counter, even if the recipient walks away during the animation. */
+  private atThreshold(signal:ThresholdSignal, source:Actor, color:string, tilt=0, lane=0):void {
+    const key=thresholdKey(signal), profile=THRESHOLDS[key];
+    const at=vec(source.pos.x+lane*43,source.pos.y);
+    this.stagedMoment(key,at,source.radius,color,profile.seconds,tilt*.006,source.tier);
+  }
+
+  private innMoment(signal:Welcome|`care_${number}`, tilt:number, lane=0):void {
+    const keeper=this.getMireille();
+    if(keeper)this.atThreshold(signal,keeper,'#f3ca7b',tilt,lane);
+  }
+
+  private stagedMoment(effect:WorldMoment,at:Vec2,radius:number,color:string,life:number,facing=0,tier?:number,owner?:number,group?:string):Flash {
+    const flash={fx:worldMoment(effect),momentGroup:group,pos:vec(at.x,at.y),radius,color,life,maxLife:life,
+      facing,recoveryCueTier:tier,arrivalActorId:owner};
+    this.flashes.push(flash);
+    return flash;
+  }
+
+  private retireMoments(group:string):void {
+    for(const f of this.flashes) if(f.momentGroup===group) f.life=Math.min(f.life,.14);
+  }
+
+  private witnessedMoment(actor:Actor,effect:WorldMoment,color:string,life:number,group:string):Flash {
+    const occupied = this.flashes.filter(f => f.arrivalActorId === actor.id && f.fx && witnessMomentGaps.has(f.fx) && f.life > 0);
+    let slot=0;
+    // Prefer the four quadrants. Extra simultaneous messages fill the intervening angles.
+    const angle=(i:number)=>i<4 ? Math.PI*(.78-.5*i) : Math.PI*(.53+(i-4)*(3-Math.sqrt(5)));
+    while (occupied.some(f=>f.facing===angle(slot))) slot++;
+    const facing=angle(slot), gap=witnessMomentGaps.get(worldMoment(effect))!;
+    const at=witnessMomentPoint(actor,facing,gap);
+    return this.stagedMoment(effect,at,actor.radius,color,life,facing,actor.tier,actor.id,group);
+  }
+
+  /** Chart bearings compare zone map coordinates. They do not imply a straight walkable route. */
+  private showDestinationChart(effect:WorldMoment,destination:string,color:string,seconds:number,group:string):void{
+    const node=this.zoneMap[destination];
+    const plottable=node&&(node.dimension??'surface')===(this.zone.dimension??'surface')&&dist(node.map,this.zone.map)>.001;
+    for(const {actor} of this.seats){
+      if(actor.dead)continue;
+      const sign=this.witnessedMoment(actor,effect,color,seconds,group);
+      if(plottable)sign.chartBearing=angleTo(this.zone.map,node.map);
+    }
+  }
+
+  private guideToMoment(effect:WorldMoment,source:Vec2,color:string,life:number,offset=0,tier?:number,group?:string):void {
+    for(const {actor} of this.seats){
+      if(actor.dead||(tier!==undefined&&actor.tier!==tier)||dist(actor.pos,source)<140)continue;
+      const facing=angleTo(actor.pos,source);
+      const at=offset?vec(actor.pos.x+Math.cos(facing)*offset,actor.pos.y+Math.sin(facing)*offset):actor.pos;
+      this.stagedMoment(effect,at,actor.radius,color,life,facing,actor.tier,undefined,group);
+    }
   }
 
   // ------------------------------------------------------------ migration herd
@@ -27030,12 +28286,15 @@ export class World {
     if (!this.materializedMigrations.has(info.id)) {
       this.materializedMigrations.add(info.id);
       bumpLedger(this.ledger, 'migration_seen'); // surfaces the Vault tuning
-      this.flashes.push({
-        fx: worldMoment('migration'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 140,
-        color: info.color, life: 0.7, maxLife: 0.7,
-      });
-      this.notice(`A great herd crosses ${this.zone.name} — give them room…`, info.color, 17, 'events');
+      const sign = mf.surge().variants.find(v => v.name === info.variant)?.crossingSign ?? 'amble';
+      const flow = this.bandFlow(info.dir), heading = angleTo(flow.entry,flow.dest);
+      for (const {actor} of this.seats) {
+        if (actor.dead) continue;
+        // Set the first impressions beside the witness and carry them downstream.
+        const at = vec(actor.pos.x + Math.sin(heading)*26, actor.pos.y - Math.cos(heading)*26);
+        this.stagedMoment(wildSignKey(sign),at,30,info.color,WILD_SIGN_SECONDS.crossing,heading,actor.tier);
+      }
+      this.rememberNews(`A great herd crosses ${this.zone.name} — give them room…`);
     }
     // Wheel the neutral, un-roused herd across the zone toward the far exit (ai.ts holds
     // them dormant; the engine is what moves them — a flowing migration, not a milling mob).
@@ -27194,15 +28453,21 @@ export class World {
     const cfg = sf.surge();
     if (!MONSTERS[cfg.hiveNodeId]) return;
     const lvl = Math.max(1, def.level);
+    const mouths:Actor[]=[];
     for (let i = 0; i < info.standing; i++) {
       const node = this.createMonster(cfg.hiveNodeId, lvl, 'enemy');
       node.faction = cfg.faction;
       node.tag = 'swarm_brood_node';
       node.pos = this.clampPos(this.farPoint(420), node.radius);
       this.actors.push(node);
+      mouths.push(node);
+      const life=SEETHE_SECONDS.throat;
+      this.flashes.push({fx:worldMoment(seetheKey('throat')),pos:{...node.pos},radius:node.radius,color:info.color,
+        life,maxLife:life,arrivalActorId:node.id,recoveryCueTier:node.tier,seetheCue:{load:info.tally/Math.max(1,info.threshold)}});
     }
-    if (info.standing > 0) {
-      this.notice(`The sand hums — ${info.standing} hive throat${info.standing === 1 ? '' : 's'} stand here (${info.tally}/${info.threshold} and the swarm wings)`, info.color, 15, 'events');
+    if (mouths.length) {
+      this.swarmBearing(mouths,'tremor',info.color);
+      this.rememberNews(`The sand hums — ${info.standing} hive throat${info.standing === 1 ? '' : 's'} stand here (${info.tally}/${info.threshold} and the swarm wings)`);
     }
   }
 
@@ -27216,14 +28481,32 @@ export class World {
     this.materializedSwarmWake.add(def.id);
     const cfg = sf.surge();
     if (!MONSTERS[cfg.cacheId]) return;
+    const caches:Actor[]=[];
     const lvl = Math.max(1, def.level);
     for (let i = 0; i < n; i++) {
       const cache = this.createMonster(cfg.cacheId, lvl, 'enemy');
       cache.tag = 'royal_cache';
       cache.pos = this.clampPos(this.farPoint(380), cache.radius);
       this.actors.push(cache);
+      caches.push(cache);
+      this.stagedMoment(seetheKey('cache'),cache.pos,cache.radius,'#f0c060',SEETHE_SECONDS.cache,0,cache.tier,cache.id);
     }
-    this.notice('Amber glistens in the swarm\'s wake…', '#f0c060', 14, 'events');
+    this.swarmBearing(caches,'nectar','#f0c060');
+    this.rememberNews("Amber glistens in the swarm's wake…");
+  }
+
+  /** Each seat follows the nearest real mouth or cache, across the correct floor. */
+  private swarmBearing(bodies:Actor[],beat:'tremor'|'nectar',color:string):void {
+    for(const {actor} of this.seats){
+      if(actor.dead)continue;
+      let nearest:Actor|undefined,range=Infinity;
+      for(const body of bodies){
+        if(body.tier!==actor.tier)continue;
+        const d=dist(actor.pos,body.pos);
+        if(d<range){nearest=body;range=d;}
+      }
+      if(nearest&&range>=140)this.stagedMoment(seetheKey(beat),actor.pos,actor.radius,color,SEETHE_SECONDS[beat],angleTo(actor.pos,nearest.pos),actor.tier);
+    }
   }
 
   /** Pour the wing through a covered zone: a HOSTILE directional stream —
@@ -27240,12 +28523,14 @@ export class World {
     if (!this.materializedSwarmings.has(info.id)) {
       this.materializedSwarmings.add(info.id);
       bumpLedger(this.ledger, 'swarming_seen');
-      this.flashes.push({
-        fx: worldMoment('swarming'),
-        pos: vec(this.player.pos.x, this.player.pos.y), radius: 150,
-        color: info.color, life: 0.8, maxLife: 0.8,
-      });
-      this.notice(`The sky crawls — the Swarming pours over ${this.zone.name}!`, info.color, 17, 'events');
+      const entry=this.bandFlow(info.dir).entry,life=SEETHE_SECONDS.passage;
+      const cue=sf.wingAppearance(info.variant,info.streamCap);
+      const facing=Math.atan2(info.dir.y,info.dir.x);
+      const pass=(at:Vec2,tier?:number)=>this.flashes.push({fx:worldMoment(seetheKey('passage')),pos:{...at},radius:66,
+        color:info.color,life,maxLife:life,recoveryCueTier:tier,facing,seetheCue:cue});
+      pass(entry);
+      for(const {actor} of this.seats)if(!actor.dead&&dist(actor.pos,entry)>150)pass(actor.pos,actor.tier);
+      this.rememberNews(`The sky crawls — the Swarming pours over ${this.zone.name}!`);
     }
     if (this.swarmHeadcount() >= info.streamCap) { this.swarmStreamTimer = sf.surge().streamInterval; return; }
     this.swarmStreamTimer -= dt;
@@ -27280,6 +28565,10 @@ export class World {
     const flow = this.bandFlow(info.dir);
     m.pos = this.clampPos(vec(flow.entry.x + rand(-70, 70), flow.entry.y + rand(-70, 70)), m.radius);
     this.actors.push(m);
+    if(m.tag==='swarm_alate'){
+      m.eventKey=info.id;
+      this.stagedMoment(seetheKey('alate'),m.pos,m.radius,info.color,SEETHE_SECONDS.alate,0,m.tier,m.id);
+    }
   }
 
   // ----------------------------------------------------- brigands (nomadic band)
@@ -27326,11 +28615,15 @@ export class World {
     // The band IS a squad: shared id, first body leads — roused brigands
     // fight with pack discipline (muster/tokens/formations per their brains).
     const squadId = this.nextSquadId();
+    const gear = { kit: info.kit ?? 'kerchief', color: info.color } as const;
+    let bearer: Actor | undefined;
     for (let k = 0; k < info.packSize; k++) {
       const m = this.createMonster(this.weightedPick(roster, lvl), lvl, 'enemy');
       m.faction = info.faction;
       m.tag = 'brigand';
       if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
+      m.brigandGear = gear;
+      if (k === 0) bearer = m;
       m.squadId = squadId;
       m.squadLeader = k === 0;
       m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
@@ -27340,9 +28633,35 @@ export class World {
     // Start the "prowl then move on" clock fresh for this pack.
     this.brigandLingerLeft = rand(cfg.lingerSeconds[0], cfg.lingerSeconds[1]);
     this.brigandsDrifting = false;
-    this.flashes.push({ fx: worldMoment('brigands'), pos: vec(at.x, at.y), radius: 110, color: info.color, life: 0.7, maxLife: 0.7 });
-    this.text(vec(at.x, at.y - 44),
-      `Brigands fall upon ${this.zone.name} — a ${info.variant} from the ${this.compassFrom(at)}!`, info.color, 16);
+    if (bearer) this.presentBrigandGesture(bearer, 'arrive');
+    void rand(-10, 10); // Keep the original projected name's jitter draw on the encounter stream.
+    this.rememberNews(`${info.variant} sighted to the ${this.compassFrom(at)} in ${this.zone.name}.`);
+  }
+
+  /** The real bearer carries the gear through its turn. A distant seat gets a short trail pointing to it. */
+  private presentBrigandGesture(actor: Actor, beat: BrigandGesture): void {
+    const {kit, color} = actor.brigandGear ?? {kit:'kerchief', color:'#b08259'};
+    // An intercepted departure must yield even when a different survivor spots the player.
+    for (const f of this.flashes) {
+      if (!f.fx?.startsWith('world:highway_')) continue;
+      const owner = f.arrivalActorId ?? f.bearingActorId;
+      if (owner !== undefined && (owner === actor.id || (actor.squadId !== undefined && this.actorById(owner)?.squadId === actor.squadId))) {
+        f.life = Math.min(f.life, f.maxLife * .13);
+      }
+    }
+    this.stagedMoment(roadRaidKey(kit,beat),actor.pos,actor.radius,color,ROAD_RAID_TIME[beat],0,actor.tier,actor.id);
+    const trail = beat === 'close' ? 'rush' : beat === 'leave' ? 'away' : 'approach';
+    const life = ROAD_RAID_TIME[trail];
+    for (const seat of this.seats) {
+      const viewer = seat.actor;
+      if (viewer.dead || viewer.downed || viewer.tier !== actor.tier) continue;
+      const range = dist(viewer.pos,actor.pos);
+      if (beat === 'close' ? range > (this.sim.brigandField?.surge().aggroRadius ?? 0) : range < 140) continue;
+      const facing = angleTo(viewer.pos,actor.pos), offset = viewer.radius + 12;
+      this.flashes.push({fx:worldMoment(roadRaidKey(kit,trail)), color, life, maxLife:life, facing,
+        pos:vec(viewer.pos.x+Math.cos(facing)*offset,viewer.pos.y+Math.sin(facing)*offset),
+        radius:viewer.radius, recoveryCueTier:viewer.tier, bearingActorId:actor.id});
+    }
   }
 
   /** A random walkable point in the active region for a brigand to amble toward. */
@@ -27365,23 +28684,30 @@ export class World {
     const REPICK = 48; // within this of the wander mark = pick a fresh one
     const ARRIVE = 52; // within this of the exit = the brigand has drifted out
     // Survey the pack for the prowl-clock: an active robbery (any roused) pauses + refills it.
-    let anyRoused = false, anyNeutral = false;
+    let anyRoused = false, anyNeutral = false, intercepted = false;
+    const canLeave = this.brigandsDrifting || this.brigandLingerLeft <= dt;
     for (const a of this.actors) {
       if (a.dead || a.tag !== 'brigand' || !this.inActiveRegion(a)) continue;
-      if (a.aiAwakened) anyRoused = true; else anyNeutral = true;
+      if (a.aiAwakened) anyRoused = true;
+      else {
+        anyNeutral = true;
+        // Decide before anyone walks through an exit. A same-tick sighting takes priority.
+        if (canLeave && !intercepted && this.nearestSeatDist(a.pos) <= cfg.aggroRadius) intercepted = true;
+      }
     }
     if (!anyRoused && !anyNeutral) return; // no brigands in this zone
-    if (anyRoused) {
+    let startingDeparture = false;
+    if (anyRoused || intercepted) {
       this.brigandsDrifting = false;
       this.brigandLingerLeft = Math.max(this.brigandLingerLeft, cfg.lingerSeconds[0]); // a fresh window after a fight
     } else if (!this.brigandsDrifting) {
       this.brigandLingerLeft -= dt;
       if (this.brigandLingerLeft <= 0) {
         this.brigandsDrifting = true;
-        this.notice('The brigands drift on, seeking easier marks…', '#d8a24a', 14, 'events');
+        startingDeparture = true;
       }
     }
-    let announced = false; // one "they close in!" per pass, not per roused brigand
+    let alerted: Map<number, Actor> | undefined; // Allocated only on a real change of intent.
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i];
       if (a.dead || a.tag !== 'brigand' || a.aiAwakened || !this.inActiveRegion(a)) continue;
@@ -27389,9 +28715,16 @@ export class World {
       if (this.nearestSeatDist(a.pos) <= cfg.aggroRadius) {
         for (const k of this.actors) {
           if (k.dead || k.tag !== 'brigand' || k.aiAwakened || !this.inActiveRegion(k)) continue;
-          if (dist(k.pos, a.pos) <= cfg.rouseRadius) k.aiAwakened = true;
+          if (dist(k.pos, a.pos) > cfg.rouseRadius) continue;
+          k.aiAwakened = true;
+          if (!alerted) {
+            alerted = new Map();
+            void rand(-10, 10); // The original rouse drew one floater jitter per pass.
+          }
+          const squad = k.squadId ?? k.id;
+          // Keep the first spotter in each cohort. A second, distant knot can wake on this tick too.
+          if (!alerted.has(squad)) alerted.set(squad, squad === (a.squadId ?? a.id) ? a : k);
         }
-        if (!announced) { announced = true; this.text(vec(a.pos.x, a.pos.y - 24), 'The brigands close in!', '#d8a24a', 14); }
         continue; // roused this frame — let ai.ts take it next tick
       }
       if (this.brigandsDrifting) {
@@ -27412,6 +28745,19 @@ export class World {
       // Axis-slide yields ~zero progress against an inside corner / unreachable mark: abandon it.
       if (Math.hypot(a.pos.x - px, a.pos.y - py) < 0.5 && dist(a.pos, goal) >= REPICK) a.aiFleeGoal = undefined;
     }
+    if (alerted) {
+      for (const bearer of alerted.values()) this.presentBrigandGesture(bearer, 'close');
+      this.rememberNews('The brigands close in!');
+    } else if (startingDeparture) {
+      const leaving = new Map<number, Actor>();
+      for (const a of this.actors) {
+        if (a.dead || a.tag !== 'brigand' || a.aiAwakened) continue;
+        const squad = a.squadId ?? a.id;
+        if (a.squadLeader || !leaving.has(squad)) leaving.set(squad,a);
+      }
+      for (const bearer of leaving.values()) this.presentBrigandGesture(bearer, 'leave');
+      if (leaving.size) this.rememberNews('The brigands drift on, seeking easier marks…');
+    }
   }
 
   // ------------------------------------------------ world bosses (the Primeval)
@@ -27421,6 +28767,24 @@ export class World {
   // mints the arenas it owes, lays/crumbles the serpent's coil walls, wheels
   // the passing body across the zone, stands the fights up, and mirrors boss
   // health back. Travel gating rides the edge-block registry (isExitLocked).
+
+  showApparitionNews(news:ApparitionNews, text:string, color:string):void {
+    this.rememberNews(text);
+    const local = !this.inCave && this.zone.id === news.zone;
+    if (news.phase === 'slain' || (local && news.phase !== 'herald')) return;
+    const beat = news.phase === 'herald' ? (local ? 'omen' : 'portend') : news.phase === 'manifest' ? 'signal' : news.phase === 'wounded' ? 'scar' : 'recede';
+    const group = apparitionGroup(news.zone,news.id), zone=this.zoneMap[news.zone];
+    this.retireMoments(group);
+    for (const {actor} of this.seats) {
+      if (actor.dead) continue;
+      const key=apparitionKey(news.form,beat);
+      if (local) this.stagedMoment(key,actor.pos,42,color,APPARITION_TIME[beat],0,actor.tier,undefined,group);
+      else {
+        const fx=this.witnessedMoment(actor,key,color,APPARITION_TIME[beat],group);
+        if (zone && (zone.dimension??'surface')===(this.zone.dimension??'surface')) fx.chartBearing=Math.atan2(zone.map.y-this.zone.map.y,zone.map.x-this.zone.map.x);
+      }
+    }
+  }
 
   /** Per-frame: mint drain + in-zone serpent fabric + standing-fight sync. */
   private updateWorldBosses(dt: number): void {
@@ -27433,7 +28797,11 @@ export class World {
     if (!f) return;
     this.updateWorldBossWalls(f);
     this.updateWorldBossPassing(f, dt);
-    // 2. THE STANDING FIGHT — mirror health; despawn a sovereign whose stay ran out.
+    // Entry handles an already-open fight. A countdown can also finish while the party is here.
+    const fight = f.fightAt(this.zone.id);
+    if (!this.wbBoss && !this.inCave && fight?.archetype === 'apparition')
+      this.materializeWorldBossFight(this.zone, fight);
+    // Mirror health and retire a sovereign whose stay ran out.
     if (this.wbBoss) {
       const m = this.wbBoss;
       const bossOwnerId = this.seamlessSurfaceActive ? (m.homeRegionId ?? this.zone.id) : this.zone.id;
@@ -27445,7 +28813,12 @@ export class World {
         // Departed unbeaten (the apparition's clock ran out) — it sinks away
         // whole; slipAway's despawnPartsOf sweep takes its silhouette parts
         // with it.
-        this.flashes.push({
+        if (this.wbForm) {
+          const beat=m.life<m.maxLife()?'limp':'sink', group=apparitionGroup(this.zone.id,this.wbBossKey);
+          this.retireMoments(group);
+          const fx=this.stagedMoment(apparitionKey(this.wbForm,beat),m.pos,m.radius,m.color,APPARITION_TIME[beat],m.facing,m.tier,undefined,group);
+          fx.apparitionBody={...portraitPart(m,m.pos),parts:m.partActors?.filter(part=>!part.dead).map(part=>portraitPart(part,m.pos))};
+        } else this.flashes.push({
           fx: worldMoment('apparitionFades'), recoveryCueTier: m.tier,
           pos: vec(m.pos.x, m.pos.y), radius: 180,
           color: '#c8a03c', life: 0.9, maxLife: 0.9,
@@ -27620,10 +28993,7 @@ export class World {
   /** On-entry materializer (zone-runtime row): stand the zone's sovereign up
    *  from overlay state — wounds preserved, escort at its feet, the throne
    *  beneath the enthroned. Idempotent per instance per visit. */
-  private materializeWorldBossFight(def: ZoneDef): void {
-    const f = this.sim.worldBossFieldFor(def.dimension);
-    if (!f) return;
-    const fight = f.fightAt(def.id);
+  private materializeWorldBossFight(def: ZoneDef, fight = this.sim.worldBossFieldFor(def.dimension)?.fightAt(def.id)): void {
     if (!fight || this.materializedWorldBoss.has(fight.instanceId) || this.wbBoss) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(340), 80), 110);
     // The LAIR's throne rises first — the habitat ground the sovereign binds to
@@ -27651,7 +29021,14 @@ export class World {
         this.actors.push(g);
       }
     }
-    if (fight.archetype === 'apparition') {
+    this.wbForm=fight.def.apparitionForm;
+    if (this.wbForm) {
+      const group=apparitionGroup(def.id,fight.instanceId), key=apparitionKey(this.wbForm,'rise');
+      this.retireMoments(group);
+      this.stagedMoment(key,m.pos,m.radius,fight.def.color,APPARITION_TIME.rise,0,m.tier,m.id,group);
+      this.guideToMoment(apparitionKey(this.wbForm,'bearing'),m.pos,fight.def.color,APPARITION_TIME.bearing,26,m.tier,group);
+      this.rememberNews(`${fight.def.name} has RISEN!`);
+    } else if (fight.archetype === 'apparition') {
       this.flashes.push({ fx: worldMoment('apparitionArrives'), pos: vec(at.x, at.y), radius: 200, color: fight.def.color, life: 0.9, maxLife: 0.9 });
       this.text(vec(at.x, at.y - 70), `${fight.def.name} has RISEN!`, fight.def.color, 18);
     }
@@ -27674,6 +29051,11 @@ export class World {
    *  proximity to its drifting coord. One gate per zone visit; it closes if the seat
    *  rolls out of reach (the player must chase the access as it travels). */
   private updateNecropolis(): void {
+    if(this.pendingNecropolisCrumble){
+      // A cave return places its travelers after loadZone has cleared transient art.
+      this.pendingNecropolisCrumble=false;
+      for(const {actor} of this.seats)if(!actor.dead)this.stagedMoment(hallKey('crumble'),actor.pos,28,'#e8dcb0',WAKE_TIMING.crumble,0,actor.tier);
+    }
     const df = this.sim.deadwakeField;
     const n = df?.necropolisInfo();
     const clearHere = (): void => {
@@ -27695,13 +29077,17 @@ export class World {
       : this.necropolisPortals.length > 0;
     if (near && !hasHere) {
       const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
-      const np = { pos: vec(at.x, at.y) };
+      const np = { pos: vec(at.x, at.y), openedAt: this.time };
       if (this.seamlessSurfaceActive) this.seamless!.tagObject(np, this.zone.id);
       this.necropolisPortals.push(np);
-      this.flashes.push({ fx: worldMoment('necropolisGate'), pos: vec(at.x, at.y), radius: 130, color: '#d8cdb0', life: 1, maxLife: 1 });
+      this.stagedMoment(hallKey('gateOpen'),at,44,'#d8cdb0',WAKE_TIMING.gateOpen);
     } else if (!near && hasHere) {
+      for(const gate of this.necropolisPortals){
+        if (this.seamlessSurfaceActive && this.seamless!.ownerOfObject(gate,gate.pos) !== this.zone.id) continue;
+        this.stagedMoment(hallKey('gateClose'),gate.pos,44,'#d8cdb0',WAKE_TIMING.gateClose);
+      }
       clearHere(); // the seat drifted on — the gate closes
-      this.notice('The Necropolis drifts beyond reach…', '#b0a888', 15, 'events');
+      this.rememberNews('The Necropolis drifts beyond reach…');
     }
   }
 
@@ -27734,8 +29120,33 @@ export class World {
         garrison: { count: cfg.garrison, spread: 140 },
         garrisonTable: df.surge().floodRoster,
         announce: '{name} holds the Necropolis!', announceColor: '#e8dcb0',
+        announceCue:{effect:hallKey('throne'),seconds:WAKE_TIMING.throne,guide:columnKey('bearing','file')},
       },
     });
+  }
+
+  showCampaignFronts(rows: {text:string;front:FrontNews}[]):void {
+    // A moving front can take several charted zones in one tick. Keep its most
+    // consequential sign beside each witness and preserve the place names in history.
+    const choices=new Map<string,FrontNews>();
+    const rank=(n:FrontNews)=>FRONT_PRIORITY[n.beat]+(n.zoneId===this.zone.id?0.5:0);
+    for(const {text,front} of rows){
+      this.rememberNews(text);
+      const other=choices.get(front.campaignId);
+      if(!other||rank(front)>rank(other))choices.set(front.campaignId,front);
+    }
+    for(const n of choices.values()){
+      // The gate is painted at the real entrance by its materialization below.
+      if(n.beat==='gate')continue;
+      const zone=n.zoneId && this.zoneMap[n.zoneId];
+      for(const {actor} of this.seats){
+        if(actor.dead)continue;
+        const f=this.witnessedMoment(actor,frontKey(n.crest,n.beat),n.color,FRONT_TIME[n.beat],'front:'+n.campaignId);
+        f.campaignRival=n.rival;
+        if(zone && (zone.dimension??'surface')===(this.zone.dimension??'surface') && dist(zone.map,this.zone.map)>0)
+          f.chartBearing=angleTo(this.zone.map,zone.map);
+      }
+    }
   }
 
   /** An ANCHORED crusade's THRONE gate stands in owned ground near its heart
@@ -27749,10 +29160,17 @@ export class World {
     const info = this.sim.crusadeField?.crusadeOn(this.zone.id);
     if (!info || !info.isStronghold || !info.sanctumReady) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
-    const cp = { pos: vec(at.x, at.y), crusadeId: info.crusadeId };
+    const crest=this.sim.crusadeField?.surge().heraldry?.[info.faction] ?? 'pike';
+    const cp = {pos:vec(at.x,at.y),crusadeId:info.crusadeId,crest,color:info.color,openedAt:this.time};
     if (this.seamlessSurfaceActive) this.seamless!.tagObject(cp, this.zone.id);
     this.crusadePortals.push(cp);
-    this.flashes.push({ fx: worldMoment('sanctumGate'), pos: vec(at.x, at.y), radius: 120, color: info.color, life: 0.9, maxLife: 0.9 });
+    const effect=frontKey(crest,'gate'),group='front-gate:'+info.crusadeId;
+    const roof=this.campaignRoofAt(at);
+    for(const {actor} of this.seats){
+      if(actor.dead || (dist(actor.pos,at)<145 && this.campaignRoofAt(actor.pos)===roof && this.lineOfSight(actor.pos,at,actor.tier,0)))continue;
+      const f=this.witnessedMoment(actor,effect,info.color,FRONT_TIME.gate,group);
+      f.chartBearing=angleTo(actor.pos,at);
+    }
   }
 
   /** Descend through the sanctum gate into the Crusade Leader's inner realm —
@@ -27770,9 +29188,10 @@ export class World {
     if (!info || info.crusadeId !== crusadeId) return; // crusade collapsed / moved — no stale realm
     const surge = cf.surge();
     const faction = cf.factionOf(crusadeId) ?? info.faction;
+    const crest=surge.heraldry?.[faction] ?? 'pike';
     const leaderId = this.sim.warlord.bossId(faction)
       ?? FACTIONS[faction]?.table?.[FACTIONS[faction].table.length - 1]?.id;
-    this.crusadeRealmContext = { crusadeId, faction, rewardMul: surge.sanctum.rewardMul };
+    this.crusadeRealmContext = { crusadeId, faction, rewardMul: surge.sanctum.rewardMul, color:info.color };
     cf.markSanctumMinted(crusadeId);
     this.enterRealmArena({
       caveId: `cave_crusade_${crusadeId}`, ownerZone: ownerDef, tileset: surge.sanctum.tileset,
@@ -27788,7 +29207,8 @@ export class World {
         monsterId: leaderId, faction, levelBonus: surge.sanctum.levelBonus, bossBump: surge.sanctum.bossBump,
         tag: 'crusade_leader', xpFloor: surge.sanctum.xpFloor,
         garrison: surge.sanctum.garrison,
-        announce: '{name} commands the sanctum!', announceColor: '#ffd700',
+        announce: '{name} commands the sanctum!', announceColor: info.color,
+        announceCue:{effect:regaliaKey(crest,'crown'),seconds:REGALIA_TIME.crown,guide:regaliaKey(crest,'horn')},
       },
     });
   }
@@ -28406,9 +29826,11 @@ export class World {
       // A DOWNED seat banks XP and levels, but must NOT auto-heal off 0 — only an
       // ally's revive restores it (to REVIVE_LIFE_FRAC). Mirrors the regen guard.
       if (!p.downed) p.fillResources();
-      // The toast lands where the PLAYER is looking (the controlled body) —
+      // Show advancement at the controlled body, even while possessing a monster —
       // the level itself landed on the hero above.
-      this.text(seat.actor.pos, 'LEVEL UP!', '#ffd700', 24);
+      void rand(-10,10); // Preserve the retired floater's draw on the simulation stream.
+      const finish=levelFinish(cosmeticPick(cosmeticLoadoutFor(this,seat.home??seat.actor),'levelUp')?.paint);
+      this.ascentMoment(seat.actor,'level',finish.device,finish.color);
       // LIVE PARITY: the patron levelled — re-normalize the hired blade.
       if (seat === this.localSeat) this.resyncMercenary();
     }
@@ -28475,16 +29897,19 @@ export class World {
    *  skill asks nothing). The ONE requirements read: the learn gate, the
    *  cast-time gate and the panels all fold through here. */
   reqShortfall(skillId: string, seat: Seat = this.localSeat): string | undefined {
+    return this.attributeIssue(skillId, seat)?.why;
+  }
+
+  /** Use these keys for abbreviated price tiles and full requirement sentences. */
+  attributeIssue(skillId: string, seat: Seat) {
     if (this.devIgnoreSkillAttributes && !this.clientActionHook && seat === this.localSeat) return undefined;
     const req = SKILLS[skillId]?.requirements;
     if (!req) return undefined;
-    let short = '';
+    let missing: AttributeId[] | undefined;
     for (const [attr, need] of Object.entries(req)) {
-      if ((seat.meta.attrs[attr as keyof Attributes] ?? 0) < (need ?? 0)) {
-        short += `${short ? ', ' : ''}${ATTRIBUTES[attr as keyof Attributes].short} ${need}`;
-      }
+      if ((seat.meta.attrs[attr as AttributeId] ?? 0) < (need ?? 0)) (missing ??= []).push(attr as AttributeId);
     }
-    return short ? 'needs ' + short : undefined;
+    if (missing) return { missing, why: 'needs ' + missing.map(a => ATTRIBUTES[a].short + ' ' + req[a]).join(', ') };
   }
 
   /** Does the seat's hero meet a skill's attribute gates? */
@@ -28547,12 +29972,22 @@ export class World {
    *     always be shut off; re-lighting it is what the gate refuses.
    *  Returns the refusal, spoken; undefined = cast freely. */
   castReqRefusal(caster: Actor, inst: SkillInstance): string | undefined {
-    const doctrineRefusal = this.battleDoctrines.refusal(caster, inst);
-    if (doctrineRefusal) return doctrineRefusal;
+    return this.castRequirementIssue(caster, inst)?.why;
+  }
+
+  /** Preserve the attribute ids for the HUD. Never parse a translated refusal. */
+  private castRequirementIssue(caster: Actor, inst: SkillInstance): { why: string; missing?: AttributeId[]; doctrine?: DoctrineBlock } | undefined {
+    const doctrine = this.battleDoctrines.issue(caster, inst);
+    if (doctrine) return { why: doctrine.why, doctrine };
+    return this.castAttributeIssue(caster, inst);
+  }
+
+  /** Safe for a hover read, without consulting or opening doctrine meters. */
+  castAttributeIssue(caster: Actor, inst: SkillInstance) {
     const seat = this.seatOf(caster);
     if (!seat || inst.devGift || !seat.meta.knownSkills.has(inst.def.id)) return undefined;
     if (caster.activeAuras.has(inst.def.id) || caster.strobes.has(inst.def.id)) return undefined;
-    return this.reqShortfall(inst.def.id, seat);
+    return this.attributeIssue(inst.def.id, seat);
   }
 
   // --- THE RESIDENCE (skill-items charter M1) — the gem grant chokepoints --
@@ -28575,10 +30010,10 @@ export class World {
             seat.actor.tier >= 1 ? { tier: seat.actor.tier } : undefined),
           item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: seat.actor.tier, // THE SPOILS STORY: at the seat's feet
         });
-        this.text(seat.actor.pos, 'your pack is full — it falls at your feet', '#c08a68', 12);
+        this.packBarrier(seat.actor, 'skill', 'spill', this.drops[this.drops.length-1]);
         return null;
       }
-      this.failNote(seat.actor, 'bagfull', 'inventory full');
+      this.packBarrier(seat.actor, 'skill', 'refuse', undefined, inst.def.color);
       return null;
     }
     this.markMetaDirty(seat);
@@ -28594,10 +30029,10 @@ export class World {
           pos: this.clampPos(vec(seat.actor.pos.x + rand(-14, 14), seat.actor.pos.y + rand(-14, 14)), 10, undefined, { tier: seat.actor.tier }),
           item: { kind: 'support', gem }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: seat.actor.tier,
         });
-        this.text(seat.actor.pos, 'your pack is full — it falls at your feet', '#c08a68', 12);
+        this.packBarrier(seat.actor, 'support', 'spill', this.drops[this.drops.length-1]);
         return null;
       }
-      this.failNote(seat.actor, 'bagfull', 'inventory full');
+      this.packBarrier(seat.actor, 'support', 'refuse', undefined, gem.def.color);
       return null;
     }
     this.markMetaDirty(seat);
@@ -28628,7 +30063,7 @@ export class World {
    * by construction: the book keys by id and the copy departs first. The
    * only tell is the seat lighting under the drop — shown, never told.
    */
-  learnSkill(uid: number, seat: Seat = this.localSeat, slot?: number): boolean {
+  learnSkill(uid: number, seat: Seat = this.localSeat, slot?: number, onAutoPack?: () => void): boolean {
     const m = seat.meta;
     const p = this.seatHero(seat);
     const item = this.bagItem(seat, uid);
@@ -28638,16 +30073,14 @@ export class World {
     const knownCopy = m.knownSkills.get(skillId) ?? null;
     const inst = skillOfGemItem(item);
     if (!inst) return false;
-    if (!this.meetsRequirements(inst.def.id, seat)) {
-      this.failNote(p, 'learn:' + uid, 'requirements unmet');
-      return false;
-    }
+    const issue = this.attributeIssue(inst.def.id, seat);
+    if (issue) return this.blockMemory(seat, p, 'learn:' + uid, { kind: 'attributes', missing: issue.missing }, onAutoPack);
     // Unnamed seat: the upgrade lands where the skill LIVES; a fresh skill
     // (or a known copy standing off the bar) takes the first free seat.
     const knownSeat = knownCopy ? p.skills.findIndex(s => s?.def.id === skillId) : -1;
     const at = slot ?? (knownSeat >= 0 ? knownSeat : p.skills.findIndex(s => s === null));
     if (at < 0 || at >= p.skills.length) {
-      if (slot === undefined) { this.failNote(p, 'learn:' + uid, 'every seat is taken'); }
+      if (slot === undefined) return this.blockMemory(seat, p, 'learn:' + uid, { kind: 'rack' }, onAutoPack);
       return false;
     }
     const sitter = p.skills[at];
@@ -28655,8 +30088,7 @@ export class World {
     // seat never grows it, and a departing known copy hands its count to
     // the newcomer, so only a fresh seat for a fresh skill meets the belt.
     if (!sitter && !knownCopy && m.knownSkills.size >= MAX_LEARNED_SKILLS) {
-      this.failNote(p, 'learn:' + uid, 'every seat is taken');
-      return false;
+      return this.blockMemory(seat, p, 'learn:' + uid, { kind: 'cap' }, onAutoPack);
     }
     // THE DEPARTING: the sitter under the drop and the known copy — ONE body
     // when the drop lands on the copy's own seat, TWO when another skill
@@ -28670,7 +30102,7 @@ export class World {
     // grain, in the unlearn's exact words.
     for (const d of departing) {
       const r = this.unlearnRefusal(d, seat);
-      if (r) { this.failNote(p, d.def.id + ':' + r.key, r.why); return false; }
+      if (r) return this.blockMemory(seat, p, d.def.id + ':' + r.key, { kind: r.block });
     }
     // Pull the incoming tile out first so the first wrapper is guaranteed
     // its cell (1×1 into the freed 1×1); a second body needs a second cell
@@ -28684,8 +30116,7 @@ export class World {
     };
     if (freeCellCount(m.items) < departing.length) {
       reseat();
-      this.failNote(p, 'learn:' + uid, 'no room in the bag');
-      return false;
+      return this.blockMemory(seat, p, 'learn:' + uid, { kind: 'full' });
     }
     for (const d of departing) {
       // Belt: the pre-flight read every gate the unlearn reads, so a refusal
@@ -28727,11 +30158,16 @@ export class World {
     // full pack — a run's first breath is never silently shorted), and a
     // kit with a free seat learns it in the one gesture (learn = seat).
     const item = this.grantSkillGemItem(seat, gem, true);
-    if (item && !m.knownSkills.has(skillId)) this.learnSkill(item.uid, seat);
+    let dest: ArtGraft['dest'] = item ? 'spare' : 'spill';
+    if (item && !m.knownSkills.has(skillId)) {
+      // Auto-placement isn't a failed player command. Fold the reason into
+      // the pack animation, retaining the jitter draw of the old refusal.
+      const seated = this.learnSkill(item.uid, seat, undefined, () => { void rand(-10, 10); });
+      dest = seated ? 'bar' : this.meetsRequirements(skillId, seat) ? 'full' : 'requirements';
+    }
     this.recalcSeat(seat);
     this.markMetaDirty(seat);
-    this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 30),
-      `${def.name} rides with you — the graft takes`, '#7fe0d8', 14);
+    this.lastGraft.set(seat, { skill: skillId, dest, at: this.time, tilt: rand(-10, 10) });
     return true;
   }
 
@@ -28768,12 +30204,12 @@ export class World {
     if (cfg.sanctuaryWaives && inSanctuary) return { reason: null };
     const lastCombat = this.lastCombatAt;
     const remaining = cfg.calmSec - (this.time - lastCombat);
-    if (remaining > 0) return { reason: 'the blood is still hot', remaining };
-    if (this.pressingFoeNear(seat.actor.pos, seat.actor.tier)) return { reason: 'foes press too near' };
+    if (remaining > 0) return { reason: 'the blood is still hot', remaining, block: 'hot' };
+    if (this.pressingFoeNear(seat.actor.pos, seat.actor.tier)) return { reason: 'foes press too near', block: 'foe' };
     if (kind === 'unlearn' && skillId) {
       const hero = this.seatHero(seat);
-      if (cfg.unlearnOffCooldown && hero.cooldowns.has(skillId)) return { reason: 'its clock still turns' };
-      if (cfg.unlearnNotCasting && hero.casting?.inst.def.id === skillId) return { reason: 'mid-cast' };
+      if (cfg.unlearnOffCooldown && hero.cooldowns.has(skillId)) return { reason: 'its clock still turns', block: 'clock' };
+      if (cfg.unlearnNotCasting && hero.casting?.inst.def.id === skillId) return { reason: 'mid-cast', block: 'cast' };
     }
     return { reason: null };
   }
@@ -28788,27 +30224,27 @@ export class World {
    *  every departing body before anything moves), so a refused swap speaks
    *  the unlearn's exact words. Bag room is the caller's: a wrapper must
    *  land (`freeCellCount` / `autoPlace`). `key` names the failNote's lane. */
-  unlearnRefusal(inst: SkillInstance, seat: Seat): { key: 'debt' | 'discipline'; why: string } | null {
+  unlearnRefusal(inst: SkillInstance, seat: Seat): { key: 'debt' | 'discipline'; why: string; block: DisciplineBlock | 'life' | 'mana' } | null {
     // The overdrive debt lock cannot be laundered through unlearning: a
     // mortgaged toggle refuses to leave the bar until the pool is whole.
     const dv = inst.def.delivery;
     if (dv.type === 'aura' && dv.overdrive
       && (seat.actor.overdrive[dv.overdrive.lane]?.debt ?? 0) > 0) {
-      return { key: 'debt', why: 'debt outstanding' };
+      return { key: 'debt', why: 'debt outstanding', block: dv.overdrive.lane };
     }
     // THE FIELD DISCIPLINE: unlearning is camp surgery, not battlefield
     // triage — sanctuary waives, the field demands cold blades and a quiet
     // clock (swapRefusal is the one law; the panel's disabled button
     // speaks the identical words).
-    const why = this.swapRefusal(seat, 'unlearn', inst.def.id);
-    return why ? { key: 'discipline', why } : null;
+    const gate = this.swapReadiness(seat, 'unlearn', inst.def.id);
+    return gate.reason && gate.block ? { key: 'discipline', why: gate.reason, block: gate.block } : null;
   }
 
   /**
    * Unlearn a skill back into the BAG (THE RESIDENCE: unseating mints the
    * gem's 1×1 wrapper item — level and socketed supports ride along, so
    * experimentation costs nothing but the swap). REFUSES BEFORE MUTATING:
-   * a full bag leaves the skill learned and seated (failNote 'bagfull');
+   * a full bag leaves the skill learned and seated with its grafts intact.
    * `x`/`y` aim an exact cell (the drag onto the grid — fails blocked,
    * exactly the unequip law).
    */
@@ -28819,7 +30255,7 @@ export class World {
     if (!inst) {
       // A GRANTED skill is worn, not owned: there is no gem to mint back.
       if (seat.grantedInsts?.has(skillId)) {
-        this.failNote(p, skillId + ':granted', 'granted by your gear — take the piece off instead');
+        return this.blockMemory(seat, p, skillId + ':granted', { kind: 'granted' });
       }
       return false;
     }
@@ -28827,21 +30263,18 @@ export class World {
     // mutating, in the one voice the swap pre-flight reads too.
     {
       const r = this.unlearnRefusal(inst, seat);
-      if (r) { this.failNote(p, skillId + ':' + r.key, r.why); return false; }
+      if (r) return this.blockMemory(seat, p, skillId + ':' + r.key, { kind: r.block });
     }
-    // THE ROOM LAW: the wrapper must land before anything unwinds — grafts
-    // are stripped at PACK time below, so build the item from a graftless
-    // read (grafts are derived state; recalcSeat rebuilds them anyway).
-    inst.grafts = undefined;
+    // The wrapper omits transient grafts. Strip them from the live Art
+    // only after placement succeeds, including when aiming at a cell.
     const item = makeSkillGemItem(inst);
     const placed = (x !== undefined && y !== undefined)
       ? placeAt(m.items, item, x, y)
       : autoPlace(m.items, item);
     if (!placed) {
-      this.failNote(p, skillId + ':bagfull',
-        x !== undefined ? 'no room there' : 'no room in the bag');
-      return false;
+      return this.blockMemory(seat, p, skillId + ':bagfull', { kind: x !== undefined ? 'occupied' : 'full' });
     }
+    inst.grafts = undefined;
     this.rememberSkillSlots(seat, [inst]);
     if (inst.def.tags.includes('flask')) this.clearTreeFields(p, inst);
     m.knownSkills.delete(skillId);
@@ -28875,6 +30308,24 @@ export class World {
   // old gems→points lane died with the point economy. Station grammar:
   // proximity (nearFont) → deterministic recipes, no restock clock.
 
+  /** Ephemeral UI response, consumed by the requesting panel only. */
+  readonly lastMemoryBlock = new WeakMap<Seat, MemoryBlock>();
+
+  private blockMemory(seat: Seat, actor: Actor, key: string, block: MemoryBlock, auto?: () => void): false {
+    // Automatic graft placement already animates its destination. Preserve
+    // the previous random draw and throttle without suppressing new clicks.
+    if (this.takeFailNote(actor, key)) {
+      if (auto) auto();
+      else void rand(-10, 10);
+    }
+    if (!auto) this.lastMemoryBlock.set(seat, block);
+    return false;
+  }
+
+  /** Latest accepted ritual per seat. Like the old popup, each successful
+   *  action consumes one jitter draw. Neither state nor timing enters saves. */
+  readonly lastFont = new WeakMap<Seat, FontRite>();
+
   /** Shared skillMergePlan: ordinary copies advance rarity; legendary copies
    * preserve the keeper's build and combine empowerment investment. Locks and
    * granted sparks refuse; returned donor supports spill safely if the bag fills. */
@@ -28884,8 +30335,7 @@ export class World {
     if (!this.nearFont(seat)) return false;
     const plan = skillMergePlan(m.items, skillId, rarity);
     if (plan.refusal || !plan.result) {
-      this.failNote(p, 'fontmerge:' + skillId, plan.refusal ?? 'Merging is unavailable.');
-      return false;
+      return this.blockMemory(seat, p, 'fontmerge:' + skillId, mergeBlock(plan, m.items, skillId, rarity));
     }
     // Preflight every returned support before consuming any input. The keeper's
     // sockets and tree stay on the legendary result; only donor cargo is pried.
@@ -28906,9 +30356,12 @@ export class World {
       }
     }
     this.charDirty = true;
-    this.text(vec(p.pos.x, p.pos.y - 40),
-      skillInstanceName(plan.result) + ' reforged — ' + SKILL_RARITIES[plan.result.rarity!].label,
-      SKILL_RARITIES[plan.result.rarity!].color, 14);
+    this.lastFont.set(seat, {
+      kind: rarity === 'legendary' ? 'empower' : 'reforge', skill: skillId,
+      copies: plan.taken.length, source: rarity, result: plan.result.rarity!,
+      rank: empowermentRank(plan.result), held: plan.result.sockets.flatMap(g => g ? [g.def.id] : []),
+      returned: pried.map(g => g.def.id), tilt: rand(-10, 10),
+    });
     return true;
   }
 
@@ -28925,22 +30378,23 @@ export class World {
       if (tier + 1 > ABILITY_ESSENCES.length) return false;
       const to = abilityEssenceOfTier(tier + 1);
       if ((m.abilityEssences[from.id] ?? 0) < FONT_CFG.convertUp) {
-        this.failNote(p, 'fontconv:' + from.id, `the font asks ${FONT_CFG.convertUp}× ${from.label}`);
-        return false;
+        return this.blockMemory(seat, p, 'fontconv:' + from.id,
+          { kind: 'up', cost: { tier, count: FONT_CFG.convertUp }, have: m.abilityEssences[from.id] ?? 0 });
       }
       m.abilityEssences[from.id] = (m.abilityEssences[from.id] ?? 0) - FONT_CFG.convertUp;
       m.abilityEssences[to.id] = (m.abilityEssences[to.id] ?? 0) + 1;
-      this.text(p.pos, `${FONT_CFG.convertUp}× ${from.glyph} → 1× ${to.glyph} ${to.label}`, to.color, 12);
+      this.lastFont.set(seat, { kind: dir, from: tier, to: to.tier,
+        paid: FONT_CFG.convertUp, gain: 1, tilt: rand(-10, 10) });
     } else {
       if (tier - 1 < 1) return false;
       const to = abilityEssenceOfTier(tier - 1);
       if ((m.abilityEssences[from.id] ?? 0) < 1) {
-        this.failNote(p, 'fontconv:' + from.id, `no ${from.label} to break`);
-        return false;
+        return this.blockMemory(seat, p, 'fontconv:' + from.id, { kind: 'down', cost: { tier, count: 1 }, have: 0 });
       }
       m.abilityEssences[from.id] = (m.abilityEssences[from.id] ?? 0) - 1;
       m.abilityEssences[to.id] = (m.abilityEssences[to.id] ?? 0) + FONT_CFG.convertDown;
-      this.text(p.pos, `1× ${from.glyph} → ${FONT_CFG.convertDown}× ${to.glyph} ${to.label}`, to.color, 12);
+      this.lastFont.set(seat, { kind: dir, from: tier, to: to.tier,
+        paid: 1, gain: FONT_CFG.convertDown, tilt: rand(-10, 10) });
     }
     this.charDirty = true;
     return true;
@@ -28956,8 +30410,8 @@ export class World {
     if (!this.nearFont(seat)) return false;
     const inst = m.knownSkills.get(skillId);
     if (!inst || !inst.treeNodes?.length || this.memorySecondaryRefusal(skillId)) return false;
-    const why = this.swapRefusal(seat, 'socket');
-    if (why) { this.failNote(p, skillId + ':fontreset', why); return false; }
+    const gate = this.swapReadiness(seat, 'socket');
+    if (gate.block) return this.blockMemory(seat, p, skillId + ':fontreset', { kind: gate.block });
     const cost: AbilityCost = { tier: essenceTierForLevel(inst.level), count: FONT_CFG.reset.count };
     if (!this.spendAbilityEssence(seat, cost, 'fontreset:' + skillId)) return false;
     if (seat.home && seat.actor.possession?.gemId === skillId) this.seatEject(seat, 'press');
@@ -28967,6 +30421,7 @@ export class World {
     this.clearTreeFields(actor, inst);
     this.clearSkillTreeFirstOpenGlow(skillId);
     const retiredTrigger = instanceTrigger(inst);
+    const refundedNodes = [...inst.treeNodes];
     inst.treeNodes = undefined;
     if (retiredTrigger !== instanceTrigger(inst) && inst.state) {
       delete inst.state.triggerOff;
@@ -28977,7 +30432,8 @@ export class World {
     // breed prerequisite paradoxes); the derived graft lane unmakes with it.
     this.recalcSeat(seat);
     this.charDirty = true;
-    this.text(vec(p.pos.x, p.pos.y - 20), 'the font unmakes the choice', '#b06bd4', 13);
+    this.lastFont.set(seat, { kind: 'unmake', skill: skillId, nodes: refundedNodes,
+      tier: cost.tier, paid: cost.count, tilt: rand(-10, 10) });
     return true;
   }
 
@@ -29044,9 +30500,9 @@ export class World {
   }
 
   /** Spend, or refuse with a throttled note naming what's missing. */
-  private spendEssence(seat: Seat, cost: EssenceCost, noteKey: string): boolean {
+  private spendEssence(seat: Seat, cost: EssenceCost, noteKey: string, onShort?: () => void): boolean {
     if (!this.canAffordEssence(seat, cost)) {
-      this.failNote(seat.actor, noteKey, `needs ${cost.count}× ${ESSENCES[cost.essence].label}`);
+      this.failNote(seat.actor, noteKey, onShort ?? `needs ${cost.count}× ${ESSENCES[cost.essence].label}`);
       return false;
     }
     seat.meta.essences[cost.essence] -= cost.count;
@@ -29060,7 +30516,7 @@ export class World {
     bumpLedger(this.ledger, LEDGER_ESSENCE_TOUCHED, gain.count);
     const def = ESSENCES[gain.essence];
     // The PICKUP FEED keeps the ledger (coalesced — a spill trail reads as one row).
-    notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, gain.count);
+    notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, gain.count, 'essence');
     this.markMetaDirty(seat); // the wallet rides seatMeta — replicate every gain
   }
 
@@ -29091,8 +30547,7 @@ export class World {
     const def = abilityEssenceOfTier(cost.tier);
     const have = seat.meta.abilityEssences[def.id] ?? 0;
     if (have < cost.count) {
-      this.failNote(seat.actor, noteKey, `needs ${cost.count}× ${def.label}`);
-      return false;
+      return this.blockMemory(seat, seat.actor, noteKey, { kind: 'cost', cost, have });
     }
     seat.meta.abilityEssences[def.id] = have - cost.count;
     this.markMetaDirty(seat);
@@ -29105,7 +30560,7 @@ export class World {
     if (count <= 0) return;
     const def = abilityEssenceOfTier(tier);
     seat.meta.abilityEssences[def.id] = (seat.meta.abilityEssences[def.id] ?? 0) + count;
-    notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, count);
+    notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, count, 'abilityEssence');
     this.markMetaDirty(seat);
   }
 
@@ -29218,15 +30673,12 @@ export class World {
     // FEATURE.VENDOR_GEMS gates the true-gem STOCK in buildVendorStock —
     // what stands on the shelf is honestly buyable.)
     const refusal = this.vendorTradeRefusal(VENDORS.find(v => v.id === 'brandt'));
-    if (refusal) { this.failNote(seat.actor, 'vendortrade', refusal); return false; }
+    if (refusal) return this.blockMerchant(seat, 'vendortrade', this.merchantTradeBlock());
     const price = this.vendorPrice(entry);
     // Affordability first (names the missing tint), then bag space for gear,
     // THEN the spend — order matters: no partial deductions, no eaten fees.
     const short = price.find(c => !this.canAffordEssence(seat, c));
-    if (short) {
-      this.failNote(seat.actor, 'vendor:' + index, `needs ${short.count}× ${ESSENCES[short.essence].label}`);
-      return false;
-    }
+    if (short) return this.blockMerchant(seat, 'vendor:' + index, this.merchantPaymentBlock(seat, short));
     // THE RESIDENCE: every ware — gear tile or gem wrapper — must FIT the
     // bag before a single essence moves (a full bag refuses the sale,
     // never eats the price). A bought MEMORY stack merges onto the seat's
@@ -29236,20 +30688,10 @@ export class World {
       ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
-    if (!landed) {
-      this.failNote(seat.actor, 'bagfull', 'inventory full');
-      return false;
-    }
+    if (!landed) return this.blockMerchant(seat, 'bagfull', { kind: 'full' });
     for (const c of price) m.essences[c.essence] -= c.count;
     this.vendorStock.splice(index, 1);
     this.vendorBought('brandt', entry, seat, this.vendorStock);
-    if (entry.kind === 'skill') {
-      this.text(seat.actor.pos, `bought ${skillInstanceName(entry.inst)}`, '#e8c87a', 13);
-    } else if (entry.kind === 'support') {
-      this.text(seat.actor.pos, `bought ${entry.gem.def.name}`, '#e8c87a', 13);
-    } else {
-      this.text(seat.actor.pos, `bought ${entry.item.name}`, ITEM_RARITIES[entry.item.rarity].color, 13);
-    }
     this.markMetaDirty(seat);
     // Persist only the genuine LOCAL hero (the host / single-player) to disk. A
     // render-shell CLIENT (clientActionHook set) must NEVER saveCharacter — its
@@ -29288,15 +30730,13 @@ export class World {
     const v = VENDORS.find(x => x.id === vendorId);
     if (!v || !v.near(this, seat)) return false;
     const refusal = this.vendorTradeRefusal(v);
-    if (refusal) { this.failNote(seat.actor, 'vendortrade', refusal); return false; }
+    if (refusal) return this.blockMerchant(seat, 'vendortrade', this.merchantTradeBlock());
     const why = this.abilityEssTierRefusal(v, tier);
-    if (why) { this.failNote(seat.actor, 'abiless:' + tier, why); return false; }
+    if (why) return this.blockMerchant(seat, 'abiless:' + tier, this.merchantTierBlock(v, tier));
     const price = ABILITY_ESSENCE_CFG.vendor.prices[tier - 1];
     if (!price) return false;
-    if (!this.canAffordEssence(seat, price)) {
-      this.failNote(seat.actor, 'abiless:' + tier, `needs ${price.count}× ${ESSENCES[price.essence].label}`);
-      return false;
-    }
+    if (!this.canAffordEssence(seat, price))
+      return this.blockMerchant(seat, 'abiless:' + tier, this.merchantPaymentBlock(seat, price));
     seat.meta.essences[price.essence] -= price.count;
     this.grantAbilityEssence(seat, tier, 1);
     if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
@@ -29459,7 +30899,9 @@ export class World {
   private mireilleService(): boolean {
     const p = this.player;
     let did = false;
-    const parts: string[] = [];
+    let care = 0;
+    let parcel: Welcome | undefined;
+    let tilt = 0;
     // THE WELCOME GIFT — once per character (the run ledger remembers), and
     // only the gaps: a copy already known or carried is never duplicated.
     // The flasks land as bag ITEMS, not on the rack: the hero seats them
@@ -29475,8 +30917,8 @@ export class World {
         && !this.meta.knownSkills.has(sid)
         && !findBagGem(this.meta.items, 'skill', sid));
       if (owed.length && freeCellCount(this.meta.items) < owed.length) {
-        this.text(vec(p.pos.x, p.pos.y - 22),
-          'Your pack is full, love — make room and come back.', '#d8b87a', 13);
+        parcel = 'gift_full';
+        tilt = rand(-10,10);
         // The refusal consumes her beat (nothing was given, so the caller
         // won't): she asks once per cooldown, never once per frame.
         this.mireilleCd = MIREILLE_COOLDOWN;
@@ -29486,15 +30928,16 @@ export class World {
           this.grantSkillGemItem(this.localSeat, makeSkillGem(SKILLS[sid], 1, 'magic'));
         }
         bumpLedger(this.ledger, MIREILLE_GIFT_LEDGER);
-        did = true; parts.push('two flasks, into your pack');
-        this.text(vec(p.pos.x, p.pos.y - 22), 'Open your inventory ({bind:panelInv}), love.', '#d8b87a', 13);
+        did = true;
+        parcel = owed.length > 1 ? 'gift_both' : owed[0] === 'life_flask' ? 'gift_life' : 'gift_mana';
+        tilt = rand(-10,10);
       }
     }
     if (featureEnabled(this.account, FEATURE.MIREILLE_HEAL_LIFE) && p.life < p.maxLife()) {
-      p.refillLife(); did = true; parts.push('life');
+      p.refillLife(); did = true; care |= REST.life;
     }
     if (featureEnabled(this.account, FEATURE.MIREILLE_HEAL_MANA) && p.mana < p.maxMana()) {
-      p.mana = p.maxMana(); did = true; parts.push('mana');
+      p.mana = p.maxMana(); did = true; care |= REST.mana;
     }
     // FLASK REPLENISH: her brews top the founts themselves. Every KNOWN
     // skill's orb-fed bank of the unlocked resource fills to its true cap
@@ -29512,15 +30955,19 @@ export class World {
       return any;
     };
     if (featureEnabled(this.account, FEATURE.MIREILLE_HEAL_LIFE) && fillFounts('life')) {
-      did = true; parts.push('life founts');
+      did = true; care |= REST.lifeBank;
     }
     if (featureEnabled(this.account, FEATURE.MIREILLE_HEAL_MANA) && fillFounts('mana')) {
-      did = true; parts.push('mana founts');
+      did = true; care |= REST.manaBank;
     }
     if (featureEnabled(this.account, FEATURE.MIREILLE_XP_BUFF) && this.mireilleXpBuff < MIREILLE_XP_REFRESH) {
-      this.mireilleXpBuff = MIREILLE_XP_BUFF_SEC; did = true; parts.push('+5% xp');
+      this.mireilleXpBuff = MIREILLE_XP_BUFF_SEC; did = true; care |= REST.study;
     }
-    if (did) this.text(p.pos, `Mireille: ${parts.join(', ')}`, '#a0d8a0', 14);
+    // Preserve the previous delivery's RNG budget, including a combined
+    // hand-off and treatment. Each tray has its own place at the counter.
+    const sway = did ? rand(-10,10) : 0;
+    if (parcel) this.innMoment(parcel, tilt + sway*.2, care ? -1 : 0);
+    if (care) this.innMoment(`care_${care}`, sway, parcel ? 1 : 0);
     return did;
   }
 
@@ -29567,7 +31014,13 @@ export class World {
       fillFlaskChargeBanks(p, MIREILLE_GIFT_SKILLS.flatMap(sid => {
         const inst = this.meta.knownSkills.get(sid); return inst ? [inst] : [];
       }));
-      if (this.getMireille()) this.text(p.pos, 'Mireille: there, love — full to the brim.', '#a0d8a0', 14);
+      if (this.getMireille()) {
+        // The end-state latch also closes when a gift was traded away.
+        // Celebrate only the banks this lesson could actually replenish.
+        const tilt=rand(-10,10);
+        const life=this.meta.knownSkills.has('life_flask'), mana=this.meta.knownSkills.has('mana_flask');
+        if (life || mana) this.innMoment(life && mana ? 'gift_lesson' : life ? 'gift_lesson_life' : 'gift_lesson_mana', tilt);
+      }
       // THE AFTERGLOW: her send-off replaces the locked-care pitch until
       // the player steps away — no mid-breath pivot from teacher to
       // landlady. Only a lesson that truly ended with a SEATED flask earns
@@ -30110,10 +31563,12 @@ export class World {
   }
 
   /** The campfire's prompt while the player rests near it (renderer), or null. */
-  campfireHint(): { pos: Vec2; text: string } | null {
+  campfireHint(): { pos:Vec2; progress:number; strength:number; cooling:boolean } | null {
     const a = this.stationAnchor('campfire');
     if (!a || !this.nearCampfire()) return null;
-    return { pos: a.pos, text: 'Linger to refresh the wilds.' };
+    const distance = dist(this.player.pos,a.pos) / CAMPFIRE_RADIUS;
+    return { pos:a.pos, progress:clamp(this.campfireDwell/CAMPFIRE_DWELL,0,1),
+      strength:clamp((1-distance)/.3,0,1), cooling:this.campfireCd>0 };
   }
 
   // ------------------------------------------------------ salvage station ----
@@ -30156,10 +31611,11 @@ export class World {
   }
 
   /** The bench's prompt while the player is near (renderer), or null. */
-  salvageHint(): { pos: Vec2; text: string } | null {
+  salvageHint(): CounterInvitation | null {
     const a = this.stationAnchor('salvage');
     if (!a || !this.nearSalvage()) return null;
-    return { pos: a.pos, text: 'Linger to work the salvage bench.' };
+    return { pos: a.pos, text: 'Linger to work the salvage bench.', mark: 'salvage',
+      progress: this.salvageGate.frac(SALVAGE_CFG.stationDwell) };
   }
 
   // ------------------------------------------------------- the bounty board -
@@ -30243,7 +31699,7 @@ export class World {
   }
 
   /** The board's prompt while the player is near (renderer), or null. */
-  bountyBoardHint(): { pos: Vec2; text: string } | null {
+  bountyBoardHint(): CounterInvitation | null {
     const list = this.bountyBoardsHere();
     if (list.length === 0) return null;
     const actor = this.localSeat.actor;
@@ -30260,18 +31716,20 @@ export class World {
     // Speak clearly whenever a resolved hand awaits at this board so the player
     // knows lingering collects their bounty (or returns a failed writ).
     const owed = this.resolvedHandsAt(b.id);
+    const progress = this.bountyGate.frac(BOUNTY_BOARD_CFG.dwell.sec);
     if (owed.length) {
+      const failed = owed.every(h => h.state === 'failed');
       return {
-        pos: b.pos,
-        text: owed.every(h => h.state === 'failed')
+        pos: b.pos, progress, mark: failed ? 'return' : 'collect',
+        text: failed
           ? 'Linger to return the failed writ.'
           : 'Linger to collect your bounty.',
       };
     }
     if (this.bountyRewards.some(r => r.boardId === b.id)) {
-      return { pos: b.pos, text: 'Linger to claim posted rewards.' };
+      return { pos: b.pos, progress, mark: 'shelf', text: 'Linger to claim posted rewards.' };
     }
-    return { pos: b.pos, text: 'Linger to read the postings.' };
+    return { pos: b.pos, progress, mark: 'read', text: 'Linger to read the postings.' };
   }
 
   /** Clear the transient payout showcase for a board (called on user Dismiss). */
@@ -30309,6 +31767,21 @@ export class World {
     return row.done(this, p) ? 'ready' : 'afield';
   }
 
+  /** Carry the actual deed home. An annulled posting has no return leg.
+   * Keep the original report in news history for dialogue and inspection. */
+  private presentContract(p:BountyPosting, outcome:ContractOutcome, news:string, resource?:string):void {
+    this.rememberNews(news);
+    const mark=contractMark(p,outcome,this.zoneMap[p.zoneId]?.objective.kind,resource);
+    const effect=contractKey(mark), color=CONTRACT_COLORS[mark], group='contract:'+p.id;
+    this.retireMoments(group);
+    if(outcome==='void'){
+      for(const {actor} of this.seats)if(!actor.dead)
+        this.witnessedMoment(actor,effect,color,CONTRACT_SECONDS,group);
+    }else{
+      this.showDestinationChart(effect,this.questHome({questId:p.id}).zoneId,color,CONTRACT_SECONDS,group);
+    }
+  }
+
   /** THE WITHHOLD NOTICE — the one site that speaks a posting's resolution
    *  ("the ask is met — return to the board" / "the ask has failed"): once
    *  per rising edge of its standing, the row's fieldDone serving as the
@@ -30316,20 +31789,23 @@ export class World {
    *  re-arms it — and is never a readiness of its own). Called wherever a
    *  deed may have landed: the cull's claim, the gather's rite, the
    *  arrival note, the zone's own clear, and the field watch's sweep. */
-  private noteBountyReady(p: BountyPosting): void {
+  private noteBountyReady(p: BountyPosting, resource?:string): void {
     const aq = this.activeQuests.find(e => e.questId === p.id);
     if (!aq) return;
     const standing = this.handState(p);
     if (standing === 'afield') {
-      if (aq.fieldDone) { aq.fieldDone = false; this.charDirty = true; }
+      if (aq.fieldDone) {
+        this.retireMoments('contract:'+p.id);
+        aq.fieldDone = false;
+        this.charDirty = true;
+      }
       return;
     }
     if (aq.fieldDone) return;
     aq.fieldDone = true;
-    this.notice(standing === 'ready'
+    this.presentContract(p, standing, standing === 'ready'
       ? (this.questDefOf(p.id)?.turnIn?.prompt ?? 'The ask is met — return to the bounty board to claim the pay.')
-      : 'The ask has failed — return to the bounty board to hand the posting back.',
-    BOUNTY_BOARD_CFG.accent, 16, 'civic');
+      : 'The ask has failed — return to the bounty board to hand the posting back.', resource);
     this.charDirty = true;
   }
 
@@ -30415,6 +31891,16 @@ export class World {
     return rows.map(b => ({ id: b.id, name: b.name }));
   }
 
+  readonly forgeResults = new WeakMap<Seat, ForgeResult>();
+  readonly forgeBlocks = new WeakMap<Seat, ForgeBlock>();
+
+  private finishStroke(seat: Seat, r: (typeof this.traceRuns)[number], kind: ForgeResult['kind']): void {
+    this.forgeResults.set(seat, {
+      kind, at: this.time, path: r.path, baseId: r.baseId,
+      frontier: r.state.frontier, accuracy: traceVerdict(r.path, r.state).accuracy,
+    });
+  }
+
   /** BEGIN a forge trace (the host-routed intent): validates the writ, the
    *  base, the rest clock, and the rite's own calm law, then raises the
    *  outline at the smith's bench and takes the seat's hand (the input
@@ -30425,16 +31911,23 @@ export class World {
     if (!it?.writ) return false;
     const rest = (this.traceRests.get(writUid) ?? 0) - this.time;
     if (rest > 0) {
-      this.notice(`The ruined line still smarts — the writ rests ${Math.ceil(rest)}s more.`, BOUNTY_BOARD_CFG.accent, 13, 'civic');
+      this.forgeBlocks.set(seat, { kind: 'rest', remaining: rest, total: TRACE_CFG.failCooldownSec });
+      this.rememberNews(`The ruined line still smarts — the writ rests ${Math.ceil(rest)}s more.`);
       return false;
     }
     if (!this.forgeBases(writUid, seat).some(b => b.id === baseId)) return false;
     // The rite's own calm law: no forging with the blood hot or teeth near.
     if (this.time - this.lastCombatAt < SWAP_DISCIPLINE_CFG.calmSec && this.zone.objective.kind !== 'safe') {
-      this.notice('The hand is not steady yet — let the blood cool.', BOUNTY_BOARD_CFG.accent, 13, 'civic');
+      this.forgeBlocks.set(seat, { kind: 'hot', total: SWAP_DISCIPLINE_CFG.calmSec,
+        remaining: SWAP_DISCIPLINE_CFG.calmSec - (this.time - this.lastCombatAt) });
+      this.rememberNews('The hand is not steady yet — let the blood cool.');
       return false;
     }
-    if (this.pressingFoeNear(seat.actor.pos, seat.actor.tier)) return false;
+    const threat = this.actors.find(a => this.isPressingFoe(a, seat.actor.pos, seat.actor.tier));
+    if (threat) {
+      this.forgeBlocks.set(seat, { kind: 'danger', bearing: angleTo(seat.actor.pos, threat.pos) });
+      return false;
+    }
     const complexity = it.writ.complexity ?? (it.writ as { tier?: number }).tier ?? 1;
     const shape = traceShapeForCategory(it.writ.category, complexity);
     const band = traceBandFor(complexity, pad ? 'pad' : 'mouse');
@@ -30442,6 +31935,8 @@ export class World {
     // THE PAUSE LAW (the rite's policy verbatim): solo holds, shared runs.
     const held = this.timeflow.allowHold({ id: 'trace', scale: 0, kind: 'trace' })
       && this.timeflow.holdSurface('trace');
+    this.forgeResults.delete(seat);
+    this.forgeBlocks.delete(seat);
     this.traceRuns.push({
       seatId: seat.id, path, state: freshTraceState(), held,
       writUid, baseId, complexity, ilvl: it.ilvl,
@@ -30455,9 +31950,10 @@ export class World {
   forgeCancel(seat: Seat = this.localSeat): boolean {
     const i = this.traceRuns.findIndex(r => r.seatId === seat.id);
     if (i < 0) return false;
+    this.finishStroke(seat, this.traceRuns[i], 'cancel');
     if (this.traceRuns[i].held) this.timeflow.release('trace');
     this.traceRuns.splice(i, 1);
-    this.notice('The hand steps away — the writ endures.', BOUNTY_BOARD_CFG.accent, 13, 'civic');
+    this.rememberNews('The hand steps away — the writ endures.');
     return true;
   }
 
@@ -30487,8 +31983,9 @@ export class World {
     const seat = this.seats.find(s => s.id === r.seatId) ?? this.localSeat;
     const v = traceVerdict(r.path, r.state);
     if (r.state.failed) {
+      this.finishStroke(seat, r, 'break');
       this.traceRests.set(r.writUid, this.time + TRACE_CFG.failCooldownSec);
-      this.notice(`The hand slipped once too often — the piece is ruined; the writ endures (rests ${TRACE_CFG.failCooldownSec}s).`, BOUNTY_BOARD_CFG.accent, 15, 'civic');
+      this.rememberNews(`The hand slipped once too often — the piece is ruined; the writ endures (rests ${TRACE_CFG.failCooldownSec}s).`);
       this.charDirty = true;
       return;
     }
@@ -30505,10 +32002,9 @@ export class World {
     });
     if (item) this.dropGearAt(vec(seat.actor.pos.x, seat.actor.pos.y + 24), item, undefined, true);
     bumpLedger(this.ledger, 'writs_forged');
-    const face = v.accuracy >= 0.92 ? 'a masterwork hand'
-      : v.accuracy >= 0.75 ? 'a fine hand'
-        : v.accuracy >= 0.5 ? 'a steady-enough hand' : 'a shaking hand';
-    this.notice(`FORGED — ${face} (${Math.round(v.accuracy * 100)}%).`, BOUNTY_BOARD_CFG.accent, 16, 'civic');
+    if (item) this.finishStroke(seat, r, 'mint');
+    const face = handRanks[handRank(v.accuracy)].name;
+    this.rememberNews(`FORGED — ${face} (${Math.round(v.accuracy * 100)}%).`);
     this.charDirty = true;
   }
 
@@ -30527,6 +32023,10 @@ export class World {
 
   /** Abort every trace (zone change / run end) — writs endure. */
   traceAbortAll(): void {
+    for (const seat of this.seats) {
+      this.forgeResults.delete(seat);
+      this.forgeBlocks.delete(seat);
+    }
     for (const r of this.traceRuns) if (r.held) this.timeflow.release('trace');
     this.traceRuns = [];
   }
@@ -30558,20 +32058,27 @@ export class World {
    *  fabrics' chevrons). */
   bountyAttention(): AttentionPoint[] {
     const out: AttentionPoint[] = [];
-    for (const p of this.bountyHands) {
-      if (p.kind !== 'gather' || p.zoneId !== this.zone.id || !p.gather) continue;
-      if (p.gather.claimed >= p.gather.count) continue;
-      for (let i = 0; i < this.harvestNodes.length; i++) {
-        const n = this.harvestNodes[i];
-        if (n.spent) continue;
-        out.push({
-          id: `bounty_gather_${p.id}_${i}`, pos: { x: n.pos.x, y: n.pos.y },
-          color: BOUNTY_BOARD_CFG.accent, glyph: BOUNTY_BOARD_CFG.chevron.glyph,
-          label: 'the gather', z: 4,
-        });
-      }
+    const p=this.nextGatherPosting();
+    if(!p?.gather)return out;
+    const {claimed,count}=p.gather;
+    for (let i=0;i<this.harvestNodes.length;i++) {
+      const n=this.harvestNodes[i];
+      if(n.spent)continue;
+      out.push({
+        id:`bounty_gather_${p.id}_${i}`, pos:{x:n.pos.x,y:n.pos.y},
+        color:BOUNTY_BOARD_CFG.accent, glyph:BOUNTY_BOARD_CFG.chevron.glyph,
+        label:'the gather', z:4,
+        waymark:{kind:'gather',phase:'collecting',art:gatherMark(n.def.id),tint:n.def.accent,claimed,need:count},
+      });
     }
     return out;
+  }
+
+  /** Only the first eligible posting receives this harvest. Keep the
+   *  advertised quota and the actual credit on exactly the same rule. */
+  private nextGatherPosting() {
+    return this.bountyHands.find(h =>
+      h.kind === 'gather' && h.zoneId === this.zone.id && !!h.gather && h.gather.claimed < h.gather.count);
   }
 
   private bountyBeat(): number {
@@ -30961,7 +32468,7 @@ export class World {
       this.bountyHands = this.bountyHands.filter(h => h.id !== p.id);
       const ai = this.activeQuests.findIndex(e => e.questId === p.id);
       if (ai >= 0) this.activeQuests.splice(ai, 1);
-      this.notice(`The bounty is annulled — ${reason}. The hand is free.`, BOUNTY_BOARD_CFG.accent, 15, 'civic');
+      this.presentContract(p,'void',`The bounty is annulled — ${reason}. The hand is free.`);
       this.charDirty = true;
     }
     // THE PASSIVE CEILING GUARD: earned + in-hand + all standing offers must
@@ -30989,21 +32496,27 @@ export class World {
    *  lift (a charge on veiled ground tells you the way — ruled; the errand
    *  kind alone will keep discovery the ask). */
   acceptBounty(id: string, _seat: Seat = this.localSeat): boolean {
+    // Reconciliation can strike a stale card or change the printed terms.
+    const requested = this.bountyOffers.find(p => p.id === id);
+    const printedPoints = requested?.pay.passivePoints;
     this.reconcileBounties();
     const i = this.bountyOffers.findIndex(p => p.id === id);
-    if (i < 0) return false;
+    if (i < 0) {
+      if (requested) this.signSlate(requested, _seat, 'vanished');
+      return false;
+    }
     const p = this.bountyOffers[i];
     const row = BOUNTY_KINDS[p.kind];
     if (!row) return false;
     const cap = QUEST_CATEGORY_CAPS.bounty ?? 1;
     if (this.bountyHands.filter(h => h.boardId === p.boardId).length >= cap) {
-      this.notice('One bounty in hand at a time — see the taken work through first.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.signSlate(p, _seat, 'busy', 'One bounty in hand at a time — see the taken work through first.');
       return false;
     }
     const reason = row.annulled?.(this, p) ?? (row.done(this, p) ? 'the work is already done' : null);
     if (reason) {
       this.bountyOffers.splice(i, 1);
-      this.notice(`The posting is struck — ${reason}.`, BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.signSlate(p, _seat, 'vanished', `The posting is struck — ${reason}.`);
       this.charDirty = true;
       return false;
     }
@@ -31012,20 +32525,20 @@ export class World {
     // refusal (the room filled between the arm and the take) strikes the
     // posting with its courtesy — the stale-offer race law.
     if (p.pay.level !== undefined && !this.bountyApproaches(p.boardId, false).has(p.expedition?.anchor ?? p.zoneId)) {
-      this.notice('The approach is blocked or beyond this board’s travel budget. The posting remains on the slate.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.signSlate(p, _seat, 'barred', 'The approach is blocked or beyond this board’s travel budget. The posting remains on the slate.');
       return false;
     }
-    if (p.pay.passivePoints
-      && this.bountyPassivePointsEarned() + this.bountyPassivePointsInHand() + p.pay.passivePoints > BOUNTY_BOARD_CFG.passives.maxPoints) {
-      this.downgradeBountyPassiveOffer(p);
-      this.notice('Passive point bounty limit reached — this posting now offers standard rewards.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+    if ((printedPoints && !p.pay.passivePoints) || (p.pay.passivePoints
+      && this.bountyPassivePointsEarned() + this.bountyPassivePointsInHand() + p.pay.passivePoints > BOUNTY_BOARD_CFG.passives.maxPoints)) {
+      if (p.pay.passivePoints) this.downgradeBountyPassiveOffer(p);
+      this.signSlate(p, _seat, 'reprice', 'Passive point bounty limit reached — this posting now offers standard rewards.');
       this.charDirty = true;
       return false;
     }
     const actRefusal = row.accept?.(this, p) ?? null;
     if (actRefusal) {
       this.bountyOffers.splice(i, 1);
-      this.notice(`The posting is struck — ${actRefusal}.`, BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.signSlate(p, _seat, p.kind === 'summons' ? 'doused' : 'broken', `The posting is struck — ${actRefusal}.`);
       this.charDirty = true;
       return false;
     }
@@ -31053,7 +32566,7 @@ export class World {
       this.accountDirty = true;
     }
     const c = row.copy(this, p);
-    this.notice(`Bounty taken: ${c.title}. Pay on return: ${describeBountyPay(p.pay)}.`, BOUNTY_BOARD_CFG.accent, 16, 'civic');
+    this.signSlate(p, _seat, 'take', `Bounty taken: ${c.title}. Pay on return: ${describeBountyPay(p.pay)}.`);
     this.charDirty = true;
     return true;
   }
@@ -31092,18 +32605,19 @@ export class World {
     const p = this.bountyOffers.find(o => o.id === id);
     if (!p) return false;
     if (!locked) {
-      if (p.locked) { delete p.locked; this.charDirty = true; }
+      if (p.locked) { delete p.locked; this.charDirty = true; this.signSlate(p, _seat, 'release'); }
       return true;
     }
     if (p.locked) return true;
     const pinned = this.bountyOffers.filter(o => o.locked).length;
     if (pinned >= this.bountyLockCapacity()) {
-      this.notice(this.bountyLockCapacity() === 0
+      this.signSlate(p, _seat, this.bountyLockCapacity() === 0 ? 'unowned' : 'full', this.bountyLockCapacity() === 0
         ? 'The board holds no reserve pins — the Vault sells the service.'
-        : 'Every reserve pin is spoken for — release one first.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+        : 'Every reserve pin is spoken for — release one first.');
       return false;
     }
     p.locked = true;
+    this.signSlate(p, _seat, 'pin');
     this.charDirty = true;
     return true;
   }
@@ -31117,7 +32631,7 @@ export class World {
     const ai = this.activeQuests.findIndex(e => e.questId === id);
     if (ai >= 0) this.activeQuests.splice(ai, 1);
     bumpLedger(this.ledger, 'bounties_abandoned');
-    this.notice('The posting is forfeit — the board keeps its silence.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+    this.signSlate(p, _seat, 'forfeit', 'The posting is forfeit — the board keeps its silence.');
     this.charDirty = true;
     return true;
   }
@@ -31143,19 +32657,19 @@ export class World {
       const ai = this.activeQuests.findIndex(e => e.questId === id);
       if (ai >= 0) this.activeQuests.splice(ai, 1);
       bumpLedger(this.ledger, 'bounties_failed');
-      this.notice('The board takes the failed posting back — no pay, no debt.', BOUNTY_BOARD_CFG.accent, 15, 'civic');
       this.charDirty = true;
       this.bountyReceipt = {
         boardId: p.boardId, title: row.copy(this, p).title, kind: p.kind,
         pay: '', failed: true, at: this.time, items: [],
       };
+      this.signSlate(p, seat, 'failed', 'The board takes the failed posting back — no pay, no debt.', this.bountyReceipt);
       // The fail lane resolves LIKE a turn-in (walk-1's ruling) — the
       // refresh rides both endings; only the resolving board re-deals.
       this.refreshBountySlate(p.boardId);
       return true;
     }
     if (standing !== 'ready') { // THE READINESS LAW's refusal: the same fold every tell spoke
-      this.notice('The work stands unfinished — the ask is printed on the card.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.signSlate(p, seat, 'unfinished', 'The work stands unfinished — the ask is printed on the card.');
       return false;
     }
     const copy = row.copy(this, p);
@@ -31192,7 +32706,7 @@ export class World {
     if (grantPassives > 0) {
       seat.meta.passivePoints += grantPassives;
       bumpLedger(this.ledger, BOUNTY_BOARD_CFG.passives.ledgerKey, grantPassives);
-      notePickup(this.pickupFeed, seat.id, 'Passive Point', '#a0e8ff', this.time, grantPassives);
+      notePickup(this.pickupFeed, seat.id, 'Passive Point', '#a0e8ff', this.time, grantPassives, 'passive');
       this.markMetaDirty(seat);
     }
     row.collectBounty?.(this, p);
@@ -31203,15 +32717,7 @@ export class World {
     }
     this.charDirty = true;
     this.bountyReceipt = receipt;
-    // Celebratory world-space burst on successful claim so the turn-in lands
-    // both in the world and in the Payout Showcase.
-    const topItem = receipt.items.find(it => it.rarity === 'unique' || it.rarity === 'legendary');
-    const burstColor = topItem ? topItem.color : grantPassives > 0 ? '#7ee8ff' : BOUNTY_BOARD_CFG.accent;
-    this.flashes.push({
-      fx: worldMoment('bountyPaid'),
-      pos: vec(seat.actor.pos.x, seat.actor.pos.y),
-      radius: 78, color: burstColor, life: 0.65, maxLife: 0.65,
-    });
+    this.signSlate(p, seat, 'paid', undefined, receipt);
     // THE TURN-IN REFRESH: the collected hand re-deals ITS board's slate
     // — every other board's slate stands (the shared beat is the clock).
     this.refreshBountySlate(p.boardId);
@@ -31231,7 +32737,7 @@ export class World {
       if (!z) continue;
       const O = BOUNTY_BOARD_CFG.omen;
       out.push({
-        id: `bounty_omen_${p.id}`,
+        bearingArt: 'writ', id: `bounty_omen_${p.id}`,
         at: { x: z.map.x, y: z.map.y },
         zoneId: p.zoneId,
         color: BOUNTY_BOARD_CFG.accent,
@@ -31290,9 +32796,22 @@ export class World {
       placed = autoPlace(seat.meta.items, r.item);
     }
     if (!placed) {
-      this.failNote(seat.actor, 'bountyClaim', 'Make room in your inventory to take this reward.');
+      // Preserve the former floater's throttled jitter draw on the simulation stream.
+      if (this.takeFailNote(seat.actor, 'bountyClaim')) void rand(-10, 10);
+      this.lastCargo.set(seat, {
+        action: 'blocked', piece: cargoPiece(r.item), received: 0, blocked: 1,
+        obstruction: cargoObstruction(seat.meta.items, r.item, x, y),
+        remaining: r.group?.remaining,
+      });
       return false;
     }
+    const merged = r.kind === 'pouch' && r.item.x === undefined;
+    this.lastCargo.set(seat, {
+      action: r.group ? 'choose' : merged ? 'merge' : 'take',
+      piece: cargoPiece(r.item), received: 1, blocked: 0,
+      remaining: r.group ? Math.max(0, r.group.remaining - 1) : undefined,
+      destination: merged ? findMemoryItem(seat.meta.items, memoryKindOf(r.item)!)?.uid : uid,
+    });
     this.bountyRewards.splice(idx, 1);
     if (r.group) {
       // Choice-group Skill Memories stamp the drop index & Awakening receipt ONLY when claimed.
@@ -31330,15 +32849,30 @@ export class World {
     const uids = onBoard
       .filter(r => !r.group || (groupCounts.get(r.group.id) ?? 0) <= r.group.remaining)
       .map(r => r.item.uid);
-    let claimed = 0;
-    let blocked = 0;
+    // One result for one click. Preserve both a delivered and a refused
+    // piece even when a smaller reward fits after a larger one bounced.
+    let claimed = 0, blocked = 0;
+    let accepted: CargoCue | undefined, refused: CargoCue | undefined;
+    const delivered: CargoCue['piece'][] = [], destinations = new Set<number>();
     for (const uid of uids) {
-      if (this.claimBountyReward(uid, seat)) claimed++;
-      else blocked++;
+      const previous = this.lastCargo.get(seat);
+      const received = this.claimBountyReward(uid, seat);
+      const cue = this.lastCargo.get(seat);
+      if (received) {
+        claimed++;
+        accepted ??= cue;
+        if (cue?.destination !== undefined) destinations.add(cue.destination);
+        if (cue && delivered.length < 3) delivered.push(cue.piece);
+      } else if (cue && cue !== previous) { blocked++; refused ??= cue; }
     }
+    const first = accepted ?? refused;
+    if (first) this.lastCargo.set(seat, {
+      action: !blocked ? 'sweep' : claimed ? 'partial' : 'blocked', piece: first.piece,
+      batch: true, received: claimed, blocked, refused: refused?.piece, delivered, destinations: [...destinations],
+      obstruction: refused?.obstruction,
+    });
     if (blocked > 0 && claimed > 0) {
-      this.notice(`Took ${claimed} reward${claimed === 1 ? '' : 's'} — ${blocked} remain on the board (inventory full).`,
-        BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.rememberNews(`Took ${claimed} reward${claimed === 1 ? '' : 's'} — ${blocked} remain on the board (inventory full).`);
     }
     return claimed;
   }
@@ -31350,6 +32884,7 @@ export class World {
     const r = this.bountyRewards[idx];
     if (!this.nearBountyBoard(seat, r.boardId)) return false;
     this.bountyRewards.splice(idx, 1);
+    this.lastCargo.set(seat, { action: 'discard', piece: cargoPiece(r.item), received: 0, blocked: 0 });
     this.charDirty = true;
     return true;
   }
@@ -31359,6 +32894,7 @@ export class World {
     const first = this.bountyRewards.find(r => r.group?.id === groupId);
     if (!first || !this.nearBountyBoard(seat, first.boardId)) return false;
     this.bountyRewards = this.bountyRewards.filter(r => r.group?.id !== groupId);
+    this.lastCargo.set(seat, { action: 'dismiss', piece: cargoPiece(first.item), received: 0, blocked: 0 });
     this.charDirty = true;
     return true;
   }
@@ -31611,7 +33147,7 @@ export class World {
         }
       }
       if (receipt) receipt.fallbackNote = 'Promised item unavailable — paid in equivalent essence.';
-      this.notice('The promised piece is gone from the world — the board pays in essence.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.rememberNews('The promised piece is gone from the world — the board pays in essence.');
     };
     const sourceTitle = receipt?.title ?? BOUNTY_KINDS[p.kind]?.copy(this, p).title ?? p.id;
     if (pay.unique) {
@@ -31981,10 +33517,12 @@ export class World {
   }
 
   /** The camp's prompt while the player is near (renderer), or null. */
-  trackerHint(): { pos: Vec2; text: string } | null {
+  trackerHint(): { pos: Vec2; progress: number; strength: number } | null {
     const a = this.stationAnchor('tracker');
     if (!a || !this.nearTracker()) return null;
-    return { pos: a.pos, text: 'Linger to open the bestiary.' };
+    const distance = dist(this.player.pos,a.pos) / SALVAGE_CFG.stationRadius;
+    return { pos: a.pos, progress: this.trackerGate.spent ? 1 : this.trackerGate.frac(SALVAGE_CFG.stationDwell),
+      strength: clamp((1-distance)/.25,0,1) };
   }
 
   // --------------------------------------------------------- oracle stone ----
@@ -32014,13 +33552,14 @@ export class World {
     this.oracleDwellSeatId = ready!.id;
   }
 
-  oracleHint(): { pos: Vec2; text: string } | null {
+  oracleHint(): CounterInvitation | null {
     const player = this.player;
     const a = [this.stationAnchor('oracle'), this.actors.find(a => a.defId === 'townsfolk_oracle' && !a.dead)]
       .filter(a => !!a && this.dwellReachable(player.pos, a.pos, DWELL_CFG.reach, { from: player.tier ?? 0, to: a.tier ?? 0 }))
       .sort((a, b) => dist(player.pos, a!.pos) - dist(player.pos, b!.pos))[0];
     if (!a || !this.nearOracle()) return null;
-    return { pos: a.pos, text: 'Linger to open Oracle storage.' };
+    return { pos: a.pos, text: 'Linger to open Oracle storage.', mark: 'oracle',
+      progress: this.oracleGate.frac(SALVAGE_CFG.stationDwell) };
   }
 
   // --------------------------------------------------------------- vendors ---
@@ -32111,26 +33650,22 @@ export class World {
     if (!item) return;
     const a = item.affixes[affixIdx];
     if (!a || a.crafted || a.locked || a.sealed || a.exalted) {
-      this.failNote(
-        seat.actor,
-        'oracle:' + uid,
-        a?.locked || a?.sealed ? 'the stone has spoken on this line'
-          : a?.exalted ? 'the stone cannot reshape an exalted mark'
-            : 'the stone will not touch bench-work',
-      );
+      this.blockWorkshop(seat, 'oracle:' + uid, { uid, index: affixIdx,
+        kind: a?.sealed ? 'sealed' : a?.locked ? 'spoken' : a?.exalted ? 'exalted' : 'crafted' });
       return;
     }
     const def = ITEM_AFFIXES[a.id];
     if (!def) return;
     const rolled = rollRerolledAffix(def, item, Math.random, Math.max(0, Math.min(1, score)));
     if (!rolled) {
-      this.failNote(seat.actor, 'oracle:' + uid, 'the runes refuse this line');
+      this.blockWorkshop(seat, 'oracle:' + uid, { kind: 'runes', uid, index: affixIdx });
       return;
     }
-    if (!this.spendEssence(seat, oracleRerollCost(item.rarity), 'oracle:' + uid)) return;
+    if (!this.payWorkshop(seat, oracleRerollCost(item.rarity), 'oracle:' + uid, { uid, index: affixIdx })) return;
     item.affixes[affixIdx] = rolled;
     if (wornSlot) this.recalcSeat(seat);
-    this.text(seat.actor.pos, 'the stone reshapes it — and seals it', '#b06bd4', 13);
+    this.lastWorkshop.set(seat, { kind: 'oracle', uid, rarity: item.rarity,
+      affix: rolled.id, index: affixIdx, tier: rolled.tier, tilt: rand(-10, 10) });
     this.markMetaDirty(seat);
   }
 
@@ -32248,11 +33783,21 @@ export class World {
     if (this.gameOver || this.player.dead || this.player.downed) return false;
     if (!this.zone.port) return false;
     const dock = this.portDock();
-    if (!dock || dist(this.player.pos, dock.pos) > 140) return false;
+    if (!dock || dist(this.player.pos, dock.pos) > PORT_CFG.sailReach) return false;
     const o = this.zone.objective;
     const gated = !this.objectiveDone
       && (o.kind === 'boss' || o.kind === 'spawners' || (o.kind === 'waves' && o.waves > 0));
     return !gated;
+  }
+
+  /** Keep the dwell predicate pure. Only an actual passage request
+   * should point from a remote harbor board to the required pier. */
+  private atPassage(): boolean {
+    if (this.canSail()) return true;
+    const dock = this.portDock();
+    this.lastQuay.set(this.localSeat, dock && dist(this.player.pos, dock.pos) > PORT_CFG.sailReach
+      ? { kind: 'pier', angle: angleTo(this.player.pos, dock.pos) } : { kind: 'barred' });
+    return false;
   }
 
   /** Sail to a discovered port: record the sea route both ways (the map's
@@ -32261,7 +33806,7 @@ export class World {
    *  you came by SEA), with the sail gate consumed so a pier-side arrival
    *  never bounces straight back onto the boat. */
   sailTo(portId: string): void {
-    if (!this.canSail()) return;
+    if (!this.atPassage()) return;
     const dest = this.zoneMap[portId];
     if (!dest?.port) return;
     const here = this.zone;
@@ -32281,7 +33826,7 @@ export class World {
    *  the classic blind crossing, landing at a quay that was always going to
    *  be there. (Free landfall-minting is gone with free docking.) */
   chartCourse(): string | null {
-    if (!this.canSail()) return null;
+    if (!this.atPassage()) return null;
     // The water this dock faces: march the oceanward bearing to the first
     // open-ocean sample (the cast-off's own walk, reused).
     const a = this.oceanBearing(this.zone.map);
@@ -32292,7 +33837,7 @@ export class World {
     }
     const sea = water ? seaAt(water, this.sim.biomeField.fieldSeed) : null;
     if (!sea || !sea.ports.length) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 30), 'no farther harbor on this water', '#9ab8cc', 13);
+      this.lastQuay.set(this.localSeat, { kind: 'dry', pitch: rand(-10, 10) });
       return null;
     }
     const ports = this.ensureSeaPorts(sea);
@@ -32302,8 +33847,7 @@ export class World {
       if (!far || coordDist(p.map, this.zone.map) > coordDist(far.map, this.zone.map)) far = p;
     }
     if (!far) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 30),
-        `${sea.name} keeps no other harbor`, '#9ab8cc', 13);
+      this.lastQuay.set(this.localSeat, { kind: 'alone', pitch: rand(-10, 10) });
       return null;
     }
     this.sailTo(far.id);
@@ -32336,22 +33880,22 @@ export class World {
     return coord; // mid-Pacific — let the caller's own fallback handle it
   }
 
-  /** The dock prompt for the renderer (host only — sail is host-authoritative). */
-  sailPrompt(): string | null {
-    if (this.clientActionHook || !this.zone.port) return null;
-    const dock = this.portDock();
-    return dock && dist(this.player.pos, dock.pos) <= 110 ? 'Linger at the dock to cast off…' : null;
+  /** The dock's canvas uses the real cast-off dwell. A canceled hoist
+   *  winds down visually without advancing the departure timer. */
+  sailHoist = 0;
+
+  private inDockReach(dock: Doodad): boolean {
+    return dist(this.player.pos, dock.pos) <= 110
+      && this.dwellReachable(this.player.pos, dock.pos, DWELL_CFG.reach, this.storyPair(this.player, dock));
   }
 
-  /** Linger at a port's dock → CAST OFF into the sailing mode (the boat).
-   *  Gated by the same law the portals answer to (canSail). */
   private updateSail(dt: number): void {
     const dock = this.portDock();
-    const engaged = !!dock && dist(this.player.pos, dock.pos) <= 110
-      && this.dwellReachable(this.player.pos, dock.pos, DWELL_CFG.reach, this.storyPair(this.player, dock));
+    const engaged = !!dock && this.inDockReach(dock);
     this.sailGate.rearmIfWilled([this.localSeat]); // THE SHIMMY LAW
-    if (!this.sailGate.fire(engaged && this.canSail() && this.playerIdle(), engaged, dt, CARAVAN_DWELL)) return;
-    this.enterSailing();
+    const leaving = this.sailGate.fire(engaged && this.canSail() && this.playerIdle(), engaged, dt, CARAVAN_DWELL);
+    this.sailHoist = !dock || leaving ? 0 : Math.max(this.sailGate.frac(CARAVAN_DWELL), this.sailHoist - dt * 4);
+    if (leaving) this.enterSailing();
   }
 
   /** THE HARBOR BOARD dwell (data/ports.ts): linger at a port's notice board
@@ -32386,7 +33930,7 @@ export class World {
    *  breaking exact ties (stable sort); each priced as a CHART that would
    *  survey its seat onto the map. Bought charts (chartsBought, persisted)
    *  never re-list. Pure read for the panel. */
-  harborHearsay(): { id: string; line: string; price: number; canChart: boolean }[] {
+  harborHearsay(): { id: string; line: string; price: number; canChart: boolean; mark: BearingArt }[] {
     const here = this.zone.map;
     const H = PORT_CFG.hearsay;
     const cand: { o: Omen; d: number; reach: number }[] = [];
@@ -32401,10 +33945,21 @@ export class World {
     cand.sort((a, b) => (b.reach - a.reach) || (a.o.age - b.o.age));
     return cand.slice(0, H.max).map(({ o, d }) => ({
       id: o.id,
+      mark: o.bearingArt ?? 'lodestone',
       line: o.lines.length ? omenLine(o, o.lines[0], here) : 'something waits out there',
       price: Math.max(H.chartPriceMin, Math.round(d * H.chartPricePerDist)),
       canChart: !!o.zoneId && !!this.zoneMap[o.zoneId ?? ''],
     }));
+  }
+
+  /** A disabled price can explain a shortfall, never submit a purchase
+   *  or advance gameplay RNG. Re-read the offer in case the board is stale. */
+  previewChartShortfall(omenId: string): boolean {
+    const offer = this.harborHearsay().find(h => h.id === omenId && h.canChart);
+    const carried = this.mortalValueOf(this.localSeat);
+    if (!offer || carried >= offer.price) return false;
+    this.lastQuay.set(this.localSeat, { kind: 'short', mark: offer.mark, price: offer.price, carried });
+    return true;
   }
 
   /** Buy the CHART of a rumored seat (requestMeta 'harborChart', host-only):
@@ -32420,16 +33975,20 @@ export class World {
     if (!o || !z || this.omenRevealed.has(o.id) || this.chartsBought.has(o.id)) return;
     const H = PORT_CFG.hearsay;
     const price = Math.max(H.chartPriceMin, Math.round(coordDist(o.at, this.zone.map) * H.chartPricePerDist));
-    if (this.mortalValueOf(seat) < price) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 60),
-        `the chart asks essence worth ${price} — beyond your carry`, '#e8a050', 14);
+    const carried = this.mortalValueOf(seat);
+    if (carried < price) {
+      // An unpaid destination has no compass bearing, survey or pin.
+      this.lastQuay.set(seat, { kind: 'short', mark: o.bearingArt ?? 'lodestone', price, carried });
+      void rand(-10, 10); // preserve the former floater's jitter draw
       return;
     }
     if (!this.spendMortalValue(seat, price, 'harbor:chart')) return;
     this.chartsBought.add(o.id); // the paid once-guard — rides the save
     this.omenRevealed.add(o.id);
+    this.pendingBearings = this.pendingBearings.filter(p => p.id !== o.id);
     this.surveyAround(z, H.chartReveal);
-    this.notice('The chart is inked — far country is marked on your map.', '#7fd0ff', 15, 'civic');
+    this.rememberNews('The chart is inked — far country is marked on your map.');
+    this.lastQuay.set(seat, { kind: 'chart', mark: o.bearingArt ?? 'lodestone', angle: angleTo(this.zone.map, o.at) });
   }
 
   // --- THE HARBORHOLD (data/harborholds.ts + world/harborholds.ts) ------------
@@ -32449,7 +34008,8 @@ export class World {
   /** The LIVE defense (transient; the reset registry folds it with the zone). */
   private holdDefense: {
     zoneId: string; phase: 'arming' | 'wave' | 'breather'; wave: number;
-    phaseAt: number; wardId: number | null; alive: Set<number>;
+    phaseAt: number; wardId: number | null; alive: Set<number>; signalUntil?: number;
+    wardSite: Pick<Actor,'id'|'pos'|'radius'|'tier'>;
     toSpawn: number; spawnAt: number; pulseAt: number;
   } | null = null;
   private holdGate = new Dwell(() => this.time);
@@ -32480,12 +34040,47 @@ export class World {
     const hold = this.holdStateFor(def);
     if (!hold) return;
     this.refreshHoldServices(def);
-    if (hold.state === 'besieged') {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 106),
-        `${def.name} waits under a besieged hold — break the siege at the gate to open its counters`, '#e8a050', 14);
-    } else if (hold.state === 'fallen') {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 106),
-        `the hold above ${def.name} lies burned — its counters stand shut`, '#e8a050', 14);
+    if (hold.state === 'open') return;
+    void rand(-10, 10); // Same random draw as the former announcement.
+    const rig = holdClassOf(hold).gateRig ?? 'hawser';
+    const road = this.exits.find(e => e.to === def.holdAnchor);
+    const bearing = road ? angleTo(this.player.pos, road.pos) : -Math.PI/2;
+    const at = witnessMomentPoint(this.player, bearing, 45);
+    this.stagedMoment(quaySignal(rig, hold.state), at, 30, '#e8a050', 2.35, bearing, this.player.tier);
+  }
+
+  /** The open-water landmark and a shorter wake pointing from a distant
+   *  landing. A closed quay has its own local signal and keeps the dock. */
+  private showPortLandmark(mark: PortMark, source: Vec2 | undefined, closed: boolean): void {
+    if (!source) return;
+    const color = mark === 'ferry' ? '#9fd8ec' : '#7fd0ff';
+    const fx = portMark(mark);
+    this.stagedMoment(fx, source, 32, color, 2.45, angleTo(this.player.pos,source), 0);
+    if (!closed) this.guideToMoment(fx, source, color, 2.1, 64, 0);
+  }
+
+  /** Gate signals fit the plan's actual opening. A distant arrival or siege warning is
+   *  placed on the side of each defender facing its source. */
+  private signalHarborGate(def:ZoneDef,beat:Exclude<GateSiteBeat,'refuse'>):void {
+    if(!def.harborhold||def.id!==this.zone.id)return;
+    const cls=holdClassOf(def.harborhold),rig=cls.gateRig??'hawser';
+    const color='#caab78',key=gateMoment(rig,beat);
+    const town=holdStructureIn(this.structures,cls.structure),gate=town&&holdGateDoor(town);
+    if(!gate)return;
+    const horn=this.doodads.find(d=>d.kind==='muster_horn');
+    const floor=horn?.tier??0;
+    if(beat==='call'){
+      if(!horn)return;
+      this.stagedMoment(key,horn.pos,horn.radius,color,GATE_BEATS.call,horn.rot??0,floor);
+      this.guideToMoment(gateMoment(rig,'trail'),horn.pos,color,GATE_BEATS.trail,38,floor);
+      return;
+    }
+    const cells=gate.door.cells;
+    const halfWidth=cells?Math.max(cells.w,cells.h)/2:32;
+    this.stagedMoment(key,gate.pos,halfWidth,color,GATE_BEATS[beat],Math.atan2(gate.normal.y,gate.normal.x)-Math.PI/2,floor);
+    if(beat==='burn'||beat==='siege'||beat==='rebuild'){
+      const bearing=GATE_BEARINGS[beat];
+      this.guideToMoment(gateMoment(rig,bearing),gate.pos,color,GATE_BEATS[bearing],38,floor);
     }
   }
 
@@ -32513,6 +34108,7 @@ export class World {
       this.doodads.push({ pos: this.findFreeSpot(vec(at.x, at.y), 14), radius: 14, kind: 'muster_horn' });
       this.markDoodadsChanged();
     }
+    let showedLanding=false;
     // THE GATEWORK IS THE GATE (the harbor pair): the causeway portal to
     // the paired PORT repositions INSIDE the walls, onto the plan's own
     // court seat (HARBORHOLD_CFG.quay.gateSeat) — the holdfast doesn't
@@ -32540,8 +34136,8 @@ export class World {
           // THE PARTY-LANDING LAW: the whole party files onto the quay.
           this.landPartyAt(vec(at.x, at.y), { spread: 40, band: [20, 60] });
           if (hold.state !== 'open') {
-            this.text(vec(at.x, at.y - 44),
-              'the garrison bars the causeway behind you — sound the horn to break the siege', '#e8a050', 13);
+            this.signalHarborGate(def,hold.state==='fallen'?'ash':'bar');
+            showedLanding=true;
           }
         }
       }
@@ -32562,7 +34158,8 @@ export class World {
     this.refreshHoldServices(def);
     // The discovery beat: the first meeting with a besieged harbor says so.
     if (hold.state === 'besieged' && !hold.defenses && !hold.falls) {
-      this.notice(`${def.name} stands besieged — sound the horn at the gate to break it`, '#e8a050', 15, 'war');
+      if(!showedLanding)this.signalHarborGate(def,'call');
+      this.rememberNews(`${def.name} stands besieged — sound the horn at the gate to break it`);
     }
   }
 
@@ -32834,24 +34431,26 @@ export class World {
   /** Post the writs: up to writs.count living, normal-rarity, counted foes
    *  in this zone each become a NAMED, promoted mark. No eligible quarry =
    *  an honest refusal that spends no cooldown. */
-  private postHoldWrits(): void {
+  private postHoldWrits(seat: Seat = this.localSeat): void {
     // SOVEREIGNTY: census — writ targets by distance (the derived census, probe_tiers RIG T).
     const hold = this.holdStateFor(this.zone);
     if (!hold) return;
     const W = HARBORHOLD_CFG.writs;
     if (hold.writsAt !== undefined && this.time < hold.writsAt) {
       const left = Math.ceil((hold.writsAt - this.time) / 60);
-      this.notice(`the board rests — fresh writs in ${left} minute${left === 1 ? '' : 's'}`, '#c8b048', 13, 'civic');
+      this.rememberNews(`the board rests — fresh writs in ${left} minute${left === 1 ? '' : 's'}`);
+      this.lastPledge.set(seat, { kind: 'rest', remaining: hold.writsAt - this.time });
       return;
     }
     const eligible = this.countedEnemies().filter(a =>
       a.tag !== 'bounty_mark' && (a.rarity ?? 'normal') === 'normal' && !a.owner);
     if (!eligible.length) {
-      this.notice('the coast is quiet — no quarry worth a writ', '#c8b048', 13, 'civic');
+      this.rememberNews('the coast is quiet — no quarry worth a writ');
+      this.lastQuay.set(seat, { kind: 'quiet' });
       return;
     }
     const n = Math.min(eligible.length, this.encRng.int(W.count[0], W.count[1]));
-    let posted = 0;
+    const targets: string[] = [];
     for (let i = 0; i < n; i++) {
       // Farthest-first: writs send you OUT into the zone, never at your boots.
       eligible.sort((a, b) => dist(b.pos, this.player.pos) - dist(a.pos, this.player.pos));
@@ -32866,13 +34465,14 @@ export class World {
       }
       m.name = name;
       m.tag = 'bounty_mark';
-      posted++;
+      targets.push(m.defId ?? '');
     }
+    const posted = targets.length;
     if (!posted) return;
     hold.writsAt = this.time + W.cooldownSec;
     this.charDirty = true;
-    this.notice(`${posted} writ${posted === 1 ? '' : 's'} posted — the coast wants clearing`, '#e8a84a', 15, 'civic');
-    this.flashes.push({ fx: worldMoment('writPosted'), pos: vec(this.player.pos.x, this.player.pos.y), radius: 90, color: '#e8a84a', life: 0.5, maxLife: 0.5 });
+    this.rememberNews(`${posted} writ${posted === 1 ? '' : 's'} posted — the coast wants clearing`);
+    this.lastQuay.set(seat, { kind: 'writs', targets });
   }
 
   /** The hold panel's ONE read (ui/panels.ts): state, the ladder, prices,
@@ -32900,6 +34500,22 @@ export class World {
       defenseLive: !!this.holdDefense,
       services: cls.services.map(s => ({ id: s.id, at: s.at, active: hold.state === 'open' && hold.prosperity >= s.at })),
     };
+  }
+
+  private signalHarborDefense(cls:HoldClassDef, ward:Pick<Actor,'id'|'pos'|'tier'|'radius'|'look'>, beat:Exclude<QuayBeat,'bearing'>, duration:number, wave:number):void {
+    const kit=cls.signal ?? 'lantern';
+    for(let i=this.flashes.length-1;i>=0;i--){
+      const cue=this.flashes[i];
+      if(cue.harborWave && cue.arrivalActorId===ward.id)this.flashes.splice(i,1);
+    }
+    const broken=beat==='break';
+    if(!broken){
+      ward.look=beat==='arm'?'quayWard_raising':quayFrame(kit);
+      if(this.holdDefense)this.holdDefense.signalUntil=this.time+duration;
+    }
+    this.flashes.push({fx:worldMoment(quayMoment(kit,beat)),pos:vec(ward.pos.x,ward.pos.y),radius:ward.radius,
+      color:'#cdad77',life:duration,maxLife:duration,recoveryCueTier:ward.tier,
+      arrivalActorId:broken?undefined:ward.id,harborWave:{current:wave,total:cls.siege.waves}});
   }
 
   /** THE MUSTER (the 'holdMuster' intent): the Quay Ward plants on the gate
@@ -32938,11 +34554,11 @@ export class World {
     hold.fallAt = undefined; // the muster pauses the deadline — the fight decides now
     this.holdDefense = {
       zoneId: def.id, phase: 'arming', wave: 0, phaseAt: this.time + cls.siege.armSec,
-      wardId: ward.id, alive: new Set(), toSpawn: 0, spawnAt: 0,
+      wardId: ward.id, wardSite:{id:ward.id,pos:vec(ward.pos.x,ward.pos.y),radius:ward.radius,tier:ward.tier},
+      alive: new Set(), toSpawn: 0, spawnAt: 0,
       pulseAt: this.time + cls.siege.beaconSec,
     };
-    this.text(vec(at.x, at.y - 44), `the horn sounds — the tide answers in ${cls.siege.armSec}s`, '#e8a050', 16);
-    this.flashes.push({ fx: worldMoment('musterHorn'), pos: vec(at.x, at.y), radius: 110, color: '#e8a050', life: 0.6, maxLife: 0.6 });
+    this.signalHarborDefense(cls,ward,'arm',cls.siege.armSec,0);
   }
 
   /** Per-frame defense driver: the arming countdown, discrete waves poured
@@ -32961,6 +34577,10 @@ export class World {
     const cls = holdClassOf(hold);
     const ward = d.wardId !== null ? this.actorById(d.wardId) : null;
     if (!ward || ward.dead) { this.resolveHoldDefense(false); return; }
+    if(d.signalUntil!==undefined && this.time>=d.signalUntil){
+      ward.look=settledQuayLook(cls.signal ?? 'lantern',d.wave,cls.siege.waves);
+      delete d.signalUntil;
+    }
     if (this.time >= d.pulseAt) {
       d.pulseAt = this.time + cls.siege.beaconSec;
       for (const id of d.alive) {
@@ -33003,8 +34623,7 @@ export class World {
             d.alive.add(a.id);
           }
         }
-        this.text(vec(ward.pos.x, ward.pos.y - 52),
-          `wave ${d.wave} of ${cls.siege.waves} — hold the gate!`, '#e85050', 16);
+        this.signalHarborDefense(cls,ward,'wave',QUAY_SIGNAL_TIME.strike,d.wave);
       }
       return;
     }
@@ -33017,7 +34636,7 @@ export class World {
       if (d.wave >= cls.siege.waves) { this.resolveHoldDefense(true); return; }
       d.phase = 'breather';
       d.phaseAt = this.time + this.encRng.range(cls.siege.breatherSec[0], cls.siege.breatherSec[1]);
-      this.text(vec(ward.pos.x, ward.pos.y - 52), 'the tide gathers again…', '#e8a050', 14);
+      this.signalHarborDefense(cls,ward,'ebb',d.phaseAt-this.time,d.wave);
     }
   }
 
@@ -33076,7 +34695,7 @@ export class World {
     if (!hold || def.id !== d.zoneId) return;
     const cls = holdClassOf(hold);
     const ward = d.wardId !== null ? this.actorById(d.wardId) : null;
-    const at = ward ? vec(ward.pos.x, ward.pos.y) : vec(this.player.pos.x, this.player.pos.y);
+    const site=ward??d.wardSite, at=vec(site.pos.x,site.pos.y);
     if (won) {
       hold.state = 'open';
       hold.prosperity = Math.min(cls.prosperityCap, hold.prosperity + 1);
@@ -33135,7 +34754,15 @@ export class World {
       this.flashes.push({ fx: worldMoment('holdSaved'), pos: at, radius: 150, color: '#7fd0ff', life: 0.8, maxLife: 0.8 });
     } else {
       bumpLedger(this.ledger, 'ports_lost');
-      this.fellHold(def, 'the ward is broken — the harbor burns');
+      this.fellHold(def,false);
+      this.signalHarborDefense(cls,site,'break',QUAY_SIGNAL_TIME.collapse,d.wave);
+      for(const {actor} of this.seats){
+        if(actor.dead||actor.downed||actor.tier!==site.tier||dist(actor.pos,at)<240)continue;
+        const facing=angleTo(actor.pos,at),offset=actor.radius+26;
+        const mark=vec(actor.pos.x+Math.cos(facing)*offset,actor.pos.y+Math.sin(facing)*offset);
+        this.stagedMoment(quayMoment(cls.signal??'lantern','bearing'),mark,19,'#c7ac7b',QUAY_SIGNAL_TIME.bearing,facing,site.tier);
+      }
+      this.rememberNews('The ward is broken — '+def.name+' burns.');
       this.disperseSwarmBodies(d.alive, new Map(), at, 320, { lingerSec: [8, 18], arriveDist: 60 });
     }
   }
@@ -33143,7 +34770,7 @@ export class World {
   /** Fell a hold (a lost defense, an unattended deadline): fires, sealed
    *  gates, the rebuild clock. In-zone the change is live; far coasts just
    *  flip state and dress on the next visit. */
-  private fellHold(def: ZoneDef, msg: string | null): void {
+  private fellHold(def: ZoneDef, overrun: boolean): void {
     const hold = def.harborhold;
     if (!hold) return;
     const cls = holdClassOf(hold);
@@ -33160,7 +34787,10 @@ export class World {
       if (gate) this.resealDoor(gate.door.id);
       this.refreshHoldDress(def);
       this.refreshHoldServices(def);
-      if (msg && def.id === this.zone.id) this.text(vec(this.player.pos.x, this.player.pos.y - 84), msg, '#e85050', 16);
+      if(overrun){
+        this.signalHarborGate(def,'burn');
+        this.rememberNews(`The siege overruns ${def.name} — the harbor burns.`);
+      }
     }
     if (this.seamlessSurfaceActive) {
       if (def.holdPort && this.seamless!.isMounted(def.holdPort)) this.seamless!.reconcileRegion(def.holdPort);
@@ -33179,9 +34809,16 @@ export class World {
     if (!hold || hold.state !== 'fallen') return;
     const cls = holdClassOf(hold);
     const price = holdRestoreCost(cls, Math.max(1, def.level));
-    if (this.mortalValueOf(seat) < price) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 60),
-        `the restoration asks essence worth ${price} — beyond your carry`, '#e8a050', 14);
+    const carried=this.mortalValueOf(seat);
+    if (carried < price) {
+      const a=seat.actor,horn=this.doodads.find(d=>d.kind==='muster_horn');
+      // Set the scale alongside the exchange, clear of both the horn and the payer's hands.
+      const toward=horn&&dist(a.pos,horn.pos)>1?angleTo(a.pos,horn.pos):a.facing;
+      const side=Math.cos(toward)>=0?Math.PI/2:-Math.PI/2,offset=a.radius+19;
+      const beside=(delta:number)=>this.clampPos(vec(a.pos.x+offset*Math.cos(toward+delta),a.pos.y+offset*Math.sin(toward+delta)),12);
+      const near=beside(side),pos=this.pointInSolid(near.x,near.y,10,a.tier)?beside(-side):near;
+      this.flashes.push({fx:worldMoment(gateMoment(cls.gateRig??'hawser','refuse')),pos,radius:18,color:'#caab78',
+        life:GATE_BEATS.refuse,maxLife:GATE_BEATS.refuse,recoveryCueTier:a.tier,harborOffer:clamp(carried/Math.max(1,price),0,1)});
       return;
     }
     if (!this.spendMortalValue(seat, price, 'hold:restore')) return;
@@ -33193,7 +34830,8 @@ export class World {
       if (def.holdPort && this.seamless!.isMounted(def.holdPort)) this.seamless!.reconcileRegion(def.holdPort);
       this.seamless!.syncAllSeamLocksNow();
     }
-    this.notice(`${def.name} is raised from its ashes — break the siege to open its gates`, '#7fd0ff', 15, 'war');
+    this.signalHarborGate(def,'restore');
+    this.rememberNews(`${def.name} is raised from its ashes — break the siege to open its gates`);
   }
 
   /** THE LIFECYCLE SWEEP — every hold in the minted world ticks on world
@@ -33214,9 +34852,8 @@ export class World {
         if (def.id === this.zone.id || (this.seamlessSurfaceActive && this.seamless!.isMounted(def.id))) {
           this.refreshHoldDress(def);
           this.refreshHoldServices(def);
-          if (def.id === this.zone.id) {
-            this.notice(`${def.name} stands rebuilt — and besieged anew`, '#e8a050', 14, 'war');
-          }
+          this.signalHarborGate(def,'rebuild');
+          this.rememberNews(`${def.name} stands rebuilt — ${hold.state==='open'?'its harbor opens':'and besieged anew'}`);
         }
         if (this.seamlessSurfaceActive) {
           if (def.holdPort && this.seamless!.isMounted(def.holdPort)) this.seamless!.reconcileRegion(def.holdPort);
@@ -33235,13 +34872,10 @@ export class World {
           if (def.id === this.zone.id || (this.seamlessSurfaceActive && this.seamless!.isMounted(def.id))) {
             this.refreshHoldDress(def);
             this.refreshHoldServices(def);
-            if (def.id === this.zone.id) {
-              this.notice(`${def.name} is besieged — sound the horn!`, '#e85050', 16, 'war');
-            } else {
-              this.notice(`word comes: ${def.name} is under siege`, '#e8a050', 14, 'war');
-            }
+            this.signalHarborGate(def,'siege');
+            this.rememberNews(`${def.name} is besieged — sound the horn!`);
           } else if (this.visible(def)) {
-            this.notice(`word comes: ${def.name} is under siege`, '#e8a050', 14, 'war');
+            this.fieldDispatch(`${cls.signal ?? 'watch'}_siege`,`word comes: ${def.name} is under siege`,'#e8a050',def.id);
           }
           if (this.seamlessSurfaceActive) {
             if (def.holdPort && this.seamless!.isMounted(def.holdPort)) this.seamless!.reconcileRegion(def.holdPort);
@@ -33252,9 +34886,9 @@ export class World {
       }
       if (hold.state === 'besieged' && hold.fallAt !== undefined && this.time >= hold.fallAt) {
         if (this.holdDefense?.zoneId === def.id) continue; // the muster paused it (belt)
-        this.fellHold(def, def.id === this.zone.id ? 'the siege overruns the walls — the harbor burns' : null);
+        this.fellHold(def,true);
         if (def.id !== this.zone.id && this.visible(def)) {
-          this.notice(`${def.name} has fallen to the tide`, '#e85050', 14, 'war');
+          this.fieldDispatch(`${cls.signal ?? 'watch'}_fall`,`${def.name} has fallen to the tide`,'#e85050',def.id);
         }
       }
     }
@@ -33340,7 +34974,7 @@ export class World {
       if (!hold || hold.state !== 'besieged' || hold.fallAt === undefined) continue;
       const cls = holdClassOf(hold);
       out.push({
-        id: `harborhold:${def.id}`, at: def.map, zoneId: def.id, color: '#e8a050',
+        bearingArt: cls.signal ?? 'lantern', id: `harborhold:${def.id}`, at: def.map, zoneId: def.id, color: '#e8a050',
         lines: [...O.lines], whisper: O.whisper, reveal: O.reveal,
         widenPerMin: O.widenPerMin,
         age: Math.max(0, this.time - (hold.fallAt - cls.fallAfterSec)),
@@ -33447,7 +35081,7 @@ export class World {
     // The party's boats bob alongside — seats AND the carried court (THE
     // PARTY-LANDING LAW; open water: unclamped, the sea has no walls).
     this.landPartyAt(this.player.pos, { spread: 70, band: [-70, 70], clamp: false });
-    this.notice(`you cast off aboard the ${this.voyage.ship.name} — sail for any shore, linger to land`, '#7fd0ff', 15, 'world');
+    this.voyageSign('castoff', this.player.pos, `you cast off aboard the ${this.voyage.ship.name} — sail for any shore, linger to land`, a);
   }
 
   /** Stream the CONTINENT FIELD around the boat as coastline collision: each
@@ -33495,7 +35129,7 @@ export class World {
       const [sr0, sr1] = ISLAND_FIELD.shoreRadius;
       const shoreN = sr0 + ((spot.h % 1000) / 1000) * (sr1 - sr0);
       const shorePx = shoreN * VOYAGE_CFG.pxPerNode;
-      const land = { biome: TILESETS[spot.def.tileset]?.biome ?? 'beach', bridge: false, islandId: spot.id };
+      const land = { biome: TILESETS[spot.def.tileset]?.biome ?? 'beach', bridge: false, islandId: spot.id, landingCue: spot.def.landingCue };
       keep.push({ pos: vec(center.x, center.y), radius: shorePx * 0.62, kind: 'landmass', land });
       for (let k = 0; k < 7; k++) {
         const a = (k / 7) * Math.PI * 2 + (spot.h % 7);
@@ -33603,8 +35237,7 @@ export class World {
         run.landDwell = 0;
         if (this.time >= (run.breakerHintAt ?? 0)) {
           run.breakerHintAt = this.time + SEA_CFG.breakerHintCooldown;
-          this.text(vec(this.player.pos.x, this.player.pos.y - 40),
-            'breakers — no landing along this shore; make for a lit harborage', '#9ab8cc', 13);
+          this.showBreakers(shore.d, 'breakers — no landing along this shore; make for a lit harborage');
         }
       }
     } else {
@@ -33664,7 +35297,7 @@ export class World {
     if (!this.wraithsailSighted && dNodes <= wf.surge().sightRadius) {
       this.wraithsailSighted = true;
       bumpLedger(this.ledger, 'wraithsail_seen');
-      this.notice('a ghost sail crosses the horizon — the WRAITHSAIL is abroad', '#7ad8d8', 16, 'events');
+      this.voyageSign('sighting', at, 'a ghost sail crosses the horizon — the WRAITHSAIL is abroad', ship.heading);
     }
   }
 
@@ -33688,8 +35321,7 @@ export class World {
     // Deck levels price by the interception's radial coord — a far-sea
     // Wraithsail is a deep-water fight, wherever you sailed from.
     const level = Math.max(1, Math.max(this.zone.level, this.eventLevel({ x: ship.x, y: ship.y })));
-    const base = `cave_${ship.id}`;
-    const ids = { deck: `${base}_deck`, hold: `${base}_hold`, cabin: `${base}_cabin` };
+    const ids = wraithsailRooms(ship.id);
     if (!this.caveMap[ids.deck]) {
       const seed = (this.manifest.seed ^ hashStr(ship.id)) >>> 0;
       const deck = mintCave(this.zone, seed, ids.deck, cfg.tileset,
@@ -33714,8 +35346,7 @@ export class World {
     }
     this.caveReturn = { zoneId: this.zone.id, pos: vec(this.player.pos.x, this.player.pos.y), entryFrom: this.entryFrom };
     this.loadZone(ids.deck, this.zone.id); // deliberately NO onNodeCharted — her decks are off-graph
-    this.notice('you come alongside and board the WRAITHSAIL — her crew keeps the old courtesies', '#7ad8d8', 17, 'events');
-    this.flashes.push({ fx: worldMoment('boarding'), pos: vec(this.player.pos.x, this.player.pos.y), radius: 150, color: cfg.color, life: 0.8, maxLife: 0.8 });
+    this.voyageSign('boarding', this.player.pos, 'you come alongside and board the WRAITHSAIL — her crew keeps the old courtesies');
   }
 
   /** THE DOCKING (her only landfall): while the Wraithsail lies alongside
@@ -33733,7 +35364,8 @@ export class World {
       this.materializedDocks.add(key);
       bumpLedger(this.ledger, 'wraithsail_seen'); // ashore counts as sighting her
       const lvl = Math.max(1, this.zone.level + dock.partyLevelBonus);
-      const at = this.portDock()?.pos ?? this.farPoint(320);
+      const pier = this.portDock();
+      const at = pier?.pos ?? this.farPoint(320);
       const herald = this.spawnEventActor([{ id: dock.heraldId, weight: 1 }], lvl, 'enemy', 'deep', 'wraithsail_ashore');
       this.promoteRarity(herald, 'rare');
       herald.pos = this.findFreeSpot(this.clampPos(vec(at.x, at.y), 24), herald.radius);
@@ -33742,13 +35374,14 @@ export class World {
         const a = this.spawnEventActor(dock.party, lvl, 'enemy', 'deep', 'wraithsail_ashore');
         a.pos = this.findFreeSpot(this.clampPos(this.clampNear(at, 150), 24), a.radius);
       }
-      this.flashes.push({ fx: worldMoment('wraithsailDock'), pos: vec(at.x, at.y), radius: 140, color: dock.color, life: 0.8, maxLife: 0.8 });
-      this.notice(`the WRAITHSAIL lies alongside ${this.zone.name} — the Drowned Court walks ashore!`, '#bfe8ec', 18, 'events');
+      this.voyageSign('court', pier ? this.voyageBerth(pier) : at, `the WRAITHSAIL lies alongside ${this.zone.name} — the Drowned Court walks ashore!`);
     } else if (!this.actors.some(a => !a.dead && a.tag === 'wraithsail_ashore')) {
       // The party is broken to the last — she wants no more of this harbor.
       if (wf.onPartyBroken(this.zone.id)) {
         bumpLedger(this.ledger, 'wraithsail_repelled');
-        this.notice('the court is driven back to the water — the Wraithsail slips her mooring', '#bfe8ec', 16, 'events');
+        const pier = this.portDock();
+        const berth = pier ? this.voyageBerth(pier) : this.actors.find(a => a.tag === 'wraithsail_ashore')?.pos ?? this.player.pos;
+        this.voyageSign('retreat', berth, 'the court is driven back to the water — the Wraithsail slips her mooring');
       }
     }
   }
@@ -33797,8 +35430,7 @@ export class World {
       if (!dest) {
         // Breakers (the dwell shouldn't have fired — a stream race): refuse
         // honestly and sail on.
-        this.text(vec(this.player.pos.x, this.player.pos.y - 40),
-          'breakers — no landing here', '#9ab8cc', 13);
+        this.showBreakers(shore, 'breakers — no landing here');
         run.landDwell = 0;
         return;
       }
@@ -33825,10 +35457,9 @@ export class World {
     // that surfaces the Brigantine); an ordinary coast keeps the plain line.
     const isleDef = isleId ? VOYAGE_ISLANDS[this.islandDefIdOf(dest) ?? ''] : undefined;
     if (isleId) bumpLedger(this.ledger, 'islands_landed');
-    this.notice(`you make landfall — ${dest.name}`, '#7fd0ff', 15, 'world');
-    if (isleDef?.blurb) {
-      this.notice(isleDef.blurb, '#9ad0e8', 13, 'world');
-    }
+    const berth = dock ? this.voyageBerth(dock) : this.player.pos;
+    this.voyageSign(isleDef?.landingCue ?? 'harbor', berth, `you make landfall — ${dest.name}`);
+    if (isleDef?.blurb) this.rememberNews(isleDef.blurb);
   }
 
   /** Which island DEF a minted isle zone belongs to (by its stable spot id →
@@ -33839,16 +35470,20 @@ export class World {
     return islandAtCell(Number(gx), Number(gy), this.sim.biomeField.fieldSeed)?.def.id ?? null;
   }
 
-  /** The landing-dwell readout for the renderer (ring + prompt), null unless
-   *  the boat is nosed up to a shore. */
-  voyageLandingView(): { pos: Vec2; frac: number; ready: boolean; isle: string | null } | null {
+  /** Only a reachable, legal landing gets a mooring. The rig uses the actual
+   *  nearest shoreline normal and ship-adjusted landing timer. */
+  voyageLandingView() {
     const run = this.voyage;
     if (!run || this.zone.id !== VOYAGE_ZONE_ID) return null;
     const shore = this.nearestShore();
-    if (!shore || shore.gap > VOYAGE_CFG.landingProbe) return null;
+    if (!shore || shore.gap > VOYAGE_CFG.landingProbe || !this.landingSiteFor(shore.d)) return null;
     return {
       pos: vec(this.player.pos.x, this.player.pos.y),
       frac: clamp(run.landDwell / (VOYAGE_CFG.landingDwell * run.ship.landingMul), 0, 1),
+      angle: angleTo(this.player.pos,shore.d.pos), gap: shore.gap,
+      hull: this.player.radius * run.ship.hullScale,
+      sign: shore.d.land?.landingCue ?? 'harbor' as const,
+      lock: clamp(run.grace / Math.max(.01, VOYAGE_CFG.castOffGrace), 0, 1),
       ready: run.grace <= 0,
       isle: shore.d.land?.islandId ? (this.zoneMap[shore.d.land.islandId]?.name ?? null) : null,
     };
@@ -34063,15 +35698,32 @@ export class World {
   /** Why this offer refuses a hire RIGHT NOW (null = hireable). Locked
    *  sheets keep their rows (THE MUSTER-ROLL LAW) while availability stays
    *  LIVE: an engaged veteran is spoken for until their patron's run
-   *  concludes; the panel disables the row and the hire path speaks the
-   *  same words (drawn == tested — one check serves both). */
-  mercOfferBlocked(o: MercOffer): string | null {
+   *  concludes. Both the pane and the transaction use this claim. */
+  private mercClaim(o: MercOffer) {
     if (o.kind !== 'retired') return null;
     const r = this.account.mercRoster.find(x => x.mercId === o.refId);
-    if (!r) return 'Gone from the wake.';
-    if (r.engagedBy === this.meta.charId) return 'Already rides with you.';
-    if (r.engagedBy) return 'Spoken for — sworn to another patron.';
+    if (!r) return { reason: 'gone', label: 'Gone from the wake.' } as const;
+    if (r.engagedBy === this.meta.charId) return { reason: 'riding', label: 'Already rides with you.' } as const;
+    if (r.engagedBy) return { reason: 'sworn', label: 'Spoken for — sworn to another patron.' } as const;
     return null;
+  }
+
+  mercOfferBlocked(o: MercOffer): string | null {
+    return this.mercClaim(o)?.label ?? null;
+  }
+
+  mercHireTerms(offer: MercOffer, seat: Seat = this.localSeat) {
+    const claim = this.mercClaim(offer), cap = this.mercHireCap(), cost = this.mercHireCost(offer);
+    const tint = offer.kind === 'retired' ? MERC_CFG.retiredTint : null;
+    const tintUnits = tint ? essenceUnitsForValue(tint, cost) : 0;
+    const afford = tint ? (seat.meta.essences[tint] ?? 0) >= tintUnits : this.mortalValueOf(seat) >= cost;
+    const reason: HireBarrier | null = claim?.reason ?? (this.hiredMercs.length >= cap
+      ? cap > 1 ? 'company' : 'retainer' : afford ? null : tint ? 'tint' : 'purse');
+    const barrier: PanelOath | null = reason && {
+      kind: 'refused', classId: offer.classId, veteran: offer.kind === 'retired', reason, cap,
+      color: tint ? ESSENCES[tint].color : undefined, tilt: 0,
+    };
+    return { cost, tint, tintUnits, afford, blocked: claim?.label, barrier };
   }
 
   /** Deal COUNT baseline-template offers into `into` (shuffled archetype
@@ -34151,7 +35803,7 @@ export class World {
     return null;
   }
 
-  mercParley(seat: Seat = this.localSeat): { near: boolean; why: string | null } {
+  mercParley(seat: Seat = this.localSeat): { near: boolean; why: string | null; sign?:ParleySign } {
     const resolved = this.resolveActiveMercOutpost(seat.actor.pos);
     if (!resolved) return { near: false, why: 'No captain stands here.' };
     const { post, objectiveDone } = resolved;
@@ -34159,14 +35811,14 @@ export class World {
     const near = dist(post.captain.pos, seat.actor.pos) <= cfg.radius
       && this.dwellReachable(seat.actor.pos, post.captain.pos, npcDwellReach('captain'), this.storyPair(seat.actor, post.captain));
     if (!near) return { near: false, why: 'Not within a captain’s hail.' };
-    if (!objectiveDone) return { near, why: 'Settle this ground’s business first.' };
+    if (!objectiveDone) return { near, why: 'Settle this ground’s business first.', sign:'duty' };
     const inSanctuary = this.seamlessSurfaceActive && this.seamlessIsSanctuaryAt(post.captain.pos.x, post.captain.pos.y);
     if (!inSanctuary) {
       const foeNear = this.actors.some(a =>
         a.team === 'enemy' && !a.dead && !a.passive && !a.untargetable
         && dist(a.pos, seat.actor.pos) <= cfg.enemyRadius);
-      if (foeNear) return { near, why: 'Not with company like that about.' };
-      if (this.time - this.lastCombatAt < cfg.calmSec) return { near, why: 'Let the blood cool a moment.' };
+    if (foeNear) return { near, why: 'Not with company like that about.', sign:'company' };
+    if (this.time - this.lastCombatAt < cfg.calmSec) return { near, why: 'Let the blood cool a moment.', sign:'cooling' };
     }
     return { near, why: null };
   }
@@ -34178,13 +35830,24 @@ export class World {
     if (this.player.dead || this.player.downed) { this.mercDwell = 0; return; }
     const cfg = MERC_CFG.outpost;
     const parley = this.mercParley();
+    const changed=this.mercSign!==parley.sign;
+    if(changed){
+      if(this.mercSign)this.retireMoments('captain:'+this.mercSign);
+      this.mercSign=parley.sign;
+    }
     if (!parley.near) { this.mercDwell = 0; this.mercDwellFired = false; return; }
     if (parley.why !== null) {
       this.mercDwell = 0;
-      // A quiet word about WHY the captain won't talk yet (throttled).
-      if (this.time - this.mercHintAt > 6) {
-        this.mercHintAt = this.time;
-        this.text(vec(post.captain.pos.x, post.captain.pos.y - 34), parley.why, '#c8b048', 12);
+      // A changing gate updates immediately. Preserve the original six-second RNG cadence.
+      const due=this.time-this.mercHintAt>6;
+      if(due){this.mercHintAt=this.time;void rand(-10,10);}
+      if(changed||due){
+        if(parley.sign){
+          const sign=PARLEY_SIGNS[parley.sign],captain=post.captain;
+          const span=parley.sign==='cooling'?Math.min(sign.seconds,cfg.calmSec-(this.time-this.lastCombatAt)):sign.seconds;
+          if(span>0)this.stagedMoment(`captain_${parley.sign}`,captain.pos,27,sign.ink,span,
+            -Math.PI/2,captain.tier,captain.id,'captain:'+parley.sign);
+        }
       }
       return;
     }
@@ -34431,35 +36094,11 @@ export class World {
     const post = this.mercOutpost;
     const offer = post?.offers[index];
     if (!post || !offer) return false;
-    // THE LIVE-AVAILABILITY GATE: a locked sheet keeps its veteran rows
-    // while their retiree rides with another patron — the row refuses with
-    // the same words the panel shows (one check serves both faces).
-    const blocked = this.mercOfferBlocked(offer);
-    if (blocked) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 30), blocked, '#c8b048', 13);
-      return false;
-    }
-    if (this.hiredMercs.length >= this.mercHireCap()) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 30),
-        this.mercHireCap() > 1 ? 'Your company is full.' : 'One retainer at a time.', '#c8b048', 13);
-      return false;
-    }
-    const cost = this.mercHireCost(offer);
-    // THE VETERAN'S COIN (MERC_CFG.retiredTint): a player-made blade is
-    // priced in ONE fine-grained essence — the ME cost converts to units at
-    // the mortal exchange (essenceUnitsForValue) and only that tint pays.
-    // Template sellswords keep the mixed-wallet price.
-    const tint = offer.kind === 'retired' ? MERC_CFG.retiredTint : null;
-    const tintUnits = tint ? essenceUnitsForValue(tint, cost) : 0;
-    if (tint) {
-      if ((seat.meta.essences[tint] ?? 0) < tintUnits) {
-        this.text(vec(this.player.pos.x, this.player.pos.y - 30),
-          `A veteran's contract is inked in ${ESSENCES[tint].label}: ${tintUnits}× wanted.`, '#c8b048', 13);
-        return false;
-      }
-    } else if (this.mortalValueOf(seat) < cost) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 30),
-        `The captain wants essence worth ${cost}.`, '#c8b048', 13);
+    const { cost, tint, tintUnits, barrier } = this.mercHireTerms(offer, seat);
+    if (barrier) {
+      // A stale, formerly eligible row still reaches the transaction.
+      // Keep the original jitter draw, never take payment or strike the offer.
+      this.lastOath.set(seat, { ...barrier, tilt: rand(-10, 10) });
       return false;
     }
     const snapshot = offer.kind === 'retired'
@@ -34490,8 +36129,8 @@ export class World {
     this.hiredMercs.push({ seat: mercSeat, name: offer.name, snapshot, ...ref });
     this.charDirty = true;   // the contracts ride the character save
     post.offers.splice(index, 1);
-    this.text(vec(this.player.pos.x, this.player.pos.y - 34),
-      `${offer.name} takes your coin.`, '#c8b048', 15);
+    this.lastOath.set(seat, { kind: 'hire', classId: mercSeat.meta.classDef.id,
+      veteran: offer.kind === 'retired', tilt: rand(-10, 10) });
     return true;
   }
 
@@ -34528,7 +36167,8 @@ export class World {
     this.accountDirty = true;
     for (const hm of struck) this.removeSeat(hm.seat.id);
     this.charDirty = true;
-    if (note) this.text(vec(this.player.pos.x, this.player.pos.y - 48), note, '#c8b048', 13);
+    if (note) this.lastOath.set(this.localSeat, { kind: 'leave', classId: struck[0].seat.meta.classDef.id,
+      veteran: !!struck[0].mercId, tilt: rand(-10, 10) });
   }
 
   /** RETIRE the character at this outpost: snapshot the build onto the
@@ -34641,22 +36281,72 @@ export class World {
     if (!holder) return;
     const rec = holder.nemeses.find(n => n.id === tag.id);
     const fate = resolveNemesisSlain(holder, tag.id, Math.random);
+    const rank = NEMESIS_RANKS[Math.max(0, Math.min(rec?.rank ?? 0, NEMESIS_RANKS.length - 1))];
+    const cut = rank.mask ?? 'notch';
     if (fate === 'cheated') {
-      this.text(vec(victim.pos.x, victim.pos.y - 30), `${victim.name} will not die so easily…`, tag.tint, 15);
+      this.stagedMoment(sagaKeyFor(cut, 'cheated'), victim.pos, victim.radius, rank.tint, SAGA_TIME.cheated, 0, victim.tier);
+      this.rememberNews(`${victim.name} will not die so easily…`);
       this.events.emit('nemesis/slain', { saga: tag.sagaKey, nemesis: victim.name, cheated: true });
     } else if (fate === 'slain') {
-      const rank = NEMESIS_RANKS[Math.max(0, Math.min(rec?.rank ?? 0, NEMESIS_RANKS.length - 1))];
       for (let i = 0; i < rank.gemDrops; i++) this.dropGemAt(victim.pos, undefined, false, this.provenanceOf(victim));
-      this.text(vec(victim.pos.x, victim.pos.y - 30), `The grudge dies with ${victim.name}.`, '#ffd700', 16);
+      this.stagedMoment(sagaKeyFor(cut, 'ended'), victim.pos, victim.radius, rank.tint, SAGA_TIME.ended, 0, victim.tier);
+      this.rememberNews(`The grudge dies with ${victim.name}.`);
       this.events.emit('nemesis/slain', { saga: tag.sagaKey, nemesis: victim.name, cheated: false });
     }
     this.sagaDirty(true);
+  }
+
+  private sagaDevice(faction: string): Pick<SagaDeedSign, 'crest' | 'cloth'> {
+    return {
+      crest: this.sim.crusadeField?.surge().heraldry?.[faction] ?? FACTION_HERALDRY[faction] ?? 'pike',
+      cloth: FACTION_COLORS[faction] ?? FALLBACK_FACTION_COLOR,
+    };
+  }
+
+  private sagaDeed(kind: DeedKind, rec: NemesisRecord, oldRank?: number): SagaDeedSign {
+    const rankAt = (i: number) => NEMESIS_RANKS[clamp(i, 0, NEMESIS_RANKS.length - 1)];
+    const rank = rankAt(rec.rank), old = oldRank === undefined ? undefined : rankAt(oldRank);
+    return { kind, ...this.sagaDevice(rec.faction), mask: rank.mask ?? 'notch', tint: rank.tint,
+      ...(old ? { oldMask: old.mask ?? 'notch', oldTint: old.tint } : {}) };
+  }
+
+  private showSagaDeed(sign: SagaDeedSign, bearer: Actor): void {
+    const cue = DEED_CUES[sign.kind];
+    const group = 'saga-deed:' + bearer.id;
+    const fitting = sign.kind === 'rise' || sign.kind === 'temper';
+    if (fitting) {
+      // A just-arrived rival may win before its previous mask has finished fastening.
+      const oldArrival = worldMoment(sagaKeyFor(sign.oldMask ?? 'notch', 'hunter'));
+      this.flashes = this.flashes.filter(f => f.arrivalActorId !== bearer.id || f.fx !== oldArrival);
+    }
+    const stamp = fitting
+      ? this.stagedMoment(cue.key, bearer.pos, bearer.radius, sign.tint, cue.seconds, 0, bearer.tier, bearer.id, group)
+      : this.witnessedMoment(bearer, cue.key, sign.tint, cue.seconds, group);
+    stamp.sagaDeed = sign;
+  }
+
+  private recordSlayerSign(killer: Actor, sign: SagaDeedSign, title: string): void {
+    this.lastSagaFall = { sign, title };
+    this.rememberNews(title);
+    this.showSagaDeed(sign, killer);
+    // A ranged or obscured slayer can be outside the death camera. The fallen
+    // witness gets an impression without revealing the hidden attacker's position.
+    for (const seat of this.seats) {
+      if (seat.merc) continue;
+      const witness = seat.actor;
+      if (witness.tier === killer.tier && dist(witness.pos, killer.pos) < 140
+        && this.lineOfSight(witness.pos, killer.pos, witness.tier, killer.tier)) continue;
+      const cue = DEED_CUES[sign.kind];
+      const at = witnessMomentPoint(witness, Math.PI * .76, Math.max(12, cue.gap));
+      this.stagedMoment(cue.key, at, witness.radius, sign.tint, cue.seconds, 0, witness.tier).sagaDeed = sign;
+    }
   }
 
   /** A concluded wipe: the saga records the fall, and the foe that landed it
    *  is remembered — PROMOTED if it already haunts this name, else formed
    *  fresh at the slayer's chance. (kill() stamped the killer of record.) */
   private recordNemesisFall(): void {
+    this.lastSagaFall = null;
     const killer = this.lastPlayerKiller;
     this.lastPlayerKiller = null;
     if (!this.localSeat || !this.nemesisActive()) return;
@@ -34667,17 +36357,22 @@ export class World {
       if (tag && tag.sagaKey === sagaKey(this.meta.name)) {
         const rec = saga.nemeses.find(n => n.id === tag.id);
         if (rec) {
+          const oldRank = rec.rank;
           rec.slays++;
           promoteNemesis(rec, 'slayer', `slew ${this.meta.name} again`);
           killer.name = nemesisTitle(rec); // the promotion is worn on the spot
-          this.text(vec(killer.pos.x, killer.pos.y - 34), `${killer.name} RISES.`, tag.tint, 17);
+          const promoted = NEMESIS_RANKS[rec.rank];
+          tag.mask = promoted.mask ?? 'notch';
+          tag.tint = promoted.tint;
+          const advanced = rec.rank > oldRank;
+          this.recordSlayerSign(killer, this.sagaDeed(advanced ? 'rise' : 'temper', rec, oldRank),
+            advanced ? `${killer.name} RISES.` : `${killer.name} claims another victory.`);
           this.events.emit('nemesis/promoted', { saga: tag.sagaKey, nemesis: rec.name, rank: rec.rank });
         }
       } else if (Math.random() < NEMESIS_CFG.slayerChance) {
         const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'slayer', Math.random,
           { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
-        this.text(vec(killer.pos.x, killer.pos.y - 34),
-          `${nemesisTitle(n)} will remember the name ${this.meta.name}.`, '#e07840', 15);
+        this.recordSlayerSign(killer, this.sagaDeed('claim', n), `${nemesisTitle(n)} will remember the name ${this.meta.name}.`);
         this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'slayer' });
       }
     }
@@ -34686,9 +36381,9 @@ export class World {
 
   /** Zone-leave: an already-manifested nemesis left standing ESCAPES (and may
    *  promote); and the world may remember ONE bloodied ordinary survivor. */
-  private scanNemesisSurvivors(onlyZoneId?: string): void {
-    if (!this.localSeat || this.gameOver || !this.nemesisActive()) return;
-    let formed = 0;
+  private scanNemesisSurvivors(onlyZoneId?: string): SagaDeedSign[] {
+    const formed: SagaDeedSign[] = [];
+    if (!this.localSeat || this.gameOver || !this.nemesisActive()) return formed;
     for (const a of this.actors) {
       if (onlyZoneId && a.homeRegionId && a.homeRegionId !== onlyZoneId) continue;
       if (a.dead || !this.nemesisEligible(a)) continue;
@@ -34707,16 +36402,17 @@ export class World {
         }
         continue;
       }
-      if (formed >= NEMESIS_CFG.survivorPerZone || !a.grudgeMark) continue;
+      if (formed.length >= NEMESIS_CFG.survivorPerZone || !a.grudgeMark) continue;
       if (Math.random() >= NEMESIS_CFG.survivorChance) continue;
       const saga = touchSaga(this.account, this.meta.name);
       const n = formNemesis(saga, a.defId!, a.faction ?? '', 'escaped', Math.random,
         { name: this.distinctNameOf(a), bornRarity: a.rarity, bornAffixes: a.eliteAffixes });
-      formed++;
-      this.notice(`Something you left alive will remember the name ${this.meta.name}.`, '#c8a84b', 13, 'events');
+      formed.push(this.sagaDeed('scar', n));
+      this.rememberNews(`Something you left alive will remember the name ${this.meta.name}.`);
       this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'escaped' });
       this.sagaDirty(true);
     }
+    return formed;
   }
 
   /** loadZone tail: one remembered foe may STEP OUT of the memory into this
@@ -34762,7 +36458,8 @@ export class World {
       applyEliteAffixes(a, nemAffixes);
     }
     a.name = nemesisTitle(rec);
-    a.nemesis = { sagaKey: sagaKey(watch.name), id: rec.id, tint: rank.tint };
+    const cut = rank.mask ?? 'notch';
+    a.nemesis = { sagaKey: sagaKey(watch.name), id: rec.id, tint: rank.tint, mask: cut };
     a.radius = Math.round(a.radius * rank.sizeMult);
     a.sheet.setSource('nemesis', [mod('life', 'more', rank.lifeMore), mod('damage', 'more', rank.damageMore)]);
     a.life = a.maxLife();
@@ -34778,8 +36475,15 @@ export class World {
     rec.lastSeenAt = Date.now();
     const hunts = watch.role === 'merc'
       ? `hunts your hireling, ${watch.name}` : `remembers the name ${watch.name}`;
-    this.notice(`${a.name} ${hunts}.`, rank.tint, 15, 'events');
-    this.text(vec(a.pos.x, a.pos.y - a.radius - 14), '…found you.', rank.tint, 12);
+    this.stagedMoment(sagaKeyFor(cut, 'hunter'), a.pos, a.radius, rank.tint, SAGA_TIME.hunter, 0, a.tier, a.id);
+    const quarry = watch.role === 'merc' ? 'hireling' : 'self';
+    for (const seat of this.seats) {
+      if (seat.merc || seat.actor.dead || seat.actor.downed) continue;
+      const token = this.witnessedMoment(seat.actor, sagaKeyFor(cut, quarry), rank.tint, SAGA_TIME[quarry], 'saga:' + rec.id);
+      token.bearingActorId = a.id;
+      token.chartBearing = angleTo(seat.actor.pos, a.pos);
+    }
+    this.rememberNews(`${a.name} ${hunts}.`);
     this.events.emit('nemesis/manifested', { saga: sagaKey(watch.name), nemesis: rec.name });
     this.sagaDirty();
   }
@@ -34800,7 +36504,15 @@ export class World {
       if (!announced.has(a.faction)) {
         announced.add(a.faction);
         const fac = (FACTIONS[a.faction]?.name ?? a.faction).replace(/^the /, '');
-        this.notice(tier.entryLine.replace('{faction}', fac).replace('{name}', this.meta.name), '#c88888', 13, 'events');
+        const { crest, cloth: dye } = this.sagaDevice(a.faction);
+        const effect = grudgeKeyFor(tier.signal ?? 'known', crest);
+        this.witnessedMoment(a, effect, dye, GRUDGE_TIME, 'grudge:' + a.faction);
+        for (const seat of this.seats) {
+          if (seat.merc || seat.actor.dead || seat.actor.downed) continue;
+          if (seat.actor.tier === a.tier && dist(seat.actor.pos, a.pos) < 140 && this.lineOfSight(seat.actor.pos, a.pos, seat.actor.tier, a.tier)) continue;
+          this.witnessedMoment(seat.actor, effect, dye, GRUDGE_TIME, 'grudge:' + a.faction);
+        }
+        this.rememberNews(tier.entryLine.replace('{faction}', fac).replace('{name}', this.meta.name));
       }
     }
   }
@@ -35075,10 +36787,7 @@ export class World {
     }
     this.recalcSeat(seat);
     this.markMetaDirty(seat);
-    this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 40),
-      `VOCATION: ${v.name}!`, v.color, 24);
-    this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 12),
-      'Its tree awakens at the heart of the star (P).', '#d8d4c8', 13);
+    this.callingMoment(vocId, 'crest', seat.actor);
     return true;
   }
 
@@ -35185,16 +36894,32 @@ export class World {
       if (!heard) {
         if (!site.silentNoted) {
           site.silentNoted = true;
-          this.text(vec(site.npc.pos.x, site.npc.pos.y - 40),
-            'It does not stir for you.', '#8a8678', 13);
+          this.callingMoment(site.vocId, 'silent', site.npc);
         }
         continue;
       }
       bumpLedger(this.ledger, vocationDiscoveryKey(site.vocId));
-      this.text(vec(site.npc.pos.x, site.npc.pos.y - 44),
-        v.secret.discoveryText ?? `A calling takes notice of you. (${v.name})`, v.color, 16);
+      this.callingMoment(site.vocId, 'heard', site.npc);
       this.markMetaDirty(this.localSeat);
     }
+  }
+
+  private callingMoment(id:string, stage:CallingStage, subject:Actor):void {
+    // Keep the old floating labels' jitter draws off subsequent gameplay rolls.
+    void rand(-10, 10);
+    if (stage==='crest') void rand(-10, 10);
+    const style=CALLING_STYLE[stage], v=VOCATIONS[id];
+    const effect=callingKey(stage,id);
+    if (!effect) return;
+    // The giver can open a local Odyssey chart during this exact dwell.
+    // Choose the free shoulder once, so a chart expiring cannot snap a crest across the body.
+    const chart=stage==='crest' && this.flashes.find(other=>other.odysseyAtlas &&
+      other.arrivalActorId===subject.id && other.life>0);
+    const facing=stage!=='crest' ? -Math.PI/2 : chart && Math.cos(chart.facing??0)>0 ? -2.31 : -.43;
+    const f=this.stagedMoment(effect,subject.pos,style.radius,
+      stage==='silent'?'#958c7e':v.color,style.seconds,facing,subject.tier,subject.id);
+    if (stage!=='crest') f.bearingActorId=this.player.id;
+    if (stage==='heard' && v.secret?.discoveryText) this.rememberNews(v.secret.discoveryText);
   }
 
   /** Dev cheat: force a secret vocation's site into the CURRENT zone. */
@@ -35286,9 +37011,9 @@ export class World {
   }
 
   /** Enroll an existing Odyssey opportunity through the normal quest mint. */
-  enrollOdysseyQuest(q: QuestDef, reveal: boolean): void {
+  enrollOdysseyQuest(q: QuestDef, reveal: boolean, announcement: 'notice' | 'journal' = 'notice'): void {
     if (this.completedQuests.has(q.id) || this.activeQuests.some(a => a.questId === q.id)) return;
-    this.acceptOdysseyCompatibleQuest(q, reveal);
+    this.acceptOdysseyCompatibleQuest(q, reveal, announcement);
   }
 
   /** Learning a bearing does not survey its terrain or its approach. */
@@ -35348,7 +37073,7 @@ export class World {
     this.invalidateZonesSaveMemo();
   }
 
-  private acceptOdysseyCompatibleQuest(q: QuestDef, reveal: boolean): void {
+  private acceptOdysseyCompatibleQuest(q: QuestDef, reveal: boolean, announcement: 'notice' | 'journal' = 'notice'): void {
     const questSeed = (this.manifest.seed ^ hashStr(q.id)) >>> 0;
     q = { ...q, zone: resolveQuestZone(q, questSeed) };
     const town = this.zoneMap[START_ZONE];
@@ -35408,10 +37133,15 @@ export class World {
       this.seamless!.reconcileAllMountedRegions();
     }
     bumpLedger(this.ledger, 'quests_accepted');
-    // Name the bearing from the actual placement (band placement has no fixed compass).
-    const ddx = target.x - from.map.x, ddy = target.y - from.map.y;
-    const dirName = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 'east' : 'west') : (ddy > 0 ? 'south' : 'north');
-    if (reveal) this.notice(`Quest: ${q.offerLabel} — head ${dirName}.`, '#c8a8e8', 16, 'civic');
+    if (reveal) {
+      // A coast, an occupied coordinate or a reused quest can move the final
+      // ground away from the projection. The record and needle must agree.
+      const destination = this.zoneMap[zoneId].map;
+      const dx = destination.x - from.map.x, dy = destination.y - from.map.y;
+      const dirName = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
+      this.rememberNews(`Quest: ${q.offerLabel} — head ${dirName}.`);
+      if (announcement !== 'journal') queueLodestar(this.waystars, q, this.time, {bearing: Math.atan2(dy,dx)});
+    }
   }
 
   /** Find a map coord where the radial LEVEL field reaches `targetLevel`, stepping
@@ -35454,7 +37184,14 @@ export class World {
           this.questRescues.free(q);
           this.ensureQuestCargo();
           this.charDirty = true;
-          this.notice(q.turnIn.prompt ?? 'Objective complete — return to the quartermaster to claim your reward.', '#ffd700', 16, 'civic');
+          const prompt=q.turnIn.prompt ?? 'Objective complete — return to the quartermaster to claim your reward.';
+          if (q.fieldCue) {
+            if(q.fieldCue.kind!=='release')showQuestFieldCue(this,q.fieldCue);
+            this.rememberNews(prompt);
+          } else if (q.collect) {
+            queueLodestar(this.waystars,q,this.time,{returning:true});
+            this.rememberNews(prompt);
+          } else this.notice(prompt, '#ffd700', 16, 'civic');
         }
         continue;
       }
@@ -35485,7 +37222,7 @@ export class World {
   private onQuestZoneCleared(aq: { questId: string; zoneId: string; fieldDone: boolean }, questRewardChoice?: string, turnInSeat: Seat = this.localSeat): void {
     const idx = this.activeQuests.indexOf(aq);
     if (idx < 0) return;
-    this.odyssey.questCompleted(aq.questId);
+    const campaignIllustrated = this.odyssey.questCompleted(aq.questId);
     const q = this.questDefOf(aq.questId);
     if (q?.collect) {
       const cargo = this.meta.items.find(i => i.questId === q.id && i.baseId === q.collect!.baseId);
@@ -35505,7 +37242,8 @@ export class World {
       const questReward = this.questRewardItem(q, choice.id, choice);
       if (!questReward) return;
       if (!autoPlace(this.meta.items, questReward)) {
-        this.failNote(this.player, 'questReward', 'Make room in your pack, then choose your reward again.');
+        if (this.takeFailNote(this.player, 'questReward')) void rand(-10, 10);
+        this.lastPledge.set(this.localSeat, { kind: 'pack', base: questReward.baseId });
         return;
       }
       if (choice.skillId && q.reward.skillChoice?.rarity === 'legendary' && this.metaProgressionActive()) {
@@ -35581,21 +37319,21 @@ export class World {
       }
       if (q.reward.passivePoints) {
         this.meta.passivePoints += q.reward.passivePoints;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 64),
-          `+${q.reward.passivePoints} passive point`, '#a0e0ff', 16);
+        void rand(-10, 10); // preserve the retired floater's draw
       }
       if (q.reward.vocationPoints) {
         this.meta.vocationPoints += q.reward.vocationPoints;
-        const vocColor = q.vocation ? VOCATIONS[q.vocation]?.color : undefined;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 44),
-          `+${q.reward.vocationPoints} vocation point${q.reward.vocationPoints > 1 ? 's' : ''}`,
-          vocColor ?? '#e8c860', 16);
+        void rand(-10, 10);
         this.markMetaDirty(this.localSeat);
       }
-      if (q.reward.grantVocation) this.grantVocation(q.reward.grantVocation);
+      const callingAwarded = q.reward.grantVocation && this.grantVocation(q.reward.grantVocation);
       if (!posting) {
-        this.notice(`Quest complete: ${q.offerLabel}!`, '#ffd700', 18, 'civic');
+        const headline = `Quest complete: ${q.offerLabel}!`;
+        if (q.fieldCue?.kind==='trail')showQuestFieldCue(this,q.fieldCue);
+        this.rememberNews(headline);
       }
+      queueWaystar(this.waystars, q, this.time,
+        !posting && !callingAwarded && !campaignIllustrated && q.fieldCue?.kind !== 'trail');
     }
     // Generated ids never join completedQuests: fresh ids can't re-offer
     // anyway, and the set (journal + save) would only hoard raw posting ids
@@ -35691,7 +37429,8 @@ export class World {
     seat.meta.items = seat.meta.items.map(i => i.uid === uid ? result : i);
     this.questImbues = this.questImbues.filter(r => r !== reward);
     this.markMetaDirty(seat);
-    this.notice(`${result.name} — ${giver.name ?? 'the giver'}’s promise is kept.`, ITEM_RARITIES.rare.color, 16, 'civic');
+    this.rememberNews(`${result.name} — ${giver.name ?? 'the giver'}’s promise is kept.`);
+    this.lastPledge.set(seat, { kind: 'imbue', base: result.baseId });
     saveCharacter(this);
     return true;
   }
@@ -35742,7 +37481,7 @@ export class World {
       out.push({
         tier, pos: vec(d.pos.x, d.pos.y),
         recordIndex: i, owner: d.owner,
-        who: { classId: d.classId, level: d.charLevel },
+        who: { classId: d.classId, level: d.charLevel, charName: fallenName(d.charName) },
         dwell: 0, reclaimed: false,
       });
     }
@@ -35823,13 +37562,8 @@ export class World {
       this.account.ledger[LEDGER_CORPSES_RECLAIMED] = (this.account.ledger[LEDGER_CORPSES_RECLAIMED] ?? 0) + 1;
       this.accountDirty = true;
     }
-    this.text(vec(c.pos.x, c.pos.y - 24), 'You reclaim what death took.', '#d8b048', 16);
-    this.flashes.push({
-      fx: worldMoment('reclaimCorpse'), recoveryCueTier: c.tier,
-      pos: vec(c.pos.x, c.pos.y), radius: 64,
-      color: '#d8b048', life: 0.5, maxLife: 0.5,
-    });
-    if (own) this.charDirty = true; // the ring rides the character save
+    this.studyReport('recovered', c.pos, c.tier ?? 0, '#d8b048', 'You reclaim what death took.');
+    if (own) { this.charDirty = true; this.charSaveUrgent = true; } // the ring rides the character save
     else saveAccount(this.account); // fire-and-forget OK: a lost reclaim self-heals (corpse re-spawns)
   }
 
@@ -35883,8 +37617,7 @@ export class World {
     const inst = m.knownSkills.get(skillId);
     // A GRANTED skill's level is the legend's roll — essence buys nothing.
     if (!inst && seat.grantedInsts?.has(skillId)) {
-      this.failNote(seat.actor, skillId + ':granted', 'its level is the gear\'s to give');
-      return false;
+      return this.blockMemory(seat, seat.actor, skillId + ':granted', { kind: 'granted' });
     }
     if (!inst || inst.level >= skillMaxLevel(inst.def)) return false;
     if (!this.spendAbilityEssence(seat, skillLevelAbilityCost(inst.level + 1), 'abilvl:' + skillId)) return false;
@@ -35973,7 +37706,7 @@ export class World {
     // THE RESIDENCE: the spark is a bag item now — a full pack refuses the
     // hatch honestly (failNote 'bagfull') instead of minting into the void.
     if (!this.grantSkillGemItem(seat, inst)) return false;
-    this.text(seat.actor.pos, `${def.name} re-kindled`, '#b06bd4', 13);
+    this.lastRekindle.set(seat, { skill: skillId, tilt: rand(-10, 10) });
     this.markMetaDirty(seat);
     return true;
   }
@@ -36021,6 +37754,35 @@ export class World {
     return true;
   }
 
+  readonly inscriptionReplies = new InscriptionReplies();
+
+  /** Refuse before mutation. The host reply outlives an optimistic panel
+   *  rebuild, without creating a second mark over the hero or a teammate. */
+  private inscriptionBlocked(seat: Seat, target: BindingAddress, block: InscriptionBlock, oldKey?: string): false {
+    if (oldKey && this.takeFailNote(seat.actor, oldKey)) void rand(-10, 10);
+    if (!this.clientActionHook) this.inscriptionReplies.reject(seat, this.time, this.zone.id, target, block);
+    return false;
+  }
+
+  private inscriptionGate(seat: Seat, action: 'socket' | 'unsocket', skillId: string, target: BindingAddress): boolean {
+    const gate = this.swapReadiness(seat, action, skillId);
+    if (!gate.reason) return false;
+    this.inscriptionBlocked(seat, target, gate.block === 'foe' ? 'foe' : 'hot', skillId + ':discipline');
+    return true;
+  }
+
+  private returnInscription(seat: Seat, gem: SupportInstance, target: BindingAddress): boolean {
+    // A loose Inscription always occupies one cell. Keep normal pickups and
+    // spills on their own field-effect path.
+    if (!freeCellCount(seat.meta.items)) return this.inscriptionBlocked(seat, target, 'full', 'bagfull');
+    return !!this.grantSupportGemItem(seat, gem);
+  }
+
+  private socketMismatch(seat: Seat, target: BindingAddress, inst: SkillInstance, gem: SupportInstance): false {
+    const duplicate = inst.sockets.some((s, i) => i !== target.socket && s?.def.id === gem.def.id);
+    return this.inscriptionBlocked(seat, target, duplicate ? 'duplicate' : 'fit');
+  }
+
   /** Place a bag support gem into a specific socket index on `skillId`,
    *  atomically swapping any existing stone into the vacated 1×1 bag cell. */
   socketSupportAt(uid: number, skillId: string, socketIndex: number, seat: Seat = this.localSeat): boolean {
@@ -36028,14 +37790,14 @@ export class World {
     const item = this.bagItem(seat, uid);
     const gem = item ? supportOfGemItem(item) : null;
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-    if (!gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
+    if (!gem || !inst || socketIndex < 0 || socketIndex >= inst.sockets.length) return false;
+    const target: BindingAddress = { flow: inst.sockets[socketIndex] ? 'exchange' : 'set', art: skillId, socket: socketIndex };
+    if (!this.canSocketFitAt(inst, socketIndex, gem)) return this.socketMismatch(seat, target, inst, gem);
     const existing = inst.sockets[socketIndex];
     if (existing) {
-      const whyOut = this.swapRefusal(seat, 'unsocket', skillId);
-      if (whyOut) { this.failNote(seat.actor, skillId + ':discipline', whyOut); return false; }
+      if (this.inscriptionGate(seat, 'unsocket', skillId, target)) return false;
     }
-    const whyIn = this.swapRefusal(seat, 'socket', skillId);
-    if (whyIn) { this.failNote(seat.actor, skillId + ':discipline', whyIn); return false; }
+    if (this.inscriptionGate(seat, 'socket', skillId, target)) return false;
 
     const ox = item!.x, oy = item!.y;
     removeFromBag(m.items, uid);
@@ -36046,8 +37808,7 @@ export class World {
       if (!placed) {
         if (ox !== undefined && oy !== undefined) placeAt(m.items, item!, ox, oy);
         else autoPlace(m.items, item!);
-        this.failNote(seat.actor, 'bagfull', 'inventory full');
-        return false;
+        return this.inscriptionBlocked(seat, target, 'full', 'bagfull');
       }
     }
     inst.sockets[socketIndex] = gem;
@@ -36055,6 +37816,7 @@ export class World {
     this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36097,36 +37859,34 @@ export class World {
     if (!fromInst || !toInst || !gem
       || fromSocket < 0 || fromSocket >= fromInst.sockets.length
       || toSocket < 0 || toSocket >= toInst.sockets.length) return false;
+    const target: BindingAddress = { flow: fromInst === toInst ? 'reorder' : toInst.sockets[toSocket] ? 'exchange' : 'move', art: toSkillId, socket: toSocket };
     if (fromInst === toInst) {
       if (fromSocket === toSocket) return false;
-      const why = this.swapRefusal(seat, 'socket', fromSkillId);
-      if (why) { this.failNote(seat.actor, fromSkillId + ':discipline', why); return false; }
+      if (this.inscriptionGate(seat, 'socket', fromSkillId, target)) return false;
       fromInst.sockets[fromSocket] = fromInst.sockets[toSocket];
       fromInst.sockets[toSocket] = gem;
       this.recalcSeat(seat);
       this.reconcileSocketToggles(seat.actor, fromInst);
       this.resyncMinionSupports(fromInst);
       this.markMetaDirty(seat);
+      this.inscriptionReplies.clear(seat);
       return true;
     }
-    if (!this.canSocketFitAt(toInst, toSocket, gem)) return false;
-    const whyFrom = this.swapRefusal(seat, 'unsocket', fromSkillId);
-    if (whyFrom) { this.failNote(seat.actor, fromSkillId + ':discipline', whyFrom); return false; }
-    const whyTo = this.swapRefusal(seat, 'socket', toSkillId);
-    if (whyTo) { this.failNote(seat.actor, toSkillId + ':discipline', whyTo); return false; }
+    if (!this.canSocketFitAt(toInst, toSocket, gem)) return this.socketMismatch(seat, target, toInst, gem);
+    if (this.inscriptionGate(seat, 'unsocket', fromSkillId, target)) return false;
+    if (this.inscriptionGate(seat, 'socket', toSkillId, target)) return false;
 
     const other = toInst.sockets[toSocket];
     if (!other) {
       fromInst.sockets[fromSocket] = null;
       toInst.sockets[toSocket] = gem;
     } else {
-      const whyOtherOut = this.swapRefusal(seat, 'unsocket', toSkillId);
-      if (whyOtherOut) { this.failNote(seat.actor, toSkillId + ':discipline', whyOtherOut); return false; }
+      if (this.inscriptionGate(seat, 'unsocket', toSkillId, target)) return false;
       if (this.canSocketFitAt(fromInst, fromSocket, other) && !this.swapRefusal(seat, 'socket', fromSkillId)) {
         fromInst.sockets[fromSocket] = other;
         toInst.sockets[toSocket] = gem;
       } else {
-        if (!this.grantSupportGemItem(seat, other)) return false;
+        if (!this.returnInscription(seat, other, target)) return false;
         fromInst.sockets[fromSocket] = null;
         toInst.sockets[toSocket] = gem;
       }
@@ -36137,6 +37897,7 @@ export class World {
     this.resyncMinionSupports(fromInst);
     this.resyncMinionSupports(toInst);
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36148,15 +37909,15 @@ export class World {
     // A GRANTED skill sockets like a learned one — the stone lands on the
     // granting item's residence at the recalc below (THE LEGEND FABRIC).
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-    if (!gem || !inst || inst.sockets.some(s => s?.def.id === gem.def.id)
-      || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled)) return false;
+    if (!gem || !inst) return false;
     const free = inst.sockets.indexOf(null);
-    if (free === -1) return false;
+    const target: BindingAddress = { flow: 'set', art: skillId, socket: free };
+    if (free === -1) return this.inscriptionBlocked(seat, target, 'capacity');
+    if (inst.sockets.some(s => s?.def.id === gem.def.id)
+      || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled))
+      return this.socketMismatch(seat, target, inst, gem);
     // THE FIELD DISCIPLINE: socket surgery wants cold blades (sanctuary waives).
-    {
-      const why = this.swapRefusal(seat, 'socket', skillId);
-      if (why) { this.failNote(seat.actor, skillId + ':discipline', why); return false; }
-    }
+    if (this.inscriptionGate(seat, 'socket', skillId, target)) return false;
     inst.sockets[free] = gem;
     // Symmetric co-socket validation: placing this stone must not invalidate
     // any already-socketed stone's structural mechanism or tag gates.
@@ -36166,7 +37927,7 @@ export class World {
       const other = inst.sockets[i];
       if (other && !supportFitsInstOrCrew(other.def, inst, crewAfter, other.rolled)) {
         inst.sockets[free] = null;
-        return false;
+        return this.inscriptionBlocked(seat, target, 'fit');
       }
     }
     removeFromBag(m.items, uid);
@@ -36177,6 +37938,7 @@ export class World {
     this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36188,18 +37950,15 @@ export class World {
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
     const gem = inst?.sockets[socketIndex];
     if (!inst || !gem) return false;
+    const target: BindingAddress = { flow: 'lift', art: skillId, socket: socketIndex, x, y };
     // THE FIELD DISCIPLINE: prying a stone out mid-melee is the same surgery.
-    {
-      const why = this.swapRefusal(seat, 'unsocket', skillId);
-      if (why) { this.failNote(seat.actor, skillId + ':discipline', why); return false; }
-    }
+    if (this.inscriptionGate(seat, 'unsocket', skillId, target)) return false;
     if (x !== undefined && y !== undefined) {
       const item = makeSupportGemItem(gem);
       if (!placeAt(m.items, item, x, y)) {
-        this.failNote(seat.actor, 'bagfull', 'inventory full');
-        return false;
+        return this.inscriptionBlocked(seat, target, freeCellCount(seat.meta.items) ? 'occupied' : 'full', 'bagfull');
       }
-    } else if (!this.grantSupportGemItem(seat, gem)) {
+    } else if (!this.returnInscription(seat, gem, target)) {
       return false; // bagfull — noted
     }
     inst.sockets[socketIndex] = null;
@@ -36209,6 +37968,7 @@ export class World {
     this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36312,19 +38072,19 @@ export class World {
     const payload = item && skillGemPayloadOf(item);
     const gem = item && bagSkillSupport(item, socketIndex);
     if (!payload || !gem) return false;
-    const why = this.swapRefusal(seat, 'unsocket', payload.skillId);
-    if (why) { this.failNote(seat.actor, payload.skillId + ':discipline', why); return false; }
+    const target: BindingAddress = { flow: 'recover', uid, socket: socketIndex, x, y };
+    if (this.inscriptionGate(seat, 'unsocket', payload.skillId, target)) return false;
     if (x !== undefined && y !== undefined) {
       const out = makeSupportGemItem(gem);
       if (!placeAt(seat.meta.items, out, x, y)) {
-        this.failNote(seat.actor, 'bagfull', 'inventory full');
-        return false;
+        return this.inscriptionBlocked(seat, target, freeCellCount(seat.meta.items) ? 'occupied' : 'full', 'bagfull');
       }
-    } else if (!this.grantSupportGemItem(seat, gem)) {
+    } else if (!this.returnInscription(seat, gem, target)) {
       return false;
     }
     payload.sockets[socketIndex] = null;
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36352,16 +38112,15 @@ export class World {
     const payload = item && skillGemPayloadOf(item);
     const gem = item && bagSkillSupport(item, bagSocket);
     const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-    if (!payload || !gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
-    const whyFrom = this.swapRefusal(seat, 'unsocket', payload.skillId);
-    if (whyFrom) { this.failNote(seat.actor, payload.skillId + ':discipline', whyFrom); return false; }
-    const whyTo = this.swapRefusal(seat, 'socket', skillId);
-    if (whyTo) { this.failNote(seat.actor, skillId + ':discipline', whyTo); return false; }
+    if (!payload || !gem || !inst || socketIndex < 0 || socketIndex >= inst.sockets.length) return false;
+    const target: BindingAddress = { flow: 'transfer', art: skillId, socket: socketIndex };
+    if (!this.canSocketFitAt(inst, socketIndex, gem)) return this.socketMismatch(seat, target, inst, gem);
+    if (this.inscriptionGate(seat, 'unsocket', payload.skillId, target)) return false;
+    if (this.inscriptionGate(seat, 'socket', skillId, target)) return false;
     const existing = inst.sockets[socketIndex];
     if (existing) {
-      const whyOut = this.swapRefusal(seat, 'unsocket', skillId);
-      if (whyOut) { this.failNote(seat.actor, skillId + ':discipline', whyOut); return false; }
-      if (!this.grantSupportGemItem(seat, existing)) return false;
+      if (this.inscriptionGate(seat, 'unsocket', skillId, target)) return false;
+      if (!this.returnInscription(seat, existing, target)) return false;
     }
     payload.sockets[bagSocket] = null;
     inst.sockets[socketIndex] = gem;
@@ -36369,6 +38128,7 @@ export class World {
     this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
+    this.inscriptionReplies.clear(seat);
     return true;
   }
 
@@ -36471,10 +38231,28 @@ export class World {
     return this.swapRefusal(seat, 'socket');
   }
 
+  /** Denials are transient, seat-local UI events. A tooltip reads the same
+   * service rules without emitting an event or consuming a random draw. */
+  readonly lastStarBlock = new WeakMap<Seat, { kind: StarBlock; dependent?: string }>();
+
+  starServiceBlock(seat: Seat, ring: boolean): StarBlock | undefined {
+    if (!(ring ? this.starAstrolabeRefusal(seat) : this.passiveRefundRefusal(seat))) return;
+    if (seat.actor.dead || seat.actor.downed || this.seatHero(seat).dead) return 'fallen';
+    if ((!ring || STAR_ASTROLABE_CFG.requireFont) && !this.nearFont(seat)) return 'font';
+    return this.swapRefusal(seat, 'socket') ? 'combat' : 'sealed';
+  }
+
+  private blockStar(seat: Seat, key: 'passiveRefund' | 'rotateStarRing', kind: StarBlock, dependent?: string): false {
+    if (this.takeFailNote(seat.actor, key)) void rand(-10, 10);
+    this.lastStarBlock.set(seat, { kind, dependent });
+    return false;
+  }
+
   refundPassiveNode(nodeId: string, seat: Seat = this.localSeat): boolean {
     const refund = passiveRefund(seat.meta, nodeId);
-    const why = this.passiveRefundRefusal(seat) ?? refund.refusal;
-    if (why) { this.failNote(seat.actor, 'passiveRefund', why); return false; }
+    const service = this.starServiceBlock(seat, false);
+    if (service || refund.refusal) return this.blockStar(seat, 'passiveRefund', service ?? refund.block ?? 'sealed',
+      service ? undefined : refund.dependent);
     const m = seat.meta, hero = this.seatHero(seat);
     // Ordinary summons snapshot owner power. Refresh their combat investment
     // without reapplying spawn-time geometry (offspring and shell sizes).
@@ -36536,10 +38314,10 @@ export class World {
    *  Refuses rotations that would strand any allocated node across a seam. */
   rotateStarRing(band: StarRingBand, delta: -1 | 1, seat: Seat = this.localSeat): boolean {
     if ((band !== 'middle' && band !== 'outer') || (delta !== -1 && delta !== 1)) return false;
-    const serviceWhy = this.starAstrolabeRefusal(seat);
-    if (serviceWhy) { this.failNote(seat.actor, 'rotateStarRing', serviceWhy); return false; }
+    const service = this.starServiceBlock(seat, true);
+    if (service) return this.blockStar(seat, 'rotateStarRing', service);
     const check = canRotateStarRing(seat.meta, band, delta);
-    if (check.refusal) { this.failNote(seat.actor, 'rotateStarRing', check.refusal); return false; }
+    if (check.refusal) return this.blockStar(seat, 'rotateStarRing', 'strand', check.disconnected[0]);
     seat.meta.ringRotations = check.next;
     this.markMetaDirty(seat);
     this.charDirty = true;
@@ -36770,8 +38548,7 @@ export class World {
         const item = this.bagItem(seat, action.uid);
         const gem = item ? supportOfGemItem(item) : null;
         if (item && gem) {
-          this.levelUpSupport(gem, seat);
-          writeBackSupportGem(item, gem);
+          if (this.levelUpSupport(gem, seat)) writeBackSupportGem(item, gem);
         }
         break;
       }
@@ -36779,7 +38556,7 @@ export class World {
         const inst = seat.meta.knownSkills.get(action.skillId);
         const gem = inst?.sockets[action.socket];
         if (gem) {
-          this.levelUpSupport(gem, seat);
+          if (!this.levelUpSupport(gem, seat)) break;
           // Forwarded copies bake the carrier's level — re-mint so bodies
           // already on the field feel the level-up too.
           if (inst) this.resyncMinionSupports(inst);
@@ -36814,7 +38591,7 @@ export class World {
       case 'bountyCoastWrits':
         // The quay panel's Coast Writs button — the standing writ grammar,
         // self-guarded (cooldown + open hold + eligible quarry).
-        if (this.bountyBoardsHere().some(b => b.id !== BOUNTY_BOARD_CFG.boardId)) this.postHoldWrits();
+        if (this.bountyBoardsHere().some(b => b.id !== BOUNTY_BOARD_CFG.boardId)) this.postHoldWrits(seat);
         break;
       case 'holdMuster': this.beginHoldMuster(); break;
       case 'holdRestore': this.buyHoldRestore(seat); break;
@@ -37269,11 +39046,11 @@ export class World {
   }
 
   /** Displace an actor with departure/arrival flashes. */
-  teleportActor(actor: Actor, dest: Vec2, color = '#b8c8ff', disp?: DisplacementPolicy, story?: number, movementSkillId?: string): void {
+  teleportActor(actor: Actor, dest: Vec2, color = '#b8c8ff', disp?: DisplacementPolicy, story?: number, movementSkillId?: string, cue?:TeleportCue): void {
     const depart = movementSkillId && (skillMovementVoice(movementSkillId, 'depart') ?? skillSelfVoice(movementSkillId, 'depart'));
     const arrive = movementSkillId && (skillMovementVoice(movementSkillId, 'arrive') ?? skillSelfVoice(movementSkillId, 'recall'));
-    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 1.6, color, life: 0.25, maxLife: 0.25,
-      fx: depart || worldMoment('displacementLeaves'), facing: actor.facing, recoveryCueTier: actor.tier });
+    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 1.6, color, life: cue?.seconds ?? 0.25, maxLife: cue?.seconds ?? 0.25,
+      fx: cue ? worldMoment(cue.departure) : depart || worldMoment('displacementLeaves'), facing: actor.facing, recoveryCueTier: actor.tier });
     // A flicker/blink may carry a DisplacementPolicy ({ignoreConfine}) to land past
     // walls + across the void; default (no disp) = nearest-walkable snap as before.
     // `story` (the tier fabric's enclosure law): the STORY the arrival seats
@@ -37307,8 +39084,8 @@ export class World {
       }
     }
     this.actorGridRev++;
-    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * (arrive ? 2.4 : 1.8), color, life: 0.3, maxLife: 0.3,
-      fx: arrive || worldMoment('displacementArrives'), facing: actor.facing, recoveryCueTier: actor.tier });
+    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * (arrive ? 2.4 : 1.8), color, life: cue?.seconds ?? 0.3, maxLife: cue?.seconds ?? 0.3,
+      fx: cue ? worldMoment(cue.arrival) : arrive || worldMoment('displacementArrives'), facing: actor.facing, recoveryCueTier: actor.tier });
   }
 
   /**
@@ -38073,6 +39850,7 @@ export class World {
     beast.threat.clear();
     beast.aggroed = false;
     beast.aiFleeing = false;
+    beast.aiFleeTrail = undefined;
     beast.life = beast.maxLife();
     this.companionBonds.adopt(beast);
     // THE KEPT MARK: runtime tack (TAME_CFG.claimParts — a collar by
@@ -38176,7 +39954,7 @@ export class World {
     SIM_TAP.current?.onDot?.(target, taken, 'physical');
     target.hitFlash = 0.15; target.hitFlashType = 'physical';
     if (Math.round(taken) >= 1) {
-      this.damageText(target, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, inst.def.name, target.pos, undefined, { type: 'physical', attacker: caster });
+      this.damageText(target, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, inst.def.name, target.pos, undefined, { symbolSource:'art:'+inst.def.id, type: 'physical', attacker: caster });
     } else {
       void rand(-10, 10);
     }
@@ -38190,7 +39968,7 @@ export class World {
     debitLife(target, taken, 'Bleed burst', 'physical', caster.name); target.hitFlash = 0.15;
     this.flashes.push(statusReleaseFlash(target, 'bleed', 'spend', 'physical', target.radius + 10));
     if (Math.round(taken) >= 1) {
-      this.damageText(target, taken, undefined, undefined, 'Reopened Wound', target.pos, undefined, { type: 'physical', attacker: caster });
+      this.damageText(target, taken, undefined, undefined, IMPACTS.reopenedWound, target.pos, undefined, { type: 'physical', attacker: caster });
     } else {
       void rand(-10, 10);
     }
@@ -38399,7 +40177,7 @@ export class World {
   // investment at the batch scale (bakeMinionOwnerStats' one divisor).
 
   /** The recruitment ceiling differs from the ordinary cap for decaying overflow. */
-  private throngRecruitCap(keeper: Actor, inst: SkillInstance): number {
+  throngRecruitCap(keeper: Actor, inst: SkillInstance): number {
     const evo = throngEvolution(inst);
     return Math.max(evo.minimum ?? 0, evo.overflowCap ?? this.throngCapOf(keeper, inst));
   }
@@ -38660,11 +40438,14 @@ export class World {
         const d = instanceDelivery(host);
         const speed = hero.sheet.get('minionRespawnTime', skillContextTags(host), instanceMods(host));
         const delay = (d.type === 'summon' ? d.persistent?.respawnTime ?? 4 : 4) * speed;
-        st.rebirthAt ??= this.time + delay;
+        if (st.rebirthAt === undefined) {
+          st.rebirthDuration = delay;
+          st.rebirthAt = this.time + delay;
+        }
         if (this.time >= st.rebirthAt) {
           this.spawnMinion(hero, host);
-          st.rebirthAt = this.hivecallRoster(hero, host).length >= cap ? undefined
-            : this.time + (hivecallNode(host, 'crowded_cells') ? HIVECALL.rapidInterval * speed : delay);
+          st.rebirthDuration = hivecallNode(host, 'crowded_cells') ? HIVECALL.rapidInterval * speed : delay;
+          st.rebirthAt = this.hivecallRoster(hero, host).length >= cap ? undefined : this.time + st.rebirthDuration;
         }
       } else st.rebirthAt = undefined;
       for (const guard of roster) {
@@ -38681,7 +40462,12 @@ export class World {
           offspring: { maxActive: cap * 2, size: 1, life: 1, damage: 1 },
         });
       }
-      hero.hivecallHud = { meter: st.meter, remaining: form?.remaining, rebirth: st.rebirthAt === undefined ? undefined : Math.max(0, st.rebirthAt - this.time), ready: Math.max(0, (st.readyAt ?? 0) - this.time) };
+      hero.hivecallHud = {
+        meter: st.meter, remaining: form?.remaining, active: hero.summonToggles.has(host.def.id),
+        rebirth: st.rebirthAt === undefined ? undefined : Math.max(0, st.rebirthAt - this.time),
+        rebirthDuration: st.rebirthAt === undefined ? undefined : st.rebirthDuration,
+        ready: Math.max(0, (st.readyAt ?? 0) - this.time),
+      };
       seat.actor.hivecallHud = hero.hivecallHud;
       const aura = !!form && hivecallNode(host, 'royal_carapace');
       const recipients = aura ? this.actors.filter(a => !a.dead && a.team === seat.actor.team && sameStory(a, seat.actor) && dist(a.pos, seat.actor.pos) <= HIVECALL.auraRadius) : [hero];
@@ -38945,6 +40731,13 @@ export class World {
     return body;
   }
 
+  private showRecruit(body:string|undefined,at:Vec2,radius:number,keeper:Actor):void {
+    void rand(-10,10); // Preserve the old +1 float's draw without consuming any art RNG.
+    const key=recruitKind(body??''),look=RECRUIT_LOOKS[key];
+    this.stagedMoment(`recruit_${key}`,at,Math.max(14,radius+8),look.ink,look.seconds,
+      angleTo(at,keeper.pos),keeper.tier);
+  }
+
   /** CLAIM a husk (the Pikmin pluck — walking through it): the husk goes
    *  quietly, a REAL roster body stands in its place, and a pocket seat's
    *  key is remembered run-long so the world genuinely runs dry. */
@@ -38979,12 +40772,7 @@ export class World {
       at.x = body.pos.x; at.y = body.pos.y;
       radius = body.radius;
     }
-    this.text(vec(at.x, at.y - 14), '+1', THRONG_CFG.joinColor, 11);
-    this.flashes.push({
-      fx: worldMoment('throngRecruits'),
-      pos: vec(at.x, at.y), radius: radius + 8,
-      color: THRONG_CFG.joinColor, life: 0.35, maxLife: 0.35,
-    });
+    this.showRecruit(bodyKind,at,radius,keeper);
     this.charDirty = true;
   }
 
@@ -39394,7 +41182,7 @@ export class World {
               for (let i = 0; i < n; i++) {
                 const b = this.mintThrongBody(keeper, inst,
                   this.throngStandNear(keeper.pos), keeper.level);
-                this.text(vec(b.pos.x, b.pos.y - 14), '+1', THRONG_CFG.joinColor, 11);
+                this.showRecruit(b.defId,b.pos,b.radius,keeper);
                 roster++;
               }
               if (n > 0) this.charDirty = true;
@@ -39738,6 +41526,9 @@ export class World {
     this.litePockets = [];
     this.liteBurrows = [];
     this.liteWhenAnnounces = [];
+    this.unseenSwarms.clear();
+    this.seenSwarmRows.clear();
+    this.swarmSightIn = 0;
     this.liteColonySeen.clear();
     this.liteRegenClock = 0;
     this.liteHasTrample = false;
@@ -39768,6 +41559,7 @@ export class World {
           // heart + rolled size as its cap (resolved once, no extra draws —
           // the salted stream's fixed shape holds).
           let pk = -1;
+          let habitat: Doodad | undefined;
           for (let s = 0; s < n; s++) {
             const ang = rng.range(0, Math.PI * 2);
             const d = rng.range(4, LITE_CFG.pour.scatter);
@@ -39778,8 +41570,16 @@ export class World {
             if (!held) continue; // the seats stand; the bodies wait for the hour
             const bx = heart.x + Math.cos(ang) * d, by = heart.y + Math.sin(ang) * d;
             const open = this.liteOpenAt(bx, by);
-            if (pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
-              this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1) >= 0) {
+            const slot = pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
+              this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1);
+            if (slot >= 0) {
+              if (row.appearance) {
+                // One-shot pours still have a home. Plant it only after a body really mints;
+                // the absence of a regen pocket continues to mean no breeding.
+                if (pk === -2 && !habitat && row.burrowKind === swarmHabitatKind(row.appearance.motif))
+                  habitat = this.litePlantBurrow(-1, heart.x, heart.y, row.burrowKind);
+                this.noteSwarmBirth(row, slot, habitat);
+              }
               poured = true;
               if (pk >= 0) {
                 this.litePockets[pk].poured = true;
@@ -39848,6 +41648,7 @@ export class World {
       this.liteRegenClock = LITE_CFG.regen.every;
       this.liteRegenSweep();
     }
+    if (this.unseenSwarms.size) this.revealNearbySwarms(dt);
     if (this.lite.liveCount > 0) this.liteSteerAndBite(dt);
     if (this.liteXpAcc >= 1) {
       const n = Math.floor(this.liteXpAcc);
@@ -40111,7 +41912,7 @@ export class World {
     v.hitFlash = 0.15;
     v.hitFlashType = domType;
     if (taken > 0.5) {
-      this.damageText(v, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Swarm', v.pos, undefined, {
+      this.damageText(v, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.swarm, v.pos, undefined, {
         amounts, type: domType, attacker: credit ?? undefined, minion: !!credit || undefined,
       });
     }
@@ -40473,6 +42274,7 @@ export class World {
     const p = this.litePocketPush(regen, kindIdx, heart.x, heart.y, cap, 0,
       vents ? LITE_CFG.ventSeat.scatter : undefined);
     if (row.when) p.when = row.when;
+    if (row.appearance) p.appearanceRow = row;
     // A VENT-seated pocket wears no burrow: the vent mouth IS its mark (the
     // steam you see rising is the heart you would exterminate).
     if (!vents) this.litePlantBurrow(pk, heart.x, heart.y, row.burrowKind);
@@ -40531,8 +42333,10 @@ export class World {
           if (!held) continue;
           const bx = heart.x + Math.cos(ang) * d, by = heart.y + Math.sin(ang) * d;
           const open = this.liteOpenAt(bx, by);
-          if (pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
-            this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1) >= 0) {
+          const slot = pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
+            this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1);
+          if (slot >= 0) {
+            if (row.appearance) this.noteSwarmBirth(row, slot);
             poured = true;
             if (pk >= 0) {
               this.litePockets[pk].poured = true;
@@ -40556,13 +42360,14 @@ export class World {
    *  (evaporates) when the pocket dies. Render-only dress; anchored
    *  pockets never plant one (the anchor IS the tell). The row's burrowKind
    *  wardrobe face rides in here (dress, never law). */
-  private litePlantBurrow(pk: number, x: number, y: number, kind?: string): void {
+  private litePlantBurrow(pk: number, x: number, y: number, kind?: string): Doodad | undefined {
     const bk = kind ?? LITE_CFG.regen.burrowKind;
     if (!bk) return;
     const d: Doodad = { pos: vec(x, y), radius: 13, kind: bk as Doodad['kind'] };
     this.doodads.push(d);
     this.markDoodadsChanged(d);
-    this.liteBurrows[pk] = d;
+    if (pk >= 0) this.liteBurrows[pk] = d;
+    return d;
   }
 
   /** Build + register one pocket (dials resolved against LITE_CFG.regen). */
@@ -40609,6 +42414,49 @@ export class World {
     if (p.live <= 0) p.poured = false;
   }
 
+  private noteSwarmBirth(row: LiteSwarmRow, slot: number, site?: Doodad): void {
+    if (this.seenSwarmRows.has(row)) return;
+    let members = this.unseenSwarms.get(row);
+    if (!members) this.unseenSwarms.set(row, members = []);
+    members.push({ slot, seat: this.lite.seat[slot], site });
+  }
+
+  /** Spend the row's cue once, at an actual swarm member in a living hero's sight.
+   *  A recycled slot, a claimed minion or a creature on another floor cannot announce the swarm. */
+  private revealNearbySwarms(dt: number): void {
+    this.swarmSightIn -= dt;
+    if (this.swarmSightIn > 0) return;
+    const tuning = LITE_CFG.appearance, pool = this.lite;
+    this.swarmSightIn = tuning.scanSeconds;
+    for (const [row, members] of this.unseenSwarms) {
+      const art = row.appearance!;
+      const range = art.sight ?? tuning.sight;
+      // Compact spent handles in place. Empty conditioned pockets can still bloom later.
+      let kept = 0;
+      for (const member of members) {
+        const i = member.slot;
+        if (!pool.alive[i] || pool.seat[i] !== member.seat || pool.owner[i]) continue;
+        members[kept++] = member;
+        const x = pool.x[i], y = pool.y[i], tier = pool.story[i];
+        const witness = this.seats.find(({actor, merc}) => !merc && !actor.dead && !actor.downed && actor.tier === tier
+          && (actor.pos.x-x)**2 + (actor.pos.y-y)**2 <= range*range && this.lineOfSight(actor.pos, {x,y}, tier, tier));
+        if (!witness) continue;
+        const site = member.site ?? this.liteBurrows[pool.pocket[i]], eye = witness.actor.pos;
+        const mounted = site && !site.gone && !site.evap && site.kind === swarmHabitatKind(art.motif)
+          && (eye.x-site.pos.x)**2 + (eye.y-site.pos.y)**2 <= range*range && this.lineOfSight(eye,site.pos,tier,tier);
+        const life = art.seconds ?? tuning.seconds;
+        this.flashes.push({ fx: worldMoment(art.motif), pos: mounted ? {...site.pos} : {x,y}, swarmSite: row.burrowKind === swarmHabitatKind(art.motif) ? !!mounted : undefined,
+          radius: art.radius ?? tuning.radius,
+          color: row.announceColor ?? '#b8a988', recoveryCueTier: tier, life, maxLife: life });
+        this.seenSwarmRows.add(row);
+        this.unseenSwarms.delete(row);
+        break;
+      }
+      members.length = kept;
+      if (!kept) this.unseenSwarms.delete(row);
+    }
+  }
+
   /** One birth at a pocket's heart. Positions ride the pocket's own
    *  integer-hash stream — regrowth draws NO global rand (the pool's
    *  byte-determinism law holds through every regrown body). */
@@ -40623,6 +42471,7 @@ export class World {
     if (rowIdx >= 0) {
       const pReg = this.seamlessLitePocketRegions.get(p);
       if (pReg) this.lite.regionTag[rowIdx] = this.internSeamlessLiteRegion(pReg);
+      if (p.appearanceRow) this.noteSwarmBirth(p.appearanceRow, rowIdx);
       p.poured = true;
       p.live++;
     }
@@ -40915,7 +42764,7 @@ export class World {
               v.hitFlash = 0.12;
               v.hitFlashType = type;
               if (taken >= 1) {
-                this.damageText(v, taken, undefined, undefined, 'Gnaw', v.pos, undefined, {
+                this.damageText(v, taken, undefined, undefined, IMPACTS.gnaw, v.pos, undefined, {
                   type, cadence: 'dot', attacker: a,
                 });
               }
@@ -41062,7 +42911,7 @@ export class World {
           a.hitFlash = 0.15;
           a.hitFlashType = 'physical';
           if (Math.round(taken) >= 1) {
-            this.damageText(a, taken, undefined, undefined, 'Grab', a.pos, undefined, { type: 'physical', attacker: v });
+            this.damageText(a, taken, undefined, undefined, IMPACTS.grab, a.pos, undefined, { type: 'physical', attacker: v });
           } else {
             void rand(-10, 10);
           }
@@ -41327,7 +43176,7 @@ export class World {
     from.gripping = undefined;
     const bounds = grabHoldBounds(bestSpec);
     best.gripping = {
-      id: v.id, verb: nv, spec: bestSpec,
+      id: v.id, verb: nv, spec: bestSpec, since:this.time,
       until: this.time + rand(bounds[0], bounds[1]),
       skillId: bestInst.def.id,
       struggle: hold.struggle,   // THE CARRY LAW — banked escape rides the pass
@@ -41431,7 +43280,7 @@ export class World {
     victim.casting = null;
     const bounds = grabHoldBounds(spec);
     caster.gripping = {
-      id: victim.id, verb: spec.verb, spec,
+      id: victim.id, verb: spec.verb, spec, since:this.time,
       until: this.time + rand(bounds[0], bounds[1]),
       skillId: inst.def.id,
       struggle: 0, severed: 0, statusAt: this.time, dotAcc: 0,
@@ -41542,22 +43391,21 @@ export class World {
     // price of a swap. Enforced HERE, not in the UI, so an untrusted co-op
     // client's intent meets the same wall as a console poke.
     if (BESTIARY_CFG.attuneAtBook && !this.nearTracker(seat)) {
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 20),
-        "the grimoire binds only at the Tracker's book", '#8a8678', 11);
+      this.studyReport('clasped', seat.actor.pos, seat.actor.tier, '#ac9d86', "the grimoire binds only at the Tracker's book", undefined, seat.actor);
       return;
     }
     if (formId === '') {
+      const previousForm = inst.attunedForm;
       inst.attunedForm = undefined;
       this.charDirty = true;
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 20), 'attunement released', '#8a8678', 11);
+      if (previousForm) this.studyReport('released', seat.actor.pos, seat.actor.tier, '#a6c6bf', 'attunement released', previousForm, seat.actor);
       return;
     }
     const def = MONSTERS[formId];
     if (!bestiaryEligible(def) || !spectreAttunable(this.account, def)) return;
     inst.attunedForm = formId;
     this.charDirty = true;
-    this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 20),
-      `attuned: ${def.name}`, '#a8d8a0', 12);
+    this.studyReport('bound', seat.actor.pos, seat.actor.tier, '#a8d8a0', `attuned: ${def.name}`, def.id, seat.actor);
   }
 
   /** THE SKILL-MODE TREES (M1 — docs/design/skill-modes.md §3): SPEND one
@@ -41698,6 +43546,16 @@ export class World {
     this.charDirty = true;
   }
 
+  /** One gate for the rendered choice and host intent, including live combat. */
+  treePickBlock(seat: Seat, inst: SkillInstance, nodeId: string): TreeBlock | null {
+    const access = this.memorySecondaryRefusal(inst.def.id);
+    if (access) return { reason: 'dormant', line: access };
+    const block = treeNodeBlock(inst, nodeId);
+    if (block) return block;
+    const { reason, remaining } = this.swapReadiness(seat, 'socket');
+    return reason ? { reason: remaining === undefined ? 'foe' : 'hot', line: reason, remaining } : null;
+  }
+
   pickTreeNode(skillId: string, nodeId: string, seat: Seat = this.localSeat): void {
     // A granted skill's picks ride its item's residence (the recalc below writes them back).
     const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
@@ -41707,26 +43565,28 @@ export class World {
     // A RANKED node takes several points (repeated ids); walked to its
     // full rank = the silent no-op a single-rank node always was.
     if (treeSpentCount(inst.treeNodes, nodeId) >= treeInstanceNodeRanks(inst, nodeId)) return;
-    const at = seat.actor.pos;
-    const sealed = this.memorySecondaryRefusal(skillId) ?? treeNodeRefusal(inst, nodeId);
-    if (sealed) {
-      this.text(vec(at.x, at.y - 20), sealed, '#8a8678', 11);
+    const block = this.treePickBlock(seat, inst, nodeId);
+    if (block) {
+      // Stale or remote intents still use the old refusal cadence and
+      // consume its jitter draw. The clicked control owns the visual.
+      if ((block.reason !== 'hot' && block.reason !== 'foe') || this.takeFailNote(seat.actor, skillId + ':treepick')) void rand(-10, 10);
       return;
     }
-    const why = this.swapRefusal(seat, 'socket');
-    if (why) { this.failNote(seat.actor, skillId + ':treepick', why); return; }
     if (seat.home && seat.actor.possession?.gemId === skillId) this.seatEject(seat, 'press');
     if (inst.def.delivery.type === 'summon') this.clearSummonTreeBodies(seat.actor, inst);
     this.clearTreeFields(seat.actor, inst);
     this.clearSkillTreeFirstOpenGlow(skillId);
+    const point = treeGraph(inst.def)!.nodes.get(nodeId)!;
+    const before = point.excludes.size ? treeSealedSet(inst.def, inst.treeNodes ?? []).size : 0;
     inst.treeNodes = [...(inst.treeNodes ?? []), nodeId];
     // A spent point may carry a graft — the derived lane rebuilds now.
     this.recalcSeat(seat);
     this.charDirty = true;
     const ranks = treeInstanceNodeRanks(inst, nodeId);
-    this.text(vec(at.x, at.y - 20),
-      ranks > 1 ? `${node.name} ${treeSpentCount(inst.treeNodes, nodeId)}/${ranks}` : node.name,
-      inst.def.color, 12);
+    const closed = point.excludes.size ? treeSealedSet(inst.def, inst.treeNodes).size - before : 0;
+    this.lastOath.set(seat, { kind: 'tree', skill: skillId, node: nodeId, grade: point.kind,
+      rank: treeSpentCount(inst.treeNodes, nodeId), cap: ranks, children: point.children.length,
+      closed: Math.max(0, closed), tilt: rand(-10, 10) });
   }
 
   /** THE LIFELINE RULE (borrowed unlife): a body conjured by a PLAYER-SIDE
@@ -41975,6 +43835,7 @@ export class World {
     const seconds = Math.max(8, caster.cooldowns.get(id) ?? 0);
     caster.cooldowns.set(id, seconds);
     caster.cooldownTotals.set(id, seconds);
+    noteSocketEffect(caster, inst, 'chargeFloor', this.time);
   }
 
   /** Consume a skill's charge cost — the innate economy or a socketed
@@ -42128,8 +43989,13 @@ export class World {
     // convert/mimic redirects and every cost, so a refused press pays
     // nothing and the refusal names the slot actually pressed.
     {
-      const why = this.castReqRefusal(caster, inst);
-      if (why) { this.failNote(caster, inst.def.id + ':req', why); return false; }
+      const issue = this.castRequirementIssue(caster, inst);
+      if (issue) {
+        const key = inst.def.id + ':req';
+        if (seatPress) this.refuseSkill(caster, inst, 'locked', undefined, undefined, key, issue.missing, issue.doctrine);
+        else if (this.takeFailNote(caster, key)) void rand(-10, 10); // no recoil for automation
+        return false;
+      }
     }
     const frame=this.frameArts.view(caster,inst);if(frame){if(!this.frameArts.ready(caster,inst)||this.castSealed(caster,inst))return false;inst=frame;}
     inst = this.cohortArts.view(caster, inst);
@@ -42984,7 +44850,7 @@ export class World {
           { aim: vec(cs.aim.x, cs.aim.y), sourceInst: cs.inst });
       }
     } else if (cs.mode === 'multitude') {
-      cs.presses = Math.min(15, (cs.presses ?? 1) + 1);
+      cs.presses = Math.min(MULTITUDE_LIMIT, (cs.presses ?? 1) + 1);
     }
   }
 
@@ -43007,6 +44873,7 @@ export class World {
       hud: spec.hud ?? {
         tint: 'rgba(150,200,225,0.14)',
         label: label ?? 'time bends',
+        clockMotif: spec.clockMotif ?? (spec.scale === 0 ? 'dial' : 'pendulum'),
       },
     });
   }
@@ -43144,11 +45011,18 @@ export class World {
       if (leydenSpender(seq.kind)) {
         const paidCharges = Math.max(complete ? seq.opening : 0, socketSpec(inst, 'chargeFloor') ? 1 : 0);
         if (paidCharges > (complete ? seq.opening : 0)) noteSupportMechanic(inst, 'chargeFloor', this.time, caster);
-        if (seq.opening > 0 && caster.kind === 'player') {
-          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 20), complete ? 'Charged' : paidCharges ? 'Reserve charge' : 'Base strike',
-            complete ? leydenElementColor(seq.element) : '#dfb7a0', 13);
+        if (caster.kind === 'player' && (seq.opening || paidCharges)) {
+          const slot = inst.hostSkillId ? caster.skills.findIndex(s => s?.def.id === inst.hostSkillId) : caster.skills.indexOf(inst);
+          if (slot >= 0) caster.leydenAnswer = { at:this.time, slot, art:caster.skills[slot]!.def.id,
+            paid:paidCharges, committed:seq.opening, complete, needle:seq.kind === 'needle', ink:leydenElementColor(seq.element) };
         }
         if (paidCharges > 0) {
+          if (!complete && seq.opening > 0) {
+            noteSocketEffect(caster, inst, 'chargeFloor', this.time);
+          }
+          this.flashes.push({ fx: mechanicBurst(complete ? 'leydenFinisher' : 'leydenReserve'), recoveryCueTier: caster.tier,
+            pos: { ...caster.pos }, radius: caster.radius + 5 + 2 * paidCharges, color: leydenElementColor(seq.element),
+            life: .18, maxLife: .18, facing: caster.facing });
           const potency = caster.sheet.get('reboundPotency', skillContextTags(inst), instanceMods(inst));
           if (potency !== 1) noteSupportStat(caster, inst, 'reboundPotency', this.time, skillContextTags(inst));
           const bonus = Math.min(.95, paidCharges * .14 * potency);
@@ -43167,7 +45041,7 @@ export class World {
           id: kick ? 'kata_sweep' : 'kata_jab', name: kick ? 'Kata sweep' : 'Kata jab', description: 'Galvanic Kata follow-through.',
           tags: ['attack','melee','physical'], manaCost: 0, cooldown: 0, useTime: 0,
           color: host.def.color, baseDamage: { physical: kick ? [4, 7] : [3, 5] },
-          delivery: { type: 'melee', range: kick ? 48 : 40, arcDeg: kick ? 112 : 28, fx: kick ? 'kataHeel' : 'crossjab' },
+          delivery: { type: 'melee', range: kick ? 48 : 40, arcDeg: kick ? 112 : 28, fx: skillStrikeVoice(kick ? 'kata_sweep' : 'kata_jab') },
           effects: [{ type: 'damage' }],
         }, effectiveSkillLevel(host));
         const queue = (part: SkillInstance, delay: number) => this.pendingSteps.push({
@@ -43205,7 +45079,7 @@ export class World {
         };
         if (seq.kind === 'knuckle' && d.type === 'melee') {
           if (nativeMatched === 1 || complete) queued(d, .12, .65);
-          if (nativeMatched >= 2) queued({ ...d, arcDeg: 42, fx: 'crossjab' }, extraBeats === 2 ? .55 : complete ? .27 : .15, 1.05, true);
+          if (nativeMatched >= 2) queued({ ...d, arcDeg: 42, fx: skillStrikeVoice('rising_uppercut') }, extraBeats === 2 ? .55 : complete ? .27 : .15, 1.05, true);
         } else if (seq.kind === 'heel' && d.type === 'ground') {
           if (nativeMatched >= 2) queued({ ...d, radius: d.radius * 1.18, sweep: { arcDeg: -112 } }, extraBeats === 2 ? .55 : .27, .82);
           if (nativeMatched === 1 || complete) inst = { ...base, def: { ...base.def, delivery: { ...d, radius: d.radius * 1.18, sweep: { arcDeg: 112 } } } };
@@ -44889,9 +46763,7 @@ export class World {
     }
     if (leyCastSpec?.kind === 'riposte' && !opts.noRepeat && !opts.triggered) {
       const remaining = .28 * caster.sheet.get('effectDuration', tags, extra);
-      caster.leydenRiposte = { remaining, inst };
-      this.flashes.push({ fx: mechanicBurst('leydenCatchSweep'), pos: { ...caster.pos }, recoveryCueTier: effectTier,
-        radius: caster.radius + 10, life: remaining, maxLife: remaining, color: '#ffc273', facing: castFacing });
+      caster.leydenRiposte = { remaining, duration: remaining, inst };
     }
     if (leyCastSpec?.kind === 'rebound') {
       const reboundPot = Math.max(0.2, pillarOwner.sheet.get('reboundPotency', tags, extra));
@@ -45745,13 +47617,7 @@ export class World {
           // Ignite three things at once.
           const extraTargets = Math.round(caster.sheet.get('multiTarget', tags, extra));
           if (extraTargets > 0) {
-            const need = statusReqs(instanceTargeting(inst)?.requiresStatus);
-            const more = this.enemiesOf(caster, effectTier)
-              .filter(e => e !== targetInfo.actor
-                && dist(targetInfo.pos, e.pos) <= 170
-                && (!need || e.statuses.some(s => need.includes(s.id))))
-              .sort((a, b) => dist(targetInfo.pos, a.pos) - dist(targetInfo.pos, b.pos))
-              .slice(0, extraTargets);
+            const more = this.additionalTargets(caster, inst, targetInfo, extraTargets, effectTier);
             for (const e of more) {
               this.resolveHit(caster, inst, e, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
               if (e === more[0]) noteSupportStat(caster, inst, 'multiTarget', this.time, tags, e);
@@ -45886,6 +47752,7 @@ export class World {
         }, !routedRay);
         if (routedRay) {
           const used = new Set<number>(), hit = new Set<number>();
+          if (collimation) noteSocketEffect(caster, inst, 'collimation', this.time);
           const path = { total: range, start: 0, collimation, solar, use: ++this.glassUseSerial, visits: new Set<number>() };
           if (d.rayPath === 'thread') {
             const cursorFraction = Math.min(1, dist(castPos, aim) / range);
@@ -47438,6 +49305,7 @@ export class World {
           const placed = this.spawnConstruct(caster, inst, d, aim, castInst, undefined,
             def.castMode === 'charge' ? useMult : 1, effectTier, castPos);
           if (placed) this.compassInk.placed(caster,inst,placed.pos,effectTier);
+          if (placed && socketSpec(inst, 'healField')) fieldAt = placed.pos;
         }
         break;
       }
@@ -47508,6 +49376,9 @@ export class World {
       inst.state.envenomedArmed = false;
     }
     // No Man's Land: the skill's area leaves a lingering damage field.
+    // Self casts have no impact point. Only a healing-ground grant should
+    // turn one into a stationary field. Do not lift unrelated area modifiers.
+    if (d.type === 'self' && !fieldAt && socketSpec(inst, 'healField')) fieldAt = castPos;
     if (fieldAt) this.dropLingerField(caster, inst, fieldAt, useMult);
 
     // FERRIC ANNULUS HALO (engine/telluric.ts): wreathes the caster in a swirling
@@ -47923,11 +49794,13 @@ export class World {
         pourCrit ??= this.critMendMult(caster, inst, caster.pos);
         this.startRestoreStream(caster, caster, inst, fx, opts.chargesSpent ?? 0, pourCrit);
       }
-      // Self-delivered mends and cleanses land on the caster directly.
-      if (selfOrAura && fx.type === 'heal') {
+      // Summon effects belong to the cast, once, independent of the
+      // number of bodies created. Birth effects still live in spawnMinion.
+      const selfMend = selfOrAura || d.type === 'summon';
+      if (selfMend && fx.type === 'heal') {
         this.applyHealChained(caster, inst, caster, fx, useMult);
       }
-      if (selfOrAura && fx.type === 'cleanse') {
+      if (selfMend && fx.type === 'cleanse') {
         this.cleanseActor(caster, fx.count ?? 2);
         const embodied = liveCaster();
         if (embodied !== caster) this.cleanseActor(embodied, fx.count ?? 2);
@@ -48031,7 +49904,7 @@ export class World {
           for (const s of moved) {
             a.removeStatusInstance(s);
             drawn++;
-            if (fx.healPer) caster.healBy(fx.healPer * caster.sheet.get('healPower', tags, extra));
+            if (fx.healPer) paidRecovery(caster, caster.healBy(fx.healPer * caster.sheet.get('healPower', tags, extra)), 'drawCorruption');
           }
         }
         if (drawn > 0) {
@@ -48067,7 +49940,7 @@ export class World {
               e.hitFlash = 0.12;
               e.hitFlashType = s.ruptureType ?? 'physical';
               if (Math.round(taken) >= 1) {
-                this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Impale', e.pos, undefined, {
+                this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Impale', e.pos, undefined, { symbolSource:'effect:'+s.id,
                   type: s.ruptureType ?? 'physical', crit: s.crit, attacker: caster,
                 });
               } else {
@@ -48654,7 +50527,7 @@ export class World {
         if (dist(p.pos, caster.pos) > p.mimicWitnessR) continue;
         if (!this.lineOfSight(p.pos, caster.pos, p.tier, effectTier)) continue;
         if (mimicCapture(this, p, caster, def)) {
-          this.notice(`ART WITNESSED: ${def.name}`, '#c8a0e8', 14, 'world'); // off the head, onto the feed (M-CRY: a ledger note is news)
+          this.studyReport('witnessed', p.pos, p.tier, '#c8a0e8', `ART WITNESSED: ${def.name}`, def.id, p);
         }
       }
     }
@@ -49436,7 +51309,7 @@ export class World {
             e.hitFlash = 0.1;
             e.hitFlashType = dominantTypeOf(tick);
             stampSegFlash(e, touch.seg);
-            this.accumulateDotText(e, taken, TETHER_TICK, 'Tether', { amounts: tick, attacker: t.owner });
+            this.accumulateDotText(e, taken, TETHER_TICK, IMPACTS.tether.name, { symbolSource:IMPACTS.tether.source, amounts: tick, attacker: t.owner });
             if (!t.owner.dead && t.owner.sheet.get('wireClothesline') > 0 && !e.dead) {
               e.addBuff({
                 type: 'buff', id: 'wire_snagged', duration: 2.0,
@@ -49461,20 +51334,20 @@ export class World {
           }
         }
         if (hasHeal && e.team === t.owner.team && !e.untargetable) {
-          e.healBy(t.heal * dt);
+          paidRecovery(e, e.healBy(t.heal * dt), 'tether');
         }
       }
     }
   }
 
-  private clampGroundTarget(caster: Actor, aim: Vec2, d: GroundDelivery, inst: SkillInstance, fromOverride?: Vec2): Vec2 {
+  private clampGroundTarget(caster: Actor, aim: Vec2, d: GroundDelivery, inst: SkillInstance, fromOverride?: Vec2, reportUse = true): Vec2 {
     const from = fromOverride ?? caster.pos;
     const gTags = skillContextTags(inst);
     const gExtra = instanceMods(inst);
     const armSpan = gTags.has('armature') ? Math.max(0.25, caster.sheet.get('armatureRange', gTags, gExtra)) : 1;
-    if (armSpan !== 1) noteSupportStat(caster, inst, 'armatureRange', this.time, gTags);
+    if (reportUse && armSpan !== 1) noteSupportStat(caster, inst, 'armatureRange', this.time, gTags);
     const telSpan = gTags.has('telluric') ? Math.max(0.25, caster.sheet.get('telluricRange', gTags, gExtra)) : 1;
-    if (telSpan !== 1) noteSupportStat(caster, inst, 'telluricRange', this.time, gTags);
+    if (reportUse && telSpan !== 1) noteSupportStat(caster, inst, 'telluricRange', this.time, gTags);
     const effCastRange = d.castRange * armSpan * telSpan;
     const dd = dist(from, aim);
     let at: Vec2;
@@ -49490,11 +51363,16 @@ export class World {
     if (this.skillOcclusion(caster, inst) === 'blocked') {
       const clipped = this.clipShot(from, at, caster.tier);
       if (clipped.x !== at.x || clipped.y !== at.y) {
-        SIM_TAP.current?.onOccluded?.('place');
+        if (reportUse) SIM_TAP.current?.onOccluded?.('place');
         at = clipped;
       }
     }
     return at;
+  }
+
+  /** Read-only footprint for the renderer. No support use or combat telemetry. */
+  previewGroundTarget(caster: Actor, aim: Vec2, d: GroundDelivery, inst: SkillInstance): Vec2 {
+    return this.clampGroundTarget(caster, aim, d, inst, undefined, false);
   }
 
   /** Lay one FISSURE (GroundDelivery.fissure): a chain of zones tearing
@@ -50534,7 +52412,8 @@ export class World {
           if (ally.dead || ally.team !== caster.team) continue;
           if (!sameStory(ally, minion) || dist(minion.pos, ally.pos) > 90) continue;
           const got = ally.healBy(mend);
-          if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10);
+          const symbolSource = noteMend(ally, got, 'arrival');
+          if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10, 'healing', 1, undefined, undefined, symbolSource);
         }
         this.flashes.push({
           fx: mechanicBurst('kinMend'), recoveryCueTier: minion.tier,
@@ -51381,7 +53260,7 @@ export class World {
       bearer.hitFlash = 0.2;
       bearer.hitFlashType = undefined; // raw arrears — the flash reads white
       if (Math.round(due) >= 1) {
-        this.damageText(bearer, due, undefined, undefined, 'Arrears', bearer.pos, undefined, { type: 'untyped', attacker: bearer });
+        this.damageText(bearer, due, undefined, undefined, IMPACTS.arrears, bearer.pos, undefined, { type: 'untyped', attacker: bearer });
       } else {
         void rand(-10, 10);
       }
@@ -52266,7 +54145,7 @@ export class World {
                   seat.id,
                   MEMORY_KINDS.preformed.name,
                   MEMORY_KINDS.preformed.color,
-                  self.time,
+                  self.time, 1, 'preformed',
                 );
                 self.markMetaDirty(seat);
                 return 'upgraded_to_preformed';
@@ -52279,7 +54158,7 @@ export class World {
                   seat.id,
                   MEMORY_KINDS.preformed.name,
                   MEMORY_KINDS.preformed.color,
-                  self.time,
+                  self.time, 1, 'preformed',
                 );
                 self.markMetaDirty(seat);
                 return 'upgraded_to_preformed';
@@ -52700,7 +54579,13 @@ export class World {
     const puzZone = this.regionDefAt(run.at);
     const goal = (run.state.goal as DamageType | undefined) ?? 'lightning';
     const tint = toneTint(goal);
-    for (const n of run.nodes) {
+    const form = run.spec.solveArt;
+    if (form) {
+      visitFinishPaths(run, form, (from,to,tier,delay) => {
+        const reach = from === to ? 26 : dist(from,to); // A solitary grave has a plume footprint.
+        this.stagedMoment(puzzleFinishKey(form),from,reach,tint,COURT_FINISH_SECONDS+delay,angleTo(from,to),tier);
+      });
+    } else for (const n of run.nodes) {
       this.flashes.push({
         fx: worldMoment('puzzleSolved'), recoveryCueTier: n.tier,
         pos: vec(n.pos.x, n.pos.y), radius: n.radius + 26,
@@ -52752,14 +54637,14 @@ export class World {
 
   /** Live riddle views for the zone panel + attention chevrons
    *  (data/puzzles.ts registers both — the beacons.ts idiom). */
-  puzzleViews(zoneId?: string): { id: string; label: string; line: string; done: boolean; pos: Vec2; isObjective: boolean }[] {
+  puzzleViews(zoneId?: string): { art?:import('../data/puzzleFinish').CourtFinish; id: string; label: string; line: string; done: boolean; pos: Vec2; isObjective: boolean }[] {
     const list = zoneId !== undefined
       ? (this.seamlessSurfaceActive
         ? (this.seamless!.mounted.get(zoneId)?.puzzles ?? (this.zone?.id === zoneId ? this.puzzles : []))
         : (this.zone?.id === zoneId ? this.puzzles : []))
       : this.puzzles;
     return list.map(r => ({
-      id: r.id, label: r.spec.label ?? r.kind.label, line: r.kind.status(r),
+      id: r.id, art:r.spec.solveArt, label: r.spec.label ?? r.kind.label, line: r.kind.status(r),
       done: r.done, pos: r.at, isObjective: r.isObjective,
     }));
   }
@@ -52957,7 +54842,7 @@ export class World {
     const parryPool = result.total + parryShield;
     if (result.total > 0) {
       if (Math.round(parryPool) >= 1) {
-        this.damageText(target, parryPool, undefined, undefined, 'Parry', target.pos, undefined, {
+        this.damageText(target, parryPool, undefined, undefined, IMPACTS.parry, target.pos, undefined, {
           amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
           crit: result.crit,
           attacker: caster,
@@ -52966,7 +54851,7 @@ export class World {
         void rand(-10, 10);
       }
     } else if (Math.round(parryPool) >= 1) {
-      this.damageText(target, parryPool, undefined, undefined, 'Parry', target.pos,
+      this.damageText(target, parryPool, undefined, undefined, IMPACTS.parry, target.pos,
         deterministicPopupJitter(target.id, this.texts.length), {
           amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
           crit: result.crit,
@@ -53069,7 +54954,7 @@ export class World {
           attacker.hitFlash = 0.15;
           attacker.hitFlashType = undefined;
           if (Math.round(counter) >= 1) {
-            this.damageText(attacker, counter, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Guard counter', attacker.pos, undefined, {
+            this.damageText(attacker, counter, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.guardCounter, attacker.pos, undefined, {
               type: 'physical', attacker: guardian,
             });
           } else {
@@ -53395,7 +55280,7 @@ export class World {
     const impactShield = out.shieldDealt ?? 0;
     const impactPool = taken + impactShield;
     if (Math.round(impactPool) >= 1) {
-      this.damageText(a, impactPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Impact', a.pos, undefined, {
+      this.damageText(a, impactPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.impact, a.pos, undefined, {
         type: 'physical', shielded: taken <= 0 && impactShield > 0, attacker: caster,
       });
     } else {
@@ -53470,7 +55355,7 @@ export class World {
           const slamShield = out.shieldDealt ?? 0;
           const slamPool = taken + slamShield;
           if (Math.round(slamPool) >= 1) {
-            this.damageText(b, slamPool, undefined, undefined, 'Body slam', b.pos, undefined, {
+            this.damageText(b, slamPool, undefined, undefined, IMPACTS.bodySlam, b.pos, undefined, {
               type: 'physical', shielded: taken <= 0 && slamShield > 0, attacker: casterLive,
             });
           } else {
@@ -53911,7 +55796,8 @@ export class World {
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
     const fieldSecs = caster.sheet.get('lingerField', tags, extra);
-    const healField = socketSpec(inst, 'healField');
+    const fieldSupport = hostSockets(inst).find(s=>s.def.healField!==undefined);
+    const healField = fieldSupport?.def.healField;
     if (fieldSecs <= 0 && !healField) return;
     if (fieldSecs>0) noteSupportStat(caster,inst,'lingerField',this.time,tags,{pos:at,tier:caster.tier});
     const zoneEmit = socketSpec(inst, 'zoneEmit');
@@ -53941,7 +55827,9 @@ export class World {
       facing: caster.facing,
       // HEALING GROUND (healField graft): the field mends instead of burns
       // — warcries and slams drop consecrations (the cleric's echo).
+      skillVisualId: healField?.fieldVisualId,
       healTick: healField ? healField.amount + (healField.perLevel ?? 0) * Math.max(1, caster.level) : undefined,
+      healSymbol: fieldSupport ? 'support:' + fieldSupport.def.id : undefined,
       dmgMult: healField ? 0 : caster.sheet.get('lingerFieldScale', tags, extra) * useMult, depth: 1,
       forceDamage: !healField,
       emit: zoneEmit ? { skillId: zoneEmit.skillId, interval: zoneEmit.interval, at: zoneEmit.at, bearing: zoneEmit.bearing } : undefined,
@@ -54037,7 +55925,7 @@ export class World {
       if (dmg > 0.5) {
         this.burstDamage(vec(actor.pos.x, actor.pos.y), rad, dmg, 'physical', '#d0c098', actor.team, actor.tier, actor, undefined, mechanicBurst('moltShrapnel'));
       }
-      actor.healBy(actor.maxLife() * 0.10);
+      paidRecovery(actor, actor.healBy(actor.maxLife() * 0.10), 'molt');
     }
     actor.refreshConditions();
   }
@@ -54105,7 +55993,7 @@ export class World {
     if (taken > 0) {
       attacker.hitFlash = 0.14; attacker.hitFlashType = 'physical';
       if (Math.round(taken) >= 1) {
-        this.damageText(attacker, taken, undefined, undefined, 'Counter', attacker.pos, undefined, {
+        this.damageText(attacker, taken, undefined, undefined, IMPACTS.counter, attacker.pos, undefined, {
           type: 'physical', crit: isCrit, attacker: actor,
         });
       } else {
@@ -54242,7 +56130,7 @@ export class World {
     const want = Math.min(caster.burnHealBudget, rawBurnDmg * 0.18 * bfp);
     if (want > 0) {
       caster.burnHealBudget -= want;
-      caster.healBy(want);
+      paidRecovery(caster, caster.healBy(want), 'burnFeast');
     }
   }
 
@@ -54268,7 +56156,6 @@ export class World {
     if (chance(fbc)) {
       actor.flaskBlockReadyAt = this.time + 1.0;
       actor.gainCharge(bestCharge, 1, bestCap, bestInst);
-      this.text(actor.pos, '+1 Flask', '#7ae0b8', 10);
     }
   }
 
@@ -54741,8 +56628,9 @@ export class World {
         noteSupportStat(caster, inst, 'overheal', this.time, tags, target);
       }
     }
+    const symbolSource = noteMend(target, landed, inst.def, quiet);
     if (!quiet && landed >= 1) {
-      this.text(target.pos, '+' + Math.round(landed), '#6fc06f', 12);
+      this.text(target.pos, '+' + Math.round(landed), '#6fc06f', 12, 'healing', 1, undefined, undefined, symbolSource);
     }
     // HEALER AGGRO: anyone locked onto the healed victim books threat against
     // the mender (their brain's TargetSpec.threat.heal weighs it) — keeping a
@@ -54917,7 +56805,7 @@ export class World {
     attacker.hitFlash = 0.1;
     attacker.hitFlashType = undefined; // raw thorns — the flash reads white
     if (Math.round(dealt) >= 1) {
-      this.damageText(attacker, dealt, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Thorns', attacker.pos, undefined, {
+      this.damageText(attacker, dealt, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.thorns, attacker.pos, undefined, {
         type: 'physical', attacker: victim,
       });
     } else {
@@ -54966,9 +56854,14 @@ export class World {
       }
       const shieldDealt = (result ? result.shieldDealt : out.shieldDealt) ?? 0;
       const poolDealt = taken + shieldDealt;
+      // A bomber's payload uses the radial path instead of resolveHit.
+      // Only the enemy bodies that actually lost life or shield light up.
+      if (poolDealt > 0 && sourceActor?.owner && e.team === 'enemy' && !e.passive) {
+        this.rememberOwnedImpact(sourceActor, e);
+      }
       if (Math.round(poolDealt) >= 1) {
         this.damageText(e, poolDealt, undefined, undefined,
-          sourceActor?.summonInst?.def.name ?? 'Explosion', e.pos, undefined, {
+          sourceActor?.summonInst?.def.name ?? 'Explosion', e.pos, undefined, { symbolSource:sourceActor?.summonInst?'art:'+sourceActor.summonInst.def.id:IMPACTS.explosion.source,
             amounts: result?.mitigatedAmounts ?? out.mitigatedAmounts ?? packet.amounts,
             crit: !!result?.crit,
             shielded: taken <= 0 && shieldDealt > 0,
@@ -55134,20 +57027,18 @@ export class World {
    *  species is registerRouseRule(tag, cfg) + registerDormantTag(tag, reset?)
    *  (ai.ts) — the module registry below; the rows HERE are the world-state
    *  readers that close over `this` and never grow again. */
-  private readonly rouseRules: Record<string, () => {
-    woundFrac: number; radius: number; toast: string; color: string; size: number;
-  } | null> = {
+  private readonly rouseRules: Record<string, () => RouseCfg | null> = {
     // A ritual cultist turns once wounded past the rouse threshold — and only
     // that one (its kin keep the rite going). Fires whoever struck it.
     ritual_cultist: () => {
       const rf = this.sim.conclaveField?.surge().ritual;
-      return rf ? { woundFrac: rf.rouseFrac, radius: 0, toast: 'The cultist turns on you!', color: '#d85a6a', size: 13 } : null;
+      return rf ? { woundFrac: rf.rouseFrac, radius: 0, visual: { motif: 'brokenVotive' }, color: '#d85a6a', size: 13 } : null;
     },
     // Striking a herd member PROVOKES the whole local herd — the adults turn
     // and gore, the young keep fleeing (their flee brain).
     migrant: () => {
       const mf = this.sim.migrationField;
-      return mf ? { woundFrac: 1, radius: mf.surge().rouseRadius, toast: 'The herd turns — the adults charge!', color: '#d8a24a', size: 14 } : null;
+      return mf ? { woundFrac: 1, radius: mf.surge().rouseRadius, visual: { motif: 'goreBrace', retreat: 'calfKick' }, color: '#d8a24a', size: 14 } : null;
     },
     // (Holdfast guardian tags resolve GENERICALLY in rouseOnWound — the live
     // site's GuardianSpec carries the wound/radius knobs for ANY guardian def,
@@ -55157,14 +57048,14 @@ export class World {
     // (NEUTRAL_RESET) once you break off.
     wayfarer: () => ({
       woundFrac: 1, radius: 260,
-      toast: 'The wayfarers cry out!', color: '#d8c08a', size: 13,
+      visual: { motif: 'nockedYew', retreat: 'pilgrimSatchel' }, color: '#d8c08a', size: 13,
     }),
     // A WARY extraction leaver: it was going home, but a wound on the way out
     // turns it for good (no reset row — the grudge latches; its 'resolute'
     // sibling tag has NO rouse rule and never wakes: it keeps walking).
     extraction_leaver: () => ({
       woundFrac: 1, radius: 0,
-      toast: 'It rounds on you!', color: '#a5e3b4', size: 13,
+      visual: { motif: 'heelFurrow', anchor: 'ground', scale: 1.55 }, color: '#a5e3b4', size: 13,
     }),
     // The settled belt's POSTED WATCH (village wardens — the sentry fabric's
     // civil face): strike one and the local watch answers together; they
@@ -55172,24 +57063,24 @@ export class World {
     // once you break off — a watchman holds a grudge only as long as you do.
     freehold_watch: () => ({
       woundFrac: 1, radius: 300,
-      toast: 'The watch turns out!', color: '#d8c08a', size: 13,
+      visual: { motif: 'watchBuckler' }, color: '#d8c08a', size: 13,
     }),
     // The harborhold's SIEGE-CAMP WATCH (world/harborholds.ts): strike one
     // and the camp answers together — texture with teeth, not the muster
     // itself (the horn stays the event; these are its sleeping edge).
     hold_camp: () => ({
       woundFrac: 1, radius: 240,
-      toast: 'The camp stirs!', color: '#e8a050', size: 13,
+      visual: { motif: 'tidalConch' }, color: '#e8a050', size: 13,
     }),
   };
 
   /** The rouse rule for the LIVE holdfast site's wardens (any guardian def —
    *  the GuardianSpec carries the knobs; a wounding strike past woundFrac
    *  rouses the whole gang, a glancing / splash hit never starts the fight). */
-  private holdfastRouseRule(tag: string): { woundFrac: number; radius: number; toast: string; color: string; size: number } | null {
+  private holdfastRouseRule(tag: string): RouseCfg | null {
     const gd = this.holdfastGuardian();
     if (!gd || gd.neutralTag !== tag) return null;
-    return { woundFrac: gd.woundFrac, radius: gd.rouseRadius, toast: 'The wardens draw steel!', color: '#d8a24a', size: 14 };
+    return { woundFrac: gd.woundFrac, radius: gd.rouseRadius, visual: gd.rouseVisual, toast: 'The wardens draw steel!', color: '#d8a24a', size: 14 };
   }
 
   /** Apply the target's rouse rule after a landed hit (no-op for tagless /
@@ -55206,16 +57097,26 @@ export class World {
     if (rule.woundFrac < 1
       && !(target.life > 0 && target.life <= target.maxLife() * rule.woundFrac)) return;
     let woke = 0;
+    const awaken = (a: Actor): void => {
+      a.aiAwakened = true;
+      woke++;
+      if (!rule.visual || a.life <= 0) return;
+      const { motif, retreat, seconds = 1.1, scale = 1.15, anchor = 'actor' } = rule.visual;
+      const fleeing = a.brain?.type === 'flee' || !!a.brain?.morale?.skittish;
+      this.flashes.push({ pos: { ...a.pos }, radius: a.radius * scale, color: rule.color,
+        fx: worldMoment(fleeing && retreat ? retreat : motif), arrivalActorId: anchor === 'actor' ? a.id : undefined,
+        facing: anchor === 'ground' ? a.facing : undefined,
+        recoveryCueTier: a.tier, life: seconds, maxLife: seconds });
+    };
     if (rule.radius > 0) {
       for (const a of this.actors) {
         if (a.dead || a.tag !== target.tag || a.aiAwakened) continue;
-        if (dist(a.pos, target.pos) <= rule.radius) { a.aiAwakened = true; woke++; }
+        if (dist(a.pos, target.pos) <= rule.radius) awaken(a);
       }
     } else {
-      target.aiAwakened = true;
-      woke = 1;
+      awaken(target);
     }
-    if (woke) this.text(vec(target.pos.x, target.pos.y - 24), rule.toast, rule.color, rule.size);
+    if (woke && !rule.visual && rule.toast) this.text(vec(target.pos.x, target.pos.y - 24), rule.toast, rule.color, rule.size);
   }
 
   /** ARM a body as a waiting ambusher (the ambush fabric — def lane at
@@ -55422,7 +57323,16 @@ export class World {
           const victim = this.seatOf(target);
           if (victim) victim.lastHostileContactAt = this.time;
           const striker = this.seatOf(caster);
-          if (striker && !target.passive) striker.lastHostileContactAt = this.time;
+          if (striker && !target.passive) {
+            striker.lastHostileContactAt = this.time;
+            // Confirm resolved contacts, including delayed strikes with no
+            // predictable bearing during windup. Never pulse for a standing aura.
+            if (depth > 0 || inst.def.delivery.type !== 'aura') this.rememberImpact(caster, target);
+          } else if (!striker && caster.owner && !target.passive && inst.def.delivery.type !== 'aura') {
+            // The owning seat gets a quieter confirmation. Do not update
+            // the summoner's combat clock or treat this as their own hit.
+            this.rememberOwnedImpact(caster, target);
+          }
         }
       }
       // THE GRUDGE STAMP (survivor trigger eligibility): the world notices a
@@ -55803,7 +57713,7 @@ export class World {
         landLifeDamage(caster, retaliation);
         this.recordIndirectDamage(caster, target, before);
         this.flashes.push(mechanicLink('leydenSiphonLink', target, caster, '#ffc273'));
-        this.damageText(caster, retaliation, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Riposte', caster.pos, undefined, { type: 'physical', attacker: target });
+        this.damageText(caster, retaliation, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.riposte, caster.pos, undefined, { type: 'physical', attacker: target });
         if (caster.life <= 0 && !caster.dead) this.kill(caster, false, target);
       }
       if (caster.chordResolved) {
@@ -55848,7 +57758,7 @@ export class World {
         // The evader's rewards: the deterministic lifeOnEvade floor plus
         // their own 'evade' procs (global sheet — golden rule 3).
         const mend = target.sheet.get('lifeOnEvade');
-        if (mend > 0) target.healBy(mend);
+        if (mend > 0) paidRecovery(target, target.healBy(mend), 'evade');
         // THE RECENCY LEDGER + the consumable spend ('evade'), then the
         // evader's own procs and the striker's 'miss' procs (the
         // after-they-dodge opener — the refused body is its target).
@@ -55898,7 +57808,7 @@ export class World {
           this.onAegisBlock(target, caster);
         }
         const mend = target.sheet.get('lifeOnBlock');
-        if (mend > 0) target.healBy(mend);
+        if (mend > 0) paidRecovery(target, target.healBy(mend), 'block');
         target.noteRecent('block');
         target.spendBuffs('block');
         this.rollOwnProcs(target, 'block', { depth });
@@ -55919,7 +57829,7 @@ export class World {
         const blockPool = result.total + blockShield;
         if (Math.round(blockPool) >= 1) {
           this.damageText(target, blockPool, undefined, undefined, def.name, target.pos,
-            deterministicPopupJitter(target.id, this.texts.length), {
+            deterministicPopupJitter(target.id, this.texts.length), { symbolSource:'art:'+def.id,
               amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
               shielded: result.total <= 0 && blockShield > 0,
               attacker: caster,
@@ -55945,7 +57855,7 @@ export class World {
       if (target.kind === 'player' && caster.team === 'enemy') {
         mimicRefreshWatch(target, this.time);
         if (target.mimicWatch && mimicCapture(this, target, caster, def)) {
-          this.notice(`ART CAPTURED: ${def.name}`, '#c8a0e8', 14, 'world'); // off the head, onto the feed
+          this.studyReport('captured', target.pos, target.tier, '#c8a0e8', `ART CAPTURED: ${def.name}`, def.id, target);
         }
       }
       dealt = result.total;
@@ -56004,7 +57914,7 @@ export class World {
                   peer.hitFlash = 0.12;
                   peer.hitFlashType = shareType;
                   if (Math.round(taken) >= 1) {
-                    this.damageText(peer, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, z.inst.def.name, peer.pos, undefined, {
+                    this.damageText(peer, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, z.inst.def.name, peer.pos, undefined, { symbolSource:'art:'+z.inst.def.id,
                       type: shareType, attacker: caster,
                     });
                   } else {
@@ -56043,7 +57953,8 @@ export class World {
             if (dist(caster.pos, ally.pos) > DEFENSE_CFG.sustain.vampiricRadius) continue;
             const got = ally.healBy(heal);
             noteResourceFlow(ally, target, 'life', got, def.feedingCue);
-            if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10);
+            const symbolSource = noteMend(ally, got, 'share');
+            if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10, 'healing', 1, undefined, undefined, symbolSource);
           }
         }
         // LIFE BOND (the Chloromancer shape): the caster's damage feeds the
@@ -56058,7 +57969,8 @@ export class World {
             if (share > 0) {
               const got = bonded.healBy(dealt * share * (def.bondFeed ?? 1)
                 * caster.sheet.get('healPower', skillContextTags(def), extra));
-              if (got > 0.5) this.text(bonded.pos, '+' + Math.round(got), '#7ee0b8', 11);
+              const symbolSource = noteMend(bonded, got, 'bond');
+              if (got > 0.5) this.text(bonded.pos, '+' + Math.round(got), '#7ee0b8', 11, 'healing', 1, undefined, undefined, symbolSource);
             }
           }
         }
@@ -56236,7 +58148,7 @@ export class World {
       const shieldDealt = result.shieldDealt ?? 0;
       const poolDealt = dealt + shieldDealt;
       if (Math.round(poolDealt) >= 1) {
-        this.damageText(target, poolDealt, undefined, undefined, def.name, target.pos, undefined, {
+        this.damageText(target, poolDealt, undefined, undefined, def.name, target.pos, undefined, { symbolSource:'art:'+def.id,
           amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
           crit: result.crit,
           shielded: dealt <= 0 && shieldDealt > 0,
@@ -56507,7 +58419,7 @@ export class World {
             target.hitFlashType = s.ruptureType ?? 'physical';
             if (Math.round(taken) >= 1) {
               this.damageText(target, taken, undefined, undefined,
-                STATUS_DEFS[s.id]?.label ?? 'Impale', vec(target.pos.x, target.pos.y - 26), undefined, {
+                STATUS_DEFS[s.id]?.label ?? 'Impale', vec(target.pos.x, target.pos.y - 26), undefined, { symbolSource:'effect:'+s.id,
                   type: s.ruptureType ?? 'physical', crit: s.crit, attacker: caster,
                 });
             } else {
@@ -56586,7 +58498,7 @@ export class World {
                 other.hitFlash = 0.12;
                 other.hitFlashType = dtype;
                 if (Math.round(taken) >= 1) {
-                  this.damageText(other, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Overkill', other.pos, undefined, {
+                  this.damageText(other, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.overkill, other.pos, undefined, {
                     type: dtype, attacker: caster,
                   });
                 } else {
@@ -56637,7 +58549,7 @@ export class World {
                 landLifeDamage(target, burstAmt);
                 target.hitFlash = 0.14;
                 target.hitFlashType = 'chaos';
-                this.damageText(target, burstAmt, undefined, undefined, 'Reap', target.pos, undefined, {
+                this.damageText(target, burstAmt, undefined, undefined, IMPACTS.reap, target.pos, undefined, {
                   type: 'chaos', crit: reapCrit, attacker: caster,
                 });
                 if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
@@ -56689,7 +58601,7 @@ export class World {
               landLifeDamage(chainTarget, arcTaken);
               chainTarget.hitFlash = 0.12; chainTarget.hitFlashType = 'lightning';
               if (Math.round(arcTaken) >= 1) {
-                this.damageText(chainTarget, arcTaken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Arc', chainTarget.pos, undefined, {
+                this.damageText(chainTarget, arcTaken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.arc, chainTarget.pos, undefined, {
                   type: 'lightning', attacker: caster,
                 });
               } else {
@@ -56977,7 +58889,7 @@ export class World {
               }
             }
             const lifeDrain = Math.min(caster.maxLife() * 0.12, drainDmg * 0.12);
-            if (lifeDrain > 0) caster.healBy(lifeDrain);
+            if (lifeDrain > 0) paidRecovery(caster, caster.healBy(lifeDrain), 'chaosDrain');
             const multi = caster.sheet.get('chaosDrainMultiRes', packet.tags, extra);
             if (multi > 0 && lifeDrain > 0) {
               caster.mana = Math.min(caster.availableMaxMana(), caster.mana + lifeDrain * 0.75 * multi);
@@ -57073,7 +58985,7 @@ export class World {
             const want = Math.min(own.golemBloodHealBudget, dealt * gbl);
             if (want > 0) {
               own.golemBloodHealBudget -= want;
-              own.healBy(want);
+              paidRecovery(own, own.healBy(want), 'golemLink');
             }
           }
           if (own.sheet.get('bloodGolemReservoir') > 0 && sameStory(caster, own)) {
@@ -57492,7 +59404,7 @@ export class World {
               const bDps = baselineStatusDps('bleed', caster.level);
               target.applyStatus('bleed', bDps, 1, 'night_bite', { casterId: caster.id });
               target.applyStatus('bleed', bDps, 1, 'night_bite', { casterId: caster.id });
-              caster.healBy(caster.maxLife() * 0.035 * psp);
+              paidRecovery(caster, caster.healBy(caster.maxLife() * 0.035 * psp), 'nightBite');
             }
           }
         }
@@ -57690,7 +59602,7 @@ export class World {
                 if (other.life <= 0 && !other.dead) this.kill(other, false, caster);
               }
             }
-            if (totalCleaved > 0) caster.healBy(totalCleaved * 0.18);
+            if (totalCleaved > 0) paidRecovery(caster, caster.healBy(totalCleaved * 0.18), 'boneCleave');
           }
         }
         // REACTIVE 5s DAMAGE RECOVERY (recentDmgHeal): melee, guard, or cooldown hit heals share of recent 5s damage.
@@ -57705,7 +59617,7 @@ export class World {
               if (sum5 > 0.5) {
                 caster.recentDmgHealReadyAt = this.time + 2.5;
                 const want = sum5 * rdh;
-                const healed = caster.healBy(want);
+                const healed = paidRecovery(caster, caster.healBy(want), 'recentDamage');
                 const over = Math.max(0, want - healed);
                 if (over > 0) caster.gainWard(over);
               }
@@ -57794,10 +59706,10 @@ export class World {
             for (const ally of this.actors) {
               if (ally.dead || ally.team !== caster.team || ally === caster) continue;
               if (ally.owner === caster || dist(ally.pos, caster.pos) <= 360) {
-                ally.healBy(allyHeal);
+                paidRecovery(ally, ally.healBy(allyHeal), 'atonement');
               }
             }
-            caster.healBy(allyHeal * 0.35);
+            paidRecovery(caster, caster.healBy(allyHeal * 0.35), 'atonementSelf');
           }
         }
         // RUPTURE SEED damage accumulation & early detonation:
@@ -57965,7 +59877,7 @@ export class World {
         target.hitFlash = 0.15;
         target.hitFlashType = elem;
         if (Math.round(amt) >= 1) {
-          this.damageText(target, amt, undefined, undefined, def.name, vec(target.pos.x, target.pos.y - 12), undefined, {
+          this.damageText(target, amt, undefined, undefined, def.name, vec(target.pos.x, target.pos.y - 12), undefined, { symbolSource:'art:'+def.id,
             type: elem, attacker: caster,
           });
         } else {
@@ -58051,7 +59963,7 @@ export class World {
           if (landed > 0) {
             debitLife(target, landed, 'Imbued hit', target.woundHistory ? dominantTypeOf(riderOut.mitigatedAmounts ?? rider.addedDamage) : undefined, caster.name);
             if (Math.round(landed) >= 1) {
-              this.damageText(target, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Imbued hit', vec(target.pos.x, target.pos.y - 10), undefined, {
+              this.damageText(target, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.imbuedHit, vec(target.pos.x, target.pos.y - 10), undefined, {
                 amounts: riderOut.mitigatedAmounts ?? rider.addedDamage, attacker: caster,
               });
             } else {
@@ -58928,7 +60840,7 @@ export class World {
     // with the slaying skill's context so tag filters apply.
     if (lethal && dealt > 0 && !caster.dead) {
       const lk = caster.sheet.get('lifeOnKill', tags, extra);
-      if (lk > 0) caster.healBy(lk);
+      if (lk > 0) paidRecovery(caster, caster.healBy(lk), 'onKill');
       const mk = caster.sheet.get('manaOnKill', tags, extra);
       if (mk > 0) caster.mana = Math.min(caster.availableMaxMana(), caster.mana + mk);
       const ek = caster.sheet.get('esOnKill', tags, extra);
@@ -59145,7 +61057,9 @@ export class World {
       // schema's promise, honored at the event taps too.
       for (const spec of instanceChargeGain(inst)) {
         if (!this.tapFires(a, inst, spec, on, at, orbKind, victim)) continue;
+        const prior=orbKind ? a.charges.get(spec.charge) ?? 0 : 0;
         this.grantTappedCharge(a, inst, spec);
+        if(orbKind)noteOrbPour(a,orbKind,'charge',spec.charge,(a.charges.get(spec.charge)??0)-prior);
       }
       // THE GAUGE FABRIC (engine/gauge.ts): the SAME events feed a slotted
       // skill's own bank through the same filter chain — the Vaal-soul
@@ -59164,10 +61078,12 @@ export class World {
             const shavedNext = cd - gaugeShaveSec(gs, eff, spec.amount);
             if (shavedNext <= 0) a.cooldowns.delete(inst.def.id);
             else a.cooldowns.set(inst.def.id, shavedNext);
+            if(orbKind)noteOrbPour(a,orbKind,'clock',inst.def.id,cd-Math.max(0,shavedNext),shavedNext<=0);
             if (gSock) noteSupportFired(inst, [gSock.def.id], this.time);
             continue;
           }
-          gaugeAdd(inst, spec.amount, eff);
+          const banked=gaugeAdd(inst, spec.amount, eff);
+          if(orbKind)noteOrbPour(a,orbKind,'gauge',inst.def.id,banked);
           if (gSock) noteSupportFired(inst, [gSock.def.id], this.time);
         }
       }
@@ -59859,7 +61775,7 @@ export class World {
         return true;
       }
       case 'heal':
-        return r.healBy((ev.n ?? 0) * scale) > 0;
+        return paidRecovery(r, r.healBy((ev.n ?? 0) * scale), 'sympathy') > 0;
       case 'charge': {
         let cap = CHARGE_DEFS[ev.id]?.baseCap ?? 0;
         for (const inst of r.skills) {
@@ -60017,6 +61933,8 @@ export class World {
     const pw = caster.sheet.get(procPowerStat(proc.id),
       inst ? skillContextTags(inst) : undefined, inst ? instanceMods(inst) : undefined);
     const fx = scaleProcEffect(proc.effect, pw);
+    // Only an attributable payout gets an Inscription override. A shared trigger keeps its effect identity.
+    const payoutSource = supportSources?.length === 1 ? 'support:'+supportSources[0] : 'proc:'+proc.id;
     const procCue = proc.procCue === false || proc.announceName === false ? false : {
       profile: 'mend', color: proc.color, ...proc.procCue,
     };
@@ -60066,8 +61984,8 @@ export class World {
         if (!landedStatus || !mend || !chance(mend.chance)) break;
         const ally = this.nearbyAlly(caster, mend.radius, true);
         if (!ally) break;
-        const got = ally.healBy((mend.flat + mend.pctMax * ally.maxLife())
-          * caster.sheet.get('healPower', tags, extra) * pw);
+        const got = paidRecovery(ally, ally.healBy((mend.flat + mend.pctMax * ally.maxLife())
+          * caster.sheet.get('healPower', tags, extra) * pw), 'appliedMend', payoutSource);
         if (got <= 0) break;
         noteProcCue(ally, procCue, 'gain', proc.id);
         const hit = mend.onHeal;
@@ -60086,7 +62004,7 @@ export class World {
         const mendShield = mendOut.shieldDealt ?? 0;
         const mendPool = damage + mendShield;
         if (Math.round(mendPool) >= 1) {
-          this.damageText(enemy, mendPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, {
+          this.damageText(enemy, mendPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, { symbolSource:payoutSource,
             type: hit.damage, shielded: damage <= 0 && mendShield > 0, attacker: caster,
           });
         } else {
@@ -60100,7 +62018,7 @@ export class World {
       // The proc's OWNER mends — through healBy, so healTaken gates it
       // like every heal (golden rule 5).
       case 'heal':
-        if (caster.healBy((fx.flat ?? 0) + (fx.flatPerLevel ?? 0) * Math.max(1, caster.level) + (fx.pctMax ?? 0) * caster.maxLife()) > 0) noteProcCue(caster, procCue, 'gain', proc.id);
+        if (paidRecovery(caster, caster.healBy((fx.flat ?? 0) + (fx.flatPerLevel ?? 0) * Math.max(1, caster.level) + (fx.pctMax ?? 0) * caster.maxLife()), 'procHeal', payoutSource) > 0) noteProcCue(caster, procCue, 'gain', proc.id);
         break;
       case 'restore': {
         const procCueBefore = fx.resource === 'mana' ? caster.mana : fx.resource === 'poise' ? caster.poise : caster.es;
@@ -60142,7 +62060,7 @@ export class World {
           enemy.hitFlash = 0.15;
           enemy.hitFlashType = fx.damage;
           if (Math.round(landed) >= 1) {
-            this.damageText(enemy, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, {
+            this.damageText(enemy, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, { symbolSource:payoutSource,
               type: fx.damage, attacker: caster,
             });
           } else {
@@ -60166,7 +62084,7 @@ export class World {
         const spot = fx.at === 'self' || !target ? caster.pos : target.pos;
         this.pendingBursts.push({
           at: vec(spot.x, spot.y), when: this.time + fx.delay,
-          owner: caster, fx, name: proc.name, impactVoice: procImpactVoice(proc), color: proc.color, depth: depth + 1, tier: caster.tier,
+          owner: caster, fx, name: proc.name, mendSource: proc.id, payoutSource, impactVoice: procImpactVoice(proc), color: proc.color, depth: depth + 1, tier: caster.tier,
           carriedFieldMend: fx.sharesCastMend ? inst?.carriedFieldMend : undefined,
         });
         this.flashes.push({
@@ -60552,6 +62470,8 @@ export class World {
     tier: number;
     fx: Extract<ProcDef['effect'], { type: 'delayedBurst' }>;
     impactVoice: string;
+    mendSource: string;
+    payoutSource: string;
     carriedFieldMend?: () => void;
   }[] = [];
 
@@ -60576,7 +62496,8 @@ export class World {
             const healed = a.healBy(b.fx.healAllies.base + b.fx.healAllies.perLevel * lvl);
             if (healed > 0 && b.carriedFieldMend && a !== b.owner && !a.construct && !a.downed
               && !this.hostileTo(b.owner, a, b.tier)) b.carriedFieldMend();
-            if (healed > 0.5) this.text(a.pos, '+' + Math.round(healed), '#8ae0a8', 11);
+            const symbolSource = noteMend(a, healed, b.mendSource, false, b.color, b.payoutSource);
+            if (healed > 0.5) this.text(a.pos, '+' + Math.round(healed), '#8ae0a8', 11, 'healing', 1, undefined, undefined, symbolSource);
           }
         } else if (b.fx.damage) {
           const landed = mitigateTyped(a, {
@@ -60587,7 +62508,7 @@ export class World {
           a.hitFlash = 0.15;
           a.hitFlashType = b.fx.damage.type;
           if (Math.round(landed) >= 1) {
-            this.damageText(a, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, b.name, a.pos, undefined, {
+            this.damageText(a, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, b.name, a.pos, undefined, { symbolSource:b.payoutSource,
               type: b.fx.damage.type, attacker: b.owner,
             });
           } else {
@@ -60676,7 +62597,7 @@ export class World {
     victim.hitFlash = 0.15;
     victim.hitFlashType = el;
     if (Math.round(taken) >= 1) {
-      this.damageText(victim, taken, undefined, undefined, sdef.label, vec(victim.pos.x, victim.pos.y - 14), undefined, {
+      this.damageText(victim, taken, undefined, undefined, sdef.label, vec(victim.pos.x, victim.pos.y - 14), undefined, { symbolSource:'effect:'+s.id,
         type: el, crit: wasCrit, attacker: caster,
       });
     } else {
@@ -60704,7 +62625,7 @@ export class World {
       e.hitFlashType = type;
       if (Math.round(amount) >= 1) {
         this.damageText(e, amount, undefined, s.crit ? DAMAGE_TEXT_CFG.sizes.crit : DAMAGE_TEXT_CFG.sizes.secondary,
-          STATUS_DEFS[s.id]?.label ?? 'Rupture', e.pos, undefined, {
+          STATUS_DEFS[s.id]?.label ?? 'Rupture', e.pos, undefined, { symbolSource:'effect:'+s.id,
             type, crit: s.crit, attacker: ruptureAttacker,
           });
       } else {
@@ -60744,6 +62665,17 @@ export class World {
         }
       },
       text: (at, msg, color, size) => this.text(at, msg, color, size),
+      rememberNews: msg => this.rememberNews(msg),
+      reportStudy: (form, subject, news, color) => {
+        const mark = this.studyReport(form,actor.pos,actor.tier,color,news,subject);
+        if (form === 'bounty' && this.objectiveCasualty?.actor === actor) this.objectiveCasualty.writ = mark;
+      },
+      reportFall: (beat, news, color) => {
+        const mark = this.encounterOmen(beat, actor.pos, actor.radius, color, actor.tier, news);
+        if (beat === 'sceptre' && actor.faction) mark.companyDevices = [this.companyDevice(actor.faction)];
+      },
+      chartDestination:(effect,destination,color,seconds,group)=>this.showDestinationChart(effect,destination,color,seconds,group),
+      retireMoments: group => this.retireMoments(group),
       notice: (msg, color, size, channel) => this.notice(msg, color, size, channel), // world news → THE NOTICE FEED
       bumpLedger: (key, by) => bumpLedger(this.ledger, key, by),
       bumpAccountLedger: (key, by = 1, flush = false) => {
@@ -60753,8 +62685,8 @@ export class World {
         if (flush) this.accountDirty = true;
         return cur + by;
       },
-      flash: (at, radius, color, life = 0.3, flashVisual = worldMoment('killReward')) =>
-        this.flashes.push({ fx: flashVisual, pos: vec(at.x, at.y), radius, color, life, maxLife: life }),
+      flash: (at, radius, color, life = 0.3, flashVisual = worldMoment('killReward'), tier, details) =>
+        this.flashes.push({ fx: flashVisual, pos: vec(at.x, at.y), radius, color, life, maxLife: life, recoveryCueTier:tier, ...details }),
       spawnHostileAt: (defId, level, at) => {
         const m = this.createMonster(defId, level, 'enemy');
         if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = ownerZone.id;
@@ -60790,13 +62722,40 @@ export class World {
    *  here, never re-derived. No number moved in the fold-up. */
   private grantEventKillReward(ctx: KillCtx, r: {
     base: number; mul?: number; gems: number; msg: string;
-    color?: string; lift?: number;
+    color?: string; lift?: number; onPaid?: (firstDrop:number)=>void;
   }): void {
     const mul = r.mul ?? 1;
     ctx.grantXp(Math.round((r.base + ctx.zone.level * 52) * mul));
+    const start=this.drops.length;
     for (let i = 0; i < r.gems; i++) ctx.dropGemAt(ctx.actor.pos);
+    if(r.onPaid){
+      this.rememberNews(r.msg);
+      r.onPaid(start);
+      return;
+    }
     ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - (r.lift ?? 58)),
       r.msg, r.color ?? '#ffd700', 20);
+  }
+
+  private chamberAnnouncement(seal:ChamberSeal):ArenaBossSpec['announceCue'] {
+    return {effect:chamberKey(seal.form,'manifest'),guide:chamberKey(seal.form,'bearing'),seconds:CHAMBER_TIME.manifest,guideSeconds:CHAMBER_TIME.bearing,house:seal.house};
+  }
+
+  private closeChamber(actor:Actor,seal?:ChamberSeal):void {
+    const flash=this.stagedMoment(chamberKey(seal?.form??'scar','release'),actor.pos,actor.radius,seal?.color??'#93607a',CHAMBER_TIME.release,0,actor.tier);
+    flash.realmHouse=seal?.house;
+  }
+
+  private showCrusadeTribute(actor:Actor,effect:WorldMoment,color:string,firstDrop:number):void {
+    const landed=this.drops.length-firstDrop;
+    if(landed===0)return;
+    const flash=this.stagedMoment(effect,actor.pos,actor.radius,color,REGALIA_TIME.tribute,0,actor.tier);
+    const count=Math.min(MAX_TRIBUTE_MARKS,landed);
+    flash.tributeDrops=Array.from({length:count},(_,i)=>{
+      const drop=this.drops[firstDrop+Math.floor(i*landed/count)];
+      return {x:drop.pos.x-actor.pos.x,y:drop.pos.y-actor.pos.y,
+        kind:drop.item.kind==='skill'||drop.item.kind==='support'?drop.item.kind:'memory'};
+    });
   }
 
   /** KILL RULES bound to this World's RUN-STATE (the dive's haul, the hunt's
@@ -60842,9 +62801,10 @@ export class World {
         const of = this.offering!;
         const al = this.altars[of.altarIdx];
         of.offered = Math.min(of.need, of.offered + 1);
-        ctx.flash(al.pos, 54, OFFERING_CFG.accent, 0.4, worldMoment('offeringGained'));
-        ctx.text(vec(al.pos.x, al.pos.y - 26),
-          `the altar feeds — ${of.offered}/${of.need}`, OFFERING_CFG.accent, 13);
+        if (fieldFinishSeconds(al.def.offeringArt)) {
+          const from = ctx.actor.pos;
+          this.stagedMoment('offeringTransfer', from, Math.max(0.1,dist(from,al.pos)), al.def.color, .57, angleTo(from,al.pos), ctx.actor.tier);
+        } else ctx.flash(al.pos, 54, OFFERING_CFG.accent, 0.4, worldMoment('offeringGained'));
       },
     },
     // THE CULL (kind 'clear'): every counted body that falls feeds the tally
@@ -60935,6 +62895,7 @@ export class World {
         ctx.bumpLedger('hunt_seen');
         this.grantEventKillReward(ctx, {
           base: 300, gems: 5,
+          onPaid:()=>this.huntSign('slain',ctx.actor.pos,ctx.actor.tier,ctx.actor.defId,ctx.actor.radius,ctx.actor.facing),
           msg: `${ctx.actor.name} is slain — the hunt is won!`,
         });
       },
@@ -60956,6 +62917,7 @@ export class World {
         ctx.bumpLedger('balor_slain');
         this.grantEventKillReward(ctx, {
           base: 300, mul, gems: 3 + Math.floor(mul), lift: 56,
+          onPaid:()=>this.closeChamber(ctx.actor,rctx?.seal),
           msg: `The demon realm is purged! (×${mul.toFixed(1)} spoils)`,
         });
       },
@@ -60968,10 +62930,13 @@ export class World {
       run: ctx => {
         const rctx = this.crusadeRealmContext;
         this.crusadeRealmContext = null;
+        const crest=ctx.sim.crusadeField?.surge().heraldry?.[rctx?.faction??ctx.actor.faction??'crusade'] ?? 'pike';
+        const color=rctx?.color;
         const mul = rctx ? (ctx.sim.crusadeField?.resolveCrusade(rctx.crusadeId) ?? 1) : 1;
         ctx.bumpLedger('crusade_leaders_slain');
         this.grantEventKillReward(ctx, {
-          base: 320, mul, gems: 3 + Math.floor(mul), lift: 56,
+          base: 320, mul, gems: 3 + Math.floor(mul), color,
+          onPaid:start=>this.showCrusadeTribute(ctx.actor,regaliaKey(crest,'tribute'),color??'#ffd700',start),
           msg: `The Crusade is broken! (×${mul.toFixed(1)} spoils)`,
         });
       },
@@ -60997,9 +62962,14 @@ export class World {
         // The reward is CONSUMED (sibling handlers' symmetry) — the crumble-on-
         // leave rides the overlay's defeated flag, not this context.
         this.necropolisRealmContext = null;
-        ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 58),
-          defeated ? 'The Bonelord falls — leave the Necropolis and the cycle breaks anew!' : 'The Bonelord falls!',
-          '#f0e8cc', 20);
+        const beat=defeated?'purge':'crown';
+        this.stagedMoment(hallKey(beat),ctx.actor.pos,ctx.actor.radius,'#f0e8cc',WAKE_TIMING[beat],0,ctx.actor.tier);
+        if(defeated){
+          const way=this.exits.find(e=>e.to===this.caveReturn?.zoneId);
+          if(way)for(const {actor} of this.seats)if(!actor.dead)
+            this.stagedMoment(hallKey('escape'),actor.pos,actor.radius,'#f0e8cc',WAKE_TIMING.escape,angleTo(actor.pos,way.pos),actor.tier);
+        }
+        void rand(-10,10); // Preserve the retired floater's draw after the spoils.
       },
     },
     // THE FRACTURE CAPSTONE BOSS in its reward rift — felling it claims the
@@ -61015,6 +62985,7 @@ export class World {
         ctx.bumpLedger('fracture_boss_slain');
         this.grantEventKillReward(ctx, {
           base: 300, mul, gems: 3 + Math.floor(mul),
+          onPaid:()=>this.closeChamber(ctx.actor,rctx?.seal),
           msg: `The ${rctx?.variant ?? 'fracture'} rift collapses! (×${mul.toFixed(1)} spoils)`,
           color: rctx?.color,
         });
@@ -61041,12 +63012,17 @@ export class World {
         // now so the site is gone and a fresh one can re-open uncharted later.
         if (this.amalgamSite) {
           const necro = this.actorById(this.amalgamSite.necroId);
-          if (necro) { const i = this.actors.indexOf(necro); if (i >= 0) this.actors.splice(i, 1); }
+          if(necro){
+            const {cue}=refugeDeparture(necro,necro.pos);
+            cue.fx=worldMoment(boneworkKey('depart'));cue.rise=5;cue.shrink=.24;
+            const life=BONEWORK_TIME.depart;
+            this.flashes.push({fx:'refuge',departure:cue,pos:{...necro.pos},radius:necro.radius,color:necro.color,recoveryCueTier:necro.tier,life,maxLife:life});
+            const i=this.actors.indexOf(necro);if(i>=0)this.actors.splice(i,1);
+          }
           this.amalgamSite = null;
         }
-        ctx.flash(ctx.actor.pos, 170, '#9ad0b0', 0.9, worldMoment('amalgamFalls'));
-        ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 58),
-          'The Amalgamation falls — the Bonewright fades, its study complete.', '#ffd700', 18);
+        this.showBonework('fall',ctx.actor.pos,ctx.actor.radius,ctx.actor.tier,ctx.actor.boneGrafts??info?.chosenParts.map(id=>af?.partById(id)?.art??'specimen')??[]);
+        this.rememberNews('The Amalgamation falls — the Bonewright fades, its study complete.');
       },
     },
   ];
@@ -61201,7 +63177,7 @@ export class World {
         for (const sk of this.actors) {
           if (sk === actor || sk.dead || sk.owner !== own || !sk.defId || !sameStory(actor, sk)) continue;
           if (!minionBodyTags(sk.defId).includes('minion:skeleton') || dist(actor.pos, sk.pos) > rad) continue;
-          sk.healBy(sk.maxLife() * ssr);
+          paidRecovery(sk, sk.healBy(sk.maxLife() * ssr), 'splinter');
           sk.addBuff({ type: 'buff', id: 'skel_splinter_rally', duration: 4.0, mods: [mod('attackSpeed', 'increased', 0.18), mod('castSpeed', 'increased', 0.18)] });
           rallied = true;
         }
@@ -61295,6 +63271,12 @@ export class World {
     // chunk, torn-guard mods, disarmed skills) — never the loot/XP ladder.
     if (actor.partLink) { this.onPartBroken(actor, killer); return; }
     if (!silent) this.rewardCombatDeath(actor, killer);
+    // Parts retire before the root is marked dead. Keep only attachments still
+    // on the machine at the blow, with their actual joint offsets and bearings.
+    const finishParts = !silent && actor.partActors?.length && !this.objectiveDone &&
+      (this.zone.objective.kind === 'spawners' || (this.zone.objective.kind === 'boss' &&
+        actor.defId === this.zone.objective.id && isKeeperFinish(MONSTERS[actor.defId]?.bossFinish)))
+      ? actor.partActors.filter(part=>!part.dead).map(part=>portraitPart(part,actor.pos)) : undefined;
     // A dying ROOT takes its remaining parts with it — quietly (no bursts,
     // no break effects; the beast is already down).
     if (actor.partActors?.length) {
@@ -61457,11 +63439,14 @@ export class World {
     if (!silent && actor.isMinion() && actor.owner
       && (actor.deathHealPct > 0 || actor.deathHealFlat > 0)) {
       const deathMult = actor.owner.dead ? 1 : actor.owner.sheet.get('minionDeathEffectPower');
+      const donor = actor.summonInst && hostSockets(actor.summonInst).find(r=>
+        r.def.mods.some(m=>m.stat==='minionDeathHeal'||m.stat==='minionDeathHealFlat'));
       const amount = (actor.maxLife() * actor.deathHealPct + actor.deathHealFlat) * deathMult;
       for (const m of this.actors) {
         if (m.dead || m === actor || m.owner !== actor.owner || m.construct) continue;
         const got = m.healBy(amount);
-        if (got > 0.5) this.text(m.pos, '+' + Math.round(got), '#8ae0a8', 10);
+        const symbolSource = noteMend(m, got, 'departure', false, undefined, donor ? 'support:'+donor.def.id : 'effect:departure');
+        if (got > 0.5) this.text(m.pos, '+' + Math.round(got), '#8ae0a8', 10, 'healing', 1, undefined, undefined, symbolSource);
         if (got > 0 && actor.summonInst) noteSupportStat(actor.owner, actor.summonInst, 'minionDeathHeal', this.time, undefined, m);
       }
       this.flashes.push({
@@ -61488,6 +63473,20 @@ export class World {
     }
 
     actor.dead = true;
+    if (!this.objectiveDone) {
+      const objective = this.zone.objective;
+      const kind = objective.kind;
+      if ((objective.kind === 'boss' && actor.defId === objective.id)
+        || (objective.kind === 'lair' && !objective.mouthKind && actor.team === 'enemy'
+          && actor.defId && objective.kin?.includes(actor.defId))
+        || (kind === 'spawners' && actor.defId && MONSTERS[actor.defId]?.spawner)
+        || (kind === 'bounty' && actor.tag === 'bounty_mark')
+        || (objective.kind === 'waves' && objective.waves > 0 && this.waveActive
+          && this.wave >= objective.waves && this.objectiveCountable(actor))
+        || (kind === 'clear' && (!this.cull || this.cull.kills < this.cull.need) && this.objectiveCountable(actor))) {
+        this.objectiveCasualty = silent ? null : {actor,parts:finishParts};
+      }
+    }
     const garden = actor.garden;
     actor.garden = undefined;
     if (garden?.growth && actor.owner && (!silent || departure || actor.life <= 0)) {
@@ -61697,6 +63696,11 @@ export class World {
         }
       }
     }
+    // A real final death has one visual owner. Player downing, recoveries and
+    // undying saves returned above. Silent teardown and expiring summons
+    // keep their own departure effects.
+    let fall = !silent && !departure && !actor.downed && !actor.partLink && !actor.passive
+      ? bodyFallOf(actor, this.time) : undefined;
     if (!silent && actor.team === 'enemy') {
       this.odyssey.killed(actor, credit);
       // THE SPOILS STORY: everything minted below wears this body's story —
@@ -61791,10 +63795,11 @@ export class World {
       if (actor.defId && (!remDef || defLeavesRemains(remDef))) {
         this.corpses.push({
           pos: vec(actor.pos.x, actor.pos.y),
-          defId: actor.defId, level: actor.level,
+          fall, defId: actor.defId, level: actor.level,
           maxLife: actor.maxLife(), remaining: CORPSE_CFG.duration,
           tier: actor.tier, // THE SPOILS STORY: the body lies where it died
         });
+        fall = undefined;
         if (this.corpses.length > CORPSE_CFG.max) this.corpses.shift();
       }
       this.stampSpoils(spoilD0, spoilO0, actor.tier);
@@ -61805,7 +63810,7 @@ export class World {
     // — never the one pale ring.
     this.flashes.push({
       pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 1.6,
-      color: actor.color, life: 0.4, maxLife: 0.4, fx: deathVoiceOf(actor.material),
+      fall, color: actor.color, life: BODY_FALL_SECONDS, maxLife: BODY_FALL_SECONDS, fx: deathVoiceOf(actor.material),
     });
   }
 
@@ -62144,7 +64149,7 @@ export class World {
   private noteMemoryPickup(seat: Seat, kind: MemoryKind, count = 1): void {
     const k = MEMORY_KINDS[kind];
     this.text(seat.actor.pos, count > 1 ? `${k.name} ×${count}` : k.name, k.color, 13, 'pickup');
-    notePickup(this.pickupFeed, seat.id, k.name, k.color, this.time, count);
+    notePickup(this.pickupFeed, seat.id, k.name, k.color, this.time, count, kind);
   }
 
   /** THE POUCH SHAPE (skill-items M2/M3, §3b): a picked-up Memory drop
@@ -62318,17 +64323,10 @@ export class World {
     // stale or foreign facet refuses before anything moves.
     const wantFacet = MEMORY_KINDS[memKind].facets;
     const facetId = wantFacet ? facet : undefined;
-    if (wantFacet && (facetId === undefined || memoryFacetAttrs(facetId) === null)) {
-      this.text(seat.actor.pos, MEMORY_CFG.strings.noFacet, '#c08a68', 12);
-      return null;
-    }
-    if (this.spoilsSealed(this.regionDefAt(seat.actor.pos))) {
-      this.text(seat.actor.pos, MEMORY_CFG.strings.sealed, '#c08a68', 12);
-      return null;
-    }
-    const frees = units.length === 1 ? 1 : 0;
-    if (freeCellCount(seat.meta.items) + frees < 1) {
-      this.text(seat.actor.pos, MEMORY_CFG.strings.noRoom, '#c08a68', 12);
+    if ((wantFacet && (!facetId || !memoryFacetAttrs(facetId))) || this.recallGate(seat, units.length)) {
+      // The pane re-reads the same gates after a stale request. Preserve
+      // the former floater's draw without spawning text in the field.
+      void rand(-10, 10);
       return null;
     }
     // Sync any newly fulfilled Wayfarer's Repertoire goals before selecting which
@@ -62402,7 +64400,7 @@ export class World {
       color = cut.def.color;
     }
     autoPlace(seat.meta.items, item); // guaranteed: 1×1 + the room check above
-    notePickup(this.pickupFeed, seat.id, `${item.name} (recalled)`, color, this.time);
+    notePickup(this.pickupFeed, seat.id, `${item.name} (recalled)`, color, this.time, 1, cut.kind);
     this.markMetaDirty(seat);
     const res: MemoryRecallResult = {
       kind: cut.kind, id: cut.def.id, name: item.name, itemUid: item.uid,
@@ -62423,6 +64421,12 @@ export class World {
    *  the optimistic apply + the authoritative snapshot). */
   memoryRecallLast: (MemoryRecallResult & { seat: string }) | null = null;
 
+  private recallGate(seat: Seat, count: number): MemoryRecallViewData['gate'] {
+    if (this.spoilsSealed(this.regionDefAt(seat.actor.pos))) return 'sealed';
+    // The last unit can land in the retiring pouch's own cell.
+    return count > 1 && freeCellCount(seat.meta.items) < 1 ? 'noRoom' : null;
+  }
+
   /** THE RECALL panel's whole face (§3b), derived LIVE at ask time — THE
    *  LIVE-REGISTRY MANDATE: groups in first-appearance order (= the order
    *  FIFO consumes), each wearing its lean rung's honest chips. A PREFORMED
@@ -62438,9 +64442,8 @@ export class World {
     const seatZone = this.regionDefAt(seat.actor.pos);
     const lvl = Math.max(seatZone.level, seat.actor.level);
     const pool = this.skillDropPool(lvl);
-    const refusal = this.spoilsSealed(seatZone) ? MEMORY_CFG.strings.sealed
-      : freeCellCount(seat.meta.items) + (units.length === 1 ? 1 : 0) < 1 ? MEMORY_CFG.strings.noRoom
-      : null;
+    const gate = this.recallGate(seat, units.length);
+    const refusal = gate && MEMORY_CFG.strings[gate];
     const groups = memoryGroups(units).map((g): MemoryRecallGroup => {
       const def = MONSTERS[g.d];
       const name = memoryProvenanceLabel(g.d, def?.name);
@@ -62463,7 +64466,7 @@ export class World {
         tags: lean.rung === 'bias' ? [...(def?.gemBias ?? [])] : [],
       };
     });
-    return { uid: pouch.uid, kind: memKind, total: units.length, groups, refusal };
+    return { uid: pouch.uid, kind: memKind, total: units.length, groups, gate, refusal };
   }
 
   /** DROP-A-GEM (discard / co-op drop-trade): eject the EXACT gem riding a
@@ -62523,17 +64526,31 @@ export class World {
       && !seat.actor.downed && this.stationReach('oracle', seat);
   }
 
+  /** One receipt per local attempt. Never persisted or sent to another seat. */
+  readonly lastStorageBlock = new WeakMap<Seat, StorageBlock>();
+
+  private blockStorage(seat: Seat, kind: StorageBlock['kind'], key?: string, item?: ItemInstance): void {
+    // Keep the retired floater's throttle and draw without throttling input.
+    if (key && this.takeFailNote(seat.actor, key)) void rand(-10, 10);
+    this.lastStorageBlock.set(seat, { kind, size: item && itemGridSize(item) });
+  }
+
+  reliquaryBlock(seat: Seat): ReliquaryBlock | undefined {
+    if (seat !== this.localSeat || this.clientActionHook || !this.account.features.has(FEATURE.RELIQUARY)) return 'host';
+    if (seat.actor.dead || seat.actor.downed) return 'fallen';
+    if (this.seatHero(seat).casting) return 'cast';
+    if (this.time - this.lastCombatAt < RELIQUARY_CFG.toggleCalmSeconds) return 'hot';
+    if (this.pressingFoeNear(seat.actor.pos, seat.actor.tier)) return 'foe';
+  }
+
   reliquaryRefusal(seat: Seat): string | null {
-    if (seat !== this.localSeat || this.clientActionHook || !this.account.features.has(FEATURE.RELIQUARY)) return 'Available in your own hosted journey.';
-    if (seat.actor.dead || seat.actor.downed) return 'Unavailable while fallen.';
-    if (this.seatHero(seat).casting) return 'Finish casting before changing the Reliquary.';
-    if (this.time - this.lastCombatAt < RELIQUARY_CFG.toggleCalmSeconds || this.pressingFoeNear(seat.actor.pos, seat.actor.tier)) return 'Leave combat before changing the Reliquary.';
-    return null;
+    const reason = this.reliquaryBlock(seat);
+    return reason ? RELIQUARY_HINT[reason] : null;
   }
 
   reliquaryToggle(seat: Seat, enabled: boolean): void {
-    const refusal = this.reliquaryRefusal(seat);
-    if (refusal) { this.failNote(seat.actor, 'reliquaryToggle', refusal); return; }
+    const block = this.reliquaryBlock(seat);
+    if (block) return this.blockStorage(seat, block, 'reliquaryToggle');
     if (this.account.reliquary.enabled === enabled) return;
     this.account.reliquary.enabled = enabled;
     if (!enabled) for (const body of this.actors) {
@@ -62550,11 +64567,14 @@ export class World {
     const item = this.account.reliquary.items.find(i => i.uid === uid);
     if (!item || this.account.reliquary.carried.includes(item.relicKey!)) return;
     const equipped = (seat.meta.containers.reliquary ?? []).includes(item);
-    if (equipped ? !!this.reliquaryRefusal(seat) : !this.canManageAccountRelics(seat)) return;
+    if (equipped) {
+      const block = this.reliquaryBlock(seat);
+      if (block) return this.blockStorage(seat, block);
+    } else if (!this.canManageAccountRelics(seat)) return;
     const trial = { ...item }; delete trial.x; delete trial.y;
     const bag = seat.meta.items.map(i => ({ ...i }));
     const fits = x !== undefined && y !== undefined ? placeAt(bag, trial, x, y) : autoPlace(bag, trial);
-    if (!fits) { this.failNote(seat.actor, 'relicBag', 'No room in your pack.'); return; }
+    if (!fits) return this.blockStorage(seat, x === undefined ? 'pack' : 'cell', 'relicBag', item);
     seat.meta.containers.reliquary = (seat.meta.containers.reliquary ?? []).filter(i => i !== item);
     delete this.account.reliquary.stash.cells[item.relicKey!];
     item.x = trial.x; item.y = trial.y; seat.meta.items.push(item);
@@ -62601,13 +64621,13 @@ export class World {
       const trial = { ...item }; delete trial.x; delete trial.y;
       const bag = seat.meta.items.map(i => ({ ...i }));
       const fit = x !== undefined && y !== undefined ? placeAt(bag, trial, x, y) : autoPlace(bag, trial);
-      if (!fit) { this.failNote(seat.actor, 'stash:' + uid, 'No room in your pack.'); return; }
+      if (!fit) return this.blockStorage(seat, x === undefined ? 'pack' : 'cell', 'stash:' + uid, item);
       stash.items = stash.items.filter(i => i !== item); delete stash.layout.cells[String(uid)];
       item.x = trial.x; item.y = trial.y; seat.meta.items.push(item);
     } else {
       const target = x !== undefined && y !== undefined ? { page: 0, x, y } : undefined;
       const plan = planStashMove(def, personalStashEntries(stash), stash.layout, { key: String(uid), item }, target);
-      if (!plan) { this.failNote(seat.actor, 'stash:' + uid, 'No room in this personal locker.'); return; }
+      if (!plan) return this.blockStorage(seat, target ? 'cell' : 'locker', 'stash:' + uid, item);
       if (operation === 'store') { removeFromBag(seat.meta.items, uid); stash.items.push(item); }
       delete item.x; delete item.y; stash.layout = plan;
     }
@@ -62622,7 +64642,7 @@ export class World {
     if (!item || !isRelic(item) || item.questId) return;
     if ((seat.meta.containers.reliquary ?? []).includes(item) && this.reliquaryRefusal(seat)) return;
     const plan = planRelicStorage(this.account, item, target);
-    if (!plan) { this.failNote(seat.actor, 'stash:' + uid, 'No room in the Relic stash. Make space or unlock another page in the Vault.'); return; }
+    if (!plan) return this.blockStorage(seat, target ? 'cell' : 'reserve', 'stash:' + uid, item);
     const incoming = !item.relicKey;
     const stored = bankRelic(this.account, item, seat.meta.relicScope ?? (seat.meta.charId || 'run:' + this.manifest.seed));
     if (!stored) return;
@@ -62652,8 +64672,9 @@ export class World {
 
   private seatAccountRelic(seat: Seat, uid: number, x?: number, y?: number): void {
     const lesson = this.reliquaryLesson();
-    if (seat !== this.localSeat || this.clientActionHook || seat.actor.dead || seat.actor.downed
-      || (!lesson && !!this.reliquaryRefusal(seat))) return;
+    if (seat !== this.localSeat || this.clientActionHook || seat.actor.dead || seat.actor.downed) return;
+    const block = !lesson && this.reliquaryBlock(seat);
+    if (block) return this.blockStorage(seat, block);
     const def = CONTAINERS.reliquary, board = containerBoard(def);
     if (!board) return;
     const bagged = seat.meta.items.find(i => i.uid === uid);
@@ -62668,22 +64689,23 @@ export class World {
     if (x !== undefined && y !== undefined) {
       const landing = containerLanding(def, board, held, item, 'bag', x, y, this.seatHero(seat).level);
       if (landing.verdict === 'blocked') {
-        if (landing.why) this.failNote(seat.actor, 'seat:' + uid, landing.why);
+        this.blockStorage(seat, uniqueContainerRefusal(held, item) ? 'duplicate' : 'cell', landing.why ? 'seat:' + uid : undefined, item);
         return;
       }
       displaced = landing.with; candidate.x = x; candidate.y = y;
     } else if (uniqueContainerRefusal(held, item)) {
-      this.failNote(seat.actor, 'seat:' + uid, uniqueContainerRefusal(held, item)!); return;
+      return this.blockStorage(seat, 'duplicate', 'seat:' + uid, item);
     } else if (!autoPlace(trial, candidate, boardDims(board))) {
-      this.failNote(seat.actor, 'seat:' + uid, 'No open seat. Return a Relic to your pack first.'); return;
+      return this.blockStorage(seat, 'board', 'seat:' + uid, item);
     }
     const bagReturn = displaced && bagged ? { ...displaced } : undefined;
     if (bagReturn) {
       const bag = seat.meta.items.filter(i => i !== bagged).map(i => ({ ...i }));
-      if (!(bagged!.x !== undefined && bagged!.y !== undefined && placeAt(bag, bagReturn, bagged!.x, bagged!.y)) && !autoPlace(bag, bagReturn)) return;
+      if (!(bagged!.x !== undefined && bagged!.y !== undefined && placeAt(bag, bagReturn, bagged!.x, bagged!.y)) && !autoPlace(bag, bagReturn))
+        return this.blockStorage(seat, 'exchange', undefined, bagReturn);
     }
     const stashPlan = displaced && !bagged ? planRelicStorage(this.account, displaced, undefined, item.relicKey) : undefined;
-    if (displaced && !bagged && !stashPlan) { this.failNote(seat.actor, 'stash:' + uid, 'No room for the exchanged Relic in storage.'); return; }
+    if (displaced && !bagged && !stashPlan) return this.blockStorage(seat, 'exchange', 'stash:' + uid, displaced);
     const stored = bankRelic(this.account, item, seat.meta.relicScope ?? (seat.meta.charId || 'run:' + this.manifest.seed));
     if (!stored) return;
     if (bagged) removeFromBag(seat.meta.items, uid);
@@ -62837,7 +64859,7 @@ export class World {
     if (fromSlot === slot.id) return; // re-seating in place — nothing to do
     const req = itemLevelReq(item);
     if (p.level < req) {
-      this.failNote(p, 'equip:' + uid, `requires level ${req}`);
+      this.blockWorkshop(seat, 'equip:' + uid, { kind: 'level', uid, required: req, slot: slotId });
       return;
     }
     if (fromSlot) delete m.equipped[fromSlot];
@@ -62858,7 +64880,8 @@ export class World {
       }
     }
     this.recalcSeat(seat);
-    this.text(p.pos, item.name, ITEM_RARITIES[item.rarity].color, 13);
+    this.lastWorkshop.set(seat, { kind: 'fit', uid, rarity: item.rarity,
+      slot: slot.id, category: base.category, swap: !!prev, tilt: rand(-10, 10) });
     this.markMetaDirty(seat);
   }
 
@@ -62870,11 +64893,11 @@ export class World {
     if (!item) return;
     if (x !== undefined && y !== undefined) {
       if (!placeAt(m.items, item, x, y)) {
-        this.failNote(seat.actor, 'unequip:' + slotId, 'no room there');
+        this.blockWorkshop(seat, 'unequip:' + slotId, { kind: 'cell', uid: item.uid, x, y, ...itemGridSize(item) });
         return;
       }
     } else if (!autoPlace(m.items, item)) {
-      this.failNote(seat.actor, 'unequip:' + slotId, 'no room in the bag');
+      this.blockWorkshop(seat, 'unequip:' + slotId, { kind: 'pack', uid: item.uid });
       return;
     }
     delete m.equipped[slotId];
@@ -62963,8 +64986,8 @@ export class World {
     const found = findCarried(m, uid);
     if (!found) return;
     if (found.item.relicKey) return; // Account property cannot become tradeable ground loot.
-    if (found.item.questId) { this.failNote(seat.actor, 'drop:' + uid, 'Bring this back to its quest giver.'); return; }
-    if (found.item.locked) { this.failNote(seat.actor, 'drop:' + uid, 'locked — hold right-click to unlock'); return; }
+    if (found.item.questId) { this.blockWorkshop(seat, 'drop:' + uid, { kind: 'quest', uid }); return; }
+    if (found.item.locked) { this.blockWorkshop(seat, 'drop:' + uid, { kind: 'lock', uid }); return; }
     if (found.where.kind === 'bag' && found.item.gem) { this.dropGemFromBag(seat, uid); return; }
     let item: ItemInstance | undefined;
     if (found.where.kind === 'worn') {
@@ -63042,7 +65065,7 @@ export class World {
     if (!def || count <= 0) return;
     seat.meta.vestiges[id] = (seat.meta.vestiges[id] ?? 0) + count;
     this.text(seat.actor.pos, `${def.glyph} ${def.name}${count > 1 ? ` ×${count}` : ''}`, def.color, 13, 'pickup');
-    notePickup(this.pickupFeed, seat.id, `${def.glyph} ${def.name}`, def.color, this.time, count);
+    notePickup(this.pickupFeed, seat.id, `${def.glyph} ${def.name}`, def.color, this.time, count, 'vestige');
     this.markMetaDirty(seat);
   }
 
@@ -63054,6 +65077,8 @@ export class World {
     this.drops.push({ pos, item: { kind: 'vestige', id, count }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory });
   }
 
+  readonly lastInlay = new WeakMap<Seat, InlayReceipt>();
+
   /** INLAY a vestige into a socket: consumes one from the satchel; whatever
    *  held the socket before is DESTROYED (the dead are spent, not refunded).
    *  Works anywhere — adapting gear is a town ritual by convenience, not law. */
@@ -63064,21 +65089,10 @@ export class World {
     const wornSlot = Object.keys(m.equipped).find(k => m.equipped[k]?.uid === uid);
     const item = this.bagItem(seat, uid) ?? (wornSlot ? m.equipped[wornSlot] : undefined);
     if (!item?.sockets || socketIdx < 0 || socketIdx >= item.sockets.length) return;
-    const replaced = item.sockets[socketIdx];
+    const previous = item.sockets.slice();
     m.vestiges[vestigeId] -= 1;
     item.sockets[socketIdx] = vestigeId;
-    if (replaced) {
-      const old = VESTIGES[replaced];
-      this.text(seat.actor.pos, `${old?.glyph ?? ''} ${old?.name ?? replaced} crumbles away`, '#8a8678', 12);
-    }
-    this.text(seat.actor.pos, `${def.glyph} inlaid`, def.color, 13);
-    // The WORD may have just completed — announce an awakened epitaph.
-    const base = ITEM_BASES[item.baseId];
-    const epi = base ? epitaphFor(item.rarity, base.category, item.sockets) : null;
-    if (epi) {
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26),
-        `✦ the ${epi.name} awakens on ${item.name}`, '#ffd700', 15);
-    }
+    this.lastInlay.set(seat, inlayReceipt(item, socketIdx, previous, () => rand(-10, 10)));
     if (wornSlot) this.recalcSeat(seat);
     this.markMetaDirty(seat);
   }
@@ -63095,18 +65109,19 @@ export class World {
     if (!base) return;
     const cap = socketCap(base.category);
     if ((item.sockets?.length ?? 0) >= cap) {
-      this.failNote(seat.actor, 'chisel:' + uid, 'this piece can hold no more sockets');
+      this.blockWorkshop(seat, 'chisel:' + uid, { kind: 'sockets', uid, cap });
       return;
     }
     if (craftedCount(item) >= this.craftSlots()) {
-      this.failNote(seat.actor, 'chisel:' + uid, 'this piece holds no more craft');
+      this.blockWorkshop(seat, 'chisel:' + uid, { kind: 'budget', uid, cap: this.craftSlots() });
       return;
     }
-    if (!this.spendEssence(seat, CRAFT_CFG.socketCost, 'chisel:' + uid)) return;
-    item.sockets = [...(item.sockets ?? []), null];
+    if (!this.payWorkshop(seat, CRAFT_CFG.socketCost, 'chisel:' + uid, { uid })) return;
+    const previous = item.sockets ?? [];
+    item.sockets = [...previous, null];
     item.craftedSockets = (item.craftedSockets ?? 0) + 1;
     if (wornSlot) this.recalcSeat(seat);
-    this.text(seat.actor.pos, 'a socket opens in the steel', '#b06bd4', 13);
+    this.lastInlay.set(seat, inlayReceipt(item, previous.length, previous, () => rand(-10, 10)));
     this.markMetaDirty(seat);
   }
 
@@ -63137,7 +65152,7 @@ export class World {
       return;
     }
     if (!autoPlace(seat.meta.items, item)) {
-      this.failNote(p, 'bagfull', 'inventory full');
+      this.packBarrier(p, item.mem ? memoryKindOf(item) ?? 'rough' : ITEM_BASES[item.baseId]?.category ?? 'gem', 'manual', drop);
       return;
     }
     this.drops.splice(bestIdx, 1);
@@ -63148,7 +65163,7 @@ export class World {
     }
     const kRar = ITEM_RARITIES[item.rarity];
     this.text(p.pos, item.name, kRar.color, 13, 'pickup');
-    notePickup(this.pickupFeed, seat.id, `${item.name} (${kRar.label})`, kRar.color, this.time);
+    notePickup(this.pickupFeed, seat.id, `${item.name} (${kRar.label})`, kRar.color, this.time, 1, ITEM_BASES[item.baseId]?.category);
     this.markMetaDirty(seat);
   }
 
@@ -63174,17 +65189,36 @@ export class World {
     return this.nearScrapVendor(seat) ? 'sell' : null;
   }
 
-  /** The keeper's-mark refusal floater — one voice for every locked thing. */
-  private lockedRefusal(seat: Seat): void {
-    this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26),
-      'locked — the hammer passes it by', '#8a8678', 12);
+  // Accepted changes only. Keep the old caption's jitter draw so a new
+  // visual cannot shift any later rolls. Neither receipt belongs in a save.
+  readonly lastWorkshop = new WeakMap<Seat, WorkshopCue>();
+  readonly lastWorkshopBlock = new WeakMap<Seat, WorkshopBlock>();
+
+  private blockWorkshop(seat: Seat, key: string, block: WorkshopBlock): void {
+    // Preserve the old throttled random draw without throttling local input.
+    if (this.takeFailNote(seat.actor, key)) void rand(-10, 10);
+    this.lastWorkshopBlock.set(seat, block);
+  }
+
+  private payWorkshop(seat: Seat, cost: EssenceCost, key: string,
+    target: { uid: number; index?: number; affix?: string }): boolean {
+    if (this.spendEssence(seat, cost, key, () => { void rand(-10, 10); })) return true;
+    this.lastWorkshopBlock.set(seat, { kind: 'funds', cost, ...target });
+    return false;
+  }
+  readonly lastSalvage = new WeakMap<Seat, SalvageReceipt>();
+
+  private protectCargo(seat: Seat, item: ItemInstance, mode: 'sell' | 'break',
+    reason: Parameters<typeof cargoGuard>[1], key?: string): void {
+    if (!key || this.takeFailNote(seat.actor, key)) void rand(-10, 10);
+    this.lastCargo.set(seat, cargoGuard(item, reason, mode));
   }
 
   /** The break/sell CORE for one bag item (already vetted: in the bag, not
    *  locked): removes it, pays the lane's essence, and — bench only, while
    *  meta-progression runs — studies its lines into account lore (the DEED
    *  GATE ledger bump included). Returns what the study taught. saveAccount
-   *  and floaters are the CALLER's duty: salvageBulk batches many breaks
+   *  and feedback are the CALLER's duty: salvageBulk batches many breaks
    *  into ONE account write and one summary line. */
   private breakOneItem(seat: Seat, item: ItemInstance, mode: 'break' | 'sell'): { family: string; rankedUp: boolean }[] {
     removeFromBag(seat.meta.items, item.uid);
@@ -63226,7 +65260,8 @@ export class World {
       this.returnArtInscriptions(seat, inst.sockets);
       const yieldd = mode === 'break' ? salvageSkillYield(inst) : sellSkillYield(inst);
       if (yieldd) this.grantEssence(seat, yieldd);
-      else this.text(seat.actor.pos, 'the granted spark breaks into nothing', '#8a8678', 12);
+      else this.lastSalvage.set(seat, salvageReceipt(
+        { type: 'spark', art: inst.def.id }, mode, 1, {}, this.account.craftLore, [], () => rand(-10, 10)));
     } else if (item.gem?.kind === 'support') {
       const gem = supportOfGemItem(item);
       removeFromBag(m.items, item.uid);
@@ -63248,10 +65283,10 @@ export class World {
     const item = this.bagItem(seat, uid);
     if (!item) return;
     if (item.relicKey && !this.canRetireRelics(seat)) {
-      this.failNote(seat.actor, 'relicSale', 'Account Relics can be sold or salvaged in your own hosted journey.'); return;
+      this.protectCargo(seat, item, mode, 'host', 'relicSale'); return;
     }
-    if (item.questId) { this.failNote(seat.actor, 'questCargo', 'Bring this back to its quest giver.'); return; }
-    if (item.locked) { this.lockedRefusal(seat); return; }
+    if (item.questId) { this.protectCargo(seat, item, mode, 'return', 'questCargo'); return; }
+    if (item.locked) { this.protectCargo(seat, item, mode, 'lock'); return; }
     // THE STONE (M2) + THE COUNTER'S BUY-BACK (2026-09-12): the BENCH never
     // salvages a pouch — its units are potential, not steel to study — but
     // the scrap COUNTER buys the whole stack back at the per-unit rate
@@ -63260,26 +65295,32 @@ export class World {
     // pouches). One tile, one blow — the receipt names the count.
     if (item.mem) {
       if (mode !== 'sell') {
-        this.text(seat.actor.pos, MEMORY_CFG.strings.noSalvage, '#c08a68', 12);
+        this.protectCargo(seat, item, mode, 'protect');
         return;
       }
       const kind = memoryKindOf(item) ?? 'rough';
       const count = item.mem.length;
       removeFromBag(seat.meta.items, item.uid);
-      this.grantEssence(seat, sellMemoryYield(kind, count));
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26), `${count} ${MEMORY_CFG.strings.sold}`, MEMORY_KINDS[kind].color, 12);
+      const pay = sellMemoryYield(kind, count);
+      this.grantEssence(seat, pay);
+      this.lastSalvage.set(seat, salvageReceipt(
+        { type: 'pouch', memory: kind }, mode, count, { [pay.essence]: pay.count }, this.account.craftLore, [], () => rand(-10, 10)));
       this.markMetaDirty(seat);
       return;
     }
+    // A silent single transaction must not inherit an older hover receipt.
+    this.lastSalvage.delete(seat);
     if (item.gem) {
       this.breakOneGemItem(seat, item, mode);
       this.markMetaDirty(seat);
       return;
     }
     const taught = this.breakOneItem(seat, item, mode);
-    for (const t of taught.filter(x => x.rankedUp)) {
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26),
-        `craft expertise deepens: ${t.family}`, '#c8a84b', 12);
+    const advanced = taught.filter(t => t.rankedUp).map(t => t.family);
+    if (advanced.length) {
+      const pay = salvageItemYield(item);
+      this.lastSalvage.set(seat, salvageReceipt(
+        { type: 'study' }, mode, 1, { [pay.essence]: pay.count }, this.account.craftLore, advanced, () => rand(-10, 10)));
     }
     if ((this.canRetireRelics(seat) && isRelic(item)) || (mode === 'break' && this.metaProgressionActive())) {
       saveAccount(this.account); // Persist Relic retirement even when account progression is sealed.
@@ -63293,7 +65334,7 @@ export class World {
    *  into nothing — deleting them stays a deliberate single click), and
    *  worn gear was never in the bag to begin with. Pried sockets survive
    *  into the loose bag exactly as the single path pries them. However many
-   *  things fall: ONE account write, one summary floater. */
+   *  things fall: ONE account write, one panel receipt. */
   salvageBulk(
     seat: Seat, cat: 'item' | 'skill' | 'support',
     rarity?: 'common' | 'magic' | 'rare' | 'unique' | 'legendary',
@@ -63334,17 +65375,13 @@ export class World {
       for (const item of targets) { this.breakOneGemItem(seat, item, mode); broke++; }
     }
     if (broke > 0) {
-      const chips = ESSENCE_IDS
-        .map(id => ({ id, n: (m.essences[id] ?? 0) - (before[id] ?? 0) }))
-        .filter(g => g.n > 0)
-        .map(g => `${g.n}${ESSENCES[g.id].glyph}`)
-        .join(' ');
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26),
-        `the hammer falls: ${broke} broken → ${chips || 'nothing'}`, '#c8a84b', 12);
-      for (const family of [...new Set(ranked)]) {
-        this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 40),
-          `craft expertise deepens: ${family}`, '#c8a84b', 12);
+      const paid: Partial<Record<EssenceId, number>> = {};
+      for (const id of ESSENCE_IDS) {
+        const gain = (m.essences[id] ?? 0) - (before[id] ?? 0);
+        if (gain > 0) paid[id] = gain;
       }
+      this.lastSalvage.set(seat, salvageReceipt(
+        { type: 'sweep', cat, rarity }, mode, broke, paid, this.account.craftLore, ranked, () => rand(-10, 10)));
     }
     this.markMetaDirty(seat);
   }
@@ -63382,20 +65419,21 @@ export class World {
     const item = this.bagItem(seat, uid) ?? (wornSlot ? m.equipped[wornSlot] : undefined);
     if (!item) return;
     if (craftedCount(item) >= this.craftSlots()) {
-      this.failNote(seat.actor, 'craft:' + uid, 'this piece holds no more craft');
+      this.blockWorkshop(seat, 'craft:' + uid, { kind: 'budget', uid, from: 'smith', cap: this.craftSlots() });
       return;
     }
     const option = craftableAffixesFor(item, this.account.craftLore, this.account).find(o => o.def.id === affixId);
     if (!option) return;
     const rank = expertiseRank(this.account.craftLore, option.def.family);
-    if (!this.spendEssence(seat, CRAFT_CFG.cost(rank), 'craft:' + affixId)) return;
+    if (!this.payWorkshop(seat, CRAFT_CFG.cost(rank), 'craft:' + affixId, { uid, affix: affixId })) return;
     // The SMITHING score (host-clamped) lifts the roll toward the unlocked
     // ceiling — quality is the player's hands, never a worn stat.
     const rolled = rollCraftedAffix(option.def, rank, Math.random, Math.max(0, Math.min(1, score)));
     if (!rolled) return;
     item.affixes.push(rolled);
     if (wornSlot) this.recalcSeat(seat); // live stats move the instant worn gear changes
-    this.text(seat.actor.pos, `crafted: ${option.def.names[option.def.names.length - 1] ?? option.def.id}`, '#b06bd4', 13);
+    this.lastWorkshop.set(seat, { kind: 'smith', uid, rarity: item.rarity,
+      affix: rolled.id, index: item.affixes.length - 1, tier: rolled.tier, tilt: rand(-10, 10) });
     this.markMetaDirty(seat);
   }
 
@@ -63773,6 +65811,11 @@ export class World {
     return out;
   }
 
+  private noteStockTurn(key: StockTurn['key'], keeper: Actor, shelf: VendorEntry[], tilt: number): void {
+    const held = shelf.filter(entry => this.vendorEntryHold(key, entry)).length;
+    this.lastRestock.set(key, { key, keeper: keeper.id, at: this.time, held, free: shelf.length - held, tilt });
+  }
+
   /** Restock now and arm the next restock at the next BEAT BOUNDARY —
    *  (beat+1) × sec, never time + sec, so the live mark, the panel
    *  countdown and the standing order's lattice are the SAME clock (phase
@@ -63787,14 +65830,14 @@ export class World {
       this.syncHoldIdx('brandt', this.vendorStock);
       this.vendorStock = this.armVendorStock('brandt');
       this.vendorArmedBeat['brandt'] = beat;
-      this.text(smith.pos, `${smith.name ?? 'The vendor'} restocks the wares.`, '#e8c87a', 13);
+      this.noteStockTurn('brandt', smith, this.vendorStock, rand(-10, 10));
     }
     const chandler = this.actors.find(a => this.hasNpcRole(a, 'chandler') && !a.dead);
     if (chandler) {
       this.syncHoldIdx('chandler', this.chandlerStock);
       this.chandlerStock = this.armVendorStock('chandler');
       this.vendorArmedBeat['chandler'] = beat;
-      if (!smith) this.text(chandler.pos, `${chandler.name ?? 'The chandler'} restocks the wares.`, '#c8b06e', 13);
+      this.noteStockTurn('chandler', chandler, this.chandlerStock, smith ? 0 : rand(-10, 10));
     }
     this.vendorRestockAt = (beat + 1) * this.restockSeconds();
   }
@@ -63955,12 +65998,9 @@ export class World {
     if (on === (at >= 0)) return false;
     if (on) {
       const cap = this.vendorLockCap();
-      if (hold.locks.filter(r => !r.commission).length >= cap) {
-        this.failNote(seat.actor, 'vlock:' + key, cap > 0
-          ? `the ledger holds ${cap} — release one first`
-          : 'the Vault has not opened the reserve ledger');
-        return false;
-      }
+      const used = hold.locks.filter(r => !r.commission).length;
+      if (used >= cap) return this.blockMerchant(seat, 'vlock:' + key,
+        cap > 0 ? { kind: 'reserve', have: used, need: cap } : { kind: 'ledger' });
       hold.locks.push({ entry, idx: index });
     } else {
       hold.locks.splice(at, 1);
@@ -63992,32 +66032,20 @@ export class World {
       this.charDirty = true;
       return true;
     }
-    if (!memoryProgressionOpen(this.account)) {
-      this.failNote(seat.actor, 'vcomm:' + key, powerProgressionRefusal('awakening'));
-      return false;
-    }
+    if (!memoryProgressionOpen(this.account)) return this.blockMerchant(seat, 'vcomm:' + key, { kind: 'awakening' });
     const def = gem.kind === 'skill' ? SKILLS[gem.id] : SUPPORTS[gem.id];
     if (!def) return false;
     const unlocked = gem.kind === 'skill'
       ? isSkillUnlockedForDrop(this.account, gem.id)
       : isSupportUnlockedForDrop(this.account, gem.id);
     if (!unlocked) return false;
-    const memoryWhy = gem.kind === 'skill' ? this.memorySecondaryRefusal(gem.id, 'commission') : null;
-    if (memoryWhy) { this.failNote(seat.actor, 'vcomm:' + key, memoryWhy); return false; }
-    if (!this.commissionReady(gem.kind, gem.id)) {
-      this.failNote(seat.actor, 'vcomm:' + key,
-        `the drop index knows too few (${VENDOR_CFG.commission.need} finds needed)`);
-      return false;
-    }
-    if (this.commissionOdds(gem) <= 0) {
-      this.failNote(seat.actor, 'vcomm:' + key, 'this counter cannot roll that Memory yet');
-      return false;
-    }
+    const block = this.merchantOrderBlock(gem.kind, gem.id);
+    if (block) return this.blockMerchant(seat, 'vcomm:' + key, block);
     hold.commission = { kind: gem.kind, id: gem.id };
     hold.locks = hold.locks.filter(r => !r.commission);
     hold.watchedSec = this.time; // the watch starts NOW — no retroactive beats
     this.charDirty = true;
-    this.text(seat.actor.pos, `standing order: ${def.name}`, '#e8c87a', 13);
+    this.lastCounterSale.set(seat, { vendor: vendorId, kind: gem.kind, id: gem.id, action: 'order', tilt: rand(-10, 10) });
     return true;
   }
 
@@ -64099,6 +66127,48 @@ export class World {
     return out;
   }
 
+  readonly lastCounterSale = new WeakMap<Seat, CounterSale>();
+
+  /** Repeated attempts get fresh local feedback even during the old text cooldown.
+   * Preserve its random draw so shopping cannot change the simulation stream. */
+  readonly lastMerchantBlock = new WeakMap<Seat, MerchantBlock>();
+
+  private blockMerchant(seat: Seat, key: string, block: MerchantBlock): false {
+    if (this.takeFailNote(seat.actor, key)) void rand(-10, 10);
+    this.lastMerchantBlock.set(seat, block);
+    return false;
+  }
+
+  merchantTradeBlock(): MerchantBlock {
+    return { kind: this.odyssey.tradeRefusal() ? 'raid' : 'trade' };
+  }
+
+  merchantPaymentBlock(seat: Seat, price: EssenceCost): MerchantBlock {
+    return { kind: 'cost', price, have: seat.meta.essences[price.essence] ?? 0 };
+  }
+
+  merchantDepthBlock(entry: VendorEntry): MerchantBlock {
+    return { kind: 'depth', have: this.delverDepthReached(), need: entry.depthReq ?? 0 };
+  }
+
+  merchantTierBlock(v: VendorDef, tier: number): MerchantBlock {
+    if (!this.vendorMemoryServicesOpen(v)) return { kind: 'service' };
+    return { kind: 'tier', have: this.waresRungsOwned(), need: ABILITY_ESSENCE_CFG.vendor.rungNeeded[tier - 1] ?? 0 };
+  }
+
+  merchantOrderBlock(kind: 'skill' | 'support', id: string): MerchantBlock | undefined {
+    if (!memoryProgressionOpen(this.account)) return { kind: 'awakening' };
+    if (kind === 'skill' && this.memorySecondaryRefusal(id, 'commission')) return { kind: 'proof' };
+    if (!this.commissionReady(kind, id))
+      return { kind: 'finds', have: this.account.ledger[gemDropKey(id)] ?? 0, need: VENDOR_CFG.commission.need };
+    if (this.commissionOdds({ kind, id }) <= 0) return { kind: 'odds' };
+  }
+  readonly lastRekindle = new WeakMap<Seat, Rekindled>();
+  readonly lastOath = new WeakMap<Seat, PanelOath>();
+  readonly lastQuay = new WeakMap<Seat, QuaySignal>();
+  readonly lastGraft = new WeakMap<Seat, ArtGraft>();
+  readonly lastRestock = new Map<string, StockTurn>();
+
   /** Every counter purchase routes here (Brandt / chandler / delver): the
    *  account's market stamp (LEDGER_VENDOR_BOUGHT — the Vault's discovery
    *  rows read it; Immortal runs read but never feed), then the hold
@@ -64110,14 +66180,12 @@ export class World {
       this.accountDirty = true;
     }
     const hold = this.vendorHolds[key];
-    if (!hold) return;
-    const at = hold.locks.findIndex(r => r.entry === entry);
-    if (at < 0) return;
-    const [row] = hold.locks.splice(at, 1);
-    if (row.commission && hold.commission) {
-      this.text(seat.actor.pos, 'the standing order is fulfilled', '#e8c87a', 13);
-      hold.commission = undefined;
-    }
+    const at = hold?.locks.findIndex(r => r.entry === entry) ?? -1;
+    const fulfilled = !!(hold?.commission && hold.locks[at]?.commission);
+    this.lastCounterSale.set(seat, counterSale(key, entry, fulfilled, () => rand(-10, 10)));
+    if (!hold || at < 0) return;
+    hold.locks.splice(at, 1);
+    if (fulfilled) hold.commission = undefined;
     this.syncHoldIdx(key, stock);
     this.charDirty = true;
   }
@@ -64147,33 +66215,20 @@ export class World {
     // THE TRADE GATE — buyVendorGem's exact read (the gem case's face-seal
     // retired with the one-shelf fold; the stock builder is the gate now).
     const refusal = this.vendorTradeRefusal();
-    if (refusal) { this.failNote(seat.actor, 'vendortrade', refusal); return false; }
+    if (refusal) return this.blockMerchant(seat, 'vendortrade', this.merchantTradeBlock());
     const price = this.vendorPrice(entry);
     const short = price.find(c => !this.canAffordEssence(seat, c));
-    if (short) {
-      this.failNote(seat.actor, 'chandler:' + index, `needs ${short.count}× ${ESSENCES[short.essence].label}`);
-      return false;
-    }
+    if (short) return this.blockMerchant(seat, 'chandler:' + index, this.merchantPaymentBlock(seat, short));
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
       ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
-    if (!landed) {
-      this.failNote(seat.actor, 'bagfull', 'inventory full');
-      return false;
-    }
+    if (!landed) return this.blockMerchant(seat, 'bagfull', { kind: 'full' });
     for (const c of price) m.essences[c.essence] -= c.count;
     this.chandlerStock.splice(index, 1);
     this.vendorBought('chandler', entry, seat, this.chandlerStock);
-    if (entry.kind === 'skill') {
-      this.text(seat.actor.pos, `bought ${skillInstanceName(entry.inst)}`, '#e8c87a', 13);
-    } else if (entry.kind === 'support') {
-      this.text(seat.actor.pos, `bought ${entry.gem.def.name}`, '#e8c87a', 13);
-    } else {
-      this.text(seat.actor.pos, `bought ${entry.item.name}`, ITEM_RARITIES[entry.item.rarity].color, 13);
-    }
     this.markMetaDirty(seat);
     if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
     return true;
@@ -64496,8 +66551,10 @@ export class World {
     this.updateWebSettle();
     // THE OMENS: the world murmurs about what waits unfound (world/omens.ts).
     this.updateOmens();
+    this.publishBearings();
     // THE OBJECTIVE WEB: a class earned mid-run lands mid-run.
     this.updateDeedRecovery();
+    this.showNextAscentReward();
     this.sweepClassClaims();
     this.drainMyceliaLedger();
     this.updateContagionInfection();
@@ -64641,7 +66698,14 @@ export class World {
         // Announce only invasions of the plane the player stands in — a hell
         // rift tearing while you walk the surface stays hell's own business.
         if ((dfDim ?? 'surface') === (this.zone.dimension ?? 'surface')) {
-          this.notice('A demon-blighted rift tears open in the distance!', '#e8503c', 15, 'events');
+          const invasion = dfi.invasionOn(req.zoneKey, req.invId);
+          if (invasion) {
+            const sign = wildSignKey(invasion.type.breachArt ?? 'scar');
+            this.rememberNews('A demon-blighted rift tears open in the distance!');
+            for (const {actor} of this.seats) if (!actor.dead) {
+              this.witnessedMoment(actor,sign,invasion.color,WILD_SIGN_SECONDS.horizon,req.invId);
+            }
+          }
         }
       }
       dfi.mintRequests.length = 0;
@@ -64665,7 +66729,7 @@ export class World {
     const ig = this.sim.conclaveField?.takeIgnition();
     if (ig) {
       const info = this.sim.incursionField.ignite(ig.archetype, ig.origin, Math.max(this.zone.level, this.player.level));
-      if (info) this.notice(info.announce, info.color, 18, 'events');
+      if (info) this.fieldDispatch('observer',info.announce,info.color);
     }
     // Drain incursion mints: a CLUSTER of hidden (concealed + floating) epicenter
     // zones far from the charted frontier — the map neither draws them nor zooms to
@@ -64802,8 +66866,8 @@ export class World {
       this.floatingZoneIds.delete(zid);
       this.simNodesCache = null;
       this.sim.onNodeCharted(z, this.simView()); // now on the graph — seed its territory
-      this.notice(z.id.startsWith('demon_') ? 'A path opens toward the demon rift!'
-          : 'A path opens toward your quest!', '#c8a8e8', 15, 'world');
+      const rift=z.id.startsWith('demon_');
+      this.fieldDispatch(rift?'riftRoad':'questRoad',rift?'A path opens toward the demon rift!':'A path opens toward your quest!','#c8a8e8',z.id);
     }
 
     // LIVE EXITS: any of the drains above (a demon mint's linkBack + weave, a
@@ -64824,6 +66888,7 @@ export class World {
     this.updateEncounters(dt);
     this.updateHunt(dt);
     this.updateFractures(dt);
+    if (this.risingFloors.size) this.advanceRisingFloors();
     if (this.bossRun) this.updateBoss();
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26); // decay screen-shake
     this.updateRitualSite();
@@ -65425,7 +67490,7 @@ export class World {
             debitLife(kin, taken, STATUS_DEFS[s.id].label, el, kin.woundHistory && s.casterId !== undefined ? this.actorById(s.casterId)?.name : undefined);
             kin.hitFlash = 0.1;
             kin.hitFlashType = el;
-            this.accumulateDotText(kin, taken, zn.interval, STATUS_DEFS[s.id].label, {
+            this.accumulateDotText(kin, taken, zn.interval, STATUS_DEFS[s.id].label, { symbolSource:'effect:'+s.id,
               type: el, crit: s.crit, attacker: s.casterId === undefined ? undefined : this.actorById(s.casterId),
             });
             if (kin.life <= 0 && !kin.dead) this.kill(kin);
@@ -65463,7 +67528,7 @@ export class World {
           prey.hitFlash = 0.12;
           prey.hitFlashType = 'physical';
           if (Math.round(taken) >= 1) {
-            this.damageText(prey, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Lash', prey.pos, undefined, {
+            this.damageText(prey, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Lash', prey.pos, undefined, { symbolSource:'effect:'+s.id,
               type: 'physical', attacker: a,
             });
           } else {
@@ -65573,7 +67638,7 @@ export class World {
           a.hitFlash = 0.14;
           a.hitFlashType = ed.type;
           if (Math.round(ed.stored) >= 1) {
-            this.damageText(a, ed.stored, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Temporal Echo', vec(a.pos.x, a.pos.y - 24), undefined, {
+            this.damageText(a, ed.stored, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.temporalEcho, vec(a.pos.x, a.pos.y - 24), undefined, {
               type: ed.type, attacker: src,
             });
           } else {
@@ -65979,7 +68044,7 @@ export class World {
               this.flashes.push({ fx: mechanicBurst('dropPoiseBurst'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#a3e635', life: 0.28, maxLife: 0.28 });
               for (const ally of this.actors) {
                 if (ally.dead || ally.team !== a.team || !sameStory(a, ally) || dist(a.pos, ally.pos) > rad) continue;
-                ally.healBy(ally.maxLife() * 0.08 * dpb);
+                paidRecovery(ally, ally.healBy(ally.maxLife() * 0.08 * dpb), 'rebound');
                 if (ally.owner === a) ally.addBuff({ type: 'buff', id: 'oaken_rebound', duration: 5.0, mods: [mod('damage', 'more', 0.25 * dpb)] });
               }
             }
@@ -66413,7 +68478,7 @@ export class World {
               this.flashes.push({ fx: mechanicBurst('livingTidesPower'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#86efac', life: 0.25, maxLife: 0.25 });
               for (const ally of this.actors) {
                 if (ally.dead || ally.team !== a.team || dist(a.pos, ally.pos) > rad) continue;
-                ally.healBy(ally.maxLife() * 0.04 * ltp, true);
+                paidRecovery(ally, ally.healBy(ally.maxLife() * 0.04 * ltp, true), 'livingRoot');
                 ally.mana = Math.min(ally.availableMaxMana(), ally.mana + ally.maxMana() * 0.03 * ltp);
                 if (ally.maxEs() > 0) ally.gainEs(ally.maxEs() * 0.03 * ltp);
                 ally.addBuff({ type: 'buff', id: 'healing_roots', duration: 1.6, mods: [mod('healTaken', 'increased', 0.15)] });
@@ -66423,7 +68488,7 @@ export class World {
             a.livingRootTick = 0;
             a.voyageTime = Math.min(6, a.voyageTime + dt);
             if (a.voyageTime >= 1.5) {
-              a.healBy((0.015 + 0.008 * a.voyageTime) * ltp * a.maxLife() * dt, true);
+              paidRecovery(a, a.healBy((0.015 + 0.008 * a.voyageTime) * ltp * a.maxLife() * dt, true), 'voyage');
               const sv = a.buffs.get('soothing_voyage');
               if (sv && sv.stacks === 1 && sv.def.mods.length === 1 && sv.def.mods[0].value === 0.10) {
                 sv.remaining = 0.5;
@@ -67013,6 +69078,7 @@ export class World {
     this.updateFog(dt);
     this.updateWetSky(dt);
     this.updateCreep(dt);
+    this.footing.resolve(dt);
     this.updateCollapse(dt);
     this.updateFlux(dt);
     this.updateSpans(dt);
@@ -67154,6 +69220,7 @@ export class World {
       for (let i = 0; i < this.corpses.length; i++) {
         const c = this.corpses[i];
         c.remaining -= dt;
+        if (c.fall && this.time - c.fall.at >= BODY_FALL_SECONDS) c.fall = undefined;
         c.tier ??= this.spoilStoryAt(c.pos); // THE SPOILS STORY, settled once
         if (c.remaining > 0) this.corpses[w++] = c;
       }
@@ -67180,7 +69247,14 @@ export class World {
       let w = 0;
       for (let i = 0; i < this.flashes.length; i++) {
         const f = this.flashes[i];
-        f.life -= dt;
+        if (f.burrowOwner !== undefined) {
+          // Separation can move the buried body after its travel step. Keep
+          // one continuous tell tied to the exact live blast, even on cancel.
+          const owner = this.actorById(f.burrowOwner);
+          if (!owner || owner.dead || owner.burrow?.phase !== 'emerge') continue;
+          f.pos.x = owner.pos.x; f.pos.y = owner.pos.y;
+          f.life = owner.burrow.t;
+        } else f.life -= dt;
         if (f.life > 0) this.flashes[w++] = f;
       }
       this.flashes.length = w;
@@ -67784,21 +69858,8 @@ export class World {
           }
         }
       }
-      if (!onExit && lockedExit && this.lockHint <= 0) {
-        this.lockHint = 1.5;
-        const lockOwnerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(lockedExit, lockedExit.pos) : this.zone.id;
-        const lockOwnerDef = this.zoneMap[lockOwnerId] ?? this.caveMap[lockOwnerId] ?? this.zone;
-        const led = lockOwnerDef.exits[lockedExit.defIndex];
-        const gdef = led?.lock && this.holdfastSite ? this.sim.holdfastField?.def(this.holdfastSite.defId) : null;
-        const eb = led && led.to !== '?' ? edgeBlockAt(this, lockOwnerDef.id, led.to) : null;
-        const holdHint = led?.lock === 'harborhold' && lockOwnerDef.harborhold
-          ? (lockOwnerDef.harborhold.state === 'fallen'
-            ? HARBORHOLD_CFG.quay.lockHint.fallen : HARBORHOLD_CFG.quay.lockHint.besieged)
-          : null;
-        this.text(vec(lockedExit.pos.x, lockedExit.pos.y - 40),
-          eb ? eb.reason : holdHint ?? (gdef ? gdef.sealedHint : 'sealed — finish the objective'),
-          eb?.color ?? '#d05050', 13);
-      } else if (!onExit && !lockedExit && this.seamlessSurfaceActive && this.lockHint <= 0) {
+      this.showExitBarrier(onExit ? null : lockedExit);
+      if (!onExit && !lockedExit && this.seamlessSurfaceActive && this.lockHint <= 0) {
         // Locked physical seam mouth hint: explain why a barricaded surface pass is sealed!
         for (const seam of this.seamless!.atlas.seamsFor(this.zone.id)) {
           if (!seam.locked) continue;
@@ -67812,13 +69873,10 @@ export class World {
           const otherId = seam.aId === this.zone.id ? seam.bId : seam.aId;
           const ed = this.zone.exits.find(x => x.to === otherId && !x.crossDim);
           const eb = edgeBlockAt(this, this.zone.id, otherId);
-          const holdHint = ed?.lock === 'harborhold' && this.zone.harborhold
-            ? (this.zone.harborhold.state === 'fallen'
-              ? HARBORHOLD_CFG.quay.lockHint.fallen : HARBORHOLD_CFG.quay.lockHint.besieged)
-            : null;
-          this.text(vec(mouth.x, mouth.y - 40),
-            eb ? eb.reason : holdHint ?? 'sealed — finish the objective',
-            eb?.color ?? '#d05050', 13);
+          const device: ExitBarrier = eb ? ROAD_HOLDERS.get(eb.source) ?? 'seal'
+            : ed?.lock === 'harborhold' ? (this.zone.harborhold?.state === 'fallen' ? 'fallen' : 'besieged') : 'seal';
+          void rand(-10,10);
+          this.stagedMoment(`barrier_${device}`,mouth,42,EXIT_INKS[device],1.34,this.player.tier);
           break;
         }
       }
@@ -67988,9 +70046,10 @@ export class World {
    *  (updateDownedSeats' per-ally clock, updateDownedCompanions' tending
    *  clock; drawn == dwelt). A ring that stands but never fills says "hold
    *  still": the dwell law builds only on an IDLE seat. */
-  reviveTargetsView(): { pos: Vec2; frac: number; kind: string; name: string }[] {
-    const out: { pos: Vec2; frac: number; kind: string; name: string }[] = [];
-    const seats = this.localHumanSeats().filter(s => !s.actor.dead && !s.actor.downed);
+  reviveTargetsView(viewer?: Seat): ReviveTarget[] {
+    if (this.reviveClientTargets) return this.reviveClientTargets;
+    const out: ReviveTarget[] = [];
+    const seats = (viewer ? [viewer] : this.localHumanSeats()).filter(s => !s.actor.dead && !s.actor.downed);
     if (!seats.length) return out;
     const inReach = (target: Actor, kind: string): boolean => seats.some(s =>
       dist(s.actor.pos, target.pos) <= transitRadius(kind, REVIVE_RADIUS)
@@ -68000,12 +70059,12 @@ export class World {
       if (a.dead || !a.downed || !inReach(a, 'revive')) continue;
       let built = 0;
       for (const t of seat.reviveDwellBy.values()) built = Math.max(built, t);
-      out.push({ pos: vec(a.pos.x, a.pos.y), frac: clamp(built / transitDwell('revive', REVIVE_DWELL), 0, 1), kind: 'revive', name: a.name });
+      out.push({ id:a.id, radius:a.radius, pos: vec(a.pos.x, a.pos.y), frac: clamp(built / transitDwell('revive', REVIVE_DWELL), 0, 1), kind: 'revive', name: a.name });
     }
     for (const a of this.actors) {
       if (!a.companion || a.dead || !a.downed || a.companionDormant || !inReach(a, 'revive:companion')) continue;
       out.push({
-        pos: vec(a.pos.x, a.pos.y), kind: 'revive:companion', name: a.name,
+        id:a.id, radius:a.radius, pos: vec(a.pos.x, a.pos.y), kind: 'revive:companion', name: a.name,
         frac: clamp(a.companionReviveDwell / transitDwell('revive:companion', REVIVE_DWELL), 0, 1),
       });
     }
@@ -68039,16 +70098,15 @@ export class World {
     };
   }
 
-  /** The revive's named invitation (the hint pass's words beside the ring):
-   *  the nearest downed body a local hand may tend, or null. */
-  reviveHint(): { pos: Vec2; text: string } | null {
+  /** The nearest patient a local hand can tend. Keep its name available for inspection. */
+  reviveHint(): (ReviveTarget & {text:string}) | null {
     const me = this.localSeat.actor;
     if (me.dead || me.downed) return null;
-    let best: { pos: Vec2; text: string } | null = null;
+    let best: (ReviveTarget & {text:string}) | null = null;
     let bd = Infinity;
     for (const t of this.reviveTargetsView()) {
       const d = dist(me.pos, t.pos);
-      if (d < bd) { bd = d; best = { pos: t.pos, text: `Linger to revive ${t.name}.` }; }
+      if (d < bd) { bd = d; best = { ...t, text: `Linger to revive ${t.name}.` }; }
     }
     return best;
   }
@@ -68076,7 +70134,7 @@ export class World {
     if (anySeat(s => this.nearSalvage(s))) put(this.stationAnchor('salvage')?.pos, this.salvageGate.frac(SALVAGE_CFG.stationDwell), 'station:salvage');
     if (anySeat(s => this.nearOracle(s))) put(this.stationAnchor('oracle')?.pos, this.oracleGate.frac(SALVAGE_CFG.stationDwell), 'station:oracle');
     if (anySeat(s => this.nearTracker(s))) put(this.stationAnchor('tracker')?.pos, this.trackerGate.frac(SALVAGE_CFG.stationDwell), 'station:tracker');
-    if (this.nearCampfire()) put(this.stationAnchor('campfire')?.pos, this.campfireDwell / CAMPFIRE_DWELL, 'station:campfire');
+    if(this.nearCampfire() && this.campfireCd<=0) put(this.stationAnchor('campfire')?.pos, this.campfireDwell / CAMPFIRE_DWELL, 'station:campfire');
     const font = this.fonts.find(f => anySeat(s => dist(f.pos, s.actor.pos) <= 150
       && this.dwellReachable(s.actor.pos, f.pos, DWELL_CFG.reach, { from: s.actor.tier ?? 0, to: f.tier ?? 0 })));
     if (font) put(font.pos, this.fontGate.frac(SALVAGE_CFG.stationDwell), 'station:font');
@@ -68084,8 +70142,7 @@ export class World {
     if (board) put(board.pos, this.bountyGate.frac(BOUNTY_BOARD_CFG.dwell.sec), 'station:bounty');
     // The sea's furniture: the dock, the harbor board, the muster horn.
     const dock = this.portDock();
-    if (dock && dist(this.player.pos, dock.pos) <= 110
-      && this.dwellReachable(this.player.pos, dock.pos, DWELL_CFG.reach, this.storyPair(this.player, dock))) {
+    if (dock && this.inDockReach(dock)) {
       put(dock.pos, this.sailGate.frac(CARAVAN_DWELL), 'station:dock');
     }
     if (this.nearHarborBoard()) {
@@ -68137,7 +70194,7 @@ export class World {
    *  single ring pass. Each entry names its transit KIND, so the ring's style
    *  (radius/width/color) is a data row in data/transit.ts, never a renderer
    *  constant. New dwell families join by pushing here. */
-  dwellRingsView(): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] }[] {
+  dwellRingsView(includeHolds = true): { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] }[] {
     const out: { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] }[] = [];
     const add = (v: { pos: Vec2; frac: number; kind: string; pips?: PartyGatherPip[] } | null): void => {
       if (v && v.frac > 0.02) out.push(v);
@@ -68165,54 +70222,9 @@ export class World {
       if (!total) continue;
       add({ pos: vec(a.pos.x, a.pos.y), frac: clamp(1 - a.companionReviveRemaining / total, 0, 1), kind: 'revive:litter' });
     }
-    // The survey stones' charge rings — one per unfinished stone with any
-    // banked charge (the 'beacon' transit row styles them; full stones are
-    // lit monuments and need no gauge).
-    const holdRegionViews = this.seamlessSurfaceActive && this.seamless
-      ? [...this.seamless.mounted.values()].map(rt => ({
-        bo: rt.def.objective,
-        done: rt.objectiveDone || this.completedObjectives.has(rt.zoneId),
-        spires: rt.spires,
-        rifts: rt.rifts,
-        pyres: rt.pyres,
-        digs: rt.digs,
-      }))
-      : [{
-        bo: this.zone.objective,
-        done: this.objectiveDone,
-        spires: this.spires,
-        rifts: this.rifts,
-        pyres: this.pyres,
-        digs: this.digs,
-      }];
-    for (const rv of holdRegionViews) {
-      const bo = rv.bo;
-      if (rv.done) continue;
-      if (bo.kind === 'beacon' && rv.spires.length) {
-        const need = bo.chargeSec ?? transitDwell('beacon', BEACON_CFG.chargeSec);
-        for (const s of rv.spires) {
-          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'beacon' });
-        }
-      }
-      if (bo.kind === 'rifts' && rv.rifts.length) {
-        const need = bo.sealSec ?? transitDwell('rift', RIFT_CFG.sealSec);
-        for (const s of rv.rifts) {
-          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'rift' });
-        }
-      }
-      if (bo.kind === 'pyres' && rv.pyres.length) {
-        const need = bo.kindleSec ?? transitDwell('pyre', PYRE_CFG.kindleSec);
-        for (const s of rv.pyres) {
-          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'pyre' });
-        }
-      }
-      if (bo.kind === 'unearth' && rv.digs.length) {
-        const need = bo.digSec ?? transitDwell('digsite', DIG_CFG.digSec);
-        for (const s of rv.digs) {
-          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'digsite' });
-        }
-      }
-    }
+    // The renderer draws the shaped hold gauge separately (including stalled
+    // sites at zero). Consumers of the general progress feed still get its fill.
+    if (includeHolds) for (const signal of this.holdSignals()) add(signal);
     // The procession's rally ring while the dwell builds at the dormant cart.
     const pr = this.procession;
     if (pr && !pr.rolling && !this.objectiveDone && !this.objectiveLost && pr.dwellStart > 0) {
@@ -68466,11 +70478,11 @@ export class World {
 
   /** The live LEYLINE SIEGE ('leyline'), for the attention fabric + the
    *  renderer's tether: both ends of the drawn beam and the thief's name. */
-  leylineView(): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; besieged: boolean } | null {
+  leylineView(): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; lifeFrac: number; besieged: boolean } | null {
     return this.leylineViewFor(this.zone.id);
   }
 
-  leylineViewFor(zoneId: string): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; besieged: boolean } | null {
+  leylineViewFor(zoneId: string): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; lifeFrac: number; besieged: boolean } | null {
     const def = zoneId === this.zone.id ? this.zone : this.zoneMap[zoneId];
     if (!def || def.objective.kind !== 'leyline') return null;
     const done = zoneId === this.zone.id
@@ -68484,6 +70496,7 @@ export class World {
       waypoint: wp ? vec(wp.x, wp.y) : null,
       siphon: s ? vec(s.pos.x, s.pos.y) : null,
       name: s?.name ?? '',
+      lifeFrac: s ? clamp(s.life / Math.max(1, s.maxLife()), 0, 1) : 0,
       besieged: !done && !!s,
     };
   }
@@ -68492,9 +70505,10 @@ export class World {
    *  counted enemies of a 'clear', the last spawner(s) of a 'spawners' —
    *  named, so the chevron says who (parity with the bounty's treatment;
    *  thresholds in data/objectives.ts STRAGGLER_CFG). */
-  objectiveStragglersView(): { kind: 'clear' | 'spawners'; points: { pos: Vec2; name: string }[] } | null {
+  objectiveStragglersView(): { kind: 'clear' | 'spawners'; points: { pos: Vec2; name: string; actorId:number; art?:import('../data/populationFinish').SpawnerFinish }[] } | null {
     const o = this.zone.objective;
     if (this.objectiveDone || this.objectiveLost) return null;
+    const point=(a:Actor)=>({pos:a.pos,name:a.name,actorId:a.id,art:a.defId?MONSTERS[a.defId]?.spawnerFinish:undefined});
     if (o.kind === 'clear') {
       const cap = STRAGGLER_CFG.clear.remaining;
       let count = 0;
@@ -68515,10 +70529,10 @@ export class World {
       }
       if (count === 0) return null;
       const points = more
-        ? more.map(a => ({ pos: a.pos, name: a.name }))
-        : count === 1 ? [{ pos: a0!.pos, name: a0!.name }]
-        : count === 2 ? [{ pos: a0!.pos, name: a0!.name }, { pos: a1!.pos, name: a1!.name }]
-        : [{ pos: a0!.pos, name: a0!.name }, { pos: a1!.pos, name: a1!.name }, { pos: a2!.pos, name: a2!.name }];
+        ? more.map(a => (point(a)))
+        : count === 1 ? [point(a0!)]
+        : count === 2 ? [point(a0!), point(a1!)]
+        : [point(a0!), point(a1!), point(a2!)];
       return { kind: 'clear', points };
     }
     if (o.kind === 'spawners') {
@@ -68541,10 +70555,10 @@ export class World {
       }
       if (count === 0) return null;
       const points = more
-        ? more.map(a => ({ pos: a.pos, name: a.name }))
-        : count === 1 ? [{ pos: a0!.pos, name: a0!.name }]
-        : count === 2 ? [{ pos: a0!.pos, name: a0!.name }, { pos: a1!.pos, name: a1!.name }]
-        : [{ pos: a0!.pos, name: a0!.name }, { pos: a1!.pos, name: a1!.name }, { pos: a2!.pos, name: a2!.name }];
+        ? more.map(a => (point(a)))
+        : count === 1 ? [point(a0!)]
+        : count === 2 ? [point(a0!), point(a1!)]
+        : [point(a0!), point(a1!), point(a2!)];
       return { kind: 'spawners', points };
     }
     return null;
@@ -68561,6 +70575,7 @@ export class World {
    *  adoption, so this is mercy for drifted saves, never a free clear). */
   lairAskView(): {
     mode: 'den' | 'hunt'; title: string; pos: Vec2 | null;
+    settledMouth?: Doodad;
     remain: number; entered: boolean; done: boolean; label: string;
   } | null {
     const o = this.zone.objective;
@@ -68568,8 +70583,11 @@ export class World {
     if (o.mouthKind) {
       const mouths = this.caveEntrances.filter(cm => cm.kind === o.mouthKind
         && (!this.seamlessSurfaceActive || this.stagingSeamlessMount || this.seamless!.ownerOfObject(cm, cm.pos) === this.zone.id));
-      const done = !mouths.length || mouths.some(cm => this.completedObjectives.has(
+      // The walkable dwell seat can be offset from the painted entrance. Keep
+      // the exact door whose pocket earned credit, even with two of one kind.
+      const settled = mouths.find(cm => this.completedObjectives.has(
         this.sidezoneIdFor(this.zone.id, cm.kind, cm.seed, cm.underSpan)));
+      const done = !mouths.length || !!settled;
       const sz = sidezoneOf(o.mouthKind);
       const entered = !!(sz?.ledgerOnEnter && (this.ledger[sz.ledgerOnEnter] ?? 0) > 0);
       const m = mouths[0] ?? null; // harvest order — deterministic per layout
@@ -68579,6 +70597,7 @@ export class World {
       return {
         mode: 'den', title: o.title, pos: m ? vec(m.pos.x, m.pos.y) : null,
         remain: done ? 0 : 1, entered, done, label: 'brave the lair',
+        settledMouth: settled?.mouth,
       };
     }
     const kin = new Set(o.kin ?? []);
@@ -68639,13 +70658,13 @@ export class World {
 
   /** The live OFFERING altar, for the attention fabric + the HUD: where it
    *  hungers, how fed, and whether the zone has anything left to feed it. */
-  offeringView(): { pos: Vec2; offered: number; need: number; stalled: boolean; done: boolean } | null {
+  offeringView(): { pos: Vec2; art?: import('../data/fieldFinish').FieldFinish; color: string; offered: number; need: number; stalled: boolean; done: boolean } | null {
     const of = this.offering;
     if (this.zone.objective.kind !== 'offering' || !of) return null;
     const al = this.altars[of.altarIdx];
     if (!al) return null;
     return {
-      pos: al.pos, offered: of.offered, need: of.need,
+      pos: al.pos, art: al.def.offeringArt, color: al.def.color, offered: of.offered, need: of.need,
       stalled: of.offered < of.need && !this.actors.some(a => a.team === 'enemy' && !a.dead && this.inActiveRegion(a)),
       done: this.objectiveDone,
     };
@@ -68668,14 +70687,14 @@ export class World {
    *  remembered writ needs no memo rider. A future poster that mixes lanes
    *  in one zone should stamp the lane per mark at post time instead, and
    *  widen this flag to per-mark grain. */
-  bountyView(): { remaining: number; board: boolean; marks: { pos: Vec2; name: string }[] } | null {
+  bountyView(): { remaining: number; board: boolean; marks: { pos: Vec2; name: string; actorId:number }[] } | null {
     const isObjective = this.zone.objective.kind === 'bounty';
     if (isObjective && this.objectiveDone) return null;
-    let marks: { pos: Vec2; name: string }[] | null = null;
+    let marks: { pos: Vec2; name: string; actorId:number }[] | null = null;
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (!a.dead && a.tag === 'bounty_mark' && this.inActiveRegion(a)) {
-        (marks ??= []).push({ pos: a.pos, name: a.name });
+        (marks ??= []).push({ pos: a.pos, name: a.name, actorId:a.id });
       }
     }
     if (!marks) return isObjective ? { remaining: 0, board: false, marks: [] } : null;
@@ -68686,6 +70705,7 @@ export class World {
    *  stand, the march fraction, and the win/lose flags. */
   processionView(): {
     pos: Vec2; frac: number; started: boolean; rolling: boolean;
+    blocked: boolean; cargo: ReturnType<typeof convoyLoad>;
     done: boolean; lost: boolean; lifeFrac: number;
   } | null {
     const o = this.zone.objective;
@@ -68698,6 +70718,7 @@ export class World {
       frac: pr && cart ? clamp(1 - dist(cart.pos, pr.dest) / total, 0, 1)
         : this.objectiveDone ? 1 : 0,
       started: !!pr?.started, rolling: !!pr?.rolling,
+      blocked: !!pr?.rolling && !!pr.waymarkBlocked, cargo: convoyLoad(o.cargo),
       done: this.objectiveDone, lost: this.objectiveLost,
       lifeFrac: cart ? clamp(cart.life / Math.max(1, cart.maxLife()), 0, 1) : 0,
     };
@@ -68719,7 +70740,6 @@ export class World {
     const base = vec(
       cart.pos.x + Math.cos(pr.heading) * cfg.puffLead,
       cart.pos.y + Math.sin(pr.heading) * cfg.puffLead);
-    let spawned = 0;
     for (let i = 0; i < n; i++) {
       const type = this.weightedPick(table, lvl);
       if (!MONSTERS[type]) continue;
@@ -68742,15 +70762,9 @@ export class World {
       m.aggroed = true;
       m.aiAwakened = true;
       this.actors.push(m);
-      this.flashes.push({
-        fx: worldMoment('ambushSmoke'), recoveryCueTier: m.tier,
-        pos: vec(m.pos.x, m.pos.y), radius: 42,
-        color: cfg.smoke, life: 0.5, maxLife: 0.5,
-      });
-      spawned++;
-    }
-    if (spawned > 0) {
-      this.text(vec(base.x, base.y - 30), 'an ambush — they want the goods!', cfg.smoke, 13);
+      const cover = ROBBER_COVER[type] ?? 'brush';
+      this.stagedMoment(coverKey(cover), m.pos, Math.max(17, m.radius), cfg.smoke,
+        CONVOY_SECONDS.raid, angleTo(m.pos, cart.pos), m.tier, carriesRoadCover(cover) ? m.id : undefined);
     }
   }
 
@@ -68840,11 +70854,13 @@ export class World {
     a.garrison = { slotId: slot.id };
     a.anchored = true;
     a.sheet.setSource('garrison', slot.mods ?? []);
-    this.text(vec(a.pos.x, a.pos.y - 22), 'takes the tower!', '#d0a0ff', 12);
+    void rand(-10,10); // Retired caption jitter.
+    this.stagedMoment('towerOccupant',a.pos,25,'#e6c28d',1.48,-Math.PI/2,a.tier,a.id,'tower:'+a.id);
   }
 
   /** Release a garrisoned actor: slot freed, anchor + mods cleared. */
   releaseGarrison(a: Actor): void {
+    if(a.garrison&&!a.garrison.pending)this.retireMoments('tower:'+a.id);
     if (!a.garrison) return;
     for (const st of this.structures) {
       for (const slot of st.slots) {
@@ -68914,6 +70930,11 @@ export class World {
    * leaving mid-fight costs nothing but the walk back.
    */
   isExitLocked(e: ZoneExit): boolean {
+    return this.exitBarrier(e) !== undefined;
+  }
+
+  /** One resolution order for travel, the map lock and the contact cue. */
+  private exitBarrier(e: ZoneExit): ExitBarrier | undefined {
     // HOLDFAST: a fortified bonus exit stays sealed until its toll is met — INDEPENDENT
     // of the zone objective (checked BEFORE the objectiveDone early-out, so clearing the
     // zone never opens the gate). Resolved against the durable HoldfastField lock state.
@@ -68926,14 +70947,20 @@ export class World {
     // zone carrying a harborhold state may seal any exit this way), checked
     // before the holdfast overlay so the two lock families never collide.
     if (ed?.lock === 'harborhold') {
-      return !!ownerDef.harborhold && ownerDef.harborhold.state !== 'open';
+      const state = ownerDef.harborhold?.state;
+      return !state || state === 'open' ? undefined : state === 'fallen' ? 'fallen' : 'besieged';
     }
-    if (ed?.lock && this.sim.holdfastField?.isLocked(ownerDef.id, ed.lock)) return true;
+    if (ed?.lock && this.sim.holdfastField?.isLocked(ownerDef.id, ed.lock)) {
+      const field = this.sim.holdfastField, info = field.infoFor(ownerDef.id);
+      if (info?.resolved === 'failed') return 'broken';
+      const def = info && field.def(info.defId);
+      return def?.tollStand ?? (def?.unlock.kind === 'pay-gem' ? 'gemClaw' : 'weighbeam');
+    }
     // DIMENSION SEAL: an exit that crosses dimensions WITHOUT the declared gate
     // marker is a defect (a pre-fix save, a bad mint) — it stays sealed forever,
     // so a damaged world self-heals into "a rift that never opens" instead of a
     // door to the wrong plane. Diagnosis lands in the console via placeExit.
-    if (this.isIllegalCrossDim(ed)) return true;
+    if (this.isIllegalCrossDim(ed)) return 'rift';
     // A PURCHASED POCKET'S ONE ROAD HOME NEVER SEALS BEHIND POLICY. The
     // objective seal spares only the entry edge — and a WAYPOINT re-entry
     // carries no entry edge, so a pocket that rolled a sealing objective
@@ -68944,24 +70971,55 @@ export class World {
     // binds (it is the gate's own, payable ask) and a defective cross-dim
     // edge still heals sealed; everything below is policy, and policy never
     // traps the buyer in bought ground.
-    if (ownerDef.pocket) return false;
+    if (ownerDef.pocket) return undefined;
     // EDGE BLOCKADE (world/edgeBlocks.ts): a living event holds this road shut
     // (the world-serpent's coils). Checked BEFORE the objectiveDone early-out —
     // clearing a zone never opens a strangled pass; only the event's own end
     // does. Any overlay can hold a road via registerEdgeBlockSource.
-    if (ed && ed.to !== '?' && edgeBlockAt(this, ownerDef.id, ed.to)) return true;
+    const block = ed && ed.to !== '?' && edgeBlockAt(this, ownerDef.id, ed.to);
+    if (block) return ROAD_HOLDERS.get(block.source) ?? 'seal';
     const ownerObjectiveDone = ownerDef.id === this.zone.id
       ? (this.objectiveDone || this.completedObjectives.has(ownerDef.id))
       : this.completedObjectives.has(ownerDef.id);
-    if (ownerObjectiveDone) return false;
-    return objectiveSeals(ownerDef.objective) && e.to !== (ownerDef.id === this.zone.id ? this.entryFrom : null);
+    if (ownerObjectiveDone) return undefined;
+    const objective = ownerDef.objective;
+    if (!objectiveSeals(objective) || e.to === (ownerDef.id === this.zone.id ? this.entryFrom : null)) return undefined;
+    return objective.kind === 'boss' ? 'boss' : objective.kind === 'procession' ? 'procession' : 'seal';
+  }
+
+  private exitBarrierCue?: { exit: ZoneExit; device: ExitBarrier; flash: Flash };
+  private showExitBarrier(exit: ZoneExit | null): void {
+    // Keep the former float's random draw and cadence, even when the
+    // player stands still and the new cue only clasps once.
+    if (exit && this.lockHint <= 0) {
+      this.lockHint = 1.5;
+      void rand(-10, 10);
+    }
+    const old = this.exitBarrierCue, device = exit && this.exitBarrier(exit);
+    // A grazing contact should finish closing naturally. An actual unlock
+    // or a different lock should retire the old signal immediately.
+    if (!exit && old && old.flash.life > .26 && this.isExitLocked(old.exit)) return;
+    if (old && old.exit === exit && old.device === device && old.flash.life > .26) {
+      // Hold the settled obstacle until contact ends. Never keep a dead
+      // flash alive across a clear or a zone change.
+      if (old.flash.life > 0) old.flash.life = Math.max(old.flash.life, old.flash.maxLife * .25);
+      return;
+    }
+    if (old) {
+      old.flash.life = Math.min(old.flash.life, .26);
+      this.exitBarrierCue = undefined;
+    }
+    if (device && exit) {
+      const flash = this.stagedMoment(`barrier_${device}`, exit.pos, exit.radius, EXIT_INKS[device], 1.34);
+      this.exitBarrierCue = {exit, device, flash};
+    }
   }
 
   /**
    * Fast travel between attuned waypoints (clicked on the world map).
    * Refused while enemies are close — no waypointing out of a brawl.
    */
-  travelToWaypoint(zoneId: string): boolean {
+  travelToWaypoint(zoneId: string, onBlocked?: (block:WaypointBlock)=>void): boolean {
     // SOVEREIGNTY: seat — the party gathers (the derived census, probe_tiers RIG T).
     if (!this.discoveredWaypoints.has(zoneId) || this.zone.id === zoneId) return false;
     if (this.player.dead || this.gameOver) return false;
@@ -68969,7 +71027,8 @@ export class World {
     // mint-side veto: an attunement smuggled in by an older save still
     // cannot fire — the Aetherial is crossed, never teleported into).
     if (dimensionDef(this.zoneMap[zoneId]?.dimension).waypoints === false) {
-      this.text(this.player.pos, 'no road bends that high — the realm must be crossed', '#9fc0e8', 13);
+      this.passageRefusal('high',this.localSeat);
+      onBlocked?.('high');
       return false;
     }
     // ANTI-TELEPORT gate: refuse fast-travel to a waypoint sitting within an arena's
@@ -68981,7 +71040,8 @@ export class World {
     if (dest && dest.id !== START_ZONE && Object.values(this.zoneMap).some(z =>
       z.wpExclusionRadius !== undefined && z.id !== dest.id && z.id !== START_ZONE
       && Math.hypot(z.map.x - dest.map.x, z.map.y - dest.map.y) < z.wpExclusionRadius)) {
-      this.text(this.player.pos, 'too close to the seat of the Unmade to attune a path', '#d05050', 13);
+      this.passageRefusal('unmade',this.localSeat);
+      onBlocked?.('unmade');
       return false;
     }
     // Passive scenery (a Training Dummy, a barrel) isn't "hunting" you — only a
@@ -68991,7 +71051,8 @@ export class World {
     // as packages grow) never count; a ROUSED one does (it's genuinely hunting).
     if (this.enemiesOf(this.player).some(e => !e.passive
       && !(this.isAmbientTag(e.tag) && !e.aiAwakened) && dist(e.pos, this.player.pos) < 350)) {
-      this.text(this.player.pos, 'cannot waypoint while hunted', '#d05050', 13);
+      this.passageRefusal('hunted',this.localSeat);
+      onBlocked?.('hunted');
       return false;
     }
     const wasSeamless = this.seamlessSurfaceActive;
@@ -69109,6 +71170,38 @@ export class World {
 
   // --- THE TRAVERSAL FABRIC (engine/traversal.ts): vertical crossings -------
 
+  private voyageBerth(pier: Doodad): Vec2 {
+    // The near corner of the pier leaves the gangway and the arrival lane clear.
+    return vec(pier.pos.x + pier.radius * .75, pier.pos.y + pier.radius * .5);
+  }
+
+  private voyageSign(beat: VoyageSign, at: Vec2, news: string, facing?: number): void {
+    const art = VOYAGE_SIGNS[beat];
+    this.rememberNews(news);
+    this.flashes.push({fx: worldMoment(voyageKey(beat)), pos: vec(at.x, at.y), facing,
+      recoveryCueTier: this.player.tier, color: art.color, radius: art.radius,
+      life: art.seconds, maxLife: art.seconds});
+  }
+
+  private showBreakers(shore: Doodad, news: string): void {
+    const bearing = angleTo(shore.pos, this.player.pos);
+    const edge = vec(shore.pos.x + Math.cos(bearing) * shore.radius, shore.pos.y + Math.sin(bearing) * shore.radius);
+    this.voyageSign('breakers', edge, news, bearing);
+  }
+
+  private depthSignal(beat: DepthSignal, at: Vec2, tier: number, news?: string): void {
+    const art=DEPTH_SIGNALS[beat];
+    if(news)this.rememberNews(news);
+    this.flashes.push({fx:worldMoment(depthKey(beat)),pos:vec(at.x,at.y),radius:art.radius,color:art.color,
+      life:art.seconds,maxLife:art.seconds,recoveryCueTier:tier});
+  }
+
+  private crossingCue(cue: CrossingCue, at = this.player.pos, facing?: number, seconds?: number, tier = this.player.tier): void {
+    const art = CROSSING_CUES[cue], life = seconds ?? art.seconds;
+    this.flashes.push({ fx: worldMoment(crossingKey(cue)), pos: vec(at.x, at.y), recoveryCueTier: tier,
+      radius: art.radius, color: art.color, life, maxLife: life, facing });
+  }
+
   /** Start a registered vertical crossing. The player is pinned, untargetable
    *  and locked out of skills until the veil clears; `swap` fires the zone
    *  change at the end of `rise`, hidden behind the veil. One at a time. */
@@ -69122,7 +71215,8 @@ export class World {
     this.player.casting = null;
     this.player.dash = null;
     this.player.push = null;
-    if (def.text) this.text(vec(this.player.pos.x, this.player.pos.y - 44), def.text, def.textColor ?? '#cfe0ff', 15);
+    if (def.departure) this.crossingCue(def.departure);
+    else if (def.text) this.text(vec(this.player.pos.x, this.player.pos.y - 44), def.text, def.textColor ?? '#cfe0ff', 15);
     return true;
   }
 
@@ -69179,12 +71273,17 @@ export class World {
       // A few soft cloud-bursts per tick sell the crumble without flooding.
       for (let i = 0; i < Math.min(6, ev.voided.length); i++) {
         const v = ev.voided[i];
-        this.flashes.push({ fx: worldMoment('cloudBreak'), pos: vec(v.x, v.y), radius: 26, color: '#e6edfb', life: 0.45, maxLife: 0.45 });
+        if (regionKind(cf.spec.region)?.collapseMaterial === 'vapor') {
+          const art=CROSSING_CUES.vapor;
+          this.flashes.push({fx:worldMoment(crossingKey('vapor')),pos:vec(v.x,v.y),radius:cf.walk.cell*.58,
+            color:art.color,life:art.seconds,maxLife:art.seconds,recoveryCueTier:0});
+        } else this.flashes.push({ fx: worldMoment('cloudBreak'), pos: vec(v.x, v.y), radius: 26, color: '#e6edfb', life: 0.45, maxLife: 0.45 });
       }
       this.shake = Math.max(this.shake, Math.min(2.2, 0.4 + ev.voided.length * 0.1));
     }
     if (cf.spineEroding()) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 56), 'the causeway is failing — run!', '#ffd27f', 16);
+      const origin = cf.erosionOrigin();
+      if (origin) this.crossingCue(regionKind(cf.spec.region)?.collapseMaterial === 'vapor' ? 'causeway' : 'stoneCauseway', origin, origin.facing, undefined, 0);
       this.shake = Math.max(this.shake, 5);
     }
     this.routeSkyFalls(ev.fell);
@@ -69266,7 +71365,10 @@ export class World {
     const eligible = this.groundFallEligible();
     const ev = ff.update(dt, eligible);
     if (ev.driftBegun) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 56), 'the drift begins — the clouds will not wait', '#cfe0ff', 16);
+      const banks = [...ff.pads.map(pad => vec(pad.cx, pad.cy)), ...ff.lanes.flatMap(lane => lane.carriers)];
+      const nearest = banks.reduce<Vec2 | undefined>((best, p) =>
+        !best || dist(p, this.player.pos) < dist(best, this.player.pos) ? p : best, undefined);
+      if (nearest) this.crossingCue('drift', nearest);
       this.shake = Math.max(this.shake, 3);
       // Anything the spawn tables stood on cloud that has now LEFT scrambles
       // to standing ground once — packs placed mid-lane don't rain out of a
@@ -69290,7 +71392,7 @@ export class World {
     // The gust: a zone-wide shove while it holds (fliers ride it free unless
     // the spec says otherwise); the warning text fires on its edge.
     if (ev.gustBegan) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 48), 'the wind rises!', '#bfe0f8', 15);
+      this.crossingCue('gust', this.player.pos, Math.atan2(ev.gustBegan.y, ev.gustBegan.x), ff.spec.gusts?.warn);
       this.shake = Math.max(this.shake, 2);
     }
     const gust = ff.gustNow();
@@ -69526,7 +71628,7 @@ export class World {
       const s = this.walk?.snapToWalkable(this.player.pos) ?? this.zoneEntry;
       this.teleportActor(this.player, vec(s.x, s.y), '#cfe0ff');
       hurt();
-      this.text(vec(this.player.pos.x, this.player.pos.y - 32), 'you scramble back onto standing ground!', '#cfe0ff', 14);
+      this.crossingCue('scramble');
       return;
     }
     // THE PIT-WORD OVERRIDE (the brittle-span precedent — pitPolicyFor's own
@@ -69549,7 +71651,7 @@ export class World {
         // no lip holding the body, the classic edge-bite becomes the
         // scramble plus the same toll.
         this.teleportActor(this.player, vec(lip.x, lip.y), '#9a8ab8');
-        this.text(vec(this.player.pos.x, this.player.pos.y - 34), 'the crack narrows — nothing below but stone', '#9a8ab8', 12);
+        this.crossingCue('bedrock', lip);
         this.applyEnvDamage(this.player, PIT_CFG.fallDamage);
         return;
       }
@@ -69591,7 +71693,7 @@ export class World {
         this.caveExitGrace = true; // in case the fall lands you back at a mouth
         hurt();
         if (!anchored) {
-          this.text(vec(land.x, land.y - 40), `the sky lets you go — ${this.zone.name} rises to meet you`, '#9fc0e8', 14);
+          this.crossingCue('touchdown', this.player.pos);
         }
       },
     });
@@ -69616,7 +71718,7 @@ export class World {
       // Player-only by design: hostiles shoved past a lip are swallowed
       // regardless (the knockback payoff never dulls with depth).
       if ((this.zone.pitChain ?? 0) >= PIT_CFG.dropCave.maxChain) {
-        this.text(vec(a.pos.x, a.pos.y - 34), 'the crack narrows — nothing below but stone', '#9a8ab8', 12);
+        this.crossingCue('bedrock', pre);
         // Deliberately NOT pitPolicyFor: the zone's word ('descend') is what
         // routed the fall HERE — re-reading it would answer descend forever.
         // The ladder's floor is a LITERAL edge-bite.
@@ -69721,8 +71823,7 @@ export class World {
         // until the land phase clears — a mid-veil bite would silently
         // no-op, and a fall that never hurts reads as a free elevator).
         this.applyEnvDamage(this.player, dmg);
-        this.text(vec(this.player.pos.x, this.player.pos.y - 40),
-          `the dark catches you — ${this.zone.name}`, '#b8a888', 14);
+        this.crossingCue('hollow');
       },
     });
   }
@@ -69922,8 +72023,9 @@ export class World {
       this.completedObjectives.add(escaped.id);
       const bonus = 40 + escaped.level * 30;
       this.grantXp(bonus);
-      this.text(vec(this.player.pos.x, this.player.pos.y - 70),
-        `Escaped ${escaped.name}! +${bonus} xp`, '#ffd700', 16);
+      const illustrated = this.hasPendingFieldDeed(escaped.id);
+      if (!illustrated) this.escapeWake(escaped);
+      this.text(vec(this.player.pos.x, this.player.pos.y - 70), `+${bonus} xp`, '#ffd700', 16, 'xp');
       // Escape completion doesn't route through completeObjective, so resolve the
       // quest here too — routed through the field-cleared seam (by escaped.id, since
       // this.zone is now the destination) so an escape+turnIn quest also DEFERS its
@@ -69938,14 +72040,20 @@ export class World {
 
   private watchLines = new WeakMap<Actor, { other: Actor; previous: Map<Actor, Vec2>; ready: number }>();
 
-  private sightedTarget(pane: Actor, consume = true): Actor | undefined {
+  /** Read an Observatory lock without spending the next aimed shot. */
+  glassSightTarget(pane: Actor): Actor | undefined {
     const g = pane.glass;
     if (!g || g.marked === undefined || (g.markUntil ?? 0) < this.time) return;
     const target = this.actorById(g.marked);
     if (target && !target.dead && target.tier === pane.tier && this.lineOfFire(pane.pos, target.pos, pane.tier)) {
-      if (consume) g.marked = undefined;
       return target;
     }
+  }
+
+  private sightedTarget(pane: Actor): Actor | undefined {
+    const target = this.glassSightTarget(pane);
+    if (target) pane.glass!.marked = undefined;
+    return target;
   }
 
   private stationaryGlassHost(body: Actor): boolean {
@@ -69965,6 +72073,7 @@ export class World {
       if (this.lineOfFire(pane.pos, c.pos, pane.tier)) { other = c; closest = distance; }
     }
     g.partner = other && { ...other.pos };
+    g.sightReadyAt = undefined;
     if (!other) { this.watchLines.delete(pane); return; }
     const reverse = this.watchLines.get(other);
     if (reverse?.other === pane && other.id < pane.id) { this.watchLines.delete(pane); g.partner = undefined; return; }
@@ -69973,6 +72082,7 @@ export class World {
       line = { other, previous: new Map(), ready: this.time };
       this.watchLines.set(pane, line);
     }
+    if (line.ready > this.time) g.sightReadyAt = line.ready;
     const ax = pane.pos.x, ay = pane.pos.y, bx = other.pos.x, by = other.pos.y;
     const foes = this.enemiesOf(owner, pane.tier);
     const side = (p: Vec2) => ((bx - ax) * (p.y - ay) - (by - ay) * (p.x - ax)) / closest;
@@ -69994,6 +72104,7 @@ export class World {
         ax, ay, bx, by) < 1;
       if (!(entered || crossed) || !this.lineOfFire(pane.pos, p, pane.tier)) continue;
       line.ready = this.time + GLASS.sightRecharge;
+      g.sightReadyAt = line.ready;
       noteSupportMechanic(pane.summonInst, 'sightlineArray', this.time, foe);
       for (const endpoint of [pane, other]) {
         const endpointGlass = endpoint.glass ??= {};
@@ -70652,7 +72763,7 @@ export class World {
               if (e.invulnerable) amount = 0;
               if (amount > 0) {
                 debitLife(e, amount, aura.inst.def.name, e.woundHistory ? dominantTypeOf(auraAmounts) : undefined, bearer.name, true);
-                this.accumulateDotText(e, amount, dt, aura.inst.def.name, { amounts: auraAmounts, attacker: bearer });
+                this.accumulateDotText(e, amount, dt, aura.inst.def.name, { symbolSource:'art:'+aura.inst.def.id, amounts: auraAmounts, attacker: bearer });
                 if (aura.spec.siphonFraction) {
                   noteResourceFlow(bearer, e, 'life', bearer.healBy(amount * aura.spec.siphonFraction), aura.inst.def.feedingCue);
                 }
@@ -70693,7 +72804,8 @@ export class World {
                 const healing = (heal.base === 'casterMaxLife' ? bearer.sheet.get('healPower', auraTags, extra) : 1) * auraPotency;
                 const landed = a.healBy(base * heal.amount * healing);
                 if (landed > 0) {
-                  this.text(a.pos, '+' + Math.round(landed), '#6fc06f', 12);
+                  const symbolSource = noteMend(a, landed, aura.inst.def);
+                  this.text(a.pos, '+' + Math.round(landed), '#6fc06f', 12, 'healing', 1, undefined, undefined, symbolSource);
                 }
               }
             }
@@ -71079,7 +73191,7 @@ export class World {
                 e.hitFlash = 0.1;
                 e.hitFlashType = b.type ?? 'physical';
                 if (Math.round(taken) >= 1) {
-                  this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Burrow', vec(e.pos.x, e.pos.y - 12), undefined, {
+                  this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.burrow, vec(e.pos.x, e.pos.y - 12), undefined, {
                     type: b.type ?? 'physical', attacker: a,
                   });
                 } else {
@@ -71216,7 +73328,7 @@ export class World {
    *  so the landing always stands on ground. Rng-free by construction —
    *  clear lines return `dest` untouched, byte-identical to the ungated
    *  path. */
-  private affordedDest(caster: Actor, inst: SkillInstance, dest: Vec2): Vec2 {
+  affordedDest(caster: Actor, inst: SkillInstance, dest: Vec2): Vec2 {
     if (this.skillOcclusion(caster, inst) !== 'travel') return dest;
     const len = dist(caster.pos, dest);
     if (len <= 1e-6) return dest;
@@ -71404,13 +73516,13 @@ export class World {
 
   /** THE DOUSE BEAT (region sweep tail — ground as CURE): while a douse row
    *  holds an actor, shed one stack of each listed status per beat. Brisk
-   *  relief by design; the row's text floats as the last stack lifts, and
+   *  relief by design; the row signals as the last stack lifts, and
    *  the clock parks while there is nothing to quench. THE BANDED BLEED
    *  (the scorch bar): a listed status that is a derived BAND of a
    *  fill-polarity meter the actor carries douses the METER instead — one
    *  unit per beat per meter (a unit IS the old stack, so the cadence is
    *  unchanged), the band sync lowering the worn statuses in step; the
-   *  float fires as the meter empties (the old last-stack moment). On a
+   *  finishing reaction fires as the meter empties. On a
    *  bar-less body (a combat-scorched monster) the listed statuses shed
    *  exactly as they always did. */
   private douseTimers = new Map<number, number>();
@@ -71439,7 +73551,8 @@ export class World {
     const t = (this.douseTimers.get(a.id) ?? 0) + dt;
     if (t < (row.every ?? DOUSE_CFG.every)) { this.douseTimers.set(a.id, t); return; }
     this.douseTimers.set(a.id, 0);
-    let lifted = false;
+    let lifted = false, surge = false;
+    const surgeStatus = row.showRecoveryArt && row.quenchArt && QUENCH_CUES[row.quenchArt].surgeStatus;
     const bled = new Set<string>();
     for (const id of row.statuses) {
       const meter = survivalBandMeter(id);
@@ -71454,6 +73567,7 @@ export class World {
           // The whole-unit jump can cross from ≥1 straight to retirement,
           // skipping the sub-1 read the carriers sweep clears bands from —
           // clear the worn bands NOW (idempotent, the one writer).
+          if (surgeStatus && meter.bands?.some(b => b.status === surgeStatus) && a.statuses.some(s => s.id === surgeStatus)) surge = true;
           this.syncSurvivalBands(a, meter, 0);
         } else {
           a.survival.set(meter.id, v);
@@ -71464,9 +73578,17 @@ export class World {
       const st = a.statuses.find(x => x.id === id);
       if (!st) continue;
       this.shedStatusStack(a, st);
-      if (!a.statuses.includes(st)) lifted = true;
+      if (!a.statuses.includes(st)) {
+        lifted = true;
+        if (id === surgeStatus) surge = true;
+      }
     }
-    if (lifted && row.text) {
+    if (lifted && row.quenchArt) {
+      const form = row.quenchArt;
+      if (row.showRecoveryArt) this.stagedMoment(quenchKey(form, surge), a.pos, a.radius, row.color ?? DOUSE_CFG.color,
+        QUENCH_CUES[form].seconds, a.facing, a.tier);
+      if (row.text) void rand(-10, 10); // Retain the former floater's seeded jitter draw.
+    } else if (lifted && row.text) {
       this.text(vec(a.pos.x, a.pos.y - a.radius - 6), row.text, row.color ?? DOUSE_CFG.color, 12);
     }
   }
@@ -73143,7 +75265,12 @@ export class World {
           // from 'Uncharted' to the name (the entry law) — no zone reload
           // between the cry and the door.
           this.refreshExitLabels();
-          this.text(vec(deck.x, deck.y - 90), `the ship calls at ${dest.name}`, '#9fd8ec', 15);
+          void rand(-10, 10);
+          const shore = shoreOf(atDock.biome);
+          // Join the ferry to this stop's actual apron. Only the survey
+          // transition lights it, never a wild strand or a repeat stop.
+          this.stagedMoment(ferryCall(shore), atDock.pier, Math.hypot(atDock.pier.x-atDock.apron.x,atDock.pier.y-atDock.apron.y),
+            FERRY_SHORES[shore], 2.4, angleTo(atDock.pier,atDock.apron), 0);
         }
       }
     }
@@ -73211,7 +75338,7 @@ export class World {
         const hazShield = out.shieldDealt ?? 0;
         const hazPool = taken + hazShield;
         if (Math.round(hazPool) >= 1) {
-          this.damageText(a, hazPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Hazard', a.pos, undefined, {
+          this.damageText(a, hazPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, IMPACTS.hazard, a.pos, undefined, {
             type: payload.hit.type, shielded: taken <= 0 && hazShield > 0, attacker: owner,
           });
         } else {
@@ -73380,11 +75507,35 @@ export class World {
       // structural FrontCond is radiance's own shape (the cast is the
       // zero-import doctrine's price, paid once here).
       condHeld: (c) => this.radianceCondHeld(c as RadianceCond),
+      isFooting: id => !!STATUS_DEFS[id]?.footing,
+      touchFooting: (a, id, source) => this.footing.touch(a as Actor, id, source),
       // THE CASTER-LESS BASELINE (CreepTerrain.statusDps): a skin's granted
       // DoT lands at the status row's own baseline for this zone's level
       // (the ground-effect lane's law) — the wildfire's wreath, the comet's
       // sear and the runoff's scald all TICK instead of wearing a 0-dps label.
       statusDps: (id) => baselineStatusDps(id, Math.max(1, regionLevel ?? this.zone.level)),
+      frontArrival: (motif, sections) => {
+        const art = CREEP_CFG.front.arrival;
+        const crests = sections.map(s => ({ at: crestPoint(s,0,art.crestFraction), run: s.front!, tier: s.tier ?? 0 }));
+        for (const {at,run,tier} of crests) this.flashes.push({ fx:worldMoment(motif), pos:at, facing:run.bearing,
+          color:'#b5ada2', radius:art.radius, life:art.seconds, maxLife:art.seconds, recoveryCueTier:tier });
+        // Keep the old distant warning directional. Airborne flecks on the source side
+        // of a hero are deliberately smaller than the material riding the actual rim.
+        for (const {actor,merc} of this.seats) {
+          if (merc || actor.dead || actor.downed) continue;
+          let closest: typeof crests[number] | undefined, distance = Infinity;
+          for (const crest of crests) {
+            if (crest.tier !== actor.tier) continue;
+            const d=Math.hypot(crest.at.x-actor.pos.x,crest.at.y-actor.pos.y);
+            if (d<distance) { distance=d; closest=crest; }
+          }
+          if (!closest || distance<=art.distantFrom) continue;
+          const fraction=art.distantOffset/distance;
+          this.flashes.push({fx:worldMoment(motif), pos:{x:actor.pos.x+(closest.at.x-actor.pos.x)*fraction,
+            y:actor.pos.y+(closest.at.y-actor.pos.y)*fraction}, facing:closest.run.bearing, color:'#b5ada2',
+            radius:art.distantRadius, life:art.seconds, maxLife:art.seconds, recoveryCueTier:actor.tier});
+        }
+      },
       // A fielding wave's arrival line (FrontSpawnRow.announce), on every
       // seat — the wildlife arrival-line idiom.
       announce: (text, color) => {
@@ -73888,6 +76039,7 @@ export class World {
     return this.underRoofAt(a.pos);
   }
 
+  private readonly footing = new FootingContacts();
   /** Scratch for updateTerrainEffects' per-actor drained-resource set. */
   private terrainDrainScratch = new Set<string>();
 
@@ -74018,9 +76170,9 @@ export class World {
     // Per-tick standing status (depth-aware variant for water).
     const src = def.label ?? kindId;
     const stand = deep && def.standStatusDeep ? def.standStatusDeep : def.standStatus;
-    if (stand) a.applyStatus(stand, 0, 1, src);
-    // Once-on-enter status + text (bog poison, tentacle stun) — order matches the
-    // old switch (stand, then enter) so behaviour is byte-identical.
+    if (stand) this.footing.touch(a, stand, src);
+    // Entry stings keep their own timers (bog poison, tentacle stun).
+    // Continuous footing resolves after every surface has reported.
     if (entered) {
       const es = def.enterStatus;
       if (es) a.applyStatus(es.id, (es.amount ?? 0) + (es.amountPerLevel ?? 0) * this.zone.level, es.duration, src);
@@ -74227,8 +76379,9 @@ export class World {
       if (!p) continue;
       s.used = true;
       if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(this.seamless!.ownerOfObject(s, s.pos));
+      s.drunkAt = this.time;
       p.addBuff({ type: 'buff', id: 'shrine_' + s.def.id, label: s.def.name, duration: s.def.duration, mods: s.def.mods, buffLook:s.def.buffLook });
-      this.flashes.push({ fx: worldMoment('shrineBlessing'), recoveryCueTier: s.tier ?? 0, pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
+      if (!s.def.relic) this.flashes.push({ fx: worldMoment('shrineBlessing'), pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
     }
   }
 
@@ -75277,7 +77430,7 @@ export class World {
         for (const ally of this.actors) {
           if (ally.dead || ally.team !== a.team || ally === a || !sameStory(ally, a)) continue; // (the sovereignty gate)
           if (dist(a.pos, ally.pos) > 160) continue;
-          ally.healBy(mend * hp * dt);
+          paidRecovery(ally, ally.healBy(mend * hp * dt), 'guardMend');
         }
       }
     }
@@ -76334,19 +78487,23 @@ export class World {
       pouredAmt = finalAmt;
       // noEvent: the scoop events ONCE, whole, on the 'orb' channel below —
       // a 'restore' twin here would replay the same gain twice.
-      this.applyRestore(a, {
+      const priorWard=a.ward;
+      const actual=this.applyRestore(a, {
         resource: def.restore, amount: finalAmt,
         resetEsDelay: def.restore === 'es',
       }, { noEvent: true });
-      gained.push(`+${finalAmt} ${def.label}`);
+      noteOrbPour(a,orb.kind,'pool',def.restore,actual);
+      // A life scoop can spill into Ward even at the life ceiling.
+      if(def.restore==='life')noteOrbPour(a,orb.kind,'pool','ward',a.ward-priorWard);
+      if(actual>0)gained.push('+'+(actual<1?'<1':Math.round(actual))+' '+def.label);
     }
     if (def.charge) {
       const before = a.charges.get(def.charge.charge) ?? 0;
       a.gainCharge(def.charge.charge, def.charge.amount, def.charge.max);
       // Honest text: a scoop at a full bank banks nothing, says nothing.
-      if ((a.charges.get(def.charge.charge) ?? 0) > before) {
-        gained.push(`+${def.charge.amount} ${def.label}`);
-      }
+      const actual=(a.charges.get(def.charge.charge)??0)-before;
+      noteOrbPour(a,orb.kind,'charge',def.charge.charge,actual);
+      if(actual>0)gained.push('+'+actual+' '+def.label);
     }
     this.tapCharges(a, 'orbPickup', undefined, orb.kind);
     this.refundOnOrb(a, orb.kind);
@@ -76354,6 +78511,7 @@ export class World {
       a.gainEvents.push({ kind: 'orb', id: orb.kind, depth: 0, n: pouredAmt });
     }
     if (gained.length) this.text(a.pos, gained.join('  '), def.color, 12, 'gains');
+    else if(def.restore && orb.amount>0)void rand(-10,10); // retain former caption jitter for seeded combat
     if (orb.conduitBlast) this.fireRemnantConduitBlast(a, orb.pos, orb.conduitBlast, orb.tier ?? a.tier);
     SIM_TAP.current?.onOrbPickup?.(orb.kind, a);
   }
@@ -76373,6 +78531,7 @@ export class World {
         skillContextTags(inst, grantedTags(inst)), instanceMods(inst));
       if (s <= 0) continue;
       const next = left - s;
+      noteOrbPour(a,kind,'clock',inst.def.id,Math.min(left,s),next<=0);
       if (next <= 0) a.cooldowns.delete(inst.def.id);
       else a.cooldowns.set(inst.def.id, next);
     }
@@ -76479,7 +78638,7 @@ export class World {
         const item = drop.item.item;
         if (this.tryMergeMemoryItem(seat, item)) { this.drops.splice(i, 1); continue; }
         if (!autoPlace(seat.meta.items, item)) {
-          this.failNote(seat.actor, 'bagfull', 'inventory full');
+          this.packBarrier(seat.actor, memoryKindOf(item) ?? 'rough', 'bounce', drop);
           continue;
         }
         this.noteMemoryPickup(seat, memoryKindOf(item) ?? 'rough', item.mem!.length);
@@ -76488,7 +78647,7 @@ export class World {
         continue;
       }
       // GEAR: vacuum mode (default) hoovers it like a gem — into the grid if
-      // it fits, else it stays lying with a throttled note. Key mode makes it
+      // it fits, else it stays lying with a throttled rebound. Key mode makes it
       // a deliberate press (pickupNearestGear); the key works in both modes.
       if (drop.item.kind === 'gear') {
         if (this.isBankedRelicEcho(drop.item.item)) { this.drops.splice(i, 1); continue; }
@@ -76497,13 +78656,13 @@ export class World {
         if (!seat) continue;
         if (drop.item.item.questId && seat !== this.localSeat) continue;
         if (!autoPlace(seat.meta.items, drop.item.item)) {
-          this.failNote(seat.actor, 'bagfull', 'inventory full');
+          this.packBarrier(seat.actor, ITEM_BASES[drop.item.item.baseId]?.category ?? 'gem', 'bounce', drop);
           continue;
         }
         const gRar = ITEM_RARITIES[drop.item.item.rarity];
         this.text(seat.actor.pos, drop.item.item.name, gRar.color, 13, 'pickup');
         notePickup(this.pickupFeed, seat.id,
-          `${drop.item.item.name} (${gRar.label})`, gRar.color, this.time);
+          `${drop.item.item.name} (${gRar.label})`, gRar.color, this.time, 1, ITEM_BASES[drop.item.item.baseId]?.category);
         this.markMetaDirty(seat);
         this.drops.splice(i, 1);
         continue;
@@ -76517,23 +78676,23 @@ export class World {
       if (item.kind === 'support') {
         const wrapped = makeSupportGemItem(item.gem);
         if (!autoPlace(seat.meta.items, wrapped)) {
-          this.failNote(seat.actor, 'bagfull', 'inventory full');
+          this.packBarrier(seat.actor, 'support', 'bounce', drop);
           continue;
         }
         this.text(seat.actor.pos, `${item.gem.def.name} (inscription)`, item.gem.def.color, 13, 'pickup');
         notePickup(this.pickupFeed, seat.id,
-          `${item.gem.def.name} (Inscription Memory)`, item.gem.def.color, this.time);
+          `${item.gem.def.name} (Inscription Memory)`, item.gem.def.color, this.time, 1, 'support');
       } else {
         const wrapped = makeSkillGemItem(item.inst);
         if (!autoPlace(seat.meta.items, wrapped)) {
-          this.failNote(seat.actor, 'bagfull', 'inventory full');
+          this.packBarrier(seat.actor, 'skill', 'bounce', drop);
           continue;
         }
         const rarity = SKILL_RARITIES[item.inst.rarity ?? 'common'];
         this.text(seat.actor.pos,
           `${skillInstanceName(item.inst)} (${rarity.label.toLowerCase()} art)`, rarity.color, 14, 'pickup');
         notePickup(this.pickupFeed, seat.id,
-          `${skillInstanceName(item.inst)} (${rarity.label})`, rarity.color, this.time);
+          `${skillInstanceName(item.inst)} (${rarity.label})`, rarity.color, this.time, 1, 'skill');
       }
       // CO-OP: the picked-up gem entered this seat's bag → re-replicate it.
       this.markMetaDirty(seat);
@@ -76573,6 +78732,7 @@ export class World {
       type?: DamageType | 'untyped';
       crit?: boolean;
       shielded?: boolean;
+      symbolSource?: string;
       attacker?: Actor | null;
     }>;
   }>();
@@ -76585,6 +78745,7 @@ export class World {
       type?: DamageType | 'untyped';
       crit?: boolean;
       shielded?: boolean;
+      symbolSource?: string;
       attacker?: Actor | null;
     }> = 'Damage over time',
     opts?: {
@@ -76592,6 +78753,7 @@ export class World {
       type?: DamageType | 'untyped';
       crit?: boolean;
       shielded?: boolean;
+      symbolSource?: string;
       attacker?: Actor | null;
       hadLife?: boolean;
     },
@@ -76610,18 +78772,21 @@ export class World {
       crit?: boolean,
       shielded?: boolean,
       attacker?: Actor | null,
+      symbolSource?:string,
     ): void => {
       if (!(amt > 0)) return;
       const prev = acc!.sources.get(name);
       const effType = type ?? optType ?? this.inferDotLabelType(name);
       if (prev) {
         prev.amount += amt;
+        if (prev.symbolSource!==symbolSource)prev.symbolSource=undefined;
         if (crit || opts?.crit) prev.crit = true;
         prev.shielded = !!(prev.shielded && (shielded ?? opts?.shielded));
         if (!prev.type && effType) prev.type = effType;
         if (!prev.attacker && (attacker ?? opts?.attacker)) prev.attacker = attacker ?? opts?.attacker;
       } else {
         acc!.sources.set(name, {
+          symbolSource,
           amount: amt,
           type: effType,
           crit: (crit || opts?.crit) || undefined,
@@ -76631,11 +78796,11 @@ export class World {
       }
     };
     if (typeof source === 'string') {
-      mergeEntry(source, dot, optType, opts?.crit, opts?.shielded, opts?.attacker);
+      mergeEntry(source, dot, optType, opts?.crit, opts?.shielded, opts?.attacker,opts?.symbolSource);
     } else {
       for (const [name, entry] of source) {
         if (typeof entry === 'number') mergeEntry(name, entry);
-        else mergeEntry(name, entry.amount, entry.type, entry.crit, entry.shielded, entry.attacker);
+        else mergeEntry(name, entry.amount, entry.type, entry.crit, entry.shielded, entry.attacker,entry.symbolSource);
       }
     }
     acc.amount += dot; acc.timer += dt;
@@ -76652,7 +78817,7 @@ export class World {
       for (const [name, entry] of [...acc.sources]) {
         if (entry.amount >= 0.5) {
           this.damageText(a, entry.amount, undefined, undefined, name, vec(a.pos.x, y), jitter, {
-            type: entry.type ?? 'untyped',
+            symbolSource:entry.symbolSource, type: entry.type ?? 'untyped',
             cadence: 'dot',
             crit: entry.crit,
             shielded: entry.shielded,
@@ -76787,7 +78952,7 @@ export class World {
           const taken = mitigateTyped(e, { [pl.damageType]: drain });
           if (taken > 0) {
             debitLife(e, taken, 'Pool discharge', pl.damageType, a.name, true);
-            this.accumulateDotText(e, taken, TETHER_TICK, 'Pool discharge', { type: pl.damageType, attacker: a });
+            this.accumulateDotText(e, taken, TETHER_TICK, IMPACTS.poolDischarge.name, { symbolSource:IMPACTS.poolDischarge.source, type: pl.damageType, attacker: a });
             if (e.life <= 0 && !e.dead) this.kill(e, false, a);
           }
         }
@@ -76846,15 +79011,37 @@ export class World {
     }
   }
 
-  /** Rate-limited failure blurbs — held buttons shouldn't wallpaper the
-   *  screen with 'no valid target'. One note per skill per ~1.4s. */
+  /** Preserve the shared bag-full cooldown across automatic pickups,
+   *  deliberate pickups and rejected grants. Only new spills bypass it. */
+  private packBarrier(actor: Actor, device: PackBarrier, action: PackAction, drop?: GemDrop, tint?: string): void {
+    // Spills used a separate unthrottled float. A vacuum check on the same
+    // tick must still consume its note, but mustn't overwrite the spill.
+    if (action !== 'spill' && !this.takeFailNote(actor, 'bagfull')) return;
+    void rand(-10, 10);
+    const group = 'pack:' + actor.id;
+    const active = this.flashes.find(f => f.momentGroup === group && f.life > .14);
+    if (active && (action !== 'spill' || active.life === active.maxLife)) return;
+    if (active) this.retireMoments(group);
+    const loot = drop?.item;
+    const ink = loot?.kind === 'support' ? loot.gem.def.color : loot?.kind === 'skill' ? loot.inst.def.color
+      : loot?.kind === 'gear' ? memoryKindDefByBase(loot.item.baseId)?.color ?? ITEM_RARITIES[loot.item.rarity]?.color
+      : tint;
+    this.stagedMoment(`pack_${action}_${device}`, drop?.pos ?? actor.pos, 30, ink ?? PACK_INKS[device],
+      1.32, 0, drop?.tier ?? actor.tier, undefined, group);
+  }
+
   private failNoteAt = new Map<string, number>();
-  private failNote(a: Actor, key: string, msg: string): void {
-    if (a !== this.player) return;
+  private takeFailNote(a: Actor, key: string): boolean {
+    if (a !== this.player) return false;
     const last = this.failNoteAt.get(key) ?? -9;
-    if (this.time - last < 1.4) return;
+    if (this.time - last < 1.4) return false;
     this.failNoteAt.set(key, this.time);
-    this.text(a.pos, msg, '#8a8678', 11);
+    return true;
+  }
+  private failNote(a: Actor, key: string, msg: string | (() => void)): void {
+    if (!this.takeFailNote(a, key)) return;
+    if (typeof msg === 'function') msg();
+    else this.text(a.pos, msg, '#8a8678', 11);
   }
 
   /** Mid-combat skill refusal feedback — stamps hotbar-slot recoil + diagnostic
@@ -76867,6 +79054,8 @@ export class World {
     worldFizzleAt?: Vec2,
     tier?: number,
     noteKey?: string,
+    missing?: AttributeId[],
+    doctrine?: DoctrineBlock,
   ): void {
     const rawId = typeof inst === 'string' ? inst : inst.def.id;
     const rngKey = noteKey ?? `${rawId}:${kind}`;
@@ -76883,9 +79072,9 @@ export class World {
     const skillId = typeof inst === 'string' ? inst : (inst.hostSkillId ?? inst.def.id);
     const key = `${a.id}:${skillId}:${kind}`;
     const last = this.refuseSkillAt.get(key) ?? -9;
-    if (this.time - last < SKILL_REFUSAL_SEC + 0.1) return;
+    if (this.time - last < refusalDuration(missing, doctrine) + 0.1) return;
     this.refuseSkillAt.set(key, this.time);
-    a.skillRefusal = { skillId, kind, at: this.time };
+    a.skillRefusal = { skillId, kind, at: this.time, missing, doctrine };
     if (worldFizzleAt) {
       const color = typeof inst === 'string' ? SKILLS[inst]?.color : inst.def.color;
       this.flashes.push({
@@ -79217,7 +81406,7 @@ export class World {
               debitLife(e, taken, p.inst?.def.name ?? 'Projectile aura', e.woundHistory ? dominantTypeOf(tick) : undefined, p.caster.name, true);
               e.hitFlash = 0.1;
               e.hitFlashType = dominantTypeOf(tick);
-              this.accumulateDotText(e, taken, PROJ_AURA_TICK, p.inst?.def.name ?? 'Projectile aura', {
+              this.accumulateDotText(e, taken, PROJ_AURA_TICK, p.inst?.def.name ?? 'Projectile aura', { symbolSource:p.inst?'art:'+p.inst.def.id:IMPACTS.projectileAura.source,
                 amounts: tick, attacker: p.caster,
               });
               if (e.life <= 0 && !e.dead) this.kill(e, false, p.caster);
@@ -79724,7 +81913,7 @@ export class World {
               dmgMult: z.dmgMult * 0.6,
               tickInterval: z.tickInterval,
               shape: z.shape, arcRad: z.arcRad,
-              healTick: z.healTick !== undefined ? z.healTick * 0.6 : undefined,
+              fieldVisualId:z.skillVisualId, healSymbol:z.healSymbol, healTick: z.healTick !== undefined ? z.healTick * 0.6 : undefined,
               forceDamage: z.forceDamage,
               sizeOver: z.sizeOver,
               grow: z.grow,
@@ -80068,6 +82257,96 @@ export class World {
   /** Monotone spark counter (StormDelivery.awaitRelease placement order). */
   private sparkSeq = 0;
 
+  /** Shared opening-blast gate. Preview never draws from the curse-allies
+   * lottery or marks a victim as already struck. */
+  private blastContains(z:Zone,victim:Actor):boolean {
+    if (!this.zoneHas(z, victim.pos, victim.radius)) return false;
+    // THE GROUNDED STRIKE (StormDelivery.onGround — the crone's
+    // boil): only a body whose own grid cell wears a named ground
+    // is bitten — the same read the region-sense stamps (the cell
+    // under the centre, the wading truth); the shore inside the
+    // ring stays dry. Drawn == tested: the telegraph roils exactly
+    // these cells (render/vis/boilLayer.ts groundedCellsIn).
+    if (z.onGround) {
+      const gk = this.walk?.regionAt?.(victim.pos.x, victim.pos.y);
+      if (!gk || !z.onGround.includes(gk)) return false;
+    }
+    // EDGE BAND (the inheritance law): a sequel wearing the
+    // strike's edgeOnly spares the eye exactly as the strike did.
+    if (z.edgeFrac && dist(z.pos, victim.pos) + victim.radius < z.radius * z.edgeFrac) return false;
+    // The sky's wrath passes over the unroused (Zone.spareDormant).
+    if (z.spareDormant && isDormant(victim)) return false;
+    // — and over the ROOFED (Zone.spareRoofed): the same shelter the
+    // wind honors (underRoofAt). The thatch takes the bolt.
+    if (z.spareRoofed && this.underRoofAt(victim.pos)) return false;
+    // Fill-in zones: the hollow center is (briefly) safe — and the
+    // hole wears the zone's own shape (zoneHoleSpares).
+    if (zoneHoleSpares(z, victim.pos, victim.radius)) return false;
+    // Walls shield (occlusion): a victim walled off from the
+    // placement is spared its blast.
+    if (!this.zoneSees(z, victim)) return false;
+    return true;
+  }
+
+  /** Shared by the committed preview and the actual secondary strike.
+   * Exclude the first target before checking the unpaid status requirement. */
+  additionalTargets(caster:Actor, inst:SkillInstance, target:ResolvedTarget, count:number, tier=caster.tier): Actor[] {
+    if(count<=0)return [];
+    const need=statusReqs(instanceTargeting(inst)?.requiresStatus);
+    return this.enemiesOf(caster,tier)
+      .filter(a=>a!==target.actor && dist(target.pos,a.pos)<=170 && (!need||a.statuses.some(s=>need.includes(s.id))))
+      .sort((a,b)=>dist(target.pos,a.pos)-dist(target.pos,b.pos))
+      .slice(0,count);
+  }
+
+  visitPendingBlasts(caster:Actor,lead:number,visit:(a:Actor,p:Vec2)=>void){
+    for(const z of this.zones){
+      if(z.caster!==caster||z.exploded||z.delay>lead||z.marker||!z.inst?.def?.delivery)continue;
+      const tier=z.tier??caster.tier;
+      // zoneSees normally caches the occlusion policy during damage.
+      const view=z.phase===undefined?{...z}:z;
+      for(const a of this.zoneCandidates(z,this.previewBlastScratch)){
+        if(a.tier!==tier||!this.isEnemyOf(caster,a,tier)||z.struck?.has(a.id))continue;
+        if(this.blastContains(view,a))visit(a,a.pos);
+      }
+    }
+  }
+  private readonly previewBlastScratch:Actor[]=[];
+
+  /** Short-lived record of actual secondary contacts, including rolled
+   * children with no predictable windup. Never used for targeting or damage. */
+  private readonly impactTimes=new WeakMap<Actor,WeakMap<Actor,number>>();
+  private readonly lastImpactTime=new WeakMap<Actor,number>();
+  private readonly ownedImpactTimes=new WeakMap<Actor,WeakMap<Actor,number>>();
+  private rememberOwnedImpact(caster:Actor,target:Actor){
+    let source: Actor | undefined = caster.owner;
+    // Bound the walk even for cyclic ownership in modified content.
+    for (let hop = 0; source && hop < 8; hop++, source = source.owner) {
+      if (this.seatOf(source)) {
+        this.rememberImpact(source, target, true);
+        break;
+      }
+    }
+  }
+  private rememberImpact(hero:Actor,target:Actor,owned=false){
+    const history=owned?this.ownedImpactTimes:this.impactTimes;
+    let times=history.get(hero);
+    if(!times)history.set(hero,times=new WeakMap());
+    times.set(target,this.time);
+    this.lastImpactTime.set(hero,this.time);
+  }
+  visitRecentImpacts(hero:Actor,span:number,visit:(a:Actor,p:Vec2,alpha:number)=>void){
+    if(this.time-(this.lastImpactTime.get(hero)??-Infinity)>=span)return;
+    const direct=this.impactTimes.get(hero),owned=this.ownedImpactTimes.get(hero);
+    for(const a of this.actors){
+      if(a.dead||a.team!=='enemy')continue;
+      const age=this.time-(direct?.get(a)??-Infinity);
+      const relay=this.time-(owned?.get(a)??-Infinity);
+      const alpha=Math.max(age>=0?1-age/span:0,relay>=0 ? .58*(1-relay/span):0);
+      if(alpha>0)visit(a,a.pos,alpha);
+    }
+  }
+
   private updateZones(dt: number): void {
     // SPARKFIELD RELEASE: armed sparks wait for their channel to END —
     // release OR interrupt, either way the field discharges. Detonation
@@ -80142,31 +82421,7 @@ export class World {
           // telegraph was collapsed (Thundermark's ripple) stay honest.
           if (z.pulse) z.pulse.next = this.time + z.pulse.delay;
           for (const victim of this.zoneVictims(z)) {
-            if (!this.zoneHas(z,victim.pos,victim.radius)) continue;
-            // THE GROUNDED STRIKE (StormDelivery.onGround — the crone's
-            // boil): only a body whose own grid cell wears a named ground
-            // is bitten — the same read the region-sense stamps (the cell
-            // under the centre, the wading truth); the shore inside the
-            // ring stays dry. Drawn == tested: the telegraph roils exactly
-            // these cells (render/vis/boilLayer.ts groundedCellsIn).
-            if (z.onGround) {
-              const gk = this.walk?.regionAt?.(victim.pos.x, victim.pos.y);
-              if (!gk || !z.onGround.includes(gk)) continue;
-            }
-            // EDGE BAND (the inheritance law): a sequel wearing the
-            // strike's edgeOnly spares the eye exactly as the strike did.
-            if (z.edgeFrac && dist(z.pos, victim.pos) + victim.radius < z.radius * z.edgeFrac) continue;
-            // The sky's wrath passes over the unroused (Zone.spareDormant).
-            if (z.spareDormant && isDormant(victim)) continue;
-            // — and over the ROOFED (Zone.spareRoofed): the same shelter the
-            // wind honors (underRoofAt). The thatch takes the bolt.
-            if (z.spareRoofed && this.underRoofAt(victim.pos)) continue;
-            // Fill-in zones: the hollow center is (briefly) safe — and the
-            // hole wears the zone's own shape (zoneHoleSpares).
-            if (zoneHoleSpares(z, victim.pos, victim.radius)) continue;
-            // Walls shield (occlusion): a victim walled off from the
-            // placement is spared its blast.
-            if (!this.zoneSees(z, victim)) continue;
+            if(!this.blastContains(z,victim))continue;
             // Sweep surfaces: one hit per crossing, never per tick.
             if (z.struck) {
               if (z.struck.has(victim.id)) continue;
@@ -80655,7 +82910,8 @@ export class World {
                 const spill = rawTick * ally.sheet.get('healTaken') - got;
                 if (spill > 0.5) this.grantAbsorb(ally, Math.min(ally.maxLife() * ohCap, spill * oh), 6);
               }
-              if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10);
+              const symbolSource = noteMend(ally, got, 'echo', true, undefined, z.healSymbol);
+              if (got > 0.5) this.text(ally.pos, '+' + Math.round(got), '#8ae0a8', 10, 'healing', 1, undefined, undefined, symbolSource);
             }
             const healZoneScour = z.caster.sheet.get('zoneScour', zTags, zExtra);
             if (healZoneScour > 0) {
@@ -81271,7 +83527,7 @@ export class World {
     if (gp) {
       gp.gather!.claimed++;
       this.charDirty = true;
-      this.noteBountyReady(gp); // THE READINESS LAW's one announce site
+      this.noteBountyReady(gp,node.def.id); // THE READINESS LAW's one announce site
     }
   }
 
@@ -81288,13 +83544,13 @@ export class World {
     return this.harvestSessions.length > 0 && this.harvestSessions.some(s => s.seatId === this.seatOf(actor)?.id);
   }
 
-  /** The refusal's one voice — engine-owned words, floated over the
-   *  harvester (panels calls it when the toggle refuses). */
+  /** Panels call this on a refused pause. Use the active rite as the
+   *  clock so the cue can play through a solo world freeze. */
   harvestPauseRefused(): void {
     const s = this.harvestSessions.find(x => x.held);
-    const seat = s ? this.seats.find(x => x.id === s.seatId) : undefined;
-    const at = seat?.actor.pos ?? this.player.pos;
-    this.text(vec(at.x, at.y - 34), 'the rite holds your hands — see it through', '#c8e8c0', 12);
+    if (!s) return;
+    void rand(-10, 10);
+    if (s.pauseStarted === undefined || s.pauseStarted - s.left >= 1.12) s.pauseStarted = s.left;
   }
 
   /** Render view (render/renderer.ts drawHarvest): standing nodes with
@@ -81308,6 +83564,7 @@ export class World {
     rites: {
       x: number; y: number; steps: number[]; done: number;
       left: number; window: number; accent: string; pad: boolean; missT: number;
+      harvestId?: string; pausePulse?: number;
     }[];
   } | null {
     const nodes = this.allLiveHarvestNodes();
@@ -81340,7 +83597,9 @@ export class World {
           x: a.pos.x, y: a.pos.y - a.radius, steps: s.seq, done: s.done,
           left: s.left, window: s.window,
           accent: node?.def.accent ?? '#e8e0c8',
-          pad: !!seat?.couch, missT: s.missT,
+          pad: !!seat?.couch, missT: s.missT, harvestId: node?.def.id,
+          // The rite clock keeps ticking on raw input time while world.time stands still.
+          pausePulse: s.pauseStarted && (s.pauseStarted - s.left) / Math.min(1.12, s.pauseStarted),
         };
       }),
     };
@@ -81751,7 +84010,7 @@ export class World {
         bestFoe.hitFlashType = 'lightning';
         bestFoe.applyStatus('shock', 0, 1, 'fulgurite_arc');
         if (arcDmg >= 1) {
-          this.damageText(bestFoe, arcDmg, DAMAGE_COLOR.lightning, 13, 'Static Arc');
+          this.damageText(bestFoe, arcDmg, DAMAGE_COLOR.lightning, 13, IMPACTS.staticArc);
         }
         this.flashes.push({
           fx: worldMoment('waystoneShatters'),
@@ -81880,13 +84139,32 @@ export class World {
     return emergeGroundFor(this.zone.biome, gk);
   }
 
+  /** Start the entrance after placement. Breach pours retain their authored hold
+   *  and release time; a monster-specific emergence takes priority there. */
+  presentFactionEntrance(a: Actor, authored?: EntryArt, timing: 'entry' | 'immediate' | 'ground' = 'entry'): EmergeRecord | null {
+    const def = a.defId ? MONSTERS[a.defId] : undefined;
+    // Dormant ambushers own their reveal. Starting a second hold here could
+    // restore their old concealment after a successful spring.
+    if (a.dead || a.ambushArmed || this.emergeOf(a)) return null;
+    const groundPour = timing === 'ground';
+    const art = authored ?? FACTION_ENTRY_ART[a.faction ?? ''] ?? FACTION_ENTRY_ART[def?.faction ?? ''];
+    if (!art || (groundPour && def?.emerge)) return groundPour ? this.emergeBody(a) : null;
+    const style = ENTRY_STYLES[art];
+    const prior = groundPour ? emergeFor([def?.emerge], this.emergeGroundAt(a.pos, a.tier), false) : null;
+    const factionBirth = groundPour ? undefined : (authored || timing === 'immediate') ? 'featured' : 'troop';
+    const rec = this.emergeBody(a, {factionBirth, spec: {...style, art,
+      hold: timing === 'immediate' ? false : prior?.hold ?? style.hold, life: prior?.life ?? style.life}});
+    if (rec) rec.recoveryCueTier = a.tier;
+    return rec;
+  }
+
   /** THE ONE ENTRY — `a` has just been placed (or sprung) at its seat. `host`
    *  = it leaves a breaking body (burst-out by default); `spec` = the
    *  instance row (an AmbushSpec.emerge) folded over the def's own row and
    *  the derived ground. Returns the record, or null when nothing plays (no
    *  motion resolvable, or the cap). The caption retires: consumers speak
    *  no line where this plays. */
-  emergeBody(a: Actor, opts: { host?: boolean; spec?: EmergeSpec; ground?: EmergeGroundId } = {}): EmergeRecord | null {
+  emergeBody(a: Actor, opts: { host?: boolean; spec?: EmergeSpec; ground?: EmergeGroundId; factionBirth?: EmergeRecord['factionBirth'] } = {}): EmergeRecord | null {
     if (a.dead) return null;
     const def = a.defId ? MONSTERS[a.defId] : undefined;
     const ground = opts.ground ?? this.emergeGroundAt(a.pos, a.tier);
@@ -81897,11 +84175,21 @@ export class World {
       pos: vec(a.pos.x, a.pos.y), radius: a.radius * 2.2, color: a.color, life: 0.35, maxLife: 0.35,
       recoveryCueTier: a.tier, haze: spec.haze, fx: spec.haze ? undefined : spec.voice || undefined,
     });
-    if (this.emergences.length >= EMERGE_CFG.maxLive) return null;
+    // Existing scripted holds and faction births each have a bounded budget.
+    let used = 0;
+    for (let i = this.emergences.length - 1; i >= 0; i--) {
+      const other = this.emergences[i];
+      if (other.actorId === a.id && other.factionBirth) {
+        if (other.held) return null;
+        this.emergences.splice(i, 1);
+      } else if (other.factionBirth === opts.factionBirth) used++;
+    }
+    const limit = opts.factionBirth === 'featured' ? EMERGE_CFG.featuredArrivals : EMERGE_CFG.maxLive;
+    if (used >= limit) return null;
     const seed = emergeSeedOf(a.pos.x, a.pos.y, a.id);
     const rec: EmergeRecord = {
       actorId: a.id, pos: vec(a.pos.x, a.pos.y), radius: a.radius, seed, spec,
-      at: this.time, life: spec.life, maxLife: spec.life, held: spec.hold,
+      at: this.time, life: spec.life, maxLife: spec.life, held: spec.hold, factionBirth: opts.factionBirth,
     };
     if (spec.hold) {
       a.emergeHeldTargetable = a.untargetable;
@@ -82309,7 +84597,7 @@ export class World {
       const ent = {
         pos,
         seed: hashStr(`${ownerId}:${d.kind}:${Math.round(localPos.x)},${Math.round(localPos.y)}`),
-        kind: d.kind,
+        kind: d.kind, mouth: d,
         roof: null,
         mouthTier: d.tier,
       };
@@ -82685,21 +84973,25 @@ export class World {
         if (!sameStory(t, v)) continue; // the sovereignty gate: the boot on the deck treads no valley bug
         if (!canSquish(t, v, spec)) continue;
         const tread = t.radius * SQUISH_CFG.treadFrac;
-        let hit = dist(t.pos, v.pos) <= tread + v.radius;
-        if (!hit && v.worm) {
+        const headDistance = dist(t.pos, v.pos);
+        let contact = headDistance <= tread + v.radius ? v.pos : undefined;
+        if (v.worm) {
+          let nearest = contact ? headDistance : Infinity;
           const segs = v.worm.segments;
-          for (let i = 0; i < segs.length && !hit; i++) {
-            hit = dist(t.pos, segs[i]) <= tread + segR(v, i);
+          for (let i = 0; i < segs.length; i++) {
+            const d = dist(t.pos, segs[i]);
+            if (d < nearest && d <= tread + segR(v, i)) { nearest = d; contact = segs[i]; }
           }
         }
-        if (!hit) continue;
+        if (!contact) continue;
         // The crunch: an ordinary death, credited to the tread.
         this.kill(v, false, t);
         if (!spec.quiet) {
           const tint = spec.color ?? (v.defId ? MONSTERS[v.defId]?.color : undefined) ?? '#8a6a4a';
           this.flashes.push({
-            fx: worldMoment('trampled'), recoveryCueTier: v.tier,
-            pos: vec(v.pos.x, v.pos.y), radius: SQUISH_CFG.fx.radius,
+            fx: worldMoment(spec.moment ?? 'trampled'), recoveryCueTier: v.tier,
+            facing: t.facing, pos: vec(contact.x, contact.y), radius: spec.moment
+              ? Math.max(SQUISH_CFG.fx.radius, Math.min(SQUISH_CFG.fx.maxReach, t.radius + SQUISH_CFG.fx.margin)) : SQUISH_CFG.fx.radius,
             color: tint, life: SQUISH_CFG.fx.life, maxLife: SQUISH_CFG.fx.life,
           });
           if (spec.text) {
@@ -82883,10 +85175,9 @@ export class World {
     transitKind: string; holdFallback: number;
     contest: ContestSpec | null;
     doneKind: string; accent: string; flareColor: string; flareR: number;
-    stirFx: string; filledFx: string;
-    stirText?: string;
+    stirFx: string; filledFx: string; finishArt: FieldFinish;
     onFill?: (s: HoldFixture) => void;
-  }): { filled: HoldFixture | null; contested: boolean; draining: boolean; recouping: boolean } {
+  }): { filled: HoldFixture | null; finishArt: FieldFinish; contested: boolean; draining: boolean; recouping: boolean } {
     const holdR = transitRadius(opts.transitKind, opts.holdFallback);
     // THE RECOUP's live block (CONTEST_CFG default → kind config → zone
     // tuning): `false` or boost ≤ 1 = waived, nothing banks.
@@ -82949,8 +85240,7 @@ export class World {
         if (extra > 0) recouping = holdRead.recouping = true;
       }
       s.charge = Math.min(opts.need, s.charge + build);
-      if (was <= 0 && s.charge > 0 && opts.stirText) {
-        this.text(vec(s.pos.x, s.pos.y - 40), opts.stirText, opts.accent, 14);
+      if (was <= 0 && s.charge > 0) {
         this.flashes.push({ fx: opts.stirFx, pos: vec(s.pos.x, s.pos.y), radius: 90, color: opts.accent, life: 0.5, maxLife: 0.5 });
       }
       if (s.charge >= opts.need) {
@@ -82958,13 +85248,19 @@ export class World {
         // is per fixture); whatever the set completes waits for the caller.
         s.doodad.kind = opts.doneKind;
         this.markDoodadsChanged();
-        this.flashes.push({ fx: opts.filledFx, pos: vec(s.pos.x, s.pos.y), radius: opts.flareR, color: opts.flareColor, life: 0.8, maxLife: 0.8 });
+        if (!fieldFinishSeconds(opts.finishArt) || !opts.fixtures.every(f => f.charge >= opts.need)) {
+          this.flashes.push({ fx: opts.filledFx, pos: vec(s.pos.x, s.pos.y), radius: opts.flareR, color: opts.flareColor, life: 0.8, maxLife: 0.8 });
+        }
         filled = s;
         opts.onFill?.(s);
       }
     }
     // Per-fixture stamps feed the view; the return summarizes the operation.
-    return { filled, contested, draining, recouping };
+    // Keep art downstream of the complete tick, including all the early exits.
+    for (const s of opts.fixtures) if (s.charge < opts.need) {
+      s.holdCue = stampHoldSignal(s.holdCue, holdPhase(s.holdRead, s === held, s.charge), this.time);
+    }
+    return { filled, finishArt:opts.finishArt, contested, draining, recouping };
   }
 
   /** Pay the zone's one-time bounty and unseal its exits. */
@@ -82981,7 +85277,14 @@ export class World {
     return this.completedObjectives.has(zoneId);
   }
 
-  private completeObjective(label: string): void {
+  private hasPendingFieldDeed(zoneId: string): boolean {
+    return this.activeQuests.some(q => q.zoneId === zoneId && !q.fieldDone
+      && this.questDefOf(q.questId)?.fieldCue?.kind === 'deed');
+  }
+
+  private completeObjective(label: string, finish?: {art?: FieldFinish; surveyMarks?:number[]} & ({pos?: undefined} | {
+    pos: Vec2; radius: number; color: string; facing?: number; tier?: number; body?: Flash['apparitionBody'];
+  })): void {
     if (this.objectiveDone) return;
     this.objectiveDone = true; // per-load latch: unseals this zone's exits
     // ONE-SHOT UBER: record an account-scoped kill so the boss is forever dead.
@@ -83002,21 +85305,82 @@ export class World {
     const isQuestZone = this.activeQuests.some(e => e.zoneId === this.zone.id);
     // One-time REWARD: a re-cleared zone pays no bounty (it still unseals above so
     // the player can leave). First clear pays the bounty.
+    const life = fieldFinishSeconds(finish?.art);
+    if (finish?.pos && finish.art && life) {
+      const moment = this.stagedMoment(fieldFinishKey(finish.art), finish.pos, finish.radius, finish.color, life, finish.facing, finish.tier ?? 0);
+      if (finish.body) moment.apparitionBody = finish.body;
+      if (finish.surveyMarks) moment.surveyMarks = finish.surveyMarks;
+      if (finish.art === 'quota' && this.cull) moment.objectiveQuota = this.cull.need;
+    }
+    const visualResolution = !!life || this.hasPendingFieldDeed(this.zone.id) || obj.kind === 'procession'
+      || (obj.kind === 'puzzle' && this.puzzles.some(r => r.isObjective && r.done && r.spec.solveArt))
+      || (obj.kind === 'package' && packageAskRow(obj.pkg)?.visualResolution)
+      || (obj.kind === 'venture' && ventureAskRow(obj.venture)?.visualResolution);
     if (this.completedObjectives.has(this.zone.id)) {
-      this.text(vec(this.player.pos.x, this.player.pos.y - 50),
+      if (visualResolution) void rand(-10,10);
+      else this.text(vec(this.player.pos.x, this.player.pos.y - 50),
         `${label} (already cleared)`, '#9a9a9a', 16);
       if (isQuestZone) this.onQuestZoneFieldCleared(this.zone.id);
       return;
     }
+    // Only strip the mixed objective caption when banking THIS clear
+    // makes an active posting ready. Unrelated marks and harvests can
+    // share the same map. Keep the XP, its jitter and its own UI toggle.
+    const pending = !visualResolution && isQuestZone ? this.bountyHands.filter(p =>
+      p.zoneId === this.zone.id && this.activeQuests.some(q => q.questId === p.id && !q.fieldDone)
+      && this.handState(p) === 'afield') : undefined;
     this.completedObjectives.add(this.zone.id);
+    const xpOnly = visualResolution || pending?.some(p => this.handState(p) === 'ready');
     const bonus = 40 + this.zone.level * 30;
     this.grantXp(bonus);
     this.text(vec(this.player.pos.x, this.player.pos.y - 50),
-      `${label} +${bonus} xp`, '#ffd700', 18);
+      xpOnly ? `+${bonus} xp` : `${label} +${bonus} xp`, '#ffd700', 18, xpOnly ? 'xp' : undefined);
     if (isQuestZone) this.onQuestZoneFieldCleared(this.zone.id);
   }
 
   /** Advance whatever the zone is asking of the player. */
+  private populationFinish(casualty:ObjectiveCasualty | null, art?:FieldFinish) {
+    if (!art) return undefined;
+    if (!casualty?.actor.dead) return {art}; // empty floor: quiet credit, no invented death
+    const actor=casualty.actor;
+    if (art === 'writBook' && casualty.writ) {
+      // The bundled claim replaces this exact victim's individual receipt.
+      // Its XP and journal entry have already landed through the kill handler.
+      const index=this.flashes.indexOf(casualty.writ);
+      if (index>=0) this.flashes.splice(index,1);
+    }
+    const site={art, pos:actor.pos, radius:actor.radius, color:actor.color, facing:actor.facing, tier:actor.tier};
+    if (this.zone.objective.kind !== 'spawners' && !isKeeperFinish(art)) return site;
+    return {...site, body:{...portraitPart(actor,actor.pos),parts:casualty.parts}};
+  }
+
+  private escapeWake(from: ZoneDef): void {
+    const def = from.objective;
+    if (def.kind !== 'escape') return;
+    const form = def.escapeWake ?? escapeWakeFor(from.tileset);
+    const at = this.player.pos;
+    const back = this.exits.find(e => e.to === from.id);
+    // Keep the trace local, even after an unusual landing correction. One-way
+    // crossings without a return gate leave a short trail in the hero's heading.
+    const span = back ? Math.min(152, dist(back.pos,at)) : 0;
+    const bearing = back && span > 0 ? angleTo(back.pos,at) : this.player.facing;
+    this.stagedMoment(fieldFinishKey(form), at, span || 68, from.theme.accent,
+      ESCAPE_WAKE_SECONDS[form], bearing, this.player.tier);
+  }
+
+  private assaultFinish(casualty: ObjectiveCasualty | null, objective: Extract<ObjectiveSpec, {kind:'waves'}>) {
+    // A vocation's field deed already marks this victory. Keep its original timing.
+    if (this.hasPendingFieldDeed(this.zone.id)) return undefined;
+    return this.populationFinish(casualty, objective.assaultFinish ?? assaultArt(this.zone.tileset));
+  }
+
+  private denFinish(kind?: string, mouth?: Doodad) {
+    const art = kind ? sidezoneOf(kind)?.denFinish : undefined;
+    if (!art) return undefined;
+    if (!mouth) return {art}; // A missing door on an older save still earns quiet credit.
+    return {art, pos: mouth.pos, radius: mouth.radius, tier: mouth.tier, color: this.zone.theme.accent};
+  }
+
   private updateObjective(dt: number): void {
     if (this.seamlessSurfaceActive && this.seamless) {
       for (const [zid, mRt] of this.seamless.mounted) {
@@ -83028,6 +85392,8 @@ export class World {
         }
       }
     }
+    const casualty = this.objectiveCasualty;
+    this.objectiveCasualty = null;
     const o = this.zone.objective;
     switch (o.kind) {
       case 'safe':
@@ -83045,9 +85411,9 @@ export class World {
         // `all: true` ground, where cull state never stands.
         if (!this.objectiveDone) {
           if (this.cull && this.cull.kills >= this.cull.need) {
-            this.completeObjective(`${this.zone.name} culled!`);
+            this.completeObjective(`${this.zone.name} culled!`, this.populationFinish(casualty,'quota'));
           } else if (!this.hasCountedEnemies()) {
-            this.completeObjective(`${this.zone.name} cleared!`);
+            this.completeObjective(`${this.zone.name} cleared!`, this.populationFinish(casualty,'allClear'));
           }
         }
         return;
@@ -83055,7 +85421,7 @@ export class World {
       case 'boss':
         if (!this.objectiveDone
           && !this.actors.some(a => !a.dead && a.defId === o.id && this.inActiveRegion(a))) {
-          this.completeObjective(`${MONSTERS[o.id].name} slain!`);
+          this.completeObjective(`${MONSTERS[o.id].name} slain!`, this.populationFinish(casualty, MONSTERS[o.id].bossFinish));
         }
         return;
 
@@ -83076,7 +85442,9 @@ export class World {
           // mouth's own visual.
           this.completeObjective(!v || v.mode === 'den'
             ? 'The lair is cleared!'
-            : 'The lair is broken!');
+            : 'The lair is broken!', v?.mode === 'hunt'
+              ? this.populationFinish(casualty, lairOf(o.lairId)?.huntFinish)
+              : this.denFinish(o.mouthKind, v?.settledMouth));
         }
         return;
       }
@@ -83157,7 +85525,8 @@ export class World {
 
       case 'spawners':
         if (!this.objectiveDone && this.livingSpawners().length === 0) {
-          this.completeObjective('Spawners destroyed!');
+          this.completeObjective('Spawners destroyed!', this.populationFinish(casualty,
+            MONSTERS[casualty?.actor.defId ?? o.spawnerId]?.spawnerFinish));
         }
         return;
 
@@ -83190,24 +85559,15 @@ export class World {
         // the ATTUNEMENT CIRCUIT (same rules, smaller stones).
         if (this.objectiveDone || !this.spires.length) return;
         const circuit = this.spires.length > 1;
-        const stone = circuit ? 'waystone' : 'spire';
         const need = o.chargeSec ?? transitDwell('beacon', BEACON_CFG.chargeSec);
         const res = this.driveHoldFixtures(dt, {
-          fixtures: this.spires, need,
+          fixtures: this.spires, need, finishArt: circuit ? BEACON_CFG.circuitFinish : BEACON_CFG.finishArt,
           transitKind: 'beacon', holdFallback: BEACON_CFG.holdRadius,
           contest: this.resolveContest(BEACON_CFG.contest),
           doneKind: circuit ? BEACON_CFG.kindWayLit : BEACON_CFG.kindLit,
           stirFx: worldMoment('fixtureStirs'), filledFx: worldMoment('fixtureFilled'),
           accent: BEACON_CFG.accent, flareColor: BEACON_CFG.flare,
           flareR: circuit ? 160 : 240,
-          stirText: `the ${stone} stirs — the wilds turn toward its light…`,
-          onFill: s => {
-            const left = this.spires.filter(x => x.charge < need).length;
-            if (left > 0) {
-              this.text(vec(s.pos.x, s.pos.y - 56),
-                `the ${stone} hums — ${left} remain${left === 1 ? 's' : ''}`, BEACON_CFG.flare, 14);
-            }
-          },
         });
         // Lit wicks draw moths whether or not the hero stands by them: every
         // banked, unfinished stone keeps its pull. No waves, no bonus spawns —
@@ -83223,15 +85583,21 @@ export class World {
         this.updateSpireReinforce(o);
         if (this.spires.every(s => s.charge >= need)) {
           const last = res.filled ?? this.spires[this.spires.length - 1];
+          const surveyMarks: number[] = [];
           const news = this.surveyAround(this.zone,
             o.revealRadius ?? BEACON_CFG.revealRadius,
-            o.revealCount ?? BEACON_CFG.revealCount);
+            o.revealCount ?? BEACON_CFG.revealCount, surveyMarks);
+          const art = res.finishArt;
+          const illustrated = fieldFinishSeconds(art) || this.hasPendingFieldDeed(this.zone.id);
           this.completeObjective(circuit
             ? 'The circuit hums as one — the land is surveyed!'
-            : 'The spire flares — the land is surveyed!');
+            : 'The spire flares — the land is surveyed!', {art, pos:last.pos, radius:last.doodad.radius, color:BEACON_CFG.flare, tier:last.doodad.tier, surveyMarks});
           if (news > 0) {
-            this.text(vec(last.pos.x, last.pos.y - 64),
-              `${news} new ${news === 1 ? 'place' : 'places'} charted`, BEACON_CFG.flare, 14);
+            const report = `${news} new ${news === 1 ? 'place' : 'places'} charted`;
+            if (illustrated) {
+              void rand(-10,10); // preserve the retired floater's jitter draw
+              this.rememberNews(report);
+            } else this.text(vec(last.pos.x, last.pos.y - 64), report, BEACON_CFG.flare, 14);
           }
         }
         return;
@@ -83247,14 +85613,15 @@ export class World {
         // brush, the HUD, and the drawn face.
         if (this.objectiveDone) return;
         if (!this.actors.some(a => !a.dead && a.tag === 'ley_siphon' && this.inActiveRegion(a))) {
-          if (this.waypointPos) {
+          if (this.waypointPos && !fieldFinishSeconds(LEYLINE_CFG.finishArt)) {
             this.flashes.push({
               fx: worldMoment('leyFreed'),
               pos: vec(this.waypointPos.x, this.waypointPos.y), radius: 160,
               color: LEYLINE_CFG.accent, life: 0.9, maxLife: 0.9,
             });
           }
-          this.completeObjective('The siphon is broken — the waypoint is freed!');
+          this.completeObjective('The siphon is broken — the waypoint is freed!', this.waypointPos ?
+            {art:LEYLINE_CFG.finishArt, pos:this.waypointPos, radius:24, color:LEYLINE_CFG.accent} : undefined);
         }
         return;
       }
@@ -83267,25 +85634,19 @@ export class World {
         // (the charge array rides Zone Memory).
         if (this.objectiveDone || !this.rifts.length) return;
         const need = o.sealSec ?? transitDwell('rift', RIFT_CFG.sealSec);
-        this.driveHoldFixtures(dt, {
-          fixtures: this.rifts, need,
+        const res = this.driveHoldFixtures(dt, {
+          fixtures: this.rifts, need, finishArt: RIFT_CFG.finishArt,
           transitKind: 'rift', holdFallback: 120,
           contest: this.resolveContest(RIFT_CFG.contest),
           doneKind: RIFT_CFG.kindSealed,
           stirFx: worldMoment('riftResists'), filledFx: worldMoment('encounterSeals'),
           accent: RIFT_CFG.accent, flareColor: RIFT_CFG.accent, flareR: 150,
-          stirText: 'the seal takes — the tear howls against it…',
-          onFill: s => {
-            const left = this.rifts.filter(x => x.charge < need).length;
-            if (left > 0) {
-              this.text(vec(s.pos.x, s.pos.y - 56),
-                `the tear seals — ${left} remain${left === 1 ? 's' : ''}`, RIFT_CFG.accent, 14);
-            }
-          },
         });
         this.updateRiftPours(o);
         if (this.rifts.every(s => s.charge >= need)) {
-          this.completeObjective('The last rift is sealed — the ground rests!');
+          const last = res.filled ?? this.rifts[this.rifts.length - 1];
+          this.completeObjective('The last rift is sealed — the ground rests!',
+            {art:res.finishArt, pos:last.pos, radius:last.doodad.radius, color:RIFT_CFG.accent, facing:last.doodad.rot, tier:last.doodad.tier});
         }
         return;
       }
@@ -83296,24 +85657,18 @@ export class World {
         // the moment the bowl catches — no extra machinery here.
         if (this.objectiveDone || !this.pyres.length) return;
         const need = o.kindleSec ?? transitDwell('pyre', PYRE_CFG.kindleSec);
-        this.driveHoldFixtures(dt, {
-          fixtures: this.pyres, need,
+        const res = this.driveHoldFixtures(dt, {
+          fixtures: this.pyres, need, finishArt: PYRE_CFG.finishArt,
           transitKind: 'pyre', holdFallback: 110,
           contest: this.resolveContest(PYRE_CFG.contest),
           doneKind: PYRE_CFG.kindLit,
           stirFx: worldMoment('kindle'), filledFx: worldMoment('brazierIgnites'),
           accent: PYRE_CFG.accent, flareColor: PYRE_CFG.accent, flareR: 130,
-          stirText: 'the kindling catches — hold the ground…',
-          onFill: s => {
-            const left = this.pyres.filter(x => x.charge < need).length;
-            if (left > 0) {
-              this.text(vec(s.pos.x, s.pos.y - 56),
-                `the pyre burns — ${left} still cold`, PYRE_CFG.accent, 14);
-            }
-          },
         });
         if (this.pyres.every(s => s.charge >= need)) {
-          this.completeObjective('Every pyre burns — the dark gives ground!');
+          const last = res.filled ?? this.pyres[this.pyres.length - 1];
+          this.completeObjective('Every pyre burns — the dark gives ground!',
+            {art:res.finishArt, pos:last.pos, radius:last.doodad.radius, color:PYRE_CFG.accent, facing:last.doodad.rot, tier:last.doodad.tier});
         }
         return;
       }
@@ -83325,14 +85680,13 @@ export class World {
         // the turned earth.
         if (this.objectiveDone || !this.digs.length) return;
         const need = o.digSec ?? transitDwell('digsite', DIG_CFG.digSec);
-        this.driveHoldFixtures(dt, {
-          fixtures: this.digs, need,
+        const res = this.driveHoldFixtures(dt, {
+          fixtures: this.digs, need, finishArt: DIG_CFG.finishArt,
           transitKind: 'digsite', holdFallback: 100,
           contest: this.resolveContest(DIG_CFG.contest),
           doneKind: DIG_CFG.kindDug,
           stirFx: worldMoment('exhumeSearch'), filledFx: worldMoment('exhumeFind'),
           accent: DIG_CFG.accent, flareColor: DIG_CFG.accent, flareR: 110,
-          stirText: 'the spade bites — stand your ground…',
           onFill: s => {
             // THE SPILL: the ordinary drop chokepoint (spoils-law honest).
             if (rand(0, 1) < DIG_CFG.spoilGemChance) {
@@ -83352,17 +85706,13 @@ export class World {
                 if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
                 this.actors.push(m);
               }
-              this.text(vec(s.pos.x, s.pos.y - 56), 'the turned earth answers!', '#d05050', 14);
-            }
-            const left = this.digs.filter(x => x.charge < need).length;
-            if (left > 0) {
-              this.text(vec(s.pos.x, s.pos.y - 72),
-                `${left} mound${left === 1 ? '' : 's'} left unopened`, DIG_CFG.accent, 13);
             }
           },
         });
         if (this.digs.every(s => s.charge >= need)) {
-          this.completeObjective('Every cache is unearthed!');
+          const last = res.filled ?? this.digs[this.digs.length - 1];
+          this.completeObjective('Every cache is unearthed!',
+            {art:res.finishArt, pos:last.pos, radius:last.doodad.radius, color:DIG_CFG.accent, facing:last.doodad.rot, tier:last.doodad.tier});
         }
         return;
       }
@@ -83373,7 +85723,7 @@ export class World {
         // kill-handler fabric). An emptied board completes like a cleared zone.
         if (!this.objectiveDone
           && !this.actors.some(a => !a.dead && a.tag === 'bounty_mark' && this.inActiveRegion(a))) {
-          this.completeObjective('Every writ is claimed!');
+          this.completeObjective('Every writ is claimed!', this.populationFinish(casualty,'writBook'));
         }
         return;
       }
@@ -83388,14 +85738,15 @@ export class World {
         if (this.objectiveDone || !of) return;
         if (of.offered >= of.need) {
           const al = this.altars[of.altarIdx];
-          if (al) {
+          if (al && !fieldFinishSeconds(al.def.offeringArt)) {
             this.flashes.push({
               fx: worldMoment('offeringFull'),
               pos: vec(al.pos.x, al.pos.y), radius: al.def.radius,
               color: OFFERING_CFG.accent, life: 0.9, maxLife: 0.9,
             });
           }
-          this.completeObjective('The altar is sated!');
+          this.completeObjective('The altar is sated!', al ?
+            {art:al.def.offeringArt, pos:al.pos, radius:16, color:al.def.color, tier:al.tier} : undefined);
         }
         return;
       }
@@ -83410,20 +85761,26 @@ export class World {
         const pr = this.procession;
         if (this.objectiveDone || this.objectiveLost || !pr || pr.cartId == null) return;
         const cart = this.actorById(pr.cartId);
+        const cargo = convoyLoad(o.cargo);
         if (!cart || cart.dead) {
           this.objectiveLost = true;
-          if (cart) {
-            this.dropGemAt(cart.pos); // scavenge the wreck
-            this.flashes.push({
-              fx: worldMoment('cartWreck'), recoveryCueTier: cart.tier,
-              pos: vec(cart.pos.x, cart.pos.y), radius: 90,
-              color: PROCESSION_CFG.smoke, life: 0.7, maxLife: 0.7,
-            });
+          if (cart) this.dropGemAt(cart.pos); // scavenge the wreck
+          const at = cart?.pos ?? pr.lastPos, floor = cart?.tier ?? pr.lastTier;
+          this.stagedMoment(convoyKey(cargo,'wreck'),at,cart?.radius ?? 18,PROCESSION_CFG.smoke,
+            CONVOY_SECONDS.wreck,cart?.facing ?? pr.heading,floor);
+          for (const {actor} of this.seats) {
+            if (actor.dead || actor.downed || actor.tier !== floor || dist(actor.pos, at) < 240) continue;
+            const angle = angleTo(actor.pos, at), offset = actor.radius + 24;
+            const mark = vec(actor.pos.x + offset * Math.cos(angle), actor.pos.y + offset * Math.sin(angle));
+            this.stagedMoment(convoyKey(cargo,'lossBearing'),mark,19,PROCESSION_CFG.accent,
+              CONVOY_SECONDS.lossBearing,angle,floor);
           }
           pr.cartId = null;
-          this.notice('The caravan is lost — its bounty with it.', '#d05050', 16, 'events');
+          this.rememberNews('The caravan is lost — its bounty with it.');
           return;
         }
+        pr.lastPos = cart.pos;
+        pr.lastTier = cart.tier;
         if (!pr.rolling) {
           // The rally: linger at the wheel (presence — the road ahead is the
           // fight). An entry GRACE keeps arrival from rallying the cart while
@@ -83441,13 +85798,9 @@ export class World {
               o.puffEvery?.[1] ?? PROCESSION_CFG.puffEvery[1]);
             cart.untargetable = false; // cargo on the road is cargo at risk
             cart.invulnerable = false;
-            this.text(vec(cart.pos.x, cart.pos.y - 40),
-              'The procession sets out — see it through!', PROCESSION_CFG.accent, 15);
-            this.flashes.push({
-              fx: worldMoment('cartDeparts'), recoveryCueTier: cart.tier,
-              pos: vec(cart.pos.x, cart.pos.y), radius: 80,
-              color: PROCESSION_CFG.accent, life: 0.5, maxLife: 0.5,
-            });
+            cart.look = CONVOY_LOADS[cargo].look;
+            this.stagedMoment(convoyKey(cargo,'depart'),cart.pos,cart.radius,PROCESSION_CFG.accent,
+              CONVOY_SECONDS.depart,pr.heading,cart.tier);
           }
           return;
         }
@@ -83458,6 +85811,7 @@ export class World {
         // Robbed: any live foe at the wheels stops the cart dead.
         const robbed = this.enemiesOf(cart).some(e => !e.dead && !e.passive
           && dist(e.pos, cart.pos) <= PROCESSION_CFG.robRadius);
+        pr.waymarkBlocked = robbed;
         if (!robbed) {
           // Steer on the zone's pathing authority (the ai.ts idiom): straight
           // where the line is clean, flow-field steps around the terrain.
@@ -83479,10 +85833,12 @@ export class World {
           this.spawnProcessionAmbush(pr, cart, o.robbers);
         }
         if (dist(cart.pos, pr.dest) <= PROCESSION_CFG.arriveDist) {
+          const beat = this.completedObjectives.has(this.zone.id) ? 'repeat' : 'deliver';
           this.flashes.push({
-            fx: worldMoment('cartArrives'), recoveryCueTier: cart.tier,
-            pos: vec(cart.pos.x, cart.pos.y), radius: 110,
-            color: PROCESSION_CFG.accent, life: 0.7, maxLife: 0.7,
+            fx: worldMoment(convoyKey(cargo,beat)), recoveryCueTier: cart.tier,
+            pos: vec(cart.pos.x,cart.pos.y), radius: cart.radius, facing: cart.facing,
+            convoyCrossing: vec(pr.dest.x,pr.dest.y), color: PROCESSION_CFG.accent,
+            life: CONVOY_SECONDS[beat], maxLife: CONVOY_SECONDS[beat],
           });
           cart.dead = true; // it rolls through the crossing and away
           pr.cartId = null;
@@ -83518,9 +85874,9 @@ export class World {
         const enemies = this.countedEnemies();
         if (this.waveActive && enemies.length === 0) {
           this.waveActive = false;
-          this.waveTimer = WAVE_CFG.intermission;
+          this.waveTimer = this.waveDuration = WAVE_CFG.intermission;
           if (o.waves > 0 && this.wave >= o.waves) {
-            this.completeObjective('The assault is broken!');
+            this.completeObjective('The assault is broken!', this.assaultFinish(casualty, o));
           }
         }
         if (!this.waveActive && !this.objectiveDone) {
@@ -83742,6 +86098,10 @@ export class World {
         return spawned;
       },
       tagCount: (tag) => this.actors.filter(a => !a.dead && a.tag === tag && this.inActiveRegion(a)).length,
+      arrival: (form,x,y,radius,color,news,carrier) => {
+        if(news)void rand(-10,10);
+        this.fieldArrival(form,vec(x,y),radius,color,news,carrier);
+      },
       announce: (x, y, text, color) => this.text(vec(x, y - 40), text, color, 15),
       rumble: (mag) => { this.shake = Math.max(this.shake, mag); },
       flash: (x, y, radius, color, flashVisual = worldMoment('occurrenceOpens')) =>
@@ -83750,6 +86110,7 @@ export class World {
   }
 
   private spawnWave(): void {
+    this.waveReleasedAt = this.time;
     this.wave++;
     this.waveActive = true;
     // Leveled zones draw a WEIGHTED table so day/night, weather, and a faction
@@ -83835,7 +86196,8 @@ export class World {
       if (frenzy) this.applyWaveFrenzy(boss, frenzy);
       boss.fromZoneGen = true; // the wave's lord is remembered like its rank and file
       this.actors.push(boss);
-      this.text(vec(this.player.pos.x, this.player.pos.y - 60), `${boss.name} emerges!`, '#ff5050', 20);
+      void rand(-10,10); // preserve the former floater's jitter draw
+      this.fieldArrival(o.bossArrival??'challenge',boss.pos,boss.radius,boss.color,`${boss.name} emerges!`,boss);
     }
   }
 
@@ -85439,7 +87801,7 @@ export class World {
     if (amt <= 0) return;
     const before = a.life;
     a.life -= amt;
-    const meta = this.damageNumberMeta(a, undefined, { type: 'untyped', cadence: 'env' });
+    const meta = this.damageNumberMeta(a, undefined, { type: 'untyped', cadence: 'env', symbolSource:IMPACTS.environment.source });
     this.text(vec(a.pos.x, a.pos.y - 16), '-' + Math.round(amt), DAMAGE_TEXT_CFG.untypedColor, DAMAGE_TEXT_CFG.sizes.hit, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
       this.damageTextBursts.record(a.id, amt, this.time, a.pos, 'Environment', meta));
     if (a.life <= 0 && !a.dead && !d.canKill) a.life = 1;
@@ -85759,7 +88121,7 @@ export class World {
   }
 
   /** The HUD's one-line description of what this zone wants from you. */
-  objectiveText(): string {
+  objectiveText(showPressure = true): string {
     const odysseyPressure = this.odyssey.pressureText();
     if (odysseyPressure) return odysseyPressure;
     const o = this.zone.objective;
@@ -85834,6 +88196,8 @@ export class World {
         // driver hands the ask back to the cull.
         const v = this.ventureAskView();
         if (!v || v.verdict === 'lost') return `${o.title} · Lost`;
+        // Never advertise a price while the gate's own signal denies parley.
+        if (v.verdict === 'standing' && ventureAskRow(o.venture)?.trailmark?.(this)?.phase === 'hostile') return v.title;
         return v.label;
       }
       case 'spawners': return `Spawners · ${this.countLivingSpawners()}`;
@@ -85846,9 +88210,7 @@ export class World {
       case 'beacon': {
         const v = this.spireView();
         if (!v) return 'Survey Spire';
-        // The contest reads on the line itself — the scoreboard never lies
-        // about WHY the number stopped (or fell).
-        const mark = v.draining ? ' · Overrun'
+        const mark = !showPressure ? '' : v.draining ? ' · Overrun'
           : v.contested ? ' · Contested'
             : v.recouping ? ' · Recovering' : '';
         if (v.count > 1) return `Waystones · ${v.charged}/${v.count}${mark}`;
@@ -85864,7 +88226,7 @@ export class World {
       case 'rifts': {
         const v = this.riftsView();
         if (!v) return 'Rifts';
-        const mark = v.draining ? ' · Overrun'
+        const mark = !showPressure ? '' : v.draining ? ' · Overrun'
           : v.contested ? ' · Contested'
             : v.recouping ? ' · Recovering' : '';
         return `Rifts · ${v.sealed}/${v.count}${mark}`;
@@ -85872,7 +88234,7 @@ export class World {
       case 'pyres': {
         const v = this.pyresView();
         if (!v) return 'Pyres';
-        const mark = v.draining ? ' · Overrun'
+        const mark = !showPressure ? '' : v.draining ? ' · Overrun'
           : v.contested ? ' · Contested'
             : v.recouping ? ' · Recovering' : '';
         return `Pyres · ${v.lit}/${v.count}${mark}`;
@@ -85880,7 +88242,7 @@ export class World {
       case 'unearth': {
         const v = this.digsView();
         if (!v) return 'Buried Caches';
-        const mark = v.draining ? ' · Overrun'
+        const mark = !showPressure ? '' : v.draining ? ' · Overrun'
           : v.contested ? ' · Contested'
             : v.recouping ? ' · Recovering' : '';
         return `Caches · ${v.dug}/${v.count}${mark}`;
@@ -85929,6 +88291,10 @@ export class World {
   notice(text: string, color?: string, size?: number, channel: string = 'world'): void {
     if (this.suppressingBackgroundMountNotices) return;
     pushNotice(this.notices, { text, color, size, channel }, this.time);
+    this.rememberNews(text);
+  }
+
+  rememberNews(text:string):void {
     // THE SPEECH GRAMMAR's '{lastEvent}': the newest news lines, kept past
     // the feed's own prune so the folk can still gossip about them.
     this.newsLog.push({ text, at: this.time });
@@ -85974,12 +88340,13 @@ export class World {
     amount: number,
     color?: string,
     size?: number,
-    source = 'Hit',
+    cause: string | NamedImpact = 'Hit',
     at = target.pos,
     jitter?: number,
     opts?: DamageTextInputMeta & { attacker?: Actor | null },
   ): void {
     if (!Number.isFinite(amount) || amount <= 0) return;
+    const source = typeof cause === 'string' ? cause : cause.name;
     if (opts) {
       if (Math.round(amount) <= 0) return;
       const cadence = opts.cadence ?? 'hit';
@@ -85993,6 +88360,7 @@ export class World {
       const formatted = formatDamageNumber(amount, cadence, !!opts.crit);
       const { attacker, ...rest } = opts;
       const meta = this.damageNumberMeta(target, attacker, rest);
+      if (typeof cause !== 'string') meta.symbolSource = cause.source;
       this.text(
         at, formatted, resolvedColor, resolvedSize, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
         this.damageTextBursts.record(target.id, amount, this.time, target.pos, source, meta), jitter,
@@ -86000,16 +88368,20 @@ export class World {
       return;
     }
     const meta = this.damageNumberMeta(target);
+    if (typeof cause !== 'string') meta.symbolSource = cause.source;
     this.text(
       at, Math.round(amount).toString(), color ?? '#ffffff', size ?? DAMAGE_TEXT_CFG.sizes.hit, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
       this.damageTextBursts.record(target.id, amount, this.time, target.pos, source, meta), jitter,
     );
   }
 
-  text(at: Vec2, text: string, color: string, size = 13, kind?: string, life = 1, damage?: DamageTextSummary, jitter = rand(-10, 10)): void {
+  text(at: Vec2, text: string, color: string, size = 13, kind?: string, life = 1, damage?: DamageTextSummary, jitter = rand(-10, 10), symbolSource?:string): void {
+    // A small top-off still lights the paid slice, but rounding it to +0
+    // suggests a failed heal. Keep the seeded jitter draw unchanged.
+    if (kind === 'healing' && text === '+0') return;
     this.texts.push({
       pos: vec(at.x + jitter, at.y - 16), text, color,
-      life, maxLife: life, size, kind, damage,
+      life, maxLife: life, size, kind, damage, ...(symbolSource ? {symbolSource} : {}),
     });
   }
 
@@ -86380,7 +88752,7 @@ export class World {
               if (other.life <= 0 && !other.dead) this.kill(other, false, c.caster);
             }
           } else {
-            other.healBy(c.dmg * 0.55);
+            paidRecovery(other, other.healBy(c.dmg * 0.55), 'squall');
           }
         }
       }
@@ -86423,10 +88795,10 @@ export class World {
       }
       if (collected) {
         this.harvestGlobes.splice(i, 1);
-        g.owner.healBy(g.owner.maxLife() * 0.04);
+        paidRecovery(g.owner, g.owner.healBy(g.owner.maxLife() * 0.04), 'harvest');
         g.owner.mana = Math.min(g.owner.availableMaxMana(), g.owner.mana + g.owner.maxMana() * 0.03);
         for (const m of this.actors) {
-          if (!m.dead && m.owner === g.owner) m.healBy(m.maxLife() * 0.04);
+          if (!m.dead && m.owner === g.owner) paidRecovery(m, m.healBy(m.maxLife() * 0.04), 'harvestKin');
         }
         g.owner.harvestStacks = Math.min(8, g.owner.harvestStacks + 1);
         g.owner.harvestDecay = 10.0;
@@ -86455,7 +88827,7 @@ export class World {
               if (other.life <= 0 && !other.dead) this.kill(other, false, d.caster);
             }
           } else {
-            other.healBy(other.maxLife() * 0.025, true);
+            paidRecovery(other, other.healBy(other.maxLife() * 0.025, true), 'dawn');
             other.addBuff({
               type: 'buff', id: 'dawn_haste', duration: 1.5,
               mods: [mod('attackSpeed', 'increased', 0.14), mod('castSpeed', 'increased', 0.14)],
@@ -86476,7 +88848,7 @@ export class World {
         for (const ally of this.actors) {
           if (ally.dead || ally.team !== f.owner.team || ally.tier !== f.tier) continue;
           if (dist(f.pos, ally.pos) - ally.radius > f.radius) continue;
-          ally.healBy(ally.maxLife() * 0.03, true);
+          paidRecovery(ally, ally.healBy(ally.maxLife() * 0.03, true), 'spring');
           ally.mana = Math.min(ally.availableMaxMana(), ally.mana + ally.maxMana() * 0.03);
           ally.addBuff({
             type: 'buff', id: 'spring_bloom_vitality', duration: 1.6,
@@ -88035,6 +90407,7 @@ export class World {
 
   private separateParallelShafts(p: Projectile): void {
     if (!p.parallelReady) return;
+    noteSocketEffect(p.caster, p.inst, 'parallelCut', this.time);
     p.parallelReady = false;
     noteSupportMechanic(p.inst, 'parallelCut', this.time, {pos:p.pos,tier:p.tier??p.caster.tier});
     p.parallelShaft = true;
@@ -88108,17 +90481,17 @@ export class World {
         }
         if (target) {
           g.glintAt = this.time + GLASS.glintRecharge;
-          if (bore) noteSupportMechanic(projectile?.inst, 'glintBore', this.time, e.pane);
-          if (projectile && g.boreLevel) noteSupportMechanic(e.pane.summonInst, 'glintBore', this.time, e.pane);
+          if (bore && bore === level) noteSupportMechanic(projectile?.inst, 'glintBore', this.time, e.pane);
+          if (projectile && g.boreLevel === level) noteSupportMechanic(e.pane.summonInst, 'glintBore', this.time, e.pane);
           this.glassGlint(caster, e.pane, target, 5 + 0.75 * Math.max(1, caster.level) + 2 * Math.max(0, level - 1), '#d8ffff');
         }
       }
     }
   }
 
-  private plantFocalEmber(pane: Actor, from: Vec2, along: number, dir: number, use: number, level: number, source?: SkillInstance): void {
+  private plantFocalEmber(pane: Actor, from: Vec2, along: number, dir: number, use: number, level: number, source?: SkillInstance): boolean {
     const g = pane.glass ??= {};
-    if (g.ember && g.ember.until > this.time) return;
+    if (g.ember && g.ember.until > this.time) return false;
     const exit = vec(from.x + along * Math.cos(dir), from.y + along * Math.sin(dir));
     const gap = Math.max(14, pane.radius + 8);
     const pos = vec(exit.x + gap * Math.cos(dir), exit.y + gap * Math.sin(dir));
@@ -88126,7 +90499,9 @@ export class World {
       g.ember = { pos, angle: dir, use, level, until: this.time + GLASS.emberLife };
       noteSupportMechanic(source, 'focalEmber', this.time, {pos,tier:pane.tier});
       this.hasProjectileGlass = true;
+      return true;
     }
+    return false;
   }
 
   private glassDamage(owner: Actor, foe: Actor, type: DamageType, amount: number): void {
@@ -88134,7 +90509,7 @@ export class World {
     const damage = mitigateTyped(foe, { [type]: amount }, { attacker: owner });
     landLifeDamage(foe, damage);
     this.recordIndirectDamage(foe, owner, before);
-    this.damageText(foe, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, undefined, foe.pos, undefined, { type, attacker: owner });
+    this.damageText(foe, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, undefined, foe.pos, undefined, { symbolSource:IMPACTS.glasswork.source, type, attacker: owner });
     if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
   }
 
@@ -88357,7 +90732,7 @@ export class World {
     const gain = (spec?.gain ?? 1) * caster.sheet.get('opticGain', tags, extra)
       * caster.sheet.get('opticGain', skillContextTags(inst), instanceMods(inst)) / Math.max(.1, caster.sheet.get('opticGain'));
     const reflected = reflectedBearing(incoming, pane.facing);
-    const target = this.sightedTarget(pane, !preview) ?? (m.targetId === undefined ? undefined : this.actorById(m.targetId));
+    const target = (preview ? this.glassSightTarget(pane) : this.sightedTarget(pane)) ?? (m.targetId === undefined ? undefined : this.actorById(m.targetId));
     const dir = target && !target.dead && target.tier === pane.tier ? angleTo(point, target.pos) : m.focus ? angleTo(point, m.focus) : reflected;
     const branch = (out: number, pos = point, exit = pane.id, art = inst, scale = gain) => ({ dir: out, pos, exit, inst: art, scale });
     if (m.kind === 'lens') {
@@ -90124,7 +92499,7 @@ export class World {
       const fluxPool = res.total + fluxShield;
       if (res.total > 0) {
         if (Math.round(fluxPool) >= 1) {
-          this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos, undefined, {
+          this.damageText(foe, fluxPool, undefined, undefined, IMPACTS.fluxCollapse, foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: caster,
@@ -90135,7 +92510,7 @@ export class World {
         if (burst) foe.damagePoise(foe.maxPoise() * .06 * Math.min(2,gainStat),caster);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(fluxPool) >= 1) {
-        this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos,
+        this.damageText(foe, fluxPool, undefined, undefined, IMPACTS.fluxCollapse, foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -90439,7 +92814,7 @@ export class World {
       const clashPool = res.total + clashShield;
       if (res.total > 0) {
         if (Math.round(clashPool) >= 1) {
-          this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
+          this.damageText(foe, clashPool, undefined, undefined, IMPACTS.bipolarClash, foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: owner,
@@ -90450,7 +92825,7 @@ export class World {
         foe.damagePoise(foe.maxPoise() * 0.18 * Math.min(2.2, impStat), owner);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(clashPool) >= 1) {
-        this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos,
+        this.damageText(foe, clashPool, undefined, undefined, IMPACTS.bipolarClash, foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -91655,33 +94030,98 @@ export class World {
   }
 
 
-  holdFixturesNetView(): { x: number; y: number; k: string; f?: number; tk?: string; st?: 1 | 2 | 3 }[] | undefined {
-    const bo = this.zone.objective;
-    let list: HoldFixture[] | null = null;
-    let need = 1;
-    let tk = 'beacon';
-    if (this.spires.length) { list = this.spires; tk = 'beacon'; need = bo.kind === 'beacon' ? (bo.chargeSec ?? transitDwell('beacon', BEACON_CFG.chargeSec)) : BEACON_CFG.chargeSec; }
-    else if (this.rifts.length) { list = this.rifts; tk = 'rift'; need = bo.kind === 'rifts' ? (bo.sealSec ?? transitDwell('rift', RIFT_CFG.sealSec)) : RIFT_CFG.sealSec; }
-    else if (this.pyres.length) { list = this.pyres; tk = 'pyre'; need = bo.kind === 'pyres' ? (bo.kindleSec ?? transitDwell('pyre', PYRE_CFG.kindleSec)) : PYRE_CFG.kindleSec; }
-    else if (this.digs.length) { list = this.digs; tk = 'digsite'; need = bo.kind === 'unearth' ? (bo.digSec ?? transitDwell('digsite', DIG_CFG.digSec)) : DIG_CFG.digSec; }
-    if (!list || !list.length) return undefined;
-    return list.map(s => {
-      const unfinished = !this.objectiveDone && s.charge < need;
-      const st: 1 | 2 | 3 | undefined = s.holdRead?.draining ? 2 : s.holdRead?.contested ? 1 : s.holdRead?.recouping ? 3 : undefined;
-      return {
-        x: Math.round(s.pos.x),
-        y: Math.round(s.pos.y),
-        k: s.doodad.kind,
-        ...(unfinished ? { f: Math.round(clamp(s.charge / Math.max(0.01, need), 0, 1) * 1000) / 1000, tk } : {}),
-        ...(unfinished && st ? { st } : {}),
-      };
+  private holdSiteSet(o:ZoneDef['objective'], fixtures:{
+    spires:HoldFixture[]; rifts:HoldFixture[]; pyres:HoldFixture[]; digs:HoldFixture[];
+  }) {
+    switch(o.kind){
+      case 'beacon': return { list:fixtures.spires, tk:'beacon', need:o.chargeSec ?? transitDwell('beacon',BEACON_CFG.chargeSec) } as const;
+      case 'rifts': return { list:fixtures.rifts, tk:'rift', need:o.sealSec ?? transitDwell('rift',RIFT_CFG.sealSec) } as const;
+      case 'pyres': return { list:fixtures.pyres, tk:'pyre', need:o.kindleSec ?? transitDwell('pyre',PYRE_CFG.kindleSec) } as const;
+      case 'unearth': return { list:fixtures.digs, tk:'digsite', need:o.digSec ?? transitDwell('digsite',DIG_CFG.digSec) } as const;
+    }
+  }
+
+  // Fixtures on either side of a seam remain visible. Keep tallies and
+  // completion scoped to the owning objective on both host and guests.
+  private holdSiteGroups() {
+    const local = () => ({group:this.holdSiteSet(this.zone.objective,{spires:this.spires,rifts:this.rifts,pyres:this.pyres,digs:this.digs}),done:this.objectiveDone,regionId:undefined as string|undefined});
+    if (!this.seamlessSurfaceActive || !this.seamless) return [local()];
+    const groups = [...this.seamless.mounted.values()].map(rt => ({
+      group:this.holdSiteSet(rt.def.objective,rt),
+      done:rt.objectiveDone || this.completedObjectives.has(rt.zoneId),regionId:rt.zoneId,
+    }));
+    return groups.length ? groups : [local()];
+  }
+
+  /** All unfinished sites, including a contested site that has yet to earn
+   *  its first tick. Authority stays with the driver across snapshots. */
+  holdSignals(): HoldSignal[] {
+    if(this.clientActionHook || this.appliedZoneId)return this.netHoldRings;
+    return this.holdSiteGroups().flatMap(({group,done,regionId})=>{
+      if(!group || done)return [];
+      const {list,tk,need}=group;
+      const pending=list.filter(s=>s.charge<need);
+      return pending.map(s=>({
+        ...(regionId ? {regionId} : {}), pos:s.pos, frac:clamp(s.charge/Math.max(.01,need),0,1), kind:tk, face:s.doodad.kind,
+        radius:s.doodad.radius,rotation:s.doodad.rot??0,
+        count:list.length,filled:list.length-pending.length,
+        phase:s.holdCue?.phase ?? holdPhase(s.holdRead,s===this.heldFixture,s.charge),
+        change:s.holdCue?.change,
+      }));
     });
   }
 
+  holdFocus(): HoldSignal | undefined {
+    let pick:HoldSignal|undefined, best=Infinity;
+    for(const s of this.holdSignals()){
+      if(s.regionId && s.regionId!==(this.appliedZoneId || this.zone.id))continue;
+      if(s.pos===this.heldFixture?.pos)return s;
+      const d=dist(s.pos,this.player.pos);
+      if(d<best){pick=s;best=d;}
+    }
+    return pick;
+  }
 
-  applyNetHoldFixtures(rows: readonly { x: number; y: number; k: string; f?: number; tk?: string; st?: 1 | 2 | 3 }[] | undefined): void {
+  holdFixturesNetView(): HoldSignalWire[] | undefined {
+    const rows:HoldSignalWire[]=this.holdSiteGroups().flatMap(({group,done,regionId})=>{
+      if(!group?.list.length)return [];
+      const {list,tk,need}=group;
+      return list.map(s => {
+        const unfinished = !done && s.charge < need;
+        const st: 1 | 2 | 3 | undefined = s.holdRead?.draining ? 2 : s.holdRead?.contested ? 1 : s.holdRead?.recouping ? 3 : undefined;
+        const shift=s.holdCue?.change;
+        return {
+          ...(regionId ? {regionId} : {}),
+          x: Math.round(s.pos.x),
+          y: Math.round(s.pos.y),
+          k: s.doodad.kind,
+          // Keep the one-site percentage exact. Rounding twice can advance a guest's
+          // HUD a whole point before the host. Multi-site tallies use integer counts.
+          ...(unfinished ? { f: tk==='beacon' && list.length===1
+            ? clamp(s.charge / Math.max(.01,need),0,1)
+            : Math.round(clamp(s.charge / Math.max(.01,need),0,1)*1000)/1000, tk } : {}),
+          ...(unfinished && st ? { st } : {}),
+          ...(unfinished && s.holdCue?.phase==='building' ? {building:true as const} : {}),
+          ...(unfinished && shift && this.time-shift.at<HOLD_BLEND ? {shift} : {}),
+        };
+      });
+    });
+    return rows.length ? rows : undefined;
+  }
+
+  applyNetHoldFixtures(rows: readonly HoldSignalWire[] | undefined): void {
     this.netHoldRings.length = 0;
+    const local=rows?.filter(s=>!s.regionId || s.regionId===(this.appliedZoneId || this.zone.id));
+    this.netHoldsComplete = !!local?.length && local.every(s=>s.f===undefined);
     if (!rows?.length) return;
+    const totals=new Map<string,{count:number;filled:number}>();
+    for(const row of rows){
+      const key=row.regionId??'';
+      const t=totals.get(key)??{count:0,filled:0};
+      t.count++;
+      if(row.f===undefined)t.filled++;
+      totals.set(key,t);
+    }
     let terrainChanged = false;
     for (const r of rows) {
       const d = this.doodads.find(x => Math.abs(x.pos.x - r.x) < 2 && Math.abs(x.pos.y - r.y) < 2 && !x.well && !x.curioNetId);
@@ -91690,8 +94130,10 @@ export class World {
         terrainChanged = true;
       }
       if (r.f !== undefined && r.tk) {
-        const state = r.st === 2 ? 'draining' : r.st === 1 ? 'contested' : r.st === 3 ? 'recouping' : undefined;
-        this.netHoldRings.push({ pos: vec(r.x, r.y), frac: r.f, kind: r.tk, ...(state ? { state } : {}) });
+        const phase = r.st===2 ? 'draining' : r.st===1 ? 'contested' : r.st===3 ? 'recouping'
+          : r.building ? 'building' : r.f>0 ? 'banked' : 'idle';
+        this.netHoldRings.push({...(r.regionId ? {regionId:r.regionId} : {}),pos:d?.pos ?? vec(r.x,r.y),frac:r.f,kind:r.tk,face:r.k,phase,
+          radius:d?.radius??0,rotation:d?.rot??0,...totals.get(r.regionId??'')!,change:r.shift});
       }
     }
     if (terrainChanged) {
@@ -91700,7 +94142,8 @@ export class World {
     }
   }
 
-  netHoldRings: { pos: Vec2; frac: number; kind: string; state?: 'contested' | 'draining' | 'recouping' }[] = [];
+  netHoldRings: HoldSignal[] = [];
+  netHoldsComplete = false;
 
   // =========================================================================
   // SCALES OF THE SYZYGY — Horological Pendulum, Equinox Transit, Totality & Orrery Runtime
@@ -92299,15 +94742,17 @@ export class World {
       ()=>predominantDamageType(rollSkillDamage(caster,inst,flat,undefined,forced).amounts) === 'lightning');
   }
 
-  ruptureChiPoint(target: Actor, owner: Actor, flat: number): void {
-    this.compassHit(target,owner,flat,'physical','Rupture');
+  ruptureChiPoint(target: Actor, owner: Actor, flat: number, point: Vec2): void {
+    this.compassHit(target,owner,flat,'physical',IMPACTS.rupture,point);
   }
 
-  compassHit(target:Actor,owner:Actor,flat:number,type:DamageType,label:string):void {
+  compassHit(target:Actor,owner:Actor,flat:number,type:DamageType,label:string | NamedImpact,point?:Vec2):void {
     const before = target.life;
     const damage = mitigateTyped(target, { [type]: flat }, { attacker: owner });
     landLifeDamage(target, damage);
     this.recordIndirectDamage(target, owner, before);
+    if (point) this.flashes.push({ fx: mechanicBurst('chiRupture'), recoveryCueTier: target.tier, pos: { ...point },
+      radius: Math.min(14, target.radius + 4), color: '#ffdfa6', life: .2, maxLife: .2 });
     this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, label, target.pos, undefined, { type, attacker: owner });
     if (target.life <= 0 && !target.dead) this.kill(target, false, owner);
   }
@@ -92440,13 +94885,13 @@ export class World {
   }
 
   private gardenPulse(owner: Actor, pos: Vec2, tier: number, radius: number, progress: number, heal: number, source?: Actor): void {
-    this.flashes.push({ pos: { ...pos }, radius, recoveryCueTier: tier, fx: mechanicBurst(heal ? 'groveMend' : 'cultivarBloom'),
+    this.flashes.push({ pos: { ...pos }, radius, recoveryCueTier: tier, fx: mechanicBurst(heal ? 'heartwoodPollen' : 'huskSeedfall'),
       color: heal ? '#badb84' : '#dbbf6a', life: .38, maxLife: .38 });
     for (const ally of this.actors) {
       if (ally.dead || ally.downed || ally.team !== owner.team || ally.tier !== tier
         || dist(pos, ally.pos) > radius + ally.radius || !this.lineOfFire(pos, ally.pos, tier)) continue;
       if (ally !== source && ally.construct) this.advanceObjectStage(ally, progress);
-      if (heal && ally.life < ally.maxLife()) ally.healBy(heal);
+      if (heal && ally.life < ally.maxLife()) paidRecovery(ally, ally.healBy(heal), 'heartwood');
     }
     for (const b of this.unboundWrits) {
       if (!writStageCap(b.spec) || b.settled || b.caster.dead || b.caster.team !== owner.team || b.tier !== tier
@@ -92501,7 +94946,9 @@ export class World {
       const life = foe.life;
       const hit = applyHit(owner, foe, { amounts: { physical: g.stolon }, tags: new Set(['physical']), crit: false, sourceName: 'Creeping Stolon' });
       this.recordIndirectDamage(foe, owner, life);
-      this.damageText(foe, hit.total + (hit.shieldDealt ?? 0), undefined, undefined, 'Creeping Stolon', foe.pos);
+      if (hit.total + (hit.shieldDealt ?? 0) > 0) this.flashes.push({ fx: mechanicBurst('stolonPrick'),
+        pos: { ...foe.pos }, radius: foe.radius, recoveryCueTier: foe.tier, color: '#c5d186', life: .14, maxLife: .14 });
+      this.damageText(foe, hit.total + (hit.shieldDealt ?? 0), undefined, undefined, IMPACTS.creepingStolon, foe.pos);
       if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
     }
     if (hunt) {
@@ -92910,7 +95357,7 @@ export class World {
     const podFlat = this.cultivarScionFlat(inst, podStrain, scionPot);
 
     this.flashes.push({
-      fx: mechanicBurst(this.cultivarBurstVoice(podStrain)),
+      fx: mechanicBurst(`epiphyte_${podStrain}`),
       recoveryCueTier: tier,
       pos: vec(at.x, at.y), radius: podRadius,
       color: cultivarStrainColor(podStrain, inst.def.color),
@@ -93160,7 +95607,7 @@ export class World {
       if (ally.dead || ally.construct || ally.untargetable || ally.team !== owner.team || ally.tier !== tier) continue;
       if (dist(pos, ally.pos) - ally.radius > radius) continue;
       if (mendTotal > 0 && ally.life < ally.maxLife()) {
-        ally.healBy(mendTotal);
+        paidRecovery(ally, ally.healBy(mendTotal), 'sanctuary');
       }
       ally.gainWard(ally === owner ? baseWard : baseWard * ownerWardGain);
     }
@@ -93384,8 +95831,7 @@ export class World {
     const durScale = owner.sheet.get('effectDuration', tags, extra);
 
     const resting = spec.kind === 'bulb' && !growthBurst;
-    const pulseRadius = (spec.canopyBaseRadius ?? 56) * cultivarRadiusMult(stage, canopyRad) * aoeScale
-      * (resting ? CULTIVAR_CFG.rootstockRestRadius : 1);
+    const pulseRadius = cultivarPulseRadius(spec,stage,canopyRad,aoeScale,resting);
     const pulseMult = (spec.pulseScale ?? 0.58) * stageScionMult * culGain * cUseMult * (resting ? CULTIVAR_CFG.rootstockRestScale : growthBurst ? flora.stageEffect : 1);
     const shape = owner.sheet.get('aoeShape', tags, extra);
     const phase = this.skillOcclusion(owner, inst) === 'free';
@@ -94565,7 +97011,7 @@ export class World {
           foe.hitFlash = 0.15;
           foe.hitFlashType = cage.damageType;
           if (Math.round(taken) >= 1) {
-            this.damageText(foe, taken, undefined, undefined, cage.inst?.def.name ?? 'Shatter', foe.pos, undefined, {
+            this.damageText(foe, taken, undefined, undefined, cage.inst?.def.name ?? 'Shatter', foe.pos, undefined, { symbolSource:cage.inst?'art:'+cage.inst.def.id:IMPACTS.shatter.source,
               type: cage.damageType, attacker: applier ?? undefined,
             });
           } else {
@@ -94587,7 +97033,7 @@ export class World {
       for (const ally of this.actors) {
         if (ally.dead || ally.downed || ally.construct || ally.team !== applier.team || ally.tier !== tier) continue;
         if (dist(victim.pos, ally.pos) - ally.radius > cage.radius) continue;
-        ally.healBy(ally.maxLife() * cage.shatterHealPct * healScale);
+        paidRecovery(ally, ally.healBy(ally.maxLife() * cage.shatterHealPct * healScale), 'glass');
       }
     }
   }
@@ -94695,7 +97141,7 @@ export class World {
         for (const ally of this.actors) {
           if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
           const touched = segs.some(([a, b]) => pointSegDistSq(ally.pos, a, b) <= (halfW + ally.radius + 18) ** 2);
-          if (touched) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale);
+          if (touched) paidRecovery(ally, ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale), 'lattice');
         }
       }
     } else if (fx.mode === 'converge') {
@@ -94738,7 +97184,7 @@ export class World {
           if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
           const inFocal = dist(focal, ally.pos) - ally.radius <= focalHealR;
           const onBeam = !inFocal && nodes.some(n => pointSegDistSq(ally.pos, n, focal) <= (halfW + ally.radius + 18) ** 2);
-          if (inFocal || onBeam) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale);
+          if (inFocal || onBeam) paidRecovery(ally, ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale), 'converge');
         }
       }
     } else {
@@ -94774,7 +97220,7 @@ export class World {
           if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
           let overlaps = 0;
           for (const n of nodes) if (dist(n, ally.pos) - ally.radius <= pulseR) overlaps++;
-          if (overlaps > 0) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale * (1 + 0.2 * Math.min(2, overlaps - 1)));
+          if (overlaps > 0) paidRecovery(ally, ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale * (1 + 0.2 * Math.min(2, overlaps - 1))), 'detonate');
         }
       }
     }
@@ -94930,7 +97376,7 @@ export class World {
       this.gestaltBeams.push({
         a: vec(originPos.x, originPos.y), b: endPos,
         width: Math.max(10, halfW * 0.65), color, tier,
-        life: 0.28, maxLife: 0.28, mode: 'lattice', skillId: inst.def.id,
+        life: 0.28, maxLife: 0.28, mode: 'replay', skillId: inst.def.id,
       });
       if (d.width > 0 || inst.def.baseDamage) {
         const hitMult = dmgMult * (d.corridorScale ?? 1);

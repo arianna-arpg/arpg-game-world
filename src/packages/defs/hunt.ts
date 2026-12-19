@@ -32,13 +32,13 @@ export const HUNT_SURGE: HuntSurge = {
   // as a progression (HuntBeast.level; an emptied band falls back to the full
   // pool). The located map pin wears each quarry's own glyph.
   beasts: [
-    { faction: 'wild', defId: 'wilds_behemoth', weight: 1 },                                  // the founding quarry: every band
-    { faction: 'wild', defId: 'hunt_knucker', weight: 1, level: [8, 26], glyph: '🐍' },       // the segment fabric: the early river-wyrm
-    { faction: 'undead', defId: 'hunt_barghest', weight: 1, level: [10, 42], glyph: '🐺' },   // the watch fabric: it stalks you back
-    { faction: 'flesh', defId: 'hunt_wendigo', weight: 1, level: [12, 60], glyph: '🦌' },     // the drive fabric: the hunger that walks
-    { faction: 'wild', defId: 'hunt_roc', weight: 1, level: [14, 80], glyph: '🦅' },          // the flight fabric: prints are kill sites
-    { faction: 'demon', defId: 'hunt_chimera', weight: 1, level: [16, 100], glyph: '🦁' },    // the anatomy gamut: break the lessons
-    { faction: 'undead', defId: 'hunt_draugr', weight: 1, level: [18, 100], glyph: '⚰️' },    // the rampage fabric: the undead colossus
+    { faction: 'wild', defId: 'wilds_behemoth', sign: 'splitHoof', weight: 1 },                                  // the founding quarry: every band
+    { faction: 'wild', defId: 'hunt_knucker', sign: 'scaleLoop', weight: 1, level: [8, 26], glyph: '🐍' },       // the segment fabric: the early river-wyrm
+    { faction: 'undead', defId: 'hunt_barghest', sign: 'sootPad', weight: 1, level: [10, 42], glyph: '🐺' },   // the watch fabric: it stalks you back
+    { faction: 'flesh', defId: 'hunt_wendigo', sign: 'longDigits', weight: 1, level: [12, 60], glyph: '🦌' },     // the drive fabric: the hunger that walks
+    { faction: 'wild', defId: 'hunt_roc', sign: 'downwash', weight: 1, level: [14, 80], glyph: '🦅' },          // the flight fabric: prints are kill sites
+    { faction: 'demon', defId: 'hunt_chimera', sign: 'mixedSpoor', weight: 1, level: [16, 100], glyph: '🦁' },    // the anatomy gamut: break the lessons
+    { faction: 'undead', defId: 'hunt_draugr', sign: 'ironHeel', weight: 1, level: [18, 100], glyph: '⚰️' },    // the rampage fabric: the undead colossus
   ],
   // WHERE the lair seats (the seat fabric): off the player's boots, inside
   // the forechart halo's reach, leaning hard into country nobody has walked

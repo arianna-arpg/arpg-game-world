@@ -223,11 +223,12 @@ export class DemonInvasionField implements WorldOverlay {
 
   /** The strongest invasion affecting a zone (in-radius or its epicenter), with
    *  type + pressure scaled severity — null when the zone is untouched. */
-  invasionOn(zoneId: string): InvasionInfo | null {
+  invasionOn(zoneId: string, invasionId?: string): InvasionInfo | null {
     const z = this.nodesById[zoneId]; // may be undefined for a just-minted epicenter
     const pressure = this.gate().severityMul; // meteor rate scales with the SIZE crank
     let best: InvasionInfo | null = null;
     for (const inv of this.invasions) {
+      if (invasionId !== undefined && inv.id !== invasionId) continue;
       const isEpicenter = inv.zoneId === zoneId;
       // The epicenter always counts; an in-radius test needs the node's coord.
       const within = isEpicenter
@@ -257,9 +258,14 @@ export class DemonInvasionField implements WorldOverlay {
         stormRadius: inv.radius,
       };
       // Prefer the epicenter, else the higher stage (the more dangerous one wins).
-      if (!best || (info.isEpicenter && !best.isEpicenter) || info.stageIdx > best.stageIdx) best = info;
+      if (!best || (info.isEpicenter && !best.isEpicenter) || (info.isEpicenter === best.isEpicenter && info.stageIdx > best.stageIdx)) best = info;
     }
     return best;
+  }
+
+  /** Cheap identity check for a standing gate; querying it every tick needs no new visual data. */
+  ownsEpicenter(zoneId:string, invasionId:string):boolean {
+    return this.invasions.some(inv=>inv.id===invasionId&&inv.zoneId===zoneId);
   }
 
   /** Does a Demon Storm rain on this zone right now? */

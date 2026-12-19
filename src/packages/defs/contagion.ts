@@ -20,6 +20,8 @@
 // DATA on the surge below, so it tunes + extends without touching the engine.
 // ---------------------------------------------------------------------------
 
+import { OUTBREAK_TIME, outbreakKey } from '../../data/outbreakArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerCreep } from '../../engine/creep';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { STATUS_DEFS } from '../../engine/status';
@@ -77,15 +79,15 @@ const CONTAGION_SURGE: ContagionSurge = {
 // tentacle (World.graftPart onto the composite fabric: kill the host and the
 // growth dies with it; kill the growth and the host shambles on unharmed).
 registerStrain({
-  id: 'miasma', label: 'Miasmal', statusId: 'infected_miasma', color: PLAGUE_COLOR, weight: 3,
+  id: 'miasma', encounterArt: 'miasma', label: 'Miasmal', statusId: 'infected_miasma', color: PLAGUE_COLOR, weight: 3,
   arrive: 'The air here is thick with rot…',
 });
 registerStrain({
-  id: 'adrenal', label: 'Adrenal', statusId: 'infected_adrenal', color: '#c8e04a', weight: 2,
+  id: 'adrenal', encounterArt: 'adrenal', label: 'Adrenal', statusId: 'infected_adrenal', color: '#c8e04a', weight: 2,
   arrive: 'Something quick and wrong is moving out there…',
 });
 registerStrain({
-  id: 'mutant', label: 'Mutant', statusId: 'infected_mutant', color: '#c07ad0', weight: 1,
+  id: 'mutant', encounterArt: 'mutant', label: 'Mutant', statusId: 'infected_mutant', color: '#c07ad0', weight: 1,
   arrive: 'The flesh here grows what flesh should not…',
   // The tentacle seat: behind the shoulder, off the flank (root radii), at
   // 40% of the host's own pool: a growth worth aiming at, never a second
@@ -209,8 +211,17 @@ registerKillHandler({
   when: ctx => ctx.actor.faction === CONTAGION_SURGE.faction
     && !!ctx.sim.contagionField?.contagionOn(ctx.zone.id),
   run: ctx => {
-    ctx.growCreepAt(ctx.actor.pos, POXROT_ID, 100,
-      { announce: { text: 'The pox takes the ground!', color: PLAGUE_COLOR } });
+    ctx.growCreepAt(ctx.actor.pos, POXROT_ID, 100, {
+      tier: ctx.actor.tier,
+      onFirstPlant: () => {
+        // The source kill immediately cleanses the patch; it never threatens a player.
+        if (ctx.actor.tag === 'patient_zero') return;
+        const strain = strainOf(ctx.sim.contagionField?.contagionOn(ctx.zone.id)?.strain);
+        ctx.flash(ctx.actor.pos, 31, strain?.color ?? PLAGUE_COLOR, OUTBREAK_TIME.plant,
+          worldMoment(outbreakKey(strain?.encounterArt ?? 'miasma', 'plant')), ctx.actor.tier);
+        ctx.rememberNews?.('The pox takes the ground!');
+      },
+    });
   },
 });
 
@@ -222,7 +233,9 @@ registerKillHandler({
   id: 'patient_zero',
   tag: 'patient_zero',
   run: ctx => {
-    const cured = ctx.sim.contagionField?.onPatientZeroSlain(ctx.zone.id) ?? false;
+    const field = ctx.sim.contagionField;
+    const info = field?.contagionOn(ctx.zone.id);
+    const cured = field?.onPatientZeroSlain(ctx.zone.id) ?? false;
     if (cured) ctx.bumpLedger('contagion_cleansed');
     ctx.bumpLedger('patient_zero_slain');
     // The source falls: the pox HERE lets go at once: kind-named, so the
@@ -235,6 +248,11 @@ registerKillHandler({
       ctx.grantXp(Math.round(cgn.reward.xpBase + ctx.zone.level * cgn.reward.xpPerLevel));
       for (let i = 0; i < cgn.reward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice('Patient Zero falls, and the contagion begins to recede!', cgn?.color ?? '#8fd24a', 18, 'events');
+    if (cured) {
+      const strain = strainOf(info?.strain);
+      ctx.flash(ctx.actor.pos, ctx.actor.radius + 17, strain?.color ?? cgn?.color ?? PLAGUE_COLOR, OUTBREAK_TIME.cut,
+        worldMoment(outbreakKey(strain?.encounterArt ?? 'miasma', 'cut')), ctx.actor.tier);
+      ctx.rememberNews?.('Patient Zero falls, and the contagion begins to recede!');
+    }
   },
 });

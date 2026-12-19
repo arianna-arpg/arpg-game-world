@@ -223,13 +223,28 @@ registerFloatKind({
   defaultOn: true,
 });
 registerFloatKind({
+  id: 'healing', label: 'Healing Numbers',
+  blurb: 'Show the amount of life restored by healing Arts and other direct heals. The life gauge still lights up when this is off.',
+  defaultOn: true,
+});
+registerFloatKind({
   id: 'combat', label: 'Combat Cries',
   blurb: 'The fight narrating itself — SHATTER!, AMBUSH!, evade, block, volatile.',
   defaultOn: true,
 });
 registerFloatKind({
+  id: 'artRequirements', label: 'Art Requirements',
+  blurb: 'Show missing attributes above a blocked Art. Its slot and tooltip still give feedback when this is off.',
+  defaultOn: true,
+});
+registerFloatKind({
   id: 'gains', label: 'Resource Gains',
   blurb: 'Orb scoops and charge pickups — the +N trickle.',
+  defaultOn: true,
+});
+registerFloatKind({
+  id: 'zoneTitle', label: 'Zone Arrival Names',
+  blurb: 'Show the area name over your character when you enter or return to a zone.',
   defaultOn: true,
 });
 registerFloatKind({
@@ -245,7 +260,11 @@ registerFloatKind({
 
 // --- THE PICKUP FEED (what actually entered your bags) -------------------------
 
+/** Carries the item's visual family even if its displayed name is localized. */
+export type PickupEmblem = import('../data/fieldBarriers').PackBarrier
+  | 'essence' | 'abilityEssence' | 'vestige' | 'passive';
 export interface PickupFeedEntry {
+  emblem?: PickupEmblem;
   /** The seat that pocketed it (each client draws its OWN seat's rows). */
   seatId: string;
   /** "Warcry (Common)" — rarity folded into the label at the mint site. */
@@ -274,17 +293,18 @@ export const PICKUP_FEED_CFG = {
 /** Note a pickup into the feed — THE one write law (coalesce, then cap). */
 export function notePickup(
   feed: PickupFeedEntry[], seatId: string, label: string, color: string,
-  now: number, count = 1,
+  now: number, count = 1, emblem?: PickupEmblem,
 ): void {
   for (const e of feed) {
     if (e.seatId === seatId && e.label === label && now - e.bornAt <= PICKUP_FEED_CFG.coalesceSec) {
       e.count += count;
       e.bornAt = now; // the refreshed clock keeps a hoovering run one live row
       e.color = color;
+      if (emblem) e.emblem = emblem;
       return;
     }
   }
-  feed.push({ seatId, label, color, count, bornAt: now });
+  feed.push({ seatId, label, color, count, bornAt: now, emblem });
   // Cap PER SEAT so a couch guest's haul never evicts the host's rows.
   let mine = 0;
   for (const e of feed) if (e.seatId === seatId) mine++;

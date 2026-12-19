@@ -34,7 +34,7 @@ import type { World } from '../src/engine/world';
 import type { Actor } from '../src/engine/actor';
 import { ULT_QA } from '../src/engine/ultimates';
 import {
-  instanceTemporalAnchor, makeSkillInstance, skillCooldownSeconds,
+  AOE_SHAPE, instanceTemporalAnchor, makeSkillInstance, skillCooldownSeconds,
   supportFitsInst, type SkillInstance,
 } from '../src/engine/skills';
 import { treeGraph } from '../src/engine/skilltree';
@@ -773,13 +773,18 @@ const seatSkill = (a: Actor, id: string, treeNodes?: string[], supports?: string
     a: vec(540, 540), b: vec(680, 660), width: 24, color: '#9ee8ff',
     tier: 0, life: 0.4, maxLife: 0.45, mode: 'lattice', skillId: 'grand_guignol_catenary',
   });
+  // A non-circular benefit field and phantom movement use the same visual snapshots as native casts.
+  const shaped = host.zones.find(z => z.domain?.law)!;
+  shaped.shape = AOE_SHAPE.sector; shaped.facing = .75; shaped.arcRad = 1.2;
+  host.gestaltBeams.push({ ...host.gestaltBeams[0], mode:'replay' });
   const snapLive = serializeSnapshot(host, 2);
   applySnapshot(client, snapLive);
   const mirroredVictim = client.actors.find(a => a.team === 'enemy');
   const cageOk = !!mirroredVictim?.glassCage && mirroredVictim.glassCage.hp > 0;
   const ancOk = client.temporalAnchors.length === 1 && (client.temporalAnchors[0].recordedCount ?? 0) >= 1;
-  const beamsOk = client.gestaltBeams.length >= 1;
-  const rimsOk = (client.remoteCrucibleRims?.length ?? 0) === 1;
+  const beamsOk = client.gestaltBeams.some(b => b.mode==='lattice') && client.gestaltBeams.some(b => b.mode==='replay');
+  const rim = client.remoteCrucibleRims?.[0];
+  const rimsOk = rim?.shape===AOE_SHAPE.sector && rim.facing===.75 && rim.arcRad===1.2;
   const wirePresent = cageOk && ancOk && beamsOk && rimsOk;
   // Clear host state and verify next snapshot cleans client state with zero ghost residue!
   wireVictim.glassCage = undefined;

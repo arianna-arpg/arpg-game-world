@@ -8,7 +8,7 @@ Two halves of one desert idea: **water genuinely saves you**, and therefore
 Any region row (doodad ground or grid region) may carry a douse lane:
 
 ```ts
-douses: { statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water quenches…' }
+douses: { quenchArt: 'pool', statuses: ['sunscorched', 'heatstroke'], every: 0.25 }
 ```
 
 - **Shedding**: while the row holds an actor, the region sweep's *douse beat*
@@ -23,7 +23,7 @@ douses: { statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water
 - **Insurance**: the same `groundInsured` gate as every other ground effect —
   a **flier** skimming the pool is not wet; habitat/immuneGround bodies take
   neither the ground's harm nor its mercy.
-- **Text**: floats once, when a listed status fully lifts.
+- Normal combat recovery clears the worn heat and its screen effects as the status or meter subsides. A region can opt into a separate finishing animation with `showRecoveryArt: true`. At the beat where a listed status lifts or its meter empties, that region plays the water’s finishing reaction at the actor’s point of contact. The actor’s radius sets its scale. Fresh water steams, soul-water draws reflections downward, tide pools roll foam back, deep water releases bubbles, and lake shelves lap across the ground. Shedding the configured `surgeStatus` on that beat gives the reaction more weight. Custom rows can still supply a text cue when they omit `quenchArt`.
 - **Composability**: `addTempGround(pos, 'water', …)` (Icy-Comet-style skill
   terrain) douses too — conjured water is real refuge. Any future row can
   wear a lane: a snowmelt spring stripping burn is one data row away.

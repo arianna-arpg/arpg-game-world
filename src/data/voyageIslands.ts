@@ -13,6 +13,7 @@
 
 import type { ObjectiveSpec, PackSpec } from './zones';
 import type { ClimateSpec } from '../world/climate';
+import type { VoyageSign } from './voyageSignals';
 
 export interface VoyageIslandDef {
   id: string;
@@ -43,6 +44,8 @@ export interface VoyageIslandDef {
   color: string;
   /** One-line flavor (the landing text + map hover). */
   blurb: string;
+  /** Local sign as the crew steps ashore. */
+  landingCue?: VoyageSign;
 }
 
 export const VOYAGE_ISLANDS: Record<string, VoyageIslandDef> = {};
@@ -56,7 +59,7 @@ export function registerVoyageIsland(def: VoyageIslandDef): void {
 // --- the starter atlas -------------------------------------------------------
 
 registerVoyageIsland({
-  id: 'beastfang_isle', weight: 3,
+  id: 'beastfang_isle', landingCue: 'beastfang', weight: 3,
   climate: { temperature: 'mild', moisture: 'damp' },
   nameFirst: ['Beastfang', 'Wildmaw', 'Feral', 'Thornback', 'Snarling'],
   nameSecond: ['Isle', 'Refuge', 'Wilds', 'Holt'],
@@ -67,7 +70,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'corsair_haven', weight: 3,
+  id: 'corsair_haven', landingCue: 'corsair', weight: 3,
   nameFirst: ['Corsair', 'Smuggler', 'Cutthroat', 'Blackflag', 'Marooned'],
   nameSecond: ['Haven', 'Cove', 'Anchorage', 'Hideout'],
   tileset: 'beach',
@@ -87,7 +90,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'drowned_reliquary', weight: 2,
+  id: 'drowned_reliquary', landingCue: 'reliquary', weight: 2,
   nameFirst: ['Drowned', 'Sunken', 'Barnacled', 'Tide-Lost'],
   nameSecond: ['Reliquary', 'Crypt', 'Vault', 'Sepulcher'],
   tileset: 'crypt',
@@ -98,7 +101,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'ember_atoll', weight: 3,
+  id: 'ember_atoll', landingCue: 'atoll', weight: 3,
   climate: { temperature: 'warm' },
   nameFirst: ['Ember', 'Cinder', 'Smoldering', 'Ashen'],
   nameSecond: ['Atoll', 'Caldera', 'Reef', 'Crown'],
@@ -113,7 +116,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'sirens_expanse', weight: 3,
+  id: 'sirens_expanse', landingCue: 'siren', weight: 3,
   climate: { temperature: 'cold' },
   nameFirst: ['Siren', 'Wailing', 'Keening', 'Stormcalled'],
   nameSecond: ['Expanse', 'Shoal', 'Strand', 'Shallows'],
@@ -125,7 +128,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'verdant_refuge', weight: 1,
+  id: 'verdant_refuge', landingCue: 'refuge', weight: 1,
   nameFirst: ['Verdant', 'Quiet', 'Blessed', 'Windless'],
   nameSecond: ['Refuge', 'Garden', 'Rest', 'Landing'],
   tileset: 'meadow',
@@ -135,7 +138,7 @@ registerVoyageIsland({
 });
 
 registerVoyageIsland({
-  id: 'leviathans_grave', weight: 1,
+  id: 'leviathans_grave', landingCue: 'leviathan', weight: 1,
   climate: { wildness: { from: 0.35, fadeIn: 0.2 } },
   nameFirst: ['Leviathan', 'Abyssal', 'Depthless', 'Krakenfall'],
   nameSecond: ['Grave', 'Trench', 'Maw', 'Deep'],

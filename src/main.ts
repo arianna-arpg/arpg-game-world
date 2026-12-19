@@ -2522,6 +2522,7 @@ function tick(now: number): void {
           if (directorHold || director || !ui.isWorldCanvasOccluded() || !renderer.hasRenderedWorld(world)) {
             renderer.render(world);
           }
+          if (ui.boroughOpen) ui.paintBoroughReceipt();
           trail.phase = 'network broadcast';
           perfRenderMs = performance.now() - perfRenT0;
         } finally {
@@ -2754,7 +2755,7 @@ function hostTail(dt: number): void {
       for (const peer of net.peers()) {
         if (peer.id === world.localSeat.id) continue;
         const seat = world.seats.find(s => s.id === peer.id);
-        net.sendSession({ t: 'runEnd', recap: died ? seat?.actor.woundHistory?.recap : undefined }, peer.id);
+        net.sendSession({ t: 'runEnd', recap: died ? seat?.actor.woundHistory?.recap : undefined, impression: died ? world.lastSagaFall ?? undefined : undefined }, peer.id);
       }
     }
     // COUCH: guest vessels ride home before the world is torn down (mortal-
@@ -3040,7 +3041,7 @@ function onSessionMsg(msg: SessionMsg, from: string): void {
   } else if (msg.t === 'summonInspection') {
     if (from === 'p0') receiveSkillInspection(world,msg);
   } else if (msg.t === 'runEnd') {
-    if (from === 'p0') onClientRunEnd(msg.recap);
+    if (from === 'p0') onClientRunEnd(msg.recap, msg.impression);
   } else if (msg.t === 'newRun') {
     onClientNewRun(msg.seat, msg.seed);
   } else if (msg.t === 'hostLeft') {
@@ -3090,7 +3091,7 @@ function flushRejoins(): void {
 
 /** CLIENT: the host's run ended — leave the (now-stale) render shell and offer a
  *  fresh class pick; choosing one asks the host to re-seat us in its next run. */
-function onClientRunEnd(recap?: DeathRecap): void {
+function onClientRunEnd(recap?: DeathRecap, impression?: import('./data/sagaArt').SagaImpression): void {
   running = false;          // stop rendering the dead run
   unsubscribeFromHost();    // drop the dead run's snapshot/zone subs + stale interp state
   pendingRejoinClass = null;
@@ -3100,7 +3101,7 @@ function onClientRunEnd(recap?: DeathRecap): void {
     net.sendSession({ t: 'rejoin', classId: cls.id });
     ui.hideAll();           // the class pick is sent; wait for the host's newRun
   });
-  if (recap) ui.showGuestDeath(recap, rejoin);
+  if (recap || impression) ui.showGuestDeath(recap, rejoin, impression);
   else rejoin();
 }
 

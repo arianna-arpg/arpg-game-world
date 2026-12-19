@@ -156,6 +156,12 @@ export class LongCandleField implements WorldOverlay {
     return { vigil, convene, waxColor: this.cfg.waxColor, umbralColor: this.cfg.umbralColor };
   }
 
+  activityVariantAt(zoneId: string): string | undefined {
+    const court = this.candleOn(zoneId);
+    if (!court) return undefined;
+    return court.vigil && court.convene ? 'contested' : court.vigil ? 'vigil' : 'convene';
+  }
+
   activeCount(): number { return this.claims.length; }
 
   // --- worldstate (the persistence pledge) -----------------------------------

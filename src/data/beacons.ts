@@ -30,6 +30,8 @@ import { CONTEST_CFG, type ContestSpec } from './objectives';
 import { registerTransit } from './transit';
 
 export const BEACON_CFG = {
+  finishArt: 'spire' as const,
+  circuitFinish: 'circuit' as const,
   /** Door clearance (world units) a spire/waystone keeps from the zone's
    *  entry, exits, mouths and gates at placement — a spire atop a portal is
    *  a misclick machine (the shared INTERACT_PLACE_CFG idea, beacon-tuned:

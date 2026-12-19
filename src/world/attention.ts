@@ -18,8 +18,19 @@
 // ---------------------------------------------------------------------------
 
 import type { World } from '../engine/world';
+import { transitRing } from '../data/transit';
+import type { HoldSignal, HoldKind } from '../engine/holdSignal';
+
+const holdPointerId:Record<HoldKind,string>={
+  beacon:'survey_spire',rift:'rift_tear',pyre:'night_pyre',digsite:'burial_mound',
+};
 
 export interface AttentionPoint {
+  /** A stateful field bearing. Label and glyph remain available for inspection. */
+  waymark?: import('./waymark').Waymark;
+  hold?: HoldSignal;
+  /** Optional animated scene heraldry inside the directional disc. */
+  crest?: { motif: import('../data/worldMoments').ReinforcementMotif; age: number };
   /** Stable id (dedup/debug; one live pointer per id). */
   id: string;
   /** WORLD-space position the chevron points toward. */
@@ -42,6 +53,8 @@ export const ATTENTION_CFG = {
   max: 4,
   /** Screen-edge inset the chevron disc hugs (px, screen-space). */
   margin: 34,
+  /** Header and road objective height in virtual HUD units. */
+  sceneHeaderHeight: 86,
   /** Points within this many px of the viewport edge (world-space, projected)
    *  count as "visible" and draw no pointer — the world visuals own them. */
   onScreenSlack: 24,
@@ -62,7 +75,7 @@ const EMPTY_ATTENTION: AttentionPoint[] = [];
 
 /** Resolve every source into a capped, priority-ordered pointer list (a source
  *  that throws is skipped so one bad source can't blank the pass). */
-export function collectAttention(world: World): AttentionPoint[] {
+export function collectAttention(world: World, onOverflow?: (point:AttentionPoint)=>boolean): AttentionPoint[] {
   let out: AttentionPoint[] | null = null;
   for (let i = 0; i < SOURCES.length; i++) {
     try {
@@ -83,10 +96,32 @@ export function collectAttention(world: World): AttentionPoint[] {
       }
     }
   }
+  // The host has an authored source with a descriptive label (also used
+  // for reference). A replica can lack its objective definition. In both
+  // cases point to the exact unfinished site selected by the local view.
+  const hold=world.holdFocus?.();
+  if(hold){
+    const id=holdPointerId[hold.kind];
+    const point=out?.find(p=>p.id===id);
+    if(point){point.hold=hold;point.pos=hold.pos;}
+    else if(world.appliedZoneId || world.clientActionHook){
+      (out??=[]).push({id,pos:hold.pos,hold,color:transitRing(hold.kind).color??world.zone.theme.accent,glyph:'',z:2});
+    }
+  }
   if (!out) {
     EMPTY_ATTENTION.length = 0;
     return EMPTY_ATTENTION;
   }
+  // The same creature can be both a posted writ and a remaining combatant.
+  // Prefer its named writ. Keep it in the live population count.
+  if(out.length>1&&out.some(p=>p.waymark?.kind==='writ')){
+    const writs=new Set<number>();
+    for(const p of out)if(p.waymark?.kind==='writ')writs.add(p.waymark.actorId);
+    out=out.filter(p=>p.waymark?.kind!=='straggler'||!writs.has(p.waymark.actorId));
+  }
+  // A visible site already has its world art. Don't let it evict an
+  // off-screen destination when a stand contains more nodes than slots.
+  if (onOverflow && out.length > ATTENTION_CFG.max) out=out.filter(onOverflow);
   if (out.length > 1) out.sort((a, b) => (b.z ?? 0) - (a.z ?? 0));
   if (out.length > ATTENTION_CFG.max) out.length = ATTENTION_CFG.max;
   return out;

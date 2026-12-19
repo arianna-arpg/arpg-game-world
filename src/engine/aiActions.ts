@@ -1,3 +1,4 @@
+import { noteMend } from './mendCue';
 // ---------------------------------------------------------------------------
 // AI ACTIONS — the choreography VERBS boss fights are written in.
 //
@@ -10,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import { worldMoment } from '../data/worldMoments';
+import { entryMoment, resolveEntrance, mobileEntries, ENTRY_SECONDS } from '../data/monsterEntrances';
 import { angleTo, dist, rand, vec, type Vec2 } from '../core/math';
 import { wardCueStyle } from './combatReadability';
 import { combatCueFlash } from './combatCues';
@@ -160,6 +162,9 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
     if (act.inheritSummon) { world.spawnSummonOffspring(actor, act); return; }
     const count = act.count ?? 1;
     const ring = act.ring ?? 140;
+    const art = act.fx === undefined ? resolveEntrance(act.monster,act.entryArt) : undefined;
+    const duration = act.fxDuration ?? (art && ENTRY_SECONDS[art]);
+    const arrivalDuration = duration !== undefined && Number.isFinite(duration) && duration > 0 ? duration : .4;
     const base = rand(0, Math.PI * 2);
     const around = act.at === 'anchor'
       ? (actor.aiAnchor ?? actor.pos) : actor.pos;
@@ -184,9 +189,10 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
       if (act.rarity) world.promoteMonster(m, act.rarity);
       world.actors.push(m);
       world.flashes.push({
-        fx: act.fx ?? worldMoment('summoned'), recoveryCueTier: m.tier,
+        fx: act.fx ?? worldMoment(art ? entryMoment(art) : 'summoned'), recoveryCueTier: m.tier,
+        arrivalActorId: act.fxAnchor === 'summon' || (art && mobileEntries.has(art)) ? m.id : undefined,
         pos: vec(m.pos.x, m.pos.y), radius: m.radius * 2,
-        color: actor.color, life: 0.4, maxLife: 0.4,
+        color: actor.color, life: arrivalDuration, maxLife: arrivalDuration,
       });
     }
   },
@@ -284,7 +290,7 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
         break;
     }
     if (!dest) return;
-    world.teleportActor(actor, groundPoint(world, dest, actor.radius), '#b8a0e0');
+    world.teleportActor(actor, groundPoint(world, dest, actor.radius), '#b8a0e0', undefined, undefined, undefined, act.cue);
   },
 
   // The add-gate: untargetable until no live actor carries the tag — the
@@ -319,6 +325,8 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
   push: (world, actor, act) => {
     if (act.do !== 'push') return;
     const from = act.from === 'anchor' ? (actor.aiAnchor ?? actor.pos) : actor.pos;
+    if(act.cue)world.flashes.push({fx:worldMoment(act.cue.moment),pos:vec(from.x,from.y),radius:act.radius,
+      recoveryCueTier:actor.tier,color:actor.color,life:act.cue.seconds,maxLife:act.cue.seconds});
     for (const e of world.enemiesOf(actor)) {
       if (e.passive || dist(e.pos, from) > act.radius) continue;
       const dir = act.inward ? angleTo(e.pos, from) : angleTo(from, e.pos);
@@ -345,10 +353,13 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
         const at = groundPoint(world,
           vec(center.x + Math.cos(ang) * r, center.y + Math.sin(ang) * r), 12);
         const zr = act.zoneRadius ?? 82;
+        const delay = (act.delay ?? 1.0) + w * (act.waveGap ?? 0.5);
         world.zones.push({
           pos: at, radius: zr, caster: actor, inst,
-          color: actor.color,
-          delay: (act.delay ?? 1.0) + w * (act.waveGap ?? 0.5),
+          color: act.cue?.color ?? actor.color, delay,
+          delay0: act.cue ? delay : undefined,
+          forecastFx: act.cue && worldMoment(act.cue.warning),
+          fx: act.cue && worldMoment(act.cue.impact),
           exploded: false, linger: 0, tickInterval: 0, tickTimer: 0,
           shape: 0, facing: 0, dmgMult: 1, depth: 1, meteor: true,
           onImpact: act.push ? () => impactPush(world, actor, at, zr, act.push!) : undefined,
@@ -396,7 +407,8 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
     if (act.do !== 'heal') return;
     const landed = actor.healBy(actor.maxLife() * act.frac);
     if (landed > 0) {
-      world.text(vec(actor.pos.x, actor.pos.y - 16), `+${Math.round(landed)}`, '#7ec88a', 13);
+      const symbolSource = noteMend(actor, landed, 'script');
+      world.text(vec(actor.pos.x, actor.pos.y - 16), `+${Math.round(landed)}`, '#7ec88a', 13, 'healing', 1, undefined, undefined, symbolSource);
       world.flashes.push({
         fx: act.fx ?? worldMoment('healed'), recoveryCueTier: actor.tier,
         pos: vec(actor.pos.x, actor.pos.y), radius: actor.radius * 1.8,

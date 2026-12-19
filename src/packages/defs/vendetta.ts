@@ -19,6 +19,8 @@
 // zone policy: which is the point: reprisal is emergence, not scaffolding.
 // ---------------------------------------------------------------------------
 
+import { WRIT_SECONDS, writKey } from '../../data/writArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { registerWorldDrive } from '../../world/drives';
 import { VendettaField, type VendettaSurge } from '../overlays/vendetta';
@@ -39,6 +41,7 @@ registerWorldDrive({
 /** The whole reprisal mechanic as data: every number a knob. */
 const VENDETTA_SURGE: VendettaSurge = {
   driveId: 'grudge',
+  warrantArt: { goblin: 'iron', undead: 'bone', rootwild: 'bark', freehold: 'wax' },
   grudgeThreshold: 0.85,   // ~22+ culls of one people while their anger holds
   igniteChance: 0.12,      // per 0.5s step once crested (×ignitionMul): days of reckoning come fast
   maxConcurrent: 2,        // at most two peoples hunting at once (×concurrency crank)
@@ -120,6 +123,9 @@ registerKillHandler({
     const gems = r.gems + Math.floor(settled.rewardMul - 1);
     for (let i = 0; i < gems; i++) ctx.dropGemAt(ctx.actor.pos);
     if (settled.rivalPaid) ctx.sim.reputation.add(settled.rivalPaid, r.rivalRep);
-    ctx.notice(`The warrant-holder falls, and the writ is settled!`, '#ffd700', 18, 'events');
+    const token = vf!.tokenFor(settled.faction, settled.tier);
+    ctx.flash(ctx.actor.pos, ctx.actor.radius, token.color, WRIT_SECONDS.settle,
+      worldMoment(writKey(token.rig, 'settle', token.rank)), ctx.actor.tier);
+    ctx.rememberNews?.('The warrant-holder falls, and the writ is settled!');
   },
 });

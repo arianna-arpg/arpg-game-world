@@ -21,8 +21,9 @@
 // touching the engine.
 // ---------------------------------------------------------------------------
 
+import { seetheKey, SEETHE_SECONDS } from '../../data/seetheArt';
 import { worldMoment } from '../../data/worldMoments';
-import { vec } from '../../core/math';
+import { rand } from '../../core/math';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { SwarmingField, type SwarmingSurge } from '../overlays/swarming';
 import type { ContentPackage } from '../types';
@@ -84,9 +85,9 @@ const SWARMING_SURGE: SwarmingSurge = {
     strength: 0.85,
   },
   variants: [
-    { id: 'great', name: 'Great Swarming', weight: 2, streamCap: 12, radius: 42, color: '#e8a84a' },
-    { id: 'swarm', name: 'Swarming', weight: 4, streamCap: 8, radius: 34, color: '#d89a3a' },
-    { id: 'veil', name: 'Thin Veil', weight: 3, streamCap: 5, radius: 26, color: '#c08a3a' },
+    { id: 'great', formation:'bank', name: 'Great Swarming', weight: 2, streamCap: 12, radius: 42, color: '#e8a84a' },
+    { id: 'swarm', formation:'braid', name: 'Swarming', weight: 4, streamCap: 8, radius: 34, color: '#d89a3a' },
+    { id: 'veil', formation:'veil', name: 'Thin Veil', weight: 3, streamCap: 5, radius: 26, color: '#c08a3a' },
   ],
   color: SEETHE_AMBER,
 };
@@ -105,13 +106,14 @@ registerKillHandler({
     const r = sf.onBroodNodeBroken(ctx.zone.id);
     if (!r) return;
     ctx.bumpLedger('swarm_nodes_broken');
-    ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 50),
-      r.standing > 0
+    const beat=r.standing>0?'pinch':r.tally>0?'sealed':'spent';
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,SEETHE_AMBER,SEETHE_SECONDS[beat],worldMoment(seetheKey(beat)),ctx.actor.tier,{facing:r.bearing});
+    void rand(-10,10); // Retired floater jitter must not move the next combat roll.
+    ctx.rememberNews?.(r.standing > 0
         ? `A hive throat is stamped; ${r.standing} still stand here`
         : r.tally > 0
           ? 'This brood ground falls silent; others still hum'
-          : 'The brood grounds fall SILENT: the swarming is stamped out',
-      SEETHE_AMBER, 14);
+          : 'All standing hive throats fall silent.');
   },
 });
 
@@ -123,13 +125,18 @@ registerKillHandler({
   run: ctx => {
     const sf = ctx.sim.swarmingField;
     if (!sf) return;
-    const r = sf.onAlateDown();
-    if (!r) return;
+    const r = sf.onAlateDown(ctx.actor.eventKey,false);
+    if (!r) {
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,SEETHE_AMBER,SEETHE_SECONDS.stray,worldMoment(seetheKey('stray')),ctx.actor.tier);
+      return;
+    }
     ctx.bumpLedger('swarm_alates_downed');
     if (r.brokeNow) {
       ctx.bumpLedger('swarming_broken');
-      ctx.flash(vec(ctx.actor.pos.x, ctx.actor.pos.y), 160, SEETHE_AMBER, 0.8, worldMoment('swarmWingBreaks'));
-      ctx.notice('The wing BREAKS, and the Swarming turns for home, spent!', '#ffd890', 17, 'events');
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,SEETHE_AMBER,SEETHE_SECONDS.wheel,worldMoment(seetheKey('wheel')),ctx.actor.tier,{facing:r.homeFacing,seetheCue:r.cue});
+      ctx.rememberNews?.('The wing BREAKS, and the Swarming turns for home, spent!');
+    }else{
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,SEETHE_AMBER,SEETHE_SECONDS.shed,worldMoment(seetheKey('shed')),ctx.actor.tier);
     }
   },
 });
@@ -140,7 +147,11 @@ registerKillHandler({
   id: 'royal_cache',
   tag: 'royal_cache',
   run: ctx => {
-    ctx.sim.swarmingField?.onCacheBroken(ctx.zone.id);
+    const sf=ctx.sim.swarmingField;
+    if(sf && sf.cachesIn(ctx.zone.id)>0){
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,SEETHE_AMBER,SEETHE_SECONDS.spill,worldMoment(seetheKey('spill')),ctx.actor.tier);
+      sf.onCacheBroken(ctx.zone.id);
+    }
     ctx.bumpLedger('royal_caches_broken');
   },
 });

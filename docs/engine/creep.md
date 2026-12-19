@@ -127,8 +127,13 @@ survives the whole crossing (probe-pinned: cover 0.000 along it, break-in
 to exit, hero parked inside unharmed). `reach: [lo,hi]` re-sizes sections
 per lane — one kind fields both a shin-high wash and a towering crest.
 `chance` rolls the lane's existence once per visit (the intra-zone-EVENT
-dial: 0.22 = the rare day the sea decides); `announce` prints one arrival
-line on every seat (the wildlife arrival-line idiom); `bearing: 'cardinal'`
+dial: 0.22 = the rare day the sea decides). A row's `arrival` selects the material for the whole moving
+footprint, from the wake to the contact edge. The renderer samples the same
+rim, live stretch and steering as gameplay. Causeway openings and confined
+vessels cut through the surface. Seeded foam, kelp, talus, fire or folds
+move with the section. A fielded wave gives distant heroes a brief cue on
+the side it came from. A text-only row can still use `announce`. The optional
+`bearing: 'cardinal'`
 rolls compass bearings (spanning waves read cleanest wall-to-wall);
 `when` (the radiance gate) composes — THE STORM TIDE is that row, shipped:
 each coastal face (strand / brine flats / drowned margin) APPENDS a
@@ -260,7 +265,7 @@ squeezed down the serpentine tube (`flow` steers with the walls, `confine`
 keeps the swallow out of the neighbouring coil), a slow finite `travel`
 spending each push mid-tract, swell filling the tube behind the clench,
 and the wake is the tract's own `chyme_pool` bile, draining as it fades.
-Queued push after push (`waves`), announced ('the tract clenches!').
+Queued push after push (`waves`), muscular folds squeeze the bolus forward.
 THE NARROW-CARVE SEATING LESSON (measured, worth keeping for the next
 thin-vessel tileset): a rolled lane bearing can enter a serpentine carve
 through a barren wall quadrant and strand the wave past the snap-in cap

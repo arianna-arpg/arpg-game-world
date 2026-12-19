@@ -6,6 +6,8 @@ export interface MovementProfile {
   family: 'dash' | 'leap' | 'blink' | 'carom'; form: MovementForm;
   motif: BurstMotif; count: number; motion: 'drive' | 'split' | 'coil' | 'scatter';
   groundWake?: boolean;
+  /** Paired streams of air behind the wing tips, in fractions of the body-width lane. */
+  wingtipWake?: {spread:number; drift:number; opacity:number};
 }
 const p = (family: MovementProfile['family'], form: MovementForm, motif: BurstMotif, count: number,
   motion: MovementProfile['motion'] = 'drive'): MovementProfile => ({ family, form, motif, count, motion });
@@ -41,7 +43,7 @@ export const SKILL_MOVEMENTS: Readonly<Record<string, MovementProfile>> = {
   beast_raptor_art: p('leap', 'wing', 'rays', 3, 'scatter'),
   panther_pounce: p('leap', 'talon', 'blood', 4),
   crushing_leap: p('leap', 'crater', 'cracks', 5),
-  take_wing: p('leap', 'wing', 'blades', 5, 'coil'),
+  take_wing: { ...p('leap', 'wing', 'blades', 5, 'coil'), wingtipWake:{spread:.58,drift:.20,opacity:.62} },
   locust_dive: p('leap', 'talon', 'teeth', 3, 'coil'),
   saltant_slam: p('leap', 'crater', 'shields', 4, 'split'),
   condor_stoop: p('leap', 'wing', 'blood', 4, 'split'),

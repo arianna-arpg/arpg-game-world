@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
-import { SKILL_STRIKES, skillStrikeVoice } from '../src/data/skillStrikeVisuals';
+import { MARTIAL_STEPS, SKILL_STRIKES, skillStrikeVoice } from '../src/data/skillStrikeVisuals';
 import { LIGHTNING_VISUALS, LIGHTNING_STYLE } from '../src/data/lightningVisuals';
 import { drawSkillStrike } from '../src/render/vis/skillStrikeVoice';
 import { drawLightningTrace } from '../src/render/vis/lightningVoice';
@@ -31,7 +31,7 @@ function trace(draw: (ctx: CanvasRenderingContext2D) => void) {
   }) as unknown as CanvasRenderingContext2D;
   draw(ctx); assert.equal(depth, 0); assert(calls.length < 2000, 'bounded work'); return JSON.stringify(calls);
 }
-for (const [id, p] of Object.entries(SKILL_STRIKES)) {
+for (const [id, p] of Object.entries({ ...SKILL_STRIKES, ...MARTIAL_STEPS })) {
   assert(effectVoiceOf(skillStrikeVoice(id)!));
   for (const r of [1, 90, 4000]) for (const t of [.95, .45, .05]) {
     const draw = (color: string) => trace(ctx => drawSkillStrike(ctx, { pos: { x: 20, y: 30 }, radius: r, color, life: t, maxLife: 1,

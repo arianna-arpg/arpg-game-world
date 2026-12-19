@@ -5,7 +5,10 @@ import { issueCommand } from './ai';
 import { angleDiff, angleTo, dist, vec } from '../core/math';
 import { START_ZONE } from '../data/zones';
 import { MONSTERS } from '../data/monsters';
-import { worldMoment } from '../data/worldMoments';
+import { ATLAS_STYLE, type OdysseyAtlas } from '../data/odysseyAtlas';
+import { ODYSSEY_SIGNS, odysseyKey, type OdysseySign } from '../data/odysseySignals';
+import type { HarborWave } from '../data/quaySignals';
+import { worldMoment, witnessMomentGaps } from '../data/worldMoments';
 import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { ORACLE_RESCUED } from '../data/oracle';
 import { QUESTS } from '../quests/defs';
@@ -36,6 +39,61 @@ export class OdysseyRuntime {
     return this.state ? structuredClone(this.state) : undefined;
   }
   private tell(line: string): void { this.w.notice(line, '#6ad8c0', 17, 'world'); }
+  private signal(beat: OdysseySign, news: string, origin?: Pick<Actor, 'pos' | 'tier'>, options: {
+    anchor?: number; facing?: number; duration?: number; remaining?: number; wave?: HarborWave;
+  } = {}): void {
+    if (news) this.w.rememberNews(news);
+    const style = ODYSSEY_SIGNS[beat], duration = options.duration ?? style.seconds;
+    const emit = (at: Pick<Actor, 'pos' | 'tier'>, anchor?: number) => {
+      this.w.flashes.push({ fx: worldMoment(odysseyKey(beat)), pos: { ...at.pos }, recoveryCueTier: at.tier,
+        radius: style.radius, color: style.color, life: options.remaining ?? duration, maxLife: duration,
+        arrivalActorId: anchor, facing: options.facing ?? -.68, harborWave: options.wave });
+    };
+    if (origin) emit(origin, options.anchor);
+    else for (const seat of this.w.seats) emit(seat.actor, seat.actor.id);
+  }
+
+  private showAtlas(cue: OdysseyAtlas): void {
+    const style = ATLAS_STYLE[cue.kind];
+    for (const seat of this.w.seats) {
+      // Keep a single unfolding chart for a briefing or successive field discoveries.
+      const open = this.w.flashes.find(f => f.odysseyAtlas?.kind === 'lead' && f.arrivalActorId === seat.actor.id && f.life > 0);
+      if (open?.odysseyAtlas && cue.kind === 'lead') {
+        const age = open.maxLife - open.life;
+        open.odysseyAtlas.marks.push(...cue.marks.map(mark => ({...mark, enteredAt:age})));
+        const extension = Math.max(0, style.seconds - open.life);
+        open.life += extension; open.maxLife += extension;
+        continue;
+      }
+      let facing = -.72;
+      if (open?.odysseyAtlas && cue.kind === 'victory') {
+        const recovered = cue.marks[cue.marks.length-1].relic;
+        if (open.maxLife-open.life < .08) {
+          // A killing blow can identify its own leader. Preserve any other new leads.
+          open.odysseyAtlas.marks = open.odysseyAtlas.marks.filter(mark => mark.relic !== recovered);
+          if (!open.odysseyAtlas.marks.length) this.w.flashes.splice(this.w.flashes.indexOf(open),1);
+        }
+        if (open.odysseyAtlas.marks.length) facing = -2.42;
+      } else if (cue.kind === 'lead' && this.w.flashes.some(f => f.odysseyAtlas?.kind === 'victory' && f.arrivalActorId === seat.actor.id)) facing = -2.42;
+      // A leader can award cosmetics and a campaign shard on the same tick.
+      // Pick a clear quadrant once, so a fading reward never moves the chart.
+      if (cue.kind === 'victory') {
+        const occupied = this.w.flashes.filter(f => f.arrivalActorId === seat.actor.id && f.life > 0 &&
+          f.fx && witnessMomentGaps.has(f.fx) && f.facing !== undefined);
+        const choices = [facing, facing === -.72 ? -2.42 : -.72, .72, 2.42];
+        facing = choices.find(a => occupied.every(f => Math.cos(a - f.facing!) < .35)) ?? facing;
+      }
+      this.w.flashes.push({ fx: worldMoment('odyssey_atlas'), pos: {...seat.actor.pos}, arrivalActorId: seat.actor.id,
+        facing, recoveryCueTier: seat.actor.tier, radius: style.radius, color: '#dbc99d',
+        life: style.seconds, maxLife: style.seconds, odysseyAtlas: {...cue, marks:[...cue.marks]} });
+    }
+  }
+
+  private mapBearing(zoneId: string): number | undefined {
+    const target = this.w.zoneMap[zoneId]?.map, here = this.w.zone.map;
+    return target && (target.x !== here.x || target.y !== here.y) ? angleTo(here, target) : undefined;
+  }
+
   private dirty(): void { this.w.markMetaDirty(this.w.localSeat); }
 
   /** Validated saved receipts also upgrade existing live campaigns. Never infer
@@ -109,7 +167,7 @@ export class OdysseyRuntime {
   private revealRevenge(): void {
     this.w.learnQuestDirections(`quest_${revengeCommanderId(revengeFactionOf(this.w.account.ledger))}`);
   }
-  reveal(id: string): void {
+  reveal(id: string, showChart = true): void {
     const s = this.state;
     if (!s || s.leads.includes(id) || !s.roster.includes(id)) return;
     s.leads.push(id);
@@ -118,24 +176,33 @@ export class OdysseyRuntime {
     }
     const f = odysseyFaction(id);
     if (id === revengeFactionOf(this.w.account.ledger)) this.revealRevenge();
-    this.tell(`${f.name}: ${f.operation} to remove the leader's escort, or pursue ${f.leaderName} directly. Bearings on your map point toward their country.`);
+    this.w.rememberNews(`${f.name}: ${f.operation} to remove the leader's escort, or pursue ${f.leaderName} directly. Bearings on your map point toward their country.`);
+    if (showChart) {
+      const zoneId = `quest_${odysseyQuestId(id, 'operation')}`;
+      this.showAtlas({kind:'lead', marks:[{relic:f.campaignRelic, bearing:this.mapBearing(zoneId), atSite:this.w.zone.id === zoneId}]});
+    }
     this.dirty();
   }
 
-  questCompleted(questId: string): void {
+  questCompleted(questId: string): boolean {
     const w = this.w, s = this.state;
-    if (!s) return;
+    if (!s) return false;
+    let illustrated = false;
     if (questId === revengeCullId(revengeFactionOf(w.account.ledger))) {
       this.revealRevenge(); this.reveal(revengeFactionOf(w.account.ledger));
     }
     if (questId === ODYSSEY_SURVEY) {
       s.surveyDone = true;
-      this.tell('The signal is charted. The four fragments agree on its bearing. Your preparations stand; the final undertaking is still to come.');
+      this.showAtlas({kind:'survey', marks:s.defeated.map(id=>({relic:odysseyFaction(id).campaignRelic}))});
+      illustrated = true;
+      w.rememberNews('The signal is charted. The four fragments agree on its bearing. Your preparations stand; the final undertaking is still to come.');
     }
     for (const id of s.roster) {
       if (questId === odysseyQuestId(id, 'operation') && !s.prepared.includes(id)) {
-        s.prepared.push(id); this.reveal(id); this.reconcileGrounds();
-        this.tell(`${odysseyFaction(id).name}: preparations complete. The leader loses its escort; this work will survive later acts.`);
+        s.prepared.push(id); this.reveal(id, false); this.reconcileGrounds();
+        const faction = odysseyFaction(id);
+        this.signal(faction.operationSign, `${faction.name}: preparations complete. The leader loses its escort; this work will survive later acts.`);
+        illustrated = true;
       }
       if (questId !== odysseyQuestId(id, 'leader') || !defeatOdysseyLeader(s, id)) continue;
       this.recordPowerMilestones();
@@ -152,16 +219,20 @@ export class OdysseyRuntime {
         w.account.ledger[ODYSSEY_TUTORIAL_RELEASE] = 1;
         w.accountDirty = true;
       }
-      this.tell(`${odysseyFaction(id).leaderName} falls. +${C.pointsPerLeader} Vocation points${w.meta.vocations.length ? '' : ' banked for a future Vocation'}, +${C.passivePointsPerLeader} passive point, and ${C.gemsPerLeader} Memories.`);
-      this.tell(odysseyFaction(id).clue);
-      if (odysseyPressureTier(s, C.bandit) !== null) this.expandBanditTurf();
+      w.rememberNews(`${odysseyFaction(id).leaderName} falls. ${this.leaderRewardText()}.`);
+      w.rememberNews(odysseyFaction(id).clue);
+      const claims = odysseyPressureTier(s, C.bandit) !== null ? this.expandBanditTurf() : 0;
+      illustrated = true;
       this.reconcileGrounds();
       if (odysseyAct(s) === 4) {
-        w.enrollOdysseyQuest(QUESTS[ODYSSEY_SURVEY], true);
-        this.tell('Four fragments share one bearing. Secure the marked survey ground when ready, around level 80.');
-      } else this.tell(`Act ${odysseyAct(s) + 1}: surviving leaders prepare their grounds. Expected readiness: level ${odysseyReadiness(s)}. Your completed preparations remain.`);
+        w.enrollOdysseyQuest(QUESTS[ODYSSEY_SURVEY], true, 'journal');
+        w.rememberNews('Four fragments share one bearing. Secure the marked survey ground when ready, around level 80.');
+      } else w.rememberNews(`Act ${odysseyAct(s) + 1}: surviving leaders prepare their grounds. Expected readiness: level ${odysseyReadiness(s)}. Your completed preparations remain.`);
+      this.showAtlas({kind:'victory', marks:s.defeated.map(group=>({relic:odysseyFaction(group).campaignRelic})),
+        claims, surveyBearing:odysseyAct(s) === 4 ? this.mapBearing(`quest_${ODYSSEY_SURVEY}`) : undefined});
     }
     this.dirty();
+    return illustrated;
   }
 
   private reconcileGrounds(): void {
@@ -174,16 +245,19 @@ export class OdysseyRuntime {
   }
   /** A surviving road faction presses its operation's existing neighbouring
    * ground through the territory simulator, once per player-caused act. */
-  private expandBanditTurf(): void {
+  private expandBanditTurf(): number {
     const w = this.w, c = C.bandit;
     const home = w.zoneMap[`quest_${odysseyQuestId('bandit', 'operation')}`];
-    if (!home) return;
+    if (!home) return 0;
     const candidates = Object.values(w.zoneMap).filter(z => z.objective.kind !== 'safe'
       && !z.special && !z.id.startsWith('quest_') && !z.floating && !z.concealed)
       .sort((a, b) => Math.hypot(a.map.x - home.map.x, a.map.y - home.map.y)
         - Math.hypot(b.map.x - home.map.x, b.map.y - home.map.y) || a.id.localeCompare(b.id));
-    for (const z of candidates.slice(0, c.turfPerAct * odysseyAct(this.state!))) w.sim.faction.reinforce(z.id, 'bandit', c.turfInfluence);
-    this.tell('Bandits press their claims around the dispatch route. Watch their roads for messengers.');
+    const claimed = candidates.slice(0, c.turfPerAct * odysseyAct(this.state!));
+    for (const z of claimed) w.sim.faction.reinforce(z.id, 'bandit', c.turfInfluence);
+    if (!claimed.length) return 0;
+    w.rememberNews('Bandits press their claims around the dispatch route. Watch their roads for messengers.');
+    return claimed.length;
   }
 
   killed(a: Actor, credited: boolean): void {
@@ -191,12 +265,16 @@ export class OdysseyRuntime {
     if (!s) return;
     if (a.tag === 'odyssey_scout') {
       delete s.scout; this.scoutActor = undefined;
-      this.tell('Messenger intercepted — no report leaves this zone.');
+      this.signal('intercept', 'Messenger intercepted — no report leaves this zone.', a, { facing: a.facing });
     }
     for (const group of [s.report, s.siege]) {
       if (!group || !a.tag || !group.remaining.includes(a.tag)) continue;
       group.remaining = group.remaining.filter(id => id !== a.tag);
       this.bodies.delete(a.tag);
+      if (group === s.report && !group.remaining.length) {
+        this.signal('hunt', 'The reported-zone hunt is broken.', a);
+        delete s.report;
+      }
       if (group === s.siege && !group.remaining.length) s.siege.nextWaveAt = this.w.time + C.goblin.waveGapSec;
     }
     if (credited && a.faction && s.roster.includes(a.faction) && !a.owner && !a.noBounty) {
@@ -252,9 +330,13 @@ export class OdysseyRuntime {
       if (!a || !w.actors.includes(a)) {
         a = this.spawn(scout.id, 'odyssey_scout', scoutLevel, scout, scout.zoneId);
         a.facing = angleTo(a.pos, w.player.pos); this.scoutActor = a;
+        if (scout.phase === 'spotted' && (scout.fleeAt ?? 0) > w.time) {
+          this.signal('spotted', '', a, { anchor: a.id, facing: angleTo(a.pos, vec(scout.exitX!, scout.exitY!)),
+            duration: c.warningSec, remaining: Math.min(c.warningSec, scout.fleeAt! - w.time) });
+        }
       }
       if (scout.phase === 'watch') {
-        const seen = w.seats.some(seat => !seat.actor.dead && !seat.actor.downed
+        const seen = w.seats.find(seat => !seat.actor.dead && !seat.actor.downed
           && !seat.actor.untargetable && seat.actor.sheet.get('invisible') <= 0
           && dist(a!.pos, seat.actor.pos) <= c.sightRange * Math.max(0, seat.actor.sheet.get('detectability'))
           && Math.abs(angleDiff(a!.facing, angleTo(a!.pos, seat.actor.pos))) <= c.sightArc / 2
@@ -266,8 +348,8 @@ export class OdysseyRuntime {
           scout.phase = 'spotted'; scout.fleeAt = w.time + c.warningSec;
           scout.exitX = locExit.x; scout.exitY = locExit.y; scout.exitTo = exit.to;
           scout.seenX = locSeen.x; scout.seenY = locSeen.y;
-          w.text(vec(a.pos.x, a.pos.y - 35), 'SPOTTED! Stop the messenger!', '#ffcb55', 19);
-          this.tell('A Bandit messenger spotted you! Intercept it before it reaches the exit.');
+          this.signal('spotted', 'A Bandit messenger spotted you! Intercept it before it reaches the exit.', a,
+            { anchor: a.id, facing: angleTo(a.pos, exit.pos), duration: c.warningSec });
         }
       }
       if (scout.phase === 'spotted' && w.time >= (scout.fleeAt ?? Infinity)) scout.phase = 'flee';
@@ -282,7 +364,10 @@ export class OdysseyRuntime {
       const reportLevel = w.zoneMap[s.report.zoneId]?.level ?? w.zone.level;
       const reportGoal = this.toWorld(s.report.zoneId, { x: s.report.x, y: s.report.y });
       this.spawnGroup(s.report.remaining, s.report.bodies, c.huntRoster, reportLevel, vec(reportGoal.x, reportGoal.y), s.report.zoneId);
-      if (!s.report.remaining.length) { delete s.report; this.tell('The reported-zone hunt is broken.'); }
+      if (!s.report.remaining.length) {
+        this.signal('hunt', 'The reported-zone hunt is broken.', { pos: reportGoal, tier: w.player.tier });
+        delete s.report;
+      }
     }
   }
 
@@ -307,8 +392,8 @@ export class OdysseyRuntime {
       remaining: Array.from({ length: count }, (_, i) => `odyssey_hunt:${i}`) };
     const zoneName = this.w.zoneMap[scout.zoneId]?.name ?? this.w.zone.name;
     delete s.scout; this.scoutActor = undefined;
-    this.w.slipAway(a, '', a.color, worldMoment('messengerEscapes'));
-    this.tell(`The messenger escaped. A Bandit hunting party is coming to ${zoneName}.`);
+    this.w.removeDepartingBody(a);
+    this.signal('escaped', `The messenger escaped. A Bandit hunting party is coming to ${zoneName}.`, a, { facing: a.facing });
     this.dirty(); return true;
   }
 
@@ -322,40 +407,46 @@ export class OdysseyRuntime {
       s.siege = { phase: 'warning', deadline: w.time + c.warningSec, wave: 0,
         waves: Math.max(1, odysseyTierValue(c.waves, tier) - (s.prepared.includes(c.faction) ? c.preparedWaveReduction : 0)),
         remaining: [], nextWaveAt: 0, level: odysseyTierValue(C.readiness, tier - 1) };
-      this.tell(`Goblins march on Lastlight! Return within ${c.warningSec} seconds to defend town. Town portals remain open.`);
+      this.signal('march', `Goblins march on Lastlight! Return within ${c.warningSec} seconds to defend town. Town portals remain open.`);
     }
     const siege = s.siege;
     if (!siege) return;
     if (siege.phase === 'warning' && w.time >= siege.deadline) {
       siege.phase = 'active'; siege.deadline = w.time + c.defenseSec;
-      this.tell('Lastlight is under attack! Return and break the Goblin waves before the stores fall.');
+      this.signal('assault', 'Lastlight is under attack! Return and break the Goblin waves before the stores fall.');
     }
     if (siege.phase === 'active' && w.time >= siege.deadline) {
       siege.phase = 'raided'; s.raids++;
-      this.tell('Goblins raided Lastlight’s stores. Trade is closed until you return and defeat the remaining raiders.');
+      this.signal('raided', 'Goblins raided Lastlight’s stores. Trade is closed until you return and defeat the remaining raiders.');
     }
     const townMounted = w.seamlessSurfaceActive
       ? !!w.seamless?.isMounted(START_ZONE)
       : w.zone.id === START_ZONE;
     if (siege.phase === 'warning' || !townMounted) return;
+    let raisedStandard = false;
     if (!siege.remaining.length && w.time >= siege.nextWaveAt) {
       if (siege.wave >= siege.waves) {
         s.defenses++; delete s.siege;
         s.nextSiegeAt = w.time + interval;
         for (let i = 0; i < c.rewardGems; i++) w.dropGemAt(w.player.pos, undefined, true, 'quest');
-        this.tell('Lastlight is secure. Trade resumes; the recovered supplies are yours. The Goblins withdraw for a time.');
+        this.signal('secure', 'Lastlight is secure. Trade resumes; the recovered supplies are yours. The Goblins withdraw for a time.');
         this.dirty(); return;
       }
       siege.wave++;
       siege.remaining = Array.from({ length: c.waveSize }, (_, i) => `odyssey_siege:${siege.wave}:${i}`);
       siege.bodies = undefined;
-      this.tell(`Defend Lastlight — Goblin wave ${siege.wave}/${siege.waves}.`);
+      raisedStandard = true;
     }
     const seat = w.seamlessSurfaceActive ? w.seamless?.seatOf(START_ZONE) : undefined;
     const box = seat
       ? { cx: seat.originPx.x + seat.w / 2, cy: seat.originPx.y + seat.h / 2 }
       : w.activeRegionBox();
     this.spawnGroup(siege.remaining, siege.bodies, c.roster, siege.level, vec(box.cx, box.cy), START_ZONE);
+    if (raisedStandard) {
+      const vanguard = this.bodies.get(siege.remaining[0])!;
+      this.signal('wave', `Defend Lastlight — Goblin wave ${siege.wave}/${siege.waves}.`, vanguard,
+        { wave: { current: siege.wave, total: siege.waves } });
+    }
   }
 
   tradeRefusal(): string | null {
@@ -379,6 +470,11 @@ export class OdysseyRuntime {
     const siege = s.siege;
     const pressure = siege ? ` Lastlight: ${siege.phase === 'warning' ? `Goblins arrive in ${Math.max(0, Math.ceil(siege.deadline - this.w.time))}s` : siege.phase === 'raided' ? 'stores raided — clear the remaining waves to restore trade' : `under attack — ${Math.max(0, Math.ceil(siege.deadline - this.w.time))}s to save the stores`}.` : '';
     return `${s.defeated.length}/4 leaders defeated. ${s.defeated.length < 4 ? `Expected leader readiness: level ${odysseyReadiness(s)}; any order. Optional operations remove escorts.` : s.surveyDone ? 'Signal charted; final undertaking to come.' : 'Trace the shared signal at the marked survey ground.'}${pressure} ${this.w.meta.vocationPoints} unspent Vocation points${this.w.meta.vocations.length ? '' : ' banked for a future Vocation'}.`;
+  }
+  leaderRewardText(): string {
+    const bank = this.w.meta.vocations.length ? '' : ' banked for a future Vocation';
+    const passive = C.passivePointsPerLeader === 1 ? 'point' : 'points';
+    return `+${C.pointsPerLeader} Vocation points${bank}, +${C.passivePointsPerLeader} passive ${passive}, and ${C.gemsPerLeader} Memories`;
   }
   clues(): string[] { return this.state?.defeated.map(id => `${odysseyFaction(id).name}: ${odysseyFaction(id).clue}`) ?? []; }
   private spawn(id: string, tag: string, level: number, saved?: OdysseyBody, zoneId = this.w.zone.id): Actor {

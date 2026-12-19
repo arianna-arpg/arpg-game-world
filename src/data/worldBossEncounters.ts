@@ -1,4 +1,6 @@
+import { worldMoment } from './worldMoments';
 import type { MonsterDef } from './monsters';
+import { colossusPart, type ColossusCycle } from './colossusPhases';
 import type { SkillDef } from '../engine/skills';
 import type { AIAction, BrainDef, PhaseDef } from '../engine/brain';
 import type { AttackPattern } from '../engine/attackPatterns';
@@ -56,16 +58,16 @@ const mark = (skill: string, pattern: AttackPattern,
  * the end of recovery, so burst damage cannot skip the promised opening.
  * Cycles never pay entry rewards: re-entering cannot mint infinite gems. */
 function cycle(id: string, actions: AIAction[], options: {
-  warning: string; attackFor: number; recoveryFor: number; exposure: number;
+  art: ColossusCycle; attackFor: number; recoveryFor: number; exposure: number;
   planted?: boolean; walkFor?: number;
   next?: { id: string; life: number }; mods?: Modifier[];
 }): PhaseDef[] {
   return [
-    { id, announce: options.warning,
+    { id, wornPart: colossusPart(options.art,'strike'),
       use: options.planted === false ? undefined : { move: { style: 'hold' } },
       mods: options.mods, onEnter: actions,
       goto: [{ to: `${id}_open`, after: options.attackFor }] },
-    { id: `${id}_open`, announce: 'Exposed',
+    { id: `${id}_open`, wornPart: colossusPart(options.art,'open'),
       use: { move: { style: 'hold' } },
       mods: [...(options.mods ?? []), mod('damageTaken', 'increased', options.exposure)],
       goto: [
@@ -82,26 +84,27 @@ export const WORLDBOSS_WYRM_BRAIN: BrainDef = {
   type: 'juggernaut',
   script: [
     ...cycle('coiled', [mark('primeval_fault', P.fault), mark('primeval_venom_well', P.venom, 'target')], {
-      warning: 'Sundered Earth',
+      art: 'sunder',
       attackFor: 5.2, recoveryFor: 3, exposure: 0.2, next: { id: 'thrash', life: 0.62 },
       planted: false, walkFor: 6,
     }),
     ...cycle('thrash', [mark('primeval_upheaval', P.upheaval), mark('primeval_venom_well', P.venom, 'target')], {
-      warning: 'Continental Heave',
+      art: 'heave',
       attackFor: 5.2, recoveryFor: 3.5, exposure: 0.3, next: { id: 'fury', life: 0.28 },
       planted: false, walkFor: 6,
       mods: [mod('damage', 'more', 0.15)],
     }),
     ...cycle('fury', [mark('primeval_fault', P.fault), mark('primeval_upheaval', P.upheaval)], {
-      warning: 'Worldrend',
+      art: 'rend',
       attackFor: 3.2, recoveryFor: 3, exposure: 0.35,
       planted: false, walkFor: 6,
       mods: [mod('damage', 'more', 0.25)],
     }),
   ],
   rules: [{ when: { lifeBelow: 0.28 }, once: true,
-    announce: 'Broodcall',
-    actions: [{ do: 'summon', monster: 'primeval_spawn', count: 5, ring: 320, tag: 'wyrm_brood' }] }],
+    enemySignal: 'brood',
+    actions: [{ do: 'summon', monster: 'primeval_spawn', count: 5, ring: 320, tag: 'wyrm_brood',
+      fx:worldMoment('call_hatch'), fxAnchor:'summon', fxDuration:1.23 }] }],
 };
 
 export const WORLDBOSS_ENCOUNTER_MONSTERS: Record<string, MonsterDef> = {
@@ -121,18 +124,18 @@ export const WORLDBOSS_ENCOUNTER_MONSTERS: Record<string, MonsterDef> = {
     ],
     brain: { type: 'juggernaut', script: [
       ...cycle('mountain', [mark('primeval_left_hand', P.leftHand), mark('primeval_right_hand', P.rightHand)], {
-        warning: 'Mountain Hands',
+        art: 'hands',
         attackFor: 3, recoveryFor: 3.5, exposure: 0.25, next: { id: 'barrage', life: 0.55 },
       }),
       ...cycle('barrage', [mark('primeval_left_hand', P.leftHand), mark('primeval_right_hand', P.rightHand),
         mark('primeval_crownfall', P.crownfall, 'target')], {
-        warning: 'Crownfall',
+        art: 'crown',
         attackFor: 3, recoveryFor: 3.5, exposure: 0.3, next: { id: 'landslide', life: 0.22 },
         mods: [mod('damage', 'more', 0.15)],
       }),
       ...cycle('landslide', [mark('primeval_left_hand', P.leftHand), mark('primeval_right_hand', P.rightHand),
         mark('primeval_upheaval', P.upheaval)], {
-        warning: 'Orogeny',
+        art: 'orogeny',
         attackFor: 3, recoveryFor: 4, exposure: 0.4,
         mods: [mod('damage', 'more', 0.25)],
       }),

@@ -23,6 +23,7 @@
 // faction is grafted at boot (contexts keep it out of ordinary generation).
 // ---------------------------------------------------------------------------
 
+import { apparitionKey, apparitionGroup, APPARITION_TIME } from '../../data/apparitionArt';
 import { worldMoment } from '../../data/worldMoments';
 import { LOOT_TABLES } from '../../data/loottables';
 import { registerDoodadRule } from '../../engine/levelgen';
@@ -79,21 +80,21 @@ export const WORLDBOSS_SURGE: WorldBossSurge = {
   defs: [
     {
       id: 'rimeheart', name: 'Thessara, the Rimeheart', archetype: 'apparition',
-      monster: 'sovereign_rimeheart', minLevel: 8, levelBonus: 2,
+      apparitionForm: 'hoarfrost', monster: 'sovereign_rimeheart', minLevel: 8, levelBonus: 2,
       glyph: '❄', color: '#b7e1f5',
       reward: { xp: 950, gems: 5, tables: ['rimeheart_hoard'] },
       pitch: 'the ring of winter leaves shelter close to her heart; strike during the thaw',
     },
     {
       id: 'stormcrown', name: 'Orun, the Stormcrowned', archetype: 'apparition',
-      monster: 'sovereign_stormcrown', minLevel: 10, levelBonus: 3,
+      apparitionForm: 'conductor', monster: 'sovereign_stormcrown', minLevel: 10, levelBonus: 3,
       glyph: 'ϟ', color: '#be9fde',
       reward: { xp: 1000, gems: 5, tables: ['stormcrown_hoard'] },
       pitch: 'two lightning processions leave an open central approach; close in as his crown dims',
     },
     {
       id: 'cragmaw', name: 'Cragmaw, the Orogeny', archetype: 'apparition',
-      monster: 'primeval_cragmaw', minLevel: 6, levelBonus: 2,
+      apparitionForm: 'fault', monster: 'primeval_cragmaw', minLevel: 6, levelBonus: 2,
       glyph: '⛰', color: '#b0916a',
       escort: { table: [{ id: 'primeval_spawn', weight: 1 }], count: [2, 4] },
       reward: { xp: 850, gems: 4, tables: ['orogeny_hoard'] },
@@ -101,7 +102,7 @@ export const WORLDBOSS_SURGE: WorldBossSurge = {
     {
       id: 'ashvein', name: 'Ashvein, the Furnace Below', archetype: 'apparition',
       dimension: 'underworld',
-      monster: 'primeval_ashvein', minLevel: 1, levelBonus: 2,
+      apparitionForm: 'furnace', monster: 'primeval_ashvein', minLevel: 1, levelBonus: 2,
       glyph: '☄', color: '#e06a2a',
       escort: { table: [{ id: 'primeval_cinder', weight: 1 }], count: [3, 5] },
       reward: { xp: 920, gems: 5, tables: ['furnace_hoard'] },
@@ -116,7 +117,7 @@ export const WORLDBOSS_SURGE: WorldBossSurge = {
       // ON PURPOSE; crack the carried bell and the toll falls silent.
       id: 'iron_bell', name: 'Dolmourn, the Iron Bell', archetype: 'apparition',
       biomes: ['karst'],
-      monster: 'primeval_ironbell', minLevel: 7, levelBonus: 2,
+      apparitionForm: 'bell', monster: 'primeval_ironbell', minLevel: 7, levelBonus: 2,
       glyph: '🔔', color: '#8d8672',
       escort: { table: [{ id: 'bell_keeper', weight: 2 }, { id: 'toll_wretch', weight: 3 }], count: [3, 5] },
       reward: { xp: 850, gems: 5, tables: ['iron_bell_hoard'] },
@@ -413,7 +414,10 @@ registerZoneInfoSource((world: World, zoneId: string): ZoneInfoEntry[] => {
 // Tagged at the drain: apparition news rides the WORLD EVENTS channel.
 registerBulletinSource((world: World) => {
   const out = [];
-  for (const f of world.sim.worldBossFieldsAll()) out.push(...f.drainBulletins());
+  for (const f of world.sim.worldBossFieldsAll()) for (const bulletin of f.drainBulletins()) {
+    if (bulletin.apparition) world.showApparitionNews(bulletin.apparition, bulletin.text, bulletin.color ?? '#c8a03c');
+    else out.push(bulletin);
+  }
   return out.map(b => ({ ...b, channel: 'events' }));
 });
 
@@ -429,6 +433,7 @@ registerKillHandler({
     const key = ctx.actor.eventKey;
     if (!key) return;
     for (const f of ctx.sim.worldBossFieldsAll()) {
+      if ((f.dimension ?? 'surface') !== (ctx.zone.dimension ?? 'surface')) continue;
       const def = f.onBossSlain(key);
       if (!def) continue;
       ctx.bumpLedger('worldboss_slain');
@@ -444,7 +449,10 @@ registerKillHandler({
         // spoils-sealed ground still yields nothing here.
         for (const t of def.reward.tables ?? []) ctx.dropLootTable(t, ctx.actor.pos);
       }
-      ctx.flash(ctx.actor.pos, 220, def.color, 1.0, worldMoment('bossFalls'));
+      if (def.apparitionForm) {
+        ctx.retireMoments?.(apparitionGroup(ctx.zone.id, key));
+        ctx.flash(ctx.actor.pos, ctx.actor.radius, def.color, APPARITION_TIME.fall, worldMoment(apparitionKey(def.apparitionForm,'fall')),ctx.actor.tier);
+      } else ctx.flash(ctx.actor.pos, 220, def.color, 1.0, worldMoment('bossFalls'));
       return;
     }
   },

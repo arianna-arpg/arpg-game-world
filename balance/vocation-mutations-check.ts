@@ -73,6 +73,28 @@ try {
     check('empty Breach refuses a real press without paying mana or cooldown', () => {
       const mana = p.mana; assert(!w.useSkill(p, call, { x: 800, y: 700 })); close(p.mana, mana); assert(!p.cooldowns.get(call.def.id));
     });
+    check('only a deliberate empty order marks the bar and the host reading expires on peers', () => {
+      assert.equal(p.skillRefusal, undefined);
+      const before = w.texts.length;
+      assert(!w.useSkill(p, call, { x: 800, y: 700 }, true));
+      assert.equal(w.texts.length, before);
+      const peer = makeSimWorld('ranger', 58149);
+      w.time += .85;
+      applySnapshot(peer, serializeSnapshot(w, 1));
+      const hero = peer.actors.find(a => a.kind === 'player');
+      assert(hero);
+      const receipt = hero.skillRefusal;
+      assert.equal(receipt?.skillId, call.def.id);
+      const meter = receipt?.doctrine;
+      assert(meter?.kind === 'meter');
+      assert.equal(meter.count, 0);
+      assert.equal(meter.capacity, BATTLE_DOCTRINES.find(d => d.id === 'breach')!.meter!.max);
+      assert.equal(meter.why, w.castReqRefusal(p, call));
+      w.time += .8;
+      applySnapshot(peer, serializeSnapshot(w, 2));
+      assert(peer.actors.includes(hero));
+      assert.equal(hero.skillRefusal, undefined);
+    });
     check('real nearby kills bank Breach with cadence and capacity limits', () => {
       for (let i = 0; i < 12; i++) { w.kill(enemy(w), false, p); tick(w); } assert.equal(bank(w, 'breach'), 4);
     });

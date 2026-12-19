@@ -121,6 +121,7 @@ export interface PuzzleRewardSpec {
 
 /** An authored puzzle (data/puzzles.ts) — everything the placer + kind read. */
 export interface PuzzleSpec {
+  solveArt?: import('../data/puzzleFinish').CourtFinish;
   /** PUZZLE_KINDS id. */
   kind: string;
   /** Node fixture def (default: the kind's nodeMonster). */

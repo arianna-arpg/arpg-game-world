@@ -15,6 +15,10 @@ import { CASTER_GLYPHS } from './casterGlyphs';
 import { DEMON_GLYPHS } from './demonGlyphs';
 import { COURT_GLYPHS } from './courtGlyphs';
 import { ABYSS_GLYPHS } from './abyssGlyphs';
+import { FRACTURE_STANCE_GLYPHS } from './fractureStanceGlyphs';
+import { EMPOWERMENT_PARTS } from './empowermentParts';
+import { WARLORD_PHASE_PARTS } from './warlordPhaseParts';
+import { FRACTURE_PHASE_GLYPHS } from './fracturePhaseGlyphs';
 import { KINSHIP_GLYPHS } from './kinshipGlyphs';
 import { ROOTWILD_GLYPHS } from './rootwildGlyphs';
 import { COSMETIC_GLYPHS } from './cosmeticGlyphs';
@@ -49,6 +53,10 @@ export const GLYPH_PARTS: Record<string, GlyphDef> = {
   ...DEMON_GLYPHS,
   ...COURT_GLYPHS,
   ...ABYSS_GLYPHS,
+  ...FRACTURE_STANCE_GLYPHS,
+  ...FRACTURE_PHASE_GLYPHS,
+  ...WARLORD_PHASE_PARTS,
+  ...EMPOWERMENT_PARTS,
   ...KINSHIP_GLYPHS,
   ...ROOTWILD_GLYPHS,
   // --- The Seraph City set (aether_gloria / aether_seraphal kin) ------------

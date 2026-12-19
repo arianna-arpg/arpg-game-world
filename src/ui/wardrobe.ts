@@ -1,3 +1,4 @@
+import { renderWardrobeSymbols } from './wardrobeSymbols';
 import { COSMETICS, COSMETIC_SLOTS, HOTBAR_FRAMES, type HotbarFrame, type CosmeticLoadout, type CosmeticSlot } from '../engine/cosmetics';
 import { SKILLS } from '../data/skills';
 import { COSMETIC_CFG } from '../data/cosmetics';
@@ -5,6 +6,8 @@ import type { Account } from '../meta/account';
 import { applySkillColorCosmetic, buyCosmetic, cosmeticAcquisition, cosmeticCharges, cosmeticPick,
   equipCosmetic, ownsCosmetic, setSkillCosmeticColor, settleCosmetics, skillColorUnlocked } from '../meta/cosmetics';
 import { drawCosmeticModelTile, drawCosmeticPreview, drawCosmeticSummonTile, cosmeticPreviewSummon, cosmeticPreviewSummons } from '../render/vis/cosmetics';
+import { drawLevelPoint } from '../render/vis/levelPoint';
+import { LEVEL_FINISHES } from '../data/ascentArt';
 import { cosmeticHotbar, drawCosmeticStyleTile } from '../render/vis/cosmeticEffects';
 import type { BodyLook } from '../render/vis/body';
 import { hollowWakeMenuHeader } from './brand';
@@ -18,6 +21,7 @@ interface WardrobeOptions {
   skills: readonly { id: string; name: string }[];
   interfaceStyle: WardrobeInterfaceOptions;
   hud: WardrobeHudOptions;
+  floatKinds?:Record<string,boolean>;
 }
 function installStyles(): void {
   if (document.getElementById('wardrobe-styles')) return;
@@ -91,6 +95,7 @@ function installStyles(): void {
   .wardrobe button[data-interface-template]:focus-visible { outline:2px solid var(--inv-light);outline-offset:2px; }
   .wd-templates small { display:block;font-size:10px;line-height:1.4; }
   .wd-template-swatch { display:grid;place-items:center;width:38px;height:42px;flex:none;border:1px solid var(--inv-edge);border-radius:var(--inv-frame-radius);background:var(--inv-panel-fill);color:var(--inv-light);box-shadow:inset 0 -2px var(--inv-seam); }
+  .wardrobe [data-enemy-sample] { display:block; width:100%; max-width:540px; margin:6px auto; background:radial-gradient(ellipse at 50% 90%,#283327,#0d1619 70%); border:1px solid var(--inv-line); border-radius:3px; }
   .wardrobe .wd-appearance-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px 16px; }
   .wardrobe .wd-appearance-grid .wd-interface-choice { margin-bottom:8px;gap:4px; }
   .wardrobe [data-interface-note] { margin:8px 0 0;font-size:11px; }
@@ -137,7 +142,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
     const canvas = root.querySelector<HTMLCanvasElement>('aside canvas');
     if (!canvas) return;
     const currentDef = selected ? COSMETICS[selected] : undefined;
-    drawCosmeticPreview(canvas, opts.body, activePreview, nowMs / 1000, skill || currentDef?.skills?.[0], slot, previewBody);
+    drawCosmeticPreview(canvas, opts.body, activePreview, slot === 'levelUp' && motionQuery?.matches ? .95 : nowMs / 1000, skill || currentDef?.skills?.[0], slot, previewBody);
   };
 
   const shouldAnimatePreview = (): boolean => {
@@ -225,7 +230,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
     const { def, previewBodies, previewSummon, bound, owned, charges, preview } = state;
     const captionEl = root.querySelector<HTMLElement>('[data-wd-preview-caption]');
     if (captionEl) {
-      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your soul wisp' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'hotbarSkin' ? 'your art bar' : 'character, companion &amp; art effects'}`;
+      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your soul wisp' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'levelUp' ? 'your level-up' : slot === 'hotbarSkin' ? 'your art bar' : 'character, companion &amp; art effects'}`;
     }
     const bodyWrap = root.querySelector<HTMLElement>('[data-wd-body-wrap]');
     if (bodyWrap) {
@@ -378,14 +383,16 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
     const effId = effectiveId();
     const candidates = precomputed ?? matchingCandidates();
     lastCardIdsSig = idsSig ?? (`${slot}|${skill}|${ownedOnly ? 1 : 0}|` + candidates.map(c => c.id).join(','));
-    grid.innerHTML = `<button class="wd-card" data-wd-id="" aria-pressed="${selected === null}"><div class="wd-swatch" style="--swatch:#8995a0"></div><b>Original appearance</b><small>Clear this cosmetic</small></button>`
+    grid.innerHTML = `<button class="wd-card" data-wd-id="" aria-pressed="${selected === null}">${slot==='levelUp'?'<canvas class="wd-effect-thumb" data-wd-level-default width="160" height="60" aria-hidden="true"></canvas><b>Rising Point</b><small>Original level-up</small>':'<div class="wd-swatch" style="--swatch:#8995a0"></div><b>Original appearance</b><small>Clear this cosmetic</small>'}</button>`
       + candidates.map(d => `<button class="wd-card" data-wd-id="${esc(d.id)}" aria-pressed="${selected === d.id}">
         <span class="wd-state">${effId === d.id ? 'Equipped' : d.consume ? `${cosmeticCharges(account.cosmetics, d.id)} ink${cosmeticCharges(account.cosmetics, d.id) === 1 ? '' : 's'}` : ownsCosmetic(account.cosmetics, d.id) ? 'Owned' : 'Locked'}</span>
         ${d.slot === 'playerModel' || d.slot === 'wispSkin' ? `<canvas class="wd-model-thumb" data-wd-model="${esc(d.id)}" width="170" height="110" aria-hidden="true"></canvas>`
           : d.paint.summonBodies ? `<canvas class="wd-model-thumb" data-wd-summon="${esc(d.id)}" width="170" height="110" aria-hidden="true"></canvas>`
-          : d.paint.projectile || d.paint.portal || d.paint.hotbar ? `<canvas class="wd-effect-thumb" data-wd-effect="${esc(d.id)}" width="160" height="60" aria-hidden="true"></canvas>`
+          : d.paint.projectile || d.paint.portal || d.paint.hotbar || d.paint.levelFinish ? `<canvas class="wd-effect-thumb" data-wd-effect="${esc(d.id)}" width="160" height="60" aria-hidden="true"></canvas>`
           : `<div class="wd-swatch" style="--swatch:${d.paint.color ?? '#c4b2f2'}"></div>`}<b>${esc(d.name)}</b><small>${esc(d.collection)}</small></button>`).join('');
 
+    const basePoint=grid.querySelector<HTMLCanvasElement>('[data-wd-level-default]')?.getContext('2d');
+    if(basePoint)drawLevelPoint(basePoint,80,39,1,.6,'dawn',LEVEL_FINISHES.dawn.color);
     const loadoutSig = JSON.stringify(account.cosmetics.loadout.slots);
     grid.querySelectorAll<HTMLCanvasElement>('[data-wd-model]').forEach(tile => {
       const id = tile.dataset.wdModel!;
@@ -410,7 +417,11 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
       const key = `effect:${effect.id}:${ink}:${loadoutSig}`;
       const cached = tileCanvasCache.get(key);
       if (cached) { tile.replaceWith(cached); return; }
-      drawCosmeticStyleTile(tile, effect, account.cosmetics.loadout, ink);
+      const finish=effect.paint.levelFinish;
+      if(finish){
+        const c=tile.getContext('2d');
+        if(c)drawLevelPoint(c,80,39,1,.6,finish,effect.paint.color??LEVEL_FINISHES[finish].color);
+      }else drawCosmeticStyleTile(tile, effect, account.cosmetics.loadout, ink);
       tileCanvasCache.set(key, tile);
     });
   };
@@ -457,7 +468,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
         <small>Spend a run’s Mortal Essence here from the Reckoning, before sealing it.</small>
         <p class="wd-note" role="status"></p>
       </aside><div class="wd-catalogue">
-        <nav class="wd-tabs" aria-label="Interface appearance"><button data-wd-interface>Panel style</button><button data-wd-cursor>Pointer &amp; HUD</button></nav>
+        <nav class="wd-tabs" aria-label="Interface appearance"><button data-wd-interface>Interface &amp; targets</button><button data-wd-cursor>Pointer &amp; HUD</button></nav>
         <nav class="wd-tabs" aria-label="Cosmetic categories">${Object.entries(COSMETIC_SLOTS).map(([id, label]) => `<button data-wd-slot="${id}" aria-pressed="${id === slot}">${label}</button>`).join('')}</nav>
         <div class="wd-tools"><input data-wd-search type="search" aria-label="Search cosmetics" placeholder="Find a look…" value="${esc(query)}">
           <button data-wd-owned aria-pressed="${ownedOnly}">Owned only</button></div>
@@ -482,6 +493,11 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
       renderWardrobeInterface(root, opts.interfaceStyle, sampleSkills.length ? sampleSkills : Object.values(SKILLS).slice(0, 2), draw);
     });
     root.querySelectorAll<HTMLElement>('[data-wd-slot]').forEach(btn => btn.addEventListener('click', () => {
+      if(btn.dataset.wdSlot==='combatSymbol'){
+        stopAnimation(true);
+        renderWardrobeSymbols(root,account,opts.skills,opts.floatKinds,save,draw);
+        return;
+      }
       slot = btn.dataset.wdSlot as CosmeticSlot;
       if (slot !== 'skillSkin' && slot !== 'skillRecolor') skill = '';
       query = ''; previewBody = ''; selected = effectiveId(); note = '';

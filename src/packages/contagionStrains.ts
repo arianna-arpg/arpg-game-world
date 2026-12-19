@@ -38,6 +38,8 @@ export interface StrainDef {
   /** Roll weight at ignition. 0 = RESERVED (never rolled, validators skip —
    *  the weight-0 reserved-word law). */
   weight: number;
+  /** Material used for encounter cues at discovery, contact with the host, and recovery. */
+  encounterArt?: import('../data/outbreakArt').OutbreakForm;
   /** Optional stumble-in line (materializeContagion's arrival text). */
   arrive?: string;
   /** THE GRAFT (Movement III — the mutant's face): a part row this strain

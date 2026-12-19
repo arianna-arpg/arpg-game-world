@@ -24,6 +24,8 @@ import type { ArenaSpec } from '../data/arenas';
 import type { PackTableEntry } from '../data/zones';
 
 export interface CourtLordDef {
+  arrivalArt?: import('../data/veilgate').CourtArrival;
+  defeatArt?: import('../data/bossDefeatArt').BossDefeatForm;
   id: string;
   /** Full style: 'Ashkarra, the Rose Pyre'. */
   name: string;
@@ -47,6 +49,8 @@ export interface CourtLordDef {
   /** Floating call-to-action over this lord's standing door (per-instance
    *  override of the gate look's own prompt). */
   gatePrompt: string;
+  /** Art at the earned door threshold and on the full receding field. */
+  veilArt?: { threshold: import('../data/worldMoments').WorldMoment; recoil: import('../data/worldMoments').WorldMoment };
   /** Announce lines: deepen = the threshold moment mid-fight; stands = the
    *  door survives the collapse; manifest = the vessel takes the field
    *  ('{name}' = the vessel's def name, the ArenaBossSpec contract). */

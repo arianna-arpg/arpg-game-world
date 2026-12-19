@@ -11,6 +11,7 @@ export interface GlassFixture {
   dullUntil?: number;
   arrayLevel?: number;
   partner?: Vec2;
+  sightReadyAt?: number;
   marked?: number;
   markUntil?: number;
   boreLevel?: number;

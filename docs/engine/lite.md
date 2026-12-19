@@ -152,7 +152,11 @@ while the collective RESTS:
 
 Ambient regen hearts wear a **burrow tell** (`LITE_CFG.regen.burrowKind`, a
 walkable ground decal): the exterminator can SEE where the collective
-breeds, and the hole seals (evaporates) when the pocket dies.
+breeds, and the marker evaporates when the pocket dies. A swarm row can pair
+its `appearance.motif` with the matching `habitat_<motif>` doodad. The
+visible source animates on first sight of a living member. A member first
+seen away from its source sheds a small material trace. A one-time pour
+plants its habitat on its first successful birth and never acquires regrowth.
 
 ## The colony — the collective as an entity
 

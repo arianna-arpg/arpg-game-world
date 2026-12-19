@@ -21,6 +21,7 @@
 // survives a relaunch (quitting is not an escape — the fiction demands it).
 // ---------------------------------------------------------------------------
 
+import type { WritNews, WritRig } from '../../data/writArt';
 import { clamp } from '../../core/math';
 import { Rng } from '../../core/rng';
 import type { PackTableEntry, ZoneDef } from '../../data/zones';
@@ -58,6 +59,8 @@ export interface VendettaSurge {
   /** The faction-scoped GRUDGE drive id this package reads (registered by the
    *  def; fed by the engine's faction_drive_feed row on every member death). */
   driveId: string;
+  /** Material used to carry this people’s warrant. Unlisted issuers use a sealed writ. */
+  warrantArt?: Record<string, WritRig>;
   /** Grudge level (0..1) at which a faction may post a writ. */
   grudgeThreshold: number;
   /** Per-STEP chance (×ignitionMul) a crested faction actually posts. */
@@ -130,7 +133,7 @@ export class VendettaField implements WorldOverlay {
   readonly persistence = 'durable' as const;
 
   /** Fresh, undrained bulletin lines (posted / escalated / settled / expired). */
-  private notices: { text: string; color?: string }[] = [];
+  private notices: WritNews[] = [];
 
   private rng: Rng;
   private readonly gate: () => PackageGate;
@@ -163,6 +166,7 @@ export class VendettaField implements WorldOverlay {
         w.escalateAcc = 0;
         w.tierIdx++;
         this.notices.push({
+          id: w.id, faction: w.faction, tier: w.tierIdx + 1, beat: 'raise',
           text: `${factionName(w.faction)} raise the bounty: ${this.cfg.tiers[w.tierIdx].label}!`,
           color: this.colorOf(w.faction),
         });
@@ -172,6 +176,7 @@ export class VendettaField implements WorldOverlay {
       if (w.age >= this.cfg.lifeSeconds * sev) {
         this.writs.splice(i, 1);
         this.notices.push({
+          id: w.id, faction: w.faction, tier: w.tierIdx + 1, beat: 'expire',
           text: `${factionName(w.faction)} abandon their writ; the hunters go home.`,
           color: this.colorOf(w.faction),
         });
@@ -204,6 +209,10 @@ export class VendettaField implements WorldOverlay {
   }
 
   surge(): VendettaSurge { return this.cfg; }
+
+  tokenFor(faction: string, rank: number) {
+    return { rig: this.cfg.warrantArt?.[faction] ?? 'wax', rank, color: this.colorOf(faction) };
+  }
 
   /** Every standing writ (HUD / zone-info / tests). */
   writsView(): WritInfo[] {
@@ -252,6 +261,7 @@ export class VendettaField implements WorldOverlay {
     this.writs.splice(i, 1);
     this.settledPending.push(w.faction);
     this.notices.push({
+      id: w.id, faction: w.faction, tier: w.tierIdx + 1, beat: 'settle',
       text: `The writ is settled; ${factionName(w.faction)} let the matter die.`,
       color: this.colorOf(w.faction),
     });
@@ -275,7 +285,7 @@ export class VendettaField implements WorldOverlay {
   }
 
   /** Fresh bulletin lines since the last drain (the registered source pulls). */
-  drainNotices(): { text: string; color?: string }[] {
+  drainNotices(): WritNews[] {
     if (!this.notices.length) return [];
     const out = this.notices;
     this.notices = [];
@@ -369,14 +379,16 @@ export class VendettaField implements WorldOverlay {
   }
 
   private post(faction: string): void {
+    const id = `writ_${this.seq++}`;
     this.writs.push({
-      id: `writ_${this.seq++}`, faction,
+      id, faction,
       tierIdx: 0, age: 0, escalateAcc: 0,
       // The first ambush needs no cooldown — the writ is fresh anger.
       cooldownLeft: 0,
     });
     this.seenPending = true;
     this.notices.push({
+      id, faction, tier: 1, beat: 'issue',
       text: `${factionName(faction)} post a WRIT OF REPRISAL; hunters take the road.`,
       color: this.colorOf(faction),
     });
@@ -406,7 +418,9 @@ function factionName(f: string): string {
 // --- bulletins + zone-info (registered on import — zero engine edits) ---------
 
 registerBulletinSource((world: World) => {
-  return world.sim.vendettaField?.drainNotices() ?? [];
+  const field = world.sim.vendettaField;
+  if (field) for (const news of field.drainNotices()) world.showWritNews(news, field.tokenFor(news.faction, news.tier));
+  return [];
 });
 
 // While hunted, every eligible zone's info box carries the warning row — the

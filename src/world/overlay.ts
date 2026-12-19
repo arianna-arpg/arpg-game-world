@@ -113,6 +113,8 @@ export interface WorldOverlay {
    *  sums every overlay). Omit it (or return 0) for fields that shouldn't
    *  stir the bloom; each overlay owns its own weight. */
   activityAt?(zid: string): number;
+  /** Optional local state used by authored co-occurrence cues. */
+  activityVariantAt?(zid: string): string | undefined;
   /** Paint the field onto the minimap. */
   renderMap(nodes: ZoneDef[]): MapLayer;
   /** MAP-FIT EXTENT (optional): coordinates the fitted world-map view should

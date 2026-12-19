@@ -62,7 +62,7 @@ export const WISPLIGHT_SURGE: WisplightSurge = {
   // the fen with its own gift. Presence-banded like any spawn table.
   kinds: [
     {
-      id: 'pale_light', weight: 3, monster: 'pale_light',
+      id: 'pale_light', visual: 'frost', weight: 3, monster: 'pale_light',
       rideStatus: 'wisp_ridden_pale', epithet: 'Palelit',
       line: 'the pale light pours in: a shield of cold fire!',
       // THE WARDEN'S GIFT: a real energy-shield bubble, computed at the
@@ -71,7 +71,7 @@ export const WISPLIGHT_SURGE: WisplightSurge = {
       grant: { es: [30, 9], armor: [8, 2] },
     },
     {
-      id: 'fen_flame', weight: 2, presence: { from: 3, fadeIn: 2 }, monster: 'fen_flame',
+      id: 'fen_flame', visual: 'flame', weight: 2, presence: { from: 3, fadeIn: 2 }, monster: 'fen_flame',
       rideStatus: 'wisp_ridden_flame', epithet: 'Flamewreathed',
       line: 'the fen-flame takes it, and it burns to move!',
       // THE ARSON'S GIFT: speed and fury (the ride status carries the MORE
@@ -80,7 +80,7 @@ export const WISPLIGHT_SURGE: WisplightSurge = {
       grantSkills: ['ember_dart'],
     },
     {
-      id: 'grave_light', weight: 2, presence: { from: 6, fadeIn: 3 }, monster: 'grave_light',
+      id: 'grave_light', visual: 'grave', weight: 2, presence: { from: 6, fadeIn: 3 }, monster: 'grave_light',
       rideStatus: 'wisp_ridden_grave', epithet: 'Gravelit',
       line: 'the grave-light settles in; it remembers older debts.',
       // THE MOURNER'S GIFT: a thin cold shield and a real curse in the kit.
@@ -88,7 +88,7 @@ export const WISPLIGHT_SURGE: WisplightSurge = {
       grantSkills: ['despair'],
     },
     {
-      id: 'gloam_light', weight: 2, presence: { from: 8, fadeIn: 4 }, monster: 'gloam_light',
+      id: 'gloam_light', visual: 'gloam', weight: 2, presence: { from: 8, fadeIn: 4 }, monster: 'gloam_light',
       rideStatus: 'wisp_ridden_gloam', epithet: 'Gloamlit',
       line: 'the gloam-light sinks in; it keeps the last lamp lit.',
       // THE LAMPKEEPER'S GIFT: the deep country's own colour (the gloamwood

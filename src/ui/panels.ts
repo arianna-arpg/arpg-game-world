@@ -1,3 +1,6 @@
+import { nextEnemyRankStyle } from '../meta/enemyDisplay';
+import { BOROUGH_MOMENTS } from '../data/boroughArt';
+import { paintBorough } from '../render/vis/borough';
 import { chamberGroupHint } from '../render/vis/supportCounters';
 import { storageKey } from '../buildProfile';
 import { supportEmblemUrl } from '../render/vis/supportEmblems';
@@ -33,7 +36,9 @@ import { RELIC_COPY } from './reliquaryPresentation';
 import { planRelicStorage } from '../engine/accountReliquary';
 import { personalStashHtml, STASH_CELL_PX } from './stash';
 import { emptyStash, personalStashEntries, planStashMove } from '../engine/stash';
-import { STASH_DEFS } from '../data/stashes';
+import { RELIC_STASH, STASH_DEFS } from '../data/stashes';
+import { gridBlock } from '../engine/storageBlock';
+import { StorageMotion } from './storageMotion';
 import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { disposalFittingHtml } from './disposalFittings';
@@ -45,9 +50,12 @@ import { ArtsEngraving, decorateArtCard } from './artsEngraving';
 import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
 import { openPassiveFilm } from './passiveEntrance';
+import { BranchVeil } from './branchVeil';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
+import { RecallMotion, recallStatus } from './recallMotion';
+import { facetMark, memoryWisp, signOf } from '../render/vis/recallArt';
 import type { DialogueUI } from './dialogue';
 import { DIALOGUE_CFG } from '../data/dialogue';
 import { supportCompatibilityHtml } from './supportCompatibility';
@@ -61,12 +69,13 @@ import { swapReadinessText } from './swapReadiness';
 // ---------------------------------------------------------------------------
 
 import { clamp, mixHex } from '../core/math';
-import { tellPortraitDress } from '../engine/tells';
+import { showWaypointBlock } from './waypointBlock';
+import { bestiarySubject, portraitDefOf } from '../render/bestiaryPortrait';
 import { replenishingDelivery } from '../engine/replenishment';
 import { instanceBaseTags } from '../engine/skills';
 import { DEV } from '../config';
 import {
-  ATTRIBUTES, ATTRIBUTE_IDS, STAT_DEFS,
+  ATTRIBUTES, ATTRIBUTE_IDS, STAT_DEFS, attributeRequirementText,
   type AttributeId, type DamageType,
 } from '../engine/stats';
 import { SHEET_VITALS, sheetTabs } from '../data/sheet';
@@ -79,7 +88,7 @@ import {
 } from '../engine/skills';
 import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
 import { EQUIP_SLOTS, ITEM_RARITIES, SLOT_BY_ID, slotsForCategory, socketCap, type EquipSlotDef, type ItemInstance } from '../engine/items';
-import { bagSkillSupport, findBagGem, packSkillGemPayload, packSupportGemPayload, skillGemPayloadOf, skillOfGemItem, supportGemPayloadOf, supportOfGemItem } from '../engine/gemitems';
+import { bagSkillSupport, findBagGem, freeCellCount, packSkillGemPayload, packSupportGemPayload, skillGemPayloadOf, skillOfGemItem, supportGemPayloadOf, supportOfGemItem } from '../engine/gemitems';
 import {
   memoryProvenanceLabel, MEMORY_CFG, MEMORY_KINDS, memoryFacets,
   memoryGroups, memoryKindOf, type MemoryKind, type MemoryRecallResult,
@@ -98,10 +107,34 @@ import { BAG_SORT_MODES, type BagSortDir } from '../engine/bagsort';
 import { equipmentFaceHtml, itemFaceHtml, supportBadgeHtml } from '../render/itemIcons';
 import { iconSvg } from './icons';
 import { ARTWORK_CATALOGUES, artworkUrl } from './artworkCatalogues';
-import { ABILITY_ICON_VIEW, prewarmAbilityIconStyle, replaceAbilityPanelHtml } from '../render/abilityArtwork';
+import { ABILITY_ICON_VIEW, abilityArtworkImage, abilityArtworkUrl, replaceAbilityPanelHtml, prewarmAbilityIconStyle } from '../render/abilityArtwork';
 import { PortalButton } from './portalbutton';
 import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
+import { InlayMotion } from './inlayMotion';
+import { CounterMotion } from './counterMotion';
+import { MerchantMotion } from './merchantMotion';
+import type { MerchantBlock } from '../engine/merchantBlock';
+import { HomecomingMotion } from './homecomingMotion';
+import { OathMotion } from './oathMotion';
+import { StarBlockMotion } from './starBlockMotion';
+import { InscriptionMotion, type InscriptionBlock } from './inscriptionMotion';
+import { BranchMotion } from './branchMotion';
+import { TRACE_CFG, traceSlipCapFor } from '../engine/trace';
+import { ForgeMotion } from './forgeMotion';
+import { QuayMotion } from './quayMotion';
+import { PledgeMotion } from './pledgeMotion';
+import { hydrateAbilityIcons } from '../render/abilityArtwork';
+import { SlateMotion } from './slateMotion';
+import { CargoMotion } from './cargoMotion';
+import { cargoGuard } from '../engine/cargoSignal';
+import { SalvageMotion, lastSalvageDetails } from './salvageMotion';
+import { WorkshopMotion } from './workshopMotion';
+import { FontRiteMotion, riteDetails } from './fontRiteMotion';
+import type { WorkshopBlock, WorkshopCue } from '../engine/workshop';
+import { WorkshopBlockMotion } from './workshopBlockMotion';
+import { mergeBlock, type MemoryBlock } from '../engine/memoryBlock';
+import { MemoryBlockMotion } from './memoryBlockMotion';
 import { affixLineValue, compareItemMods, describeItem, itemGridSize, itemLevelReq, type ModCompareRow } from '../engine/itemgen';
 import { modTriggerReferences } from '../engine/procReference';
 import { artName, clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
@@ -120,7 +153,7 @@ import {
 import { ITEM_BASES } from '../data/itembases';
 import {
   ABILITY_ESSENCE_CFG, ABILITY_ESSENCES, abilityEssenceOfTier, ESSENCES, ESSENCE_IDS,
-  ESSENCE_VALUE_LABEL, essenceUnitsForValue, FONT_CFG, skillLevelAbilityCost,
+  ESSENCE_VALUE_LABEL, FONT_CFG, skillLevelAbilityCost,
   type AbilityCost, type EssenceCost, type EssenceId,
 } from '../data/essences';
 import {
@@ -152,7 +185,7 @@ import { SheetSkillInspector } from './sheetSkillDrawer';
 import { installUiPressGuard, uiPressHeld } from './uiPressGuard';
 import {
   drawPortraitInto, paintPortrait, portraitSubjectOf,
-  type PortraitDefLike, type PortraitSubject,
+  type PortraitSubject,
 } from '../render/vis/portrait';
 import { VIS_CFG } from '../render/vis/visConfig';
 import { CLASSES, type ClassDef } from '../data/classes';
@@ -199,6 +232,7 @@ import {
 // data/menu.ts rows (the side-effect import registers them before the bar
 // is built) folded by engine/menu.ts; menuVerbs() below is the host table.
 import { MenuBar, type CssRect, type MenuVerb } from './menubar';
+import { WaystarMotion } from './waystarMotion';
 import { MENU_ANCHORS } from './menuConfig';
 import { PORTAL_ANCHORS, PORTAL_VISIBILITY } from './portalConfig';
 import '../data/menu';
@@ -209,9 +243,8 @@ import { encipher } from '../data/runescript';
 import { apparitionDefId, MU_CFG, MU_SCENE_ID } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
 import { STATUS_DEFS } from '../engine/status'; // the muOffer marker's own ink lights the card header
 import { kitChoicesFor, kitRungOf } from '../meta/classkit';
-import { MERC_CFG } from '../meta/mercs';
 import {
-  rebindAction, keyDisplay,
+  rebindAction, keyDisplay, resolveBindTokens,
   type ActionId, type PadActionId, type Settings,
 } from '../meta/settings';
 import { PAD_CFG, padDisplay, AIM_ASSIST_MODES, connectedPadIndices } from '../core/gamepad';
@@ -232,6 +265,7 @@ import { objectiveRead, objectiveSeals, type ZoneDef } from '../data/zones';
 import { underSpanPolicyOf } from '../data/underspans';
 import { zoneKindOf } from '../data/zoneKinds';
 import { esc } from './dom';
+import { paintSagaDeed } from '../render/vis/saga';
 import { fatalEventTitle, mountDeathEpilogue } from './deathRecap';
 import type { DeathRecap } from '../engine/deathRecap';
 import { panelCloseHtml } from './panelClose';
@@ -935,7 +969,12 @@ export class UI {
   /** THE CONTAINER FABRIC's face (ui/containerPane.ts): the bag column's
    *  tab strip and every side board's face — the Reliquary first. Reads the
    *  panel live through this host; keeps only which face is showing. */
+  private readonly storageMotion = new StorageMotion(
+    () => this.getWorld(), panel => this.panelSeat(panel === this.oracleMenu ? panel : this.inventory),
+    () => this.inventory, panel => this.folioDrawn(panel));
+
   private readonly containerPane = new ContainerPane({
+    storage: this.storageMotion,
     world: () => this.getWorld(),
     seat: () => this.panelSeat(this.inventory),
     pages: this.inventoryPages,
@@ -988,6 +1027,7 @@ export class UI {
   /** THE MENU BAR (ui/menubar.ts) — built in the constructor, enrolled in
    *  the movable roots, synced per frame by main.ts (menuBarSync). */
   private menuBar: MenuBar;
+  private readonly waystarMotion = new WaystarMotion();
   /** The hero's DRAWN HUD cluster in CSS px (main.ts feeds the renderer's
    *  published rect) — the bar's 'bar' anchor seats beside it. */
   hudCluster?: () => CssRect | null;
@@ -1031,11 +1071,13 @@ export class UI {
   private relicStashPage = 0;
   /** The Sacrificial Font's recipe screen (skill-mode trees, M1 — §7). */
   fontOpen = false;
+  private readonly fontRiteMotion = new FontRiteMotion();
   private fontTab: 'merge' | 'convert' | 'reset' = 'merge';
   /** THE RECALL (skill-items M2/M3, §3b): the Memory pouches' picker. */
   recallOpen = false;
   private recallUid = 0;
   private readonly recallBatch = new MemoryRecallBatch();
+  private readonly recallMotion = new RecallMotion();
   private recallWorld: World | null = null;
   private recallOwner: Seat | null = null;
   private recallRefreshAt = 0;
@@ -1071,6 +1113,24 @@ export class UI {
   private vendorCommOpen: string | null = null;
   private vendorCommQuery = '';
   /** The vendor screen's live ticker (countdown in place; repaint on restock). */
+  private readonly salvageMotion = new SalvageMotion();
+  private readonly workshopMotion = new WorkshopMotion();
+  private readonly workshopBlockMotion = new WorkshopBlockMotion();
+  private readonly memoryBlockMotion = new MemoryBlockMotion();
+  private readonly counterMotion = new CounterMotion();
+  private readonly merchantMotion = new MerchantMotion();
+  private readonly homecomingMotion = new HomecomingMotion();
+  private readonly branchVeil = new BranchVeil();
+  private readonly oathMotion = new OathMotion();
+  private readonly branchMotion = new BranchMotion();
+  private readonly inscriptionMotion = new InscriptionMotion();
+  private readonly starBlockMotion = new StarBlockMotion();
+  private readonly forgeMotion = new ForgeMotion();
+  private readonly quayMotion = new QuayMotion();
+  private readonly pledgeMotion = new PledgeMotion();
+  private readonly slateMotion = new SlateMotion();
+  private readonly cargoMotion = new CargoMotion();
+  private bountySession = 0;
   private vendorTicker: number | null = null;
   private vendorTickerRestockAt = 0;
   /** A minigame overlay is running — the panels beneath hold still. */
@@ -1279,7 +1339,8 @@ export class UI {
     this.worldMap.addEventListener('click', (e) => {
       if (!(e.target instanceof Element)) return;
       const wp = e.target.closest<SVGElement>('.wp-node');
-      if (wp?.dataset.wp && this.getWorld().travelToWaypoint(wp.dataset.wp)) this.refreshMap();
+      const id=wp?.dataset.wp;
+      if(wp && id && this.getWorld().travelToWaypoint(id,block=>showWaypointBlock(this.worldMap,wp,id,block))) this.refreshMap();
     });
     this.portalButton = new PortalButton(this.getWorld, this.getSettings,
       () => this.menuBar.buttonRect(), () => this.menuBar.controls);
@@ -1924,7 +1985,7 @@ export class UI {
     this.closeCodexView();
     this.escRefresh = null;
     const actor = this.getWorld().seats.length ? this.getWorld().player : undefined;
-    this.wardrobeDispose = renderWardrobe(root, { account: this.getAccount(), back: () => { this.closeWardrobeView(); back(); },
+    this.wardrobeDispose = renderWardrobe(root, { account: this.getAccount(), back: () => { this.closeWardrobeView(); back(); }, floatKinds:this.getSettings().floatKinds,
       hud: { get: () => this.getSettings(), save: appearance => {
         const settings = this.getSettings();
         const artworkChanged = settings.skillArtwork !== appearance.skillArtwork;
@@ -1934,7 +1995,8 @@ export class UI {
         if (artworkChanged && this.vendorOpen) this.refreshVendor();
         if (this.mapOpen) this.refreshMap();
       } },
-      interfaceStyle: { get: () => this.getSettings().interfaceStyle, save: style => {
+      interfaceStyle: { get: () => this.getSettings().interfaceStyle, rank: () => this.getSettings().enemyRankStyle, save: (style, rank) => {
+        this.getSettings().enemyRankStyle = rank;
         this.getSettings().interfaceStyle = style;
         applyInterfaceStyle(style); this.saveSettings();
       } },
@@ -2118,10 +2180,39 @@ export class UI {
     this.menuBar.closeTray();
     return true;
   }
+  // Read the host verdict after reconciliation. Resolve the real socket
+  // again, since a predicted transfer can replace both pages of the folio.
+  private acceptInscriptionReply(world: World, visible: boolean): void {
+    const seat = this.panelSeat(this.inventory);
+    if (!world.inscriptionReplies?.has(seat)) return;
+    if (visible && this.inventoryOpen && this.isInventoryPressHeld()) return;
+    const reply = world.inscriptionReplies.take(seat, world.time, world.zone.id);
+    if (!reply || !visible || !this.inventoryOpen) return;
+    // A rollback can have exactly the same serialized contents as the
+    // last confirmed build. The normal network diff then skips the redraw.
+    if (world.clientActionHook) this.refreshInventory(true);
+    const { target, block } = reply;
+    const cell = 'x' in target && target.x !== undefined && target.y !== undefined;
+    const root = cell ? this.inventory : this.buildPanel;
+    if (!this.folioDrawn(root)) return;
+    const match = (attr: string, key: string) =>
+      root.querySelector<HTMLElement>('[' + attr + '="' + CSS.escape(key) + '"]');
+    const tile = cell ? match('data-drop', 'bagCell:' + target.x + ':' + target.y)
+      : target.flow === 'recover' ? match('data-unsocket-bag', target.uid + ':' + target.socket)
+      : match('data-drop', 'gemSlot:' + target.art + ':' + Math.max(0, target.socket));
+    if (!tile) return;
+    this.inscriptionMotion.show(root, tile, block, () =>
+      tile.isConnected && this.getWorld() === world && this.panelSeat(this.inventory) === seat &&
+      this.folioDrawn(root) && world.zone.id === reply.zone, target.flow);
+  }
+
   /** Once per frame (main.ts): the bar's visibility, seat and cadenced fold. */
   menuBarSync(dt: number, visible: boolean): void {
     this.portalButton.sync(visible, this.uiBlocking());
     this.menuBar.sync(dt, visible);
+    const world = this.getWorld();
+    this.waystarMotion.sync(world, this.menuBar.root, dt, visible);
+    this.acceptInscriptionReply(world, visible);
     this.portalButton.seat();
   }
   /** Is THE FOLIO's Tab walk armed (the hero's book of two+ leaves stands)?
@@ -2404,7 +2495,7 @@ export class UI {
   private installGearDnd(): void {
     const world = (): World => this.getWorld();
     const gearRefresh = (): void => { this.refreshInventory(); this.refreshCharSheet(); this.refreshOracle(); };
-    const relicRefresh = (): void => { gearRefresh(); this.refreshOracle(); };
+    const relicRefresh = gearRefresh;
     const relicItem = (p: { arg: string }) => {
       const w = world(), seat = this.panelSeat(this.oracleMenu);
       return seat === w.localSeat ? w.account.reliquary.items.find(i => i.uid === Number(p.arg))
@@ -2428,7 +2519,24 @@ export class UI {
       const target = { page, x: cx - grab.x, y: cy - grab.y };
       return planRelicStorage(w.account, item, target) ? target : undefined;
     };
-    registerDropTarget({ kind: 'relicCell', accepts: (p, arg) => !!relicCellPlan(p, arg), drop: (p, arg) => {
+    const storageMiss = (p: DragPayload, arg: string, reserve: boolean): boolean => {
+      const w = world(), seat = this.panelSeat(this.oracleMenu);
+      const def = reserve ? RELIC_STASH : STASH_DEFS[w.seatModeDef(seat).stash ?? ''];
+      if (!def || !w.canManageAccountRelics(seat)) return false;
+      const item = p.kind === 'relicTile' ? relicItem(p)
+        : p.kind === 'personalStashTile' ? seat.meta.stash?.items.find(i => i.uid === Number(p.arg))
+        : p.kind === 'gearItem' ? this.payloadGear(p) : undefined;
+      if (!item) return false;
+      const [cx, cy] = arg.split(':').slice(-2).map(Number), grab = this.payloadGrab(p);
+      const kind = !def.accepts(item) ? (reserve ? 'account' : 'private')
+        : seat.meta.containers.reliquary?.includes(item) ? w.reliquaryBlock(seat) : undefined;
+      const block = kind ? { kind } as const : gridBlock(itemGridSize(item), cx - grab.x, cy - grab.y, def.board);
+      const target = reserve ? 'relicCell' : 'personalStashCell';
+      this.storageMotion.show(this.oracleMenu, `[data-drop="${target}:${arg}"]`, block);
+      return true;
+    };
+    registerDropTarget({ kind: 'relicCell', accepts: (p, arg) => !!relicCellPlan(p, arg),
+      refused: (p, arg) => storageMiss(p, arg, true), drop: (p, arg) => {
       const target = relicCellPlan(p, arg); if (!target) return;
       world().requestMeta({ t: 'relicStashMove', uid: Number(p.arg), ...target }); relicRefresh();
     } });
@@ -2466,7 +2574,8 @@ export class UI {
       const [cx, cy] = arg.split(':').map(Number), grab = this.payloadGrab(p), target = { page: 0, x: cx - grab.x, y: cy - grab.y };
       return planStashMove(def, personalStashEntries(stash), stash.layout, { key: String(item.uid), item }, target) ? target : undefined;
     };
-    registerDropTarget({ kind: 'personalStashCell', accepts: (p, arg) => !!personalStashPlan(p, arg), drop: (p, arg) => {
+    registerDropTarget({ kind: 'personalStashCell', accepts: (p, arg) => !!personalStashPlan(p, arg),
+      refused: (p, arg) => storageMiss(p, arg, false), drop: (p, arg) => {
       const target = personalStashPlan(p, arg); if (!target) return;
       world().requestMeta({ t: 'personalStash', uid: Number(p.arg), operation: p.kind === 'gearItem' ? 'store' : 'move', x: target.x, y: target.y }); relicRefresh();
     } });
@@ -2548,7 +2657,24 @@ export class UI {
     // each says "hover here and the piece lands".
     registerDropTarget({
       kind: 'bagCell',
-      accepts: (p, arg) => this.bagLanding(p, arg).verdict !== 'blocked',
+      accepts: (p, arg, committing) => this.bagLanding(p, arg, committing).verdict !== 'blocked',
+      refused: (p, arg, el) => {
+        if (p.kind === 'rackSeat') return this.refuseRackLanding(p, arg);
+        if (p.kind === 'relicTile' || p.kind === 'personalStashTile' ||
+            (p.kind === 'gearItem' && originContainerId(this.payloadOrigin(p)) === 'reliquary')) {
+          const { x, y, w, h } = this.bagLanding(p, arg, true);
+          const gate = p.kind === 'gearItem' && world().reliquaryBlock(this.panelSeat(this.inventory));
+          this.storageMotion.show(this.inventory, `[data-drop="bagCell:${arg}"]`,
+            gate ? { kind: gate } : gridBlock({ w, h }, x, y, bagBoard()));
+          return true;
+        }
+        if (p.kind !== 'gearItem') return this.refusedInscription(p, el, 'cell');
+        const item = this.payloadGear(p);
+        if (!item || !SLOT_BY_ID[this.payloadOrigin(p)]) return false;
+        const { x, y, w, h } = this.bagLanding(p, arg, true);
+        this.showWorkshopBlock(this.inventory, { kind: 'cell', uid: item.uid, x, y, w, h });
+        return true;
+      },
       drop: (p, arg) => {
         const l = this.bagLanding(p, arg, true);
         const uid = Number(p.arg);
@@ -2562,10 +2688,13 @@ export class UI {
         }
         if (p.kind === 'bountyReward') {
           if (l.verdict !== 'blocked') {
-            world().requestMeta({ t: 'bountyClaimReward', uid, x: l.x, y: l.y });
-            this.memFlash.set(uid, Date.now() + 2600);
-            this.refreshBounties();
-            this.refreshInventory();
+            const target = this.bountyMenu.querySelector<HTMLElement>('[data-bounty-take="' + uid + '"]');
+            this.onCargo(this.bountyMenu, target, () => {
+              world().requestMeta({ t: 'bountyClaimReward', uid, x: l.x, y: l.y });
+              if (!world().bountyRewards.some(r => r.item.uid === uid)) this.memFlash.set(uid, Date.now() + 2600);
+              this.refreshBounties();
+              this.refreshInventory();
+            });
           }
           return;
         }
@@ -2596,9 +2725,9 @@ export class UI {
           const inst = p.kind === 'rackSeat' ? hero.skills[slot] : seat.meta.knownSkills.get(p.arg);
           if (inst) {
             if (l.verdict === 'unequip') {
-              world().requestMeta({ t: 'unlearn', skillId: inst.def.id, x: l.x, y: l.y });
+              this.requestMemory(this.inventory, `[data-cell="${arg}"]`, { t: 'unlearn', skillId: inst.def.id, x: l.x, y: l.y });
             } else if (l.verdict === 'swap' && l.with) {
-              world().requestMeta(slot >= 0 ? { t: 'learn', uid: l.with.uid, slot } : { t: 'learn', uid: l.with.uid });
+              this.requestMemory(this.inventory, this.bagAddress(l.with.uid), slot >= 0 ? { t: 'learn', uid: l.with.uid, slot } : { t: 'learn', uid: l.with.uid });
             }
           }
           gearRefresh();
@@ -2614,9 +2743,9 @@ export class UI {
           // the bag through containerTake (the aimed cell, the unequip law).
           const cid = originContainerId(l.from);
           if (cid) world().requestMeta({ t: 'containerTake', container: cid, uid, x: l.x, y: l.y });
-          else world().requestMeta({ t: 'unequipItem', slot: l.from, x: l.x, y: l.y });
+          else this.requestFitting({ t: 'unequipItem', slot: l.from, x: l.x, y: l.y });
         }
-        else if (l.verdict === 'swapEquip' && l.with) world().requestMeta({ t: 'equipItem', uid: l.with.uid, slot: l.from });
+        else if (l.verdict === 'swapEquip' && l.with) this.requestFitting({ t: 'equipItem', uid: l.with.uid, slot: l.from });
         else return;
         gearRefresh();
       },
@@ -2635,8 +2764,7 @@ export class UI {
     });
     // Doll slots: gear equips (or re-slots, worn→worn); a vestige takes the
     // forgiving inlay on whatever the slot wears. Category gates the light-up;
-    // the ENGINE speaks on level requirements (failNote) — the UI never
-    // pretends an authority it lacks.
+    // the engine tests the level and identifies the attempted fitting.
     registerDropTarget({
       kind: 'equipSlot',
       accepts: (p, slotId) => {
@@ -2655,7 +2783,7 @@ export class UI {
           if (worn) this.forgivingInlay(el, worn.uid, p.arg);
           return;
         }
-        world().requestMeta({ t: 'equipItem', uid: Number(p.arg), slot: slotId });
+        this.requestFitting({ t: 'equipItem', uid: Number(p.arg), slot: slotId });
         gearRefresh();
       },
     });
@@ -2679,8 +2807,13 @@ export class UI {
       // (a locked piece refuses the ground — the ghost's miss face says so
       // before the engine's own refusal would)
       accepts: (p) => p.kind === 'gearItem' && !this.payloadGear(p)?.locked,
+      refused: p => {
+        if (p.kind !== 'gearItem' || !this.payloadGear(p)?.locked) return false;
+        this.showWorkshopBlock(this.inventory, { kind: 'lock', uid: Number(p.arg) });
+        return true;
+      },
       drop: (p) => {
-        world().requestMeta({ t: 'dropItem', uid: Number(p.arg) });
+        this.requestFitting({ t: 'dropItem', uid: Number(p.arg) });
         gearRefresh();
       },
     });
@@ -2732,6 +2865,66 @@ export class UI {
     });
     // THE CONTAINER FABRIC's own targets (a board's cells, its tray).
     this.containerPane.registerDnd();
+  }
+
+  /** Route the receipt through the initiating panel. A learned Art's button
+   * may be rebuilt, a granted Art has no level button, and a depleted loose
+   * Inscription loses its plus sign. Keep the owning slot or tile as anchor. */
+  private memoryAnswer(root: HTMLElement, selector: string, block: MemoryBlock): void {
+    const world = this.getWorld(), owner = root === this.fontMenu ? root : this.inventory;
+    const seat = this.panelSeat(owner);
+    const find = () => {
+      const el = root.querySelector<HTMLElement>(selector);
+      if (block.kind === 'granted' && el?.closest('.arts-power-bar'))
+        return el.closest('.arts-card')?.querySelector<HTMLElement>('.arts-art-icon') ?? el;
+      return el;
+    };
+    this.memoryBlockMotion.show(root, find, block,
+      () => this.getWorld() === world && this.panelSeat(owner) === seat && this.folioDrawn(root));
+  }
+
+  private requestMemory(root: HTMLElement, selector: string, action: import('../net/intent').MetaAction,
+    refresh?: () => void): void {
+    const world = this.getWorld(), owner = root === this.fontMenu ? root : this.inventory;
+    const seat = this.panelSeat(owner), before = world.lastMemoryBlock?.get(seat);
+    this.memoryBlockMotion.stop();
+    world.requestMeta(action);
+    const block = world.lastMemoryBlock?.get(seat);
+    refresh?.();
+    if (block && block !== before && world === this.getWorld() && seat === this.panelSeat(owner))
+      this.memoryAnswer(root, selector, block);
+  }
+
+  private bindMemoryLimit(root: HTMLElement, button: HTMLButtonElement, selector: string,
+    read: () => MemoryBlock | undefined): void {
+    if (!button.disabled) return;
+    button.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !button.disabled) return;
+      const block = read();
+      if (block) this.memoryAnswer(root, selector, block);
+    });
+  }
+
+  private shortMemoryCost(seat: Seat, cost: AbilityCost, kind: 'cost' | 'up' | 'down' = 'cost'): MemoryBlock | undefined {
+    const have = seat.meta.abilityEssences[abilityEssenceOfTier(cost.tier).id] ?? 0;
+    return have < cost.count ? { kind, cost, have } : undefined;
+  }
+
+  private rackAddress(slot: number): string {
+    return `[data-drop="rackSeat:${slot}"]`;
+  }
+
+  private bagAddress(uid: number): string {
+    return `[data-bag-item][data-item-uid="${uid}"]`;
+  }
+
+  private refuseRackLanding(p: DragPayload, cell: string): boolean {
+    const world = this.getWorld(), seat = this.panelSeat(this.inventory);
+    const inst = world.seatHero(seat).skills[Number(p.arg)];
+    if (!inst) return false;
+    const kind = inst.grantedBy ? 'granted' : world.unlearnRefusal(inst, seat)?.block ?? 'occupied';
+    this.memoryAnswer(this.inventory, `[data-cell="${cell}"]`, { kind });
+    return true;
   }
 
   /** THE RACK's drag fabric (skill-items charter M0 — the Build drawer's
@@ -2912,6 +3105,16 @@ export class UI {
       const m = this.panelSeat(this.inventory).meta;
       return m.knownSkills.has(skillId) && m.grafts[pl.arg] !== skillId;
     };
+    // A failed drop still needs a destination for its refusal cue.
+    const wholeArtTargetSocket = (skillId: string, payload: DragPayload): number => {
+      const seat = this.panelSeat(this.inventory);
+      const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+      if (!inst?.sockets.length) return -1;
+      const id = supportDefIdOf(payload);
+      const same = id ? inst.sockets.findIndex(s => s?.def.id === id) : -1;
+      const free = inst.sockets.indexOf(null);
+      return same >= 0 ? same : free >= 0 ? free : inst.sockets.length === 1 ? 0 : -1;
+    };
     const canDropSupportOnArt = (pl: { kind: string; arg: string }, skillId: string): boolean => {
       if (canBindGraftOnArt(pl, skillId)) return true;
       return resolveWholeArtSocket(pl, skillId) >= 0;
@@ -2997,6 +3200,10 @@ export class UI {
     });
     registerDropTarget({
       kind: 'gemSlot',
+      refused: (p, arg, el) => {
+        const target = parseSockArg(arg);
+        return !!target && this.refusedInscription(p, el, 'socket', target.skillId, target.socket);
+      },
       accepts: (pl, arg) => {
         const target = parseSockArg(arg);
         if (!target) return false;
@@ -3029,6 +3236,10 @@ export class UI {
     });
     registerDropTarget({
       kind: 'rackSeat',
+      refused: (p, arg, el) => {
+        const skill = heroOf().skills[Number(arg)]?.def.id;
+        return this.refusedInscription(p, el, 'rack', skill, skill ? wholeArtTargetSocket(skill, p) : -1);
+      },
       accepts: (pl, arg) => {
         const targetSlot = Number(arg);
         const carriedArt = resolveCarriedArt(pl);
@@ -3051,7 +3262,7 @@ export class UI {
             this.getWorld().requestMeta({ t: 'bindSkill', slot: targetSlot, skillId: carriedArt.skillId });
           }
         } else if (payloadSkillGem(pl)) {
-          this.getWorld().requestMeta({ t: 'learn', uid: Number(pl.arg), slot: targetSlot });
+          this.requestMemory(this.buildPanel, this.rackAddress(targetSlot), { t: 'learn', uid: Number(pl.arg), slot: targetSlot });
         } else {
           const seated = heroOf().skills[targetSlot];
           if (seated) dropSupportOnArt(pl, seated.def.id);
@@ -3063,6 +3274,7 @@ export class UI {
     // and a socketed inscription dropped here unsockets cleanly into the bag.
     registerDropTarget({
       kind: 'rackFree',
+      refused: (p, _arg, el) => p.kind === 'sockGem' && this.refusedInscription(p, el, 'cell'),
       accepts: (pl) => {
         const carriedArt = resolveCarriedArt(pl);
         if (carriedArt) return carriedArt.learned;
@@ -3104,7 +3316,7 @@ export class UI {
           return;
         }
         const carriedArt = resolveCarriedArt(pl);
-        if (carriedArt?.learned) this.getWorld().requestMeta({ t: 'unlearn', skillId: carriedArt.skillId });
+        if (carriedArt?.learned) this.requestMemory(this.buildPanel, this.rackAddress(heroOf().skills.findIndex(s => s?.def.id === carriedArt.skillId)), { t: 'unlearn', skillId: carriedArt.skillId });
         refresh();
       },
     });
@@ -3114,6 +3326,7 @@ export class UI {
     // / Graft to socket directly onto the Art.
     registerDropTarget({
       kind: 'gemSock',
+      refused: (p, id, el) => this.refusedInscription(p, el, 'card', id, wholeArtTargetSocket(id, p)),
       accepts: (pl, skillId) => {
         const carriedArt = resolveCarriedArt(pl);
         if (carriedArt) {
@@ -3399,6 +3612,14 @@ export class UI {
     const world = this.getWorld();
     const seat = world.seats.find(s => world.seatHero(s) === actor || s.actor === actor);
     const card = this.equippedSkillTooltip(actor, inst, extended, false, seat);
+    const issue = world.castAttributeIssue(actor, inst);
+    const receipt = actor.skillRefusal;
+    const why = issue ? attributeRequirementText(inst.def.requirements, issue.missing)
+      : !world.clientActionHook ? world.battleDoctrines.refusal(actor, inst)
+      : receipt?.skillId === (inst.hostSkillId ?? inst.def.id) ? receipt.doctrine?.why : undefined;
+    if (why) {
+      card.description = '<div style="color:#ffad97">' + esc(why) + '</div>' + card.description;
+    }
     if (!card.wide && (extended || card.description.length > 260)) card.wide = true;
     return card;
   }
@@ -5273,8 +5494,13 @@ export class UI {
     this.charSheet.scrollTop = prevScroll;
     if (overviewChanged) overview.querySelectorAll<HTMLButtonElement>('button[data-reacquire]').forEach(btn =>
       btn.addEventListener('click', () => {
+        const contact = btn.getBoundingClientRect(), prior = world.lastRekindle?.get(seat);
         world.requestMeta({ t: 'reacquireSkill', skillId: btn.dataset.reacquire! });
         this.refreshCharSheet();
+        const cue = world.lastRekindle?.get(seat);
+        if (cue && cue !== prior) this.homecomingMotion.rekindle(cue, this.charSheet, contact, () =>
+          this.charSheetOpen && this.folioDrawn(this.charSheet) && this.getWorld() === world &&
+          this.panelSeat(this.charSheet) === seat && world.lastRekindle.get(seat) === cue);
       }));
     if (breakdownChanged) breakdown.querySelectorAll<HTMLButtonElement>('button[data-stattab]').forEach(btn =>
       btn.addEventListener('click', () => {
@@ -5295,17 +5521,9 @@ export class UI {
     return `<span style="color:${r.color};font-size:10px;font-weight:bold">${r.label}</span>`;
   }
 
-  /** THE PANEL SEAL's refusal at the press (World.panelSealed — a playing
-   *  scene may hold a hero page shut; the Mu hub's lever): a sealed page
-   *  stays shut and the seat hears why, one quiet line at the hero's feet
-   *  in the seal's own ink (the menu tray shows the same words on its
-   *  greyed tile). Opening paths only — a page already up always closes. */
-  private pageSealed(id: string, seat: Seat): boolean {
-    const w = this.getWorld();
-    const line = w.panelSealed(id);
-    if (line === null) return false;
-    w.text(seat.actor.pos, line, w.scene?.panelSeal?.ink ?? '#fff', 11);
-    return true;
+  /** Seals govern opening only. A visible page can always be closed. */
+  private pageSealed(id: string, _seat: Seat): boolean {
+    return this.menuBar.showSeal(id);
   }
 
   toggleInventory(seatId?: string): void {
@@ -5539,6 +5757,12 @@ export class UI {
     // stands and whether it speaks (seated = live; in the pack = silent).
     const seatNote = this.containerPane.tooltipNote(item);
     if (seatNote) lines.push(`<div style="color:${esc(seatNote.color)};font-size:10px">${esc(seatNote.text)}</div>`);
+    if (item.questId) {
+      const prompt = this.getWorld().questDefOf(item.questId)?.turnIn?.prompt;
+      lines.unshift(`<div style="color:#e8c87a">${esc(prompt ?? 'Return this item to its quest giver.')}</div>`);
+      // Even with the salvage tool armed, quest items are never for sale.
+      salv = null;
+    }
     if (item.locked) {
       lines.unshift(`<div style="color:#c8a84b">🔒 Locked — it stays: no salvage, no drop, no sort (${esc(this.lockGestureText())} to unlock)</div>`);
     } else if (salv && item.relicKey && !this.getWorld().canRetireRelics(seat)) {
@@ -5738,8 +5962,11 @@ export class UI {
       // (the couch lens), in the bag card's own colours, with the engine's
       // one shortfall line when the build falls short. A player knows
       // whether the gem will cast BEFORE the essence changes hands.
-      const short = world.reqShortfall(e.inst.def.id, buyer);
-      if (short) lines.push(`<div style="color:#d05050;font-size:10px">You cannot use this yet — ${esc(short)}. It can still be bought and kept.</div>`);
+      const issue = world.attributeIssue(e.inst.def.id, buyer);
+      if (issue) {
+        const why = attributeRequirementText(e.inst.def.requirements, issue.missing);
+        lines.push(`<div style="color:#ffad97;font-size:11px">${esc(why)} You can still buy this Art and learn it later.</div>`);
+      }
     } else {
       lines.push(`<div style="color:#9a94a8;font-size:10px">Inscription Memory · Lv ${e.gem.level}</div>`);
       lines.push(overview.description);
@@ -6271,6 +6498,7 @@ export class UI {
     if (buildChanged) this.paintPortraitsIn(this.buildPanel); // the build flap's Spectre chip
     this.applyBreakChrome();
     if (inventoryChanged || buildChanged || containersChanged) dndRefreshHover();
+    if (inventoryChanged) this.playWorkshop(this.inventory, 'fit');
   }
 
   private wireInventoryWallet(root: ParentNode): void {
@@ -6341,8 +6569,8 @@ export class UI {
     // Ability-Essence lane the drawer serves socketed gems (inner control —
     // the fabric never lifts through it).
     q<HTMLButtonElement>('button[data-gemlvl-inv]').forEach(btn => btn.addEventListener('click', () => {
-      world.requestMeta({ t: 'levelSupportInv', uid: Number(btn.dataset.gemlvlInv) });
-      this.refreshInventory();
+      const uid = Number(btn.dataset.gemlvlInv);
+      this.requestMemory(this.inventory, this.bagAddress(uid), { t: 'levelSupportInv', uid }, () => this.refreshInventory());
     }));
 
     // THE HAMMER'S BITE (or the wheel's): while a lane is armed, a plain
@@ -6350,22 +6578,33 @@ export class UI {
     // down with data-drag; a carried doll piece's landing click is the
     // fabric's, never this).
     if (salv) {
-      q<HTMLElement>('[data-salv-uid]').forEach(el => el.addEventListener('click', e => {
+      // Pouches outside the sell lane have no salvage verb. Keep them
+      // protected locally and explain that protection at the tile.
+      q<HTMLElement>('[data-salv-uid], [data-bag-item]').forEach(el => el.addEventListener('click', e => {
         if (inspectionGestureHeld() || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || dndCarried()) return;
-        const uid = Number(el.dataset.salvUid);
+        const uid = Number(el.dataset.salvUid ?? el.dataset.itemUid);
         const item = this.fastBagItem(seatMeta(), uid);
-        if (!item || item.locked) return; // pip + tooltip explain the refusal
+        if (!item) return;
+        if (item.locked || (item.mem && salv === 'break')) {
+          this.onCargo(this.inventory, el, () => {
+            world.lastCargo.set(this.panelSeat(this.inventory), cargoGuard(item, item.locked ? 'lock' : 'protect', salv));
+          });
+          return;
+        }
+        if (!el.dataset.salvUid) return;
         // THE SALE PROMPT: a STACKED pouch under the wheel asks first (the
         // whole stack sells in one blow); the prompt dispatches the intent.
         if (item.mem && salv === 'sell' && this.memorySalePromptDue(item)) {
           this.showMemorySellPrompt(uid, this.panelSeatIds.get(this.inventory));
           return;
         }
-        world.requestMeta({ t: 'salvageItem', uid, lane: salv });
-        hideTooltip();
-        this.refreshInventory();
-        this.refreshSalvage();
-        this.refreshVendor();
+        this.onSalvage(this.inventory, el, () => {
+          world.requestMeta({ t: 'salvageItem', uid, lane: salv });
+          hideTooltip();
+          this.refreshInventory();
+          this.refreshSalvage();
+          this.refreshVendor();
+        });
       }));
     }
 
@@ -6379,8 +6618,8 @@ export class UI {
       const uid = Number(el.dataset.itemUid);
       el.addEventListener('click', (e) => {
         if (!e.shiftKey) return; // plain clicks belong to the fabric's lift
-        if (this.fastBagItem(seatMeta(), uid)?.locked) return; // the mark holds (the engine refuses too)
-        world.requestMeta({ t: 'dropItem', uid });
+        if (this.fastBagItem(seatMeta(), uid)?.locked) return this.showWorkshopBlock(this.inventory, { kind: 'lock', uid });
+        this.requestFitting({ t: 'dropItem', uid });
         this.refreshInventory();
       });
       el.addEventListener('dblclick', () => {
@@ -6398,8 +6637,9 @@ export class UI {
       el.addEventListener('click', (e) => {
         if (!e.shiftKey) return; // plain click = the fabric's lift (or a drop)
         const worn = seatMeta().equipped[slot];
-        if (!worn || worn.locked) return; // the mark holds a worn piece too
-        world.requestMeta({ t: 'dropItem', uid: worn.uid });
+        if (!worn) return;
+        if (worn.locked) return this.showWorkshopBlock(this.inventory, { kind: 'lock', uid: worn.uid });
+        this.requestFitting({ t: 'dropItem', uid: worn.uid });
         this.refreshInventory();
         this.refreshCharSheet();
       });
@@ -6421,7 +6661,6 @@ export class UI {
    *  Memory pouch opens THE RECALL (the double-click's twin — the two
    *  gestures may never disagree, so both resolve through this). */
   private bagUseVerb(item: ItemInstance, seatId: string | undefined): { label: string; run: () => void } | null {
-    const world = this.getWorld();
     const seat = this.couchSeatFor(seatId);
     const both = (): void => { this.refreshInventory(); this.refreshCharSheet(); };
     if (item.mem) return { label: 'open the Recall', run: () => this.showRecall(item.uid, seatId) };
@@ -6431,7 +6670,7 @@ export class UI {
       // gear equip's exact mirror); supports have no slotless verb — drag
       // them to a socket.
       if (item.gem.kind !== 'skill') return null;
-      return { label: 'learn', run: () => { world.requestMeta({ t: 'learn', uid: item.uid }); both(); } };
+      return { label: 'learn', run: () => this.requestMemory(this.inventory, this.bagAddress(item.uid), { t: 'learn', uid: item.uid }, both) };
     }
     // THE CONTAINER FABRIC: a piece some side board takes SEATS from the bag
     // (first open fit) and UNSEATS from its board by the same tap
@@ -6441,8 +6680,8 @@ export class UI {
     // GEAR (her ask 2026-09-05): a bag piece EQUIPS (auto slot); a worn piece
     // UNEQUIPS (first fit) — the double-click's one symmetry, now the tap's.
     const wornSlot = Object.keys(seat.meta.equipped).find(s => seat.meta.equipped[s]?.uid === item.uid);
-    if (wornSlot) return { label: 'unequip', run: () => { world.requestMeta({ t: 'unequipItem', slot: wornSlot }); both(); } };
-    return { label: 'equip', run: () => { world.requestMeta({ t: 'equipItem', uid: item.uid }); both(); } };
+    if (wornSlot) return { label: 'unequip', run: () => { this.requestFitting({ t: 'unequipItem', slot: wornSlot }); both(); } };
+    return { label: 'equip', run: () => { this.requestFitting({ t: 'equipItem', uid: item.uid }); both(); } };
   }
 
   /** A carried thing by uid — bag OR doll — off the bag panel's own seat. */
@@ -6471,8 +6710,28 @@ export class UI {
       tap: () => { const it = this.carriedByUid(uid); if (it) this.bagUseVerb(it, seatId)?.run(); },
     };
   }
+  /** Keep the cue on the attempted item across ordinary timer repaints.
+   * Selling the item or restocking the shelf must not mark its successor. */
+  private merchantAnswer(selector: string, block: MerchantBlock, current: () => boolean = () => true): void {
+    const world = this.getWorld(), seat = this.panelSeat(this.vendorMenu);
+    this.counterMotion.stop();
+    this.merchantMotion.show(this.vendorMenu, () => this.vendorMenu.querySelector<HTMLElement>(selector), block,
+      () => this.vendorOpen && this.getWorld() === world && this.panelSeat(this.vendorMenu) === seat &&
+        this.folioDrawn(this.vendorMenu) && current());
+  }
+
+  private merchantTile(address: string, block: MerchantBlock): void {
+    const [id, idx] = address.split(':'), vendor = VENDORS.find(v => v.id === id), world = this.getWorld();
+    const index = Number(idx), entry = vendor?.stock(world)[index];
+    if (!vendor || !entry) return;
+    const selector = `[data-vware="${address}"],[data-vgem="${address}"]`;
+    const row = this.vendorMenu.querySelector<HTMLElement>(selector);
+    this.merchantAnswer(row?.matches('.skill-entry') ? `button[data-vbuy="${address}"]` : selector,
+      block, () => vendor.stock(world)[index] === entry);
+  }
+
   private vendorHoldTarget(el: HTMLElement): ItemHoldTarget | null {
-    const address = el.dataset.vhold!;
+    const address = el.dataset.vhold ?? el.dataset.vholdLimit!;
     const [vid, idx] = address.split(':');
     const vendor = VENDORS.find(v => v.id === vid), world = this.getWorld();
     const entry = vendor?.stock(world)[Number(idx)];
@@ -6486,14 +6745,25 @@ export class UI {
     const key = shelfKey();
     return {
       element: () => shelfKey() === key
-        ? this.vendorMenu.querySelector<HTMLElement>('[data-vhold="' + address + '"]') : null,
+        ? this.vendorMenu.querySelector<HTMLElement>(`[data-vhold="${address}"],[data-vhold-limit="${address}"]`) : null,
       toggle: () => {
         if (shelfKey() !== key) return;
         const index = Number(idx), current = vendor.stock(world)[index]; if (!current) return;
         const previous = world.uiActionSeatId; world.uiActionSeatId = seatId ?? null;
-        try { world.requestMeta({ t: 'vendorLock', vendor: vid, index,
-          on: !world.vendorEntryHold(world.vendorHoldKey(vendor), current) }); }
-        finally { world.uiActionSeatId = previous; }
+        const seat = this.panelSeat(this.vendorMenu), prior = world.lastMerchantBlock.get(seat);
+        this.merchantMotion.stop();
+        try {
+          if (el.dataset.vholdLimit) {
+            const cap = world.clientActionHook ? world.netVendorCap ?? 0 : world.vendorLockCap();
+            const used = world.vendorHolds[world.vendorHoldKey(vendor)]?.locks.filter(r => !r.commission).length ?? 0;
+            if (used >= cap) this.merchantTile(address, cap > 0 ? { kind: 'reserve', have: used, need: cap } : { kind: 'ledger' });
+            return;
+          }
+          world.requestMeta({ t: 'vendorLock', vendor: vid, index,
+            on: !world.vendorEntryHold(world.vendorHoldKey(vendor), current) });
+          const block = world.lastMerchantBlock.get(seat);
+          if (block && block !== prior) this.merchantTile(address, block);
+        } finally { world.uiActionSeatId = previous; }
       },
     };
   }
@@ -6519,6 +6789,38 @@ export class UI {
   }
 
   // --- THE LANDING LAW + THE FOOTPRINT GHOST (installGearDnd) ---------------
+
+  /** Explain a rejected Inscription at the destination. All acceptance and
+   * mutation rules stay with the existing drop handlers and World. */
+  private refusedInscription(p: DragPayload, el: HTMLElement, landing: 'socket' | 'card' | 'rack' | 'cell',
+    skillId?: string, index = -1): boolean {
+    const world = this.getWorld(), seat = this.panelSeat(this.inventory), m = seat.meta;
+    const skill = (id: string) => m.knownSkills.get(id) ?? seat.grantedInsts?.get(id);
+    const [id, socket] = p.arg.split(':');
+    const source = p.kind === 'sockGem' ? skill(id) : undefined;
+    const item = p.kind === 'gearItem' || p.kind === 'bagSockGem' ? m.items.find(i => i.uid === Number(id)) : undefined;
+    const gem = source ? source.sockets[Number(socket)] : !item ? null
+      : p.kind === 'bagSockGem' ? bagSkillSupport(item, Number(socket)) : supportOfGemItem(item);
+    if (!gem || (landing === 'cell' && p.kind === 'gearItem')) return false;
+    const dest = skillId ? skill(skillId) : undefined;
+    if (source && source === dest && (landing !== 'socket' || Number(socket) === index)) return false;
+    const gate = world.swapReadiness(seat, landing === 'cell' ? 'unsocket' : 'socket', skillId);
+    let block: InscriptionBlock;
+    if (landing !== 'cell' && !dest) block = 'unbound';
+    else if (dest && (index < 0 || index >= dest.sockets.length)) block = 'capacity';
+    else if (dest && dest !== source && dest.sockets.some((s,i) => i !== index && s?.def.id === gem.def.id)) block = 'duplicate';
+    else if (dest && dest !== source && !world.canSocketFitAt(dest, index, gem)) block = 'fit';
+    else if (gate.reason) block = gate.remaining === undefined ? 'foe' : 'hot';
+    else if (!freeCellCount(m.items)) block = 'full';
+    else block = landing === 'cell' ? 'occupied' : 'fit';
+    const root = this.inventory.contains(el) ? this.inventory : this.buildPanel;
+    // A whole-card drop addresses its first free well. Use the same
+    // destination even if the card is folded down to a row of miniatures.
+    const anchor = landing === 'card' ? el.querySelectorAll<HTMLElement>('[data-drop^="gemSlot:"]')[Math.max(0,index)] ?? el : el;
+    this.inscriptionMotion.show(root, anchor, block, () => anchor.isConnected && this.folioDrawn(root)
+      && this.getWorld() === world && this.panelSeat(this.inventory) === seat);
+    return true;
+  }
 
   private bagLandingMemo: {
     payload: DragPayload;
@@ -6812,7 +7114,7 @@ export class UI {
       const mk = MEMORY_KINDS[memoryKindOf(item) ?? 'rough'];
       return `<div style="width:${s.w * CELL - 2}px;height:${s.h * CELL - 2}px;background:var(--inv-item-fill,#1c1626);border:2px solid ${mk.color};
         border-radius:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:${mk.color};font-size:12px">
-        ${mk.glyph}</div>`;
+        ${memoryWisp(mk.color,20,mk.facets)}</div>`;
     }
     if (item.gem) {
       const color = gemTileColorOf(item);
@@ -6826,12 +7128,29 @@ export class UI {
       ${itemFaceHtml(item.baseId)}</div>`;
   }
 
+  private readonly inlayMotion = new InlayMotion();
+
+  /** Capture the opener and the prior receipt across a synchronous action.
+   * A rejected request never replays the last successful engraving. */
+  private withInlay(panel: HTMLElement, apply: () => void): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    const prior = world.lastInlay.get(seat);
+    apply();
+    const cue = world.lastInlay.get(seat);
+    if (cue && cue !== prior) {
+      this.inlayMotion.show(cue, panel, () =>
+        world === this.getWorld() && seat === this.panelSeat(panel) ? seat.meta : undefined);
+    }
+  }
+
   /** The one socketVestige request path — native drag drops and click-to-lift
    *  inlays both land here, so the two gestures can never diverge. */
   private socketVestige(uid: number, socket: number, vestigeId: string): void {
-    this.getWorld().requestMeta({ t: 'socketVestige', uid, socket, vestigeId });
-    this.refreshInventory();
-    this.refreshCharSheet();
+    this.withInlay(this.inventory, () => {
+      this.getWorld().requestMeta({ t: 'socketVestige', uid, socket, vestigeId });
+      this.refreshInventory();
+      this.refreshCharSheet();
+    });
   }
 
 
@@ -6886,6 +7205,7 @@ export class UI {
   }
 
   closeFont(): void {
+    this.fontRiteMotion.stop();
     this.fontOpen = false;
     this.fontMenu.classList.add('hidden');
     hideTooltip();
@@ -6902,6 +7222,7 @@ export class UI {
 
   showRecall(uid: number, seatId?: string): void {
     this.recallBatch.stop();
+    this.recallMotion.reset();
     this.recallWorld = this.getWorld();
     this.recallOwner = this.couchSeatFor(seatId);
     this.recallRefreshAt = 0;
@@ -6918,6 +7239,7 @@ export class UI {
 
   closeRecall(): void {
     this.recallBatch.stop();
+    this.recallMotion.reset();
     this.recallWorld = null;
     this.recallOwner = null;
     this.recallOpen = false;
@@ -6944,6 +7266,7 @@ export class UI {
     }
     if (changed) this.refreshRecall();
     if (got && this.inventoryOpen && this.panelSeat(this.inventory) === seat) this.refreshInventory();
+    if (this.folioDrawn(this.recallMenu)) this.recallMotion.frame(now);
     this.placeRecall();
   }
 
@@ -6970,6 +7293,11 @@ export class UI {
       color: got.kind === 'skill' ? SKILL_RARITIES[got.rarity ?? 'common'].color : (SUPPORTS[got.id]?.color ?? '#b8b8b8'),
       sockets: got.kind === 'skill' ? SKILL_RARITIES[got.rarity ?? 'common'].sockets : 0,
     });
+    const reveal = this.recallReveals.get(group)!;
+    this.recallMotion.receive(group, this.recallFacet, {
+      face: got.kind === 'support' ? supportIconFace(reveal) : SKILLS[got.id] ?? reveal,
+      color: reveal.color, sockets: reveal.sockets,
+    });
     this.memFlash.set(got.itemUid, Date.now() + 1700);
   }
 
@@ -6993,33 +7321,37 @@ export class UI {
     // LIVE from the attribute registry (memoryFacets — the exact fold the
     // trued cut rolls) and TEACH: each names its triad's three attributes.
     const needsFacet = mk.facets;
+    if (needsFacet && this.recallFacet && !memoryFacets().some(f => f.id === this.recallFacet)) this.recallFacet = null;
     const facetChosen = !needsFacet || this.recallFacet !== null;
-    const facetStrip = needsFacet && view ? `
-      <div style="display:flex;gap:6px;margin:4px 0 6px">
+    const facetStrip = needsFacet ? `
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px">
         ${memoryFacets().map(f => {
           const sel = this.recallFacet === f.id;
-          return `<button data-mem-facet="${f.id}" ${this.recallBatch.active ? 'disabled' : ''} style="flex:1;text-align:left;padding:5px 7px;
-            background:${sel ? '#2e2538' : '#1c1824'};border:1px solid ${sel ? mk.color : '#3a3644'};
+          const tone = signOf(f.id).color;
+          return `<button data-mem-facet="${f.id}" aria-pressed="${sel}" ${!view || this.recallBatch.active ? 'disabled' : ''}
+            style="position:relative;overflow:hidden;flex:1 1 94px;min-width:0;overflow-wrap:anywhere;text-align:left;padding:4px 6px;
+            background:${sel ? tone + '1c' : '#1c1824'};border:1px solid ${sel ? tone : '#3a3644'};
             border-radius:4px;cursor:var(--cursor-point, pointer)">
-            <div style="font-size:11px;font-weight:bold;color:${sel ? mk.color : '#d8d0c0'}">${f.label}</div>
+            ${sel ? '<canvas aria-hidden="true" width="320" height="120" class="recall-trace"></canvas>' : ''}
+            <span style="display:flex;gap:4px;align-items:center;font-size:11px;font-weight:bold;color:${sel ? tone : '#d8d0c0'}">${facetMark(f.id)} ${f.label}</span>
             <div style="font-size:9px;color:#9a94a8">${f.attrs.map(a => a.label).join(' · ')}</div>
           </button>`;
         }).join('')}
       </div>
-      <div style="font-size:10px;color:#8a8678;margin-bottom:4px">${facetChosen
-        ? `committed to <span style="color:${mk.color}">${memoryFacets().find(f => f.id === this.recallFacet)?.label ?? ''}</span> — the recall grants an art of that facet's attributes`
-        : 'commit to a FACET: the recall grants an art asking those attributes (arts only — inscriptions hold no attribute)'}</div>` : '';
+      ` : '';
     const chipStyle = 'display:inline-flex;align-items:center;gap:3px;padding:1px 5px;margin:1px 2px;'
       + 'background:#241d2e;border:1px solid #4a3a5a;border-radius:8px;font-size:9px';
     const revealHtml = (reveal: { name: string; color: string; sockets: number; itemUid: number; id: string; kind: string }): string =>
-      `<div style="margin-top:2px;font-size:10px;color:${reveal.color}">
+      `<div data-recall-result style="margin-top:2px;font-size:10px;color:${reveal.color}">
         <span class="ability-icon-holder" style="display:inline-flex;width:14px;height:14px;border-radius:2px;background:${reveal.color}33;border:1px solid ${reveal.color};
           align-items:center;justify-content:center;font-size:6px;vertical-align:middle">${skillIconSvg(reveal.kind === 'support' ? supportIconFace(reveal) : SKILLS[reveal.id] ?? {id:reveal.id,name:reveal.name,color:reveal.color},14)}</span>
         ${reveal.kind === 'support' && SUPPORTS[reveal.id] ? inspectionLink(supportReferenceKey(reveal.id), reveal.name) : SKILLS[reveal.id] ? inspectionLink(skillReferenceKey(reveal.id), reveal.name) : esc(reveal.name)}${reveal.sockets ? ` <span style="color:#9a94a8">${'◆'.repeat(reveal.sockets)}</span>` : ''}
         ${seat.meta.items.some(i=>i.uid===reveal.itemUid && i.gem) ? `<button data-mem-find="${reveal.itemUid}" style="margin-left:6px;padding:3px 7px;font-size:10px">View in bag</button>` : ''}</div>`;
-    const portraitOf = (def: MonsterDef | undefined): string => def
-      ? this.monsterPortraitHtml(def, false, 30)
-      : '<span style="width:30px;text-align:center;color:#5a5668">?</span>';
+    const portraitOf = (def: MonsterDef | undefined, key: string): string =>
+      `<span data-recall-source="${esc(key)}">
+        ${def ? this.monsterPortraitHtml(def, false, 42) : memoryWisp(mk.color, 36)}
+        <canvas data-recall-echo width="192" height="192" aria-hidden="true"></canvas>
+      </span>`;
     const rows = groups.map(g => {
       const def = MONSTERS[g.d];
       const reveal = this.recallReveals.get(g.key);
@@ -7050,17 +7382,19 @@ export class UI {
       // rarity color, socket pips — until the next press re-arms it.
       const revealLine = reveal ? revealHtml(reveal) : '';
       const canRecall = !refusal && facetChosen && !this.recallBatch.active;
-      return `<div style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #2a2634">
-        ${portraitOf(def)}
+      return `<div class="recall-row" style="order:${this.recallMotion.order(g.key)}">
+        ${portraitOf(def, g.key)}
         <div style="flex:1;min-width:0">
           <div style="font-size:11px;color:#e0d8c8">${esc(g.name)} <span style="color:#9a94a8">×${g.count}</span></div>
           <div>${chips}</div>${revealLine}
         </div>
         <button data-mem-recall="${esc(g.key)}" ${canRecall ? '' : 'disabled'}
-          ${canRecall || refusal ? '' : `title="${esc(MEMORY_CFG.strings.noFacet)}"`}
+          ${refusal || !facetChosen ? `title="${esc(refusal ?? MEMORY_CFG.strings.noFacet)}"` : ''}
           style="padding:4px 10px;font-size:10px;background:${canRecall ? '#2a2138' : '#1a1722'};
           border:1px solid ${canRecall ? mk.color : '#3a3644'};border-radius:4px;
-          color:${canRecall ? '#e8e0f8' : '#5a5668'};cursor:var(--cursor-point, pointer)">RECALL</button>
+          color:${canRecall ? '#e8e0f8' : '#5a5668'};cursor:var(--cursor-point, pointer)">${view?.gate
+            ? '<span style="opacity:0">RECALL</span><canvas class="recall-trace" data-recall-block aria-hidden="true" width="200" height="80"></canvas>'
+            : 'RECALL'}</button>
       </div>`;
     }).join('');
     // A SPENT group keeps its reveal row (portrait + the grant, no button):
@@ -7073,8 +7407,8 @@ export class UI {
         // pinned promise's key carries the gem after the bar).
         const d = key.split('|')[0];
         const def = MONSTERS[d];
-        return `<div style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #2a2634;opacity:0.8">
-          ${portraitOf(def)}
+        return `<div class="recall-row" style="order:${this.recallMotion.order(key)}">
+          ${portraitOf(def, key)}
           <div style="flex:1;min-width:0">
             <div style="font-size:11px;color:#8a8678">${esc(memoryProvenanceLabel(d, def?.name))} <span style="color:#5a5668">— spent</span></div>
             ${revealHtml(reveal)}
@@ -7086,11 +7420,14 @@ export class UI {
     if (!this.recallMenu.querySelector('[data-memory-body]')) {
       this.recallMenu.innerHTML = `${this.closeGlyphHtml()}
         <h2 class="recall-title"><span data-memory-title></span></h2>
-        <div class="recall-toolbar"><button data-mem-all type="button">Open all</button>
-          <span data-mem-progress aria-live="polite"></span></div>
+        <div class="recall-toolbar"><button data-mem-all type="button" style="min-width:5.5em">Open all</button>
+          ${recallStatus}</div>
         <div data-memory-body></div>`;
       this.recallMenu.querySelector('[data-mem-all]')!.addEventListener('click', () => {
-        if (this.recallBatch.active) this.recallBatch.stop();
+        if (this.recallBatch.active) {
+          this.recallBatch.stop();
+          this.recallMotion.cancel();
+        }
         else this.recallBatch.start(this.getWorld(), this.panelSeat(this.recallMenu), this.recallUid, this.recallFacet ?? undefined);
         this.refreshRecall();
       });
@@ -7103,15 +7440,11 @@ export class UI {
     all.disabled = !this.recallBatch.active && (!total || !facetChosen);
     all.title = this.recallBatch.active ? 'Stop opening this pouch.'
       : 'Open every Memory in this pouch. Pauses when the bag is full and resumes when space is available.';
-    const progress = this.recallMenu.querySelector<HTMLElement>('[data-mem-progress]')!;
-    const progressText = this.recallBatch.active
-      ? this.recallBatch.paused ? 'Paused — ' + this.recallBatch.paused : 'Opening…' : '';
-    if (progress.textContent !== progressText) progress.textContent = progressText;
-    this.recallMenu.querySelector<HTMLElement>('[data-memory-body]')!.innerHTML = `
+    const body = this.recallMenu.querySelector<HTMLElement>('[data-memory-body]')!;
+    body.innerHTML = `
       <div data-memory-purpose style="font-size:11px;line-height:1.5;color:#c8bce0;margin-bottom:6px">${esc(mk.recallDescription)}</div>
       ${facetStrip}
-      ${refusal && !this.recallBatch.paused ? `<div style="color:#c08a68;font-size:11px;margin-bottom:4px">${refusal}</div>` : ''}
-      ${rows || '<div style="color:#5a5668;font-size:11px">nothing held</div>'}${spent}`;
+      <div style="display:flex;flex-direction:column">${rows}${spent}</div>`;
     this.recallMenu.querySelectorAll<HTMLElement>('[data-mem-find]').forEach(el => {
       el.addEventListener('click', () => {
         const owner=this.panelSeat(this.recallMenu), uid=Number(el.dataset.memFind);
@@ -7123,6 +7456,7 @@ export class UI {
     this.recallMenu.querySelectorAll<HTMLElement>('[data-mem-facet]').forEach(el => {
       el.addEventListener('click', () => {
         this.recallBatch.stop();
+        this.recallMotion.choose(el.dataset.memFacet!);
         this.recallFacet = el.dataset.memFacet!;
         this.refreshRecall();
       });
@@ -7138,6 +7472,7 @@ export class UI {
       });
     });
     this.paintPortraitsIn(this.recallMenu);
+    this.recallMotion.sync(this.recallMenu, view, this.recallFacet, needsFacet, this.recallBatch.active);
     this.placeRecall();
   }
 
@@ -7152,6 +7487,8 @@ export class UI {
     const treesOpen = [...m.knownSkills.values()].some(inst => inst.def.tree && !world.memorySecondaryRefusal(inst.def.id));
     if (this.fontTab === 'reset' && !treesOpen) this.fontTab = 'merge';
 
+    const lastRite = world.lastFont?.get(seat);
+    const detail = lastRite ? esc(riteDetails(lastRite)) : '';
     const tabBtn = (id: typeof this.fontTab, label: string): string =>
       `<button class="book-tab ${this.fontTab === id ? 'active' : ''}" data-fonttab="${id}">${label}</button>`;
     const wallet = ABILITY_ESSENCES.map(d =>
@@ -7234,7 +7571,7 @@ export class UI {
     }
 
     this.fontMenu.innerHTML = `
-      ${this.closeGlyphHtml()}<h2 style="color:#b06bd4">Sacrificial Font</h2>
+      ${this.closeGlyphHtml()}<h2 style="color:#b06bd4" ${detail ? `title="${detail}" aria-description="${detail}"` : ''}>Sacrificial Font</h2>
       <div style="font-size:11px;color:#8a8678;margin-bottom:6px">
         Memories merged, essences broken, choices unmade. &nbsp;${wallet}</div>
       <div class="book-tabs" style="margin-bottom:8px">
@@ -7246,27 +7583,51 @@ export class UI {
         <button data-fontclose>Leave the font</button></div>`;
 
     const q = <T extends HTMLElement>(sel: string): T[] => [...this.fontMenu.querySelectorAll<T>(sel)];
+    const perform = (btn: HTMLButtonElement, selector: string, action: import('../net/intent').MetaAction): void => {
+      const prior = world.lastFont?.get(seat), contact = btn.getBoundingClientRect();
+      const tab = this.fontTab;
+      this.requestMemory(this.fontMenu, selector, action, () => {
+        this.refreshFont();
+        if (this.inventoryOpen) this.refreshInventory();
+      });
+      const cue = world.lastFont?.get(seat);
+      if (!cue || cue === prior || !this.fontOpen) return;
+      this.fontRiteMotion.show(cue, this.fontMenu, contact, () =>
+        this.fontOpen && this.fontTab === tab && this.getWorld() === world &&
+        this.panelSeat(this.fontMenu) === seat && this.folioDrawn(this.fontMenu) &&
+        world.lastFont.get(seat) === cue);
+    };
     q<HTMLButtonElement>('button[data-fonttab]').forEach(btn => btn.addEventListener('click', () => {
+      this.fontRiteMotion.stop();
       this.fontTab = btn.dataset.fonttab as typeof this.fontTab;
       this.refreshFont();
     }));
-    q<HTMLButtonElement>('button[data-fontmerge]').forEach(btn => btn.addEventListener('click', () => {
-      const [skillId, rarity] = btn.dataset.fontmerge!.split(':');
-      this.getWorld().requestMeta({ t: 'fontMerge', skillId, rarity: rarity as SkillRarity });
-      this.refreshFont();
-      if (this.inventoryOpen) this.refreshInventory();
-    }));
-    q<HTMLButtonElement>('button[data-fontconv]').forEach(btn => btn.addEventListener('click', () => {
-      const [tier, dir] = btn.dataset.fontconv!.split(':');
-      this.getWorld().requestMeta({ t: 'fontConvert', tier: Number(tier), dir: dir as 'up' | 'down' });
-      this.refreshFont();
-      if (this.inventoryOpen) this.refreshInventory();
-    }));
-    q<HTMLButtonElement>('button[data-fontreset]').forEach(btn => btn.addEventListener('click', () => {
-      this.getWorld().requestMeta({ t: 'fontReset', skillId: btn.dataset.fontreset! });
-      this.refreshFont();
-      if (this.inventoryOpen) this.refreshInventory();
-    }));
+    q<HTMLButtonElement>('button[data-fontmerge]').forEach(btn => {
+      const [skillId, grade] = btn.dataset.fontmerge!.split(':'), rarity = grade as SkillRarity;
+      const selector = `[data-fontmerge="${CSS.escape(btn.dataset.fontmerge!)}"]`;
+      this.bindMemoryLimit(this.fontMenu, btn, selector, () => {
+        const plan = skillMergePlan(m.items, skillId, rarity);
+        if (plan.refusal) return mergeBlock(plan, m.items, skillId, rarity);
+      });
+      btn.addEventListener('click', () => perform(btn, selector, { t: 'fontMerge', skillId, rarity }));
+    });
+    q<HTMLButtonElement>('button[data-fontconv]').forEach(btn => {
+      const [raw, direction] = btn.dataset.fontconv!.split(':'), tier = Number(raw), dir = direction as 'up' | 'down';
+      const selector = `[data-fontconv="${tier}:${dir}"]`;
+      this.bindMemoryLimit(this.fontMenu, btn, selector, () => this.shortMemoryCost(seat,
+        { tier, count: dir === 'up' ? FONT_CFG.convertUp : 1 }, dir));
+      btn.addEventListener('click', () => perform(btn, selector, { t: 'fontConvert', tier, dir }));
+    });
+    q<HTMLButtonElement>('button[data-fontreset]').forEach(btn => {
+      const skillId = btn.dataset.fontreset!, selector = `[data-fontreset="${CSS.escape(skillId)}"]`;
+      this.bindMemoryLimit(this.fontMenu, btn, selector, () => {
+        const block = world.swapReadiness(seat, 'socket').block;
+        if (block) return { kind: block };
+        const inst = m.knownSkills.get(skillId);
+        if (inst) return this.shortMemoryCost(seat, { tier: essenceTierForLevel(inst.level), count: FONT_CFG.reset.count });
+      });
+      btn.addEventListener('click', () => perform(btn, selector, { t: 'fontReset', skillId }));
+    });
     this.fontMenu.querySelector<HTMLButtonElement>('[data-fontclose]')?.addEventListener('click', () => this.closeFont());
     this.fontMenu.querySelector<HTMLButtonElement>('[data-fontpassives]')?.addEventListener('click', () => {
       this.closeFont();
@@ -7347,11 +7708,13 @@ export class UI {
     pop.querySelector<HTMLButtonElement>('[data-memsell-go]')?.addEventListener('click', () => {
       applyQuiet();
       this.closeMemorySellPrompt();
-      world.requestMeta({ t: 'salvageItem', uid, lane: 'sell' });
-      hideTooltip();
-      this.refreshInventory();
-      this.refreshSalvage();
-      this.refreshVendor();
+      this.onSalvage(this.inventory, this.inventory.querySelector<HTMLElement>('[data-salv-uid="'+uid+'"]'), () => {
+        world.requestMeta({ t: 'salvageItem', uid, lane: 'sell' });
+        hideTooltip();
+        this.refreshInventory();
+        this.refreshSalvage();
+        this.refreshVendor();
+      });
     });
     const keep = (): void => { applyQuiet(); this.closeMemorySellPrompt(); };
     pop.querySelector<HTMLButtonElement>('[data-memsell-keep]')?.addEventListener('click', keep);
@@ -7413,7 +7776,26 @@ export class UI {
     this.treePopup = pop;
     pop.querySelectorAll<HTMLButtonElement>('button[data-poppick]').forEach(btn =>
       btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'pickTreeNode', skillId, nodeId: btn.dataset.poppick! });
+        const nodeId = btn.dataset.poppick!;
+        const current = seat.meta.knownSkills.get(skillId);
+        if (!current || this.getWorld() !== world || this.treePopup !== pop) return;
+        const block = world.treePickBlock(seat, current, nodeId);
+        if (block && treeSpentCount(current.treeNodes, nodeId) < treeInstanceNodeRanks(current, nodeId)) {
+          this.branchMotion.show(pop, () => btn, current, nodeId, block,
+            () => this.treePopup === pop && this.getWorld() === world && seat.meta.knownSkills.get(skillId) === current);
+          return;
+        }
+        this.branchMotion.stop();
+        const prior = world.lastOath?.get(seat);
+        world.requestMeta({ t: 'pickTreeNode', skillId, nodeId });
+        const cue = world.lastOath?.get(seat);
+        // The chooser closes on commit. A slotted Art can carry the
+        // result itself. A benched one uses the original contact point.
+        if (cue?.kind === 'tree' && cue !== prior) {
+          if (seat.actor.skills.some(inst => inst?.def.id === skillId)) cue.hotbarAt = world.time;
+          else this.oathMotion.show(cue, document.body, btn.getBoundingClientRect(),
+            () => this.getWorld() === world && world.lastOath.get(seat) === cue && !this.treePopup);
+        }
         this.closeTreePopup();
         if (this.inventoryOpen) this.refreshInventory();
       }));
@@ -7541,8 +7923,10 @@ export class UI {
       : `Breaking pays Essence by quality and STUDIES each affix (expertise, on the account, survives death).
           Worn gear never breaks — unequip it first.`;
     const tool = sell ? 'the wheel' : 'the hammer';
+    const last = this.getWorld().lastSalvage?.get(seat);
+    const details = last?.lane === lane ? esc(lastSalvageDetails(last)) : '';
     return `<div class="bind-btns" style="margin-bottom:6px">
-          <button data-breaker class="${armed ? 'bound' : ''}">
+          <button data-breaker ${details ? `title="${details}" aria-description="${details}"` : ''} class="${armed ? 'bound' : ''}">
             ${toggle}</button>
         </div>
         <div class="desc" style="color:#8a8678;font-size:10px;margin-bottom:6px">
@@ -7594,10 +7978,83 @@ export class UI {
         'item' | 'skill' | 'support',
         ('common' | 'magic' | 'rare' | 'unique' | 'legendary') | undefined,
       ];
-      world.requestMeta({ t: 'salvageBulk', cat, rarity, lane });
-      view.refresh();
-      this.refreshInventory(); // the sweep emptied bag tiles — repaint them
+      this.onSalvage(root, btn, () => {
+        world.requestMeta({ t: 'salvageBulk', cat, rarity, lane });
+        view.refresh();
+        this.refreshInventory(); // the sweep emptied bag tiles — repaint them
+      });
     }));
+  }
+
+  /** Resolve against the panel after repaint. Only a new response from this
+   * particular request can play, even when the same button is pressed twice. */
+  private attemptWorkshop(panel: HTMLElement, apply: () => void): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    const prior = world.lastWorkshopBlock?.get(seat);
+    this.workshopBlockMotion.stop();
+    apply();
+    const next = world.lastWorkshopBlock?.get(seat);
+    if (next && next !== prior && this.getWorld() === world && this.panelSeat(panel) === seat)
+      this.showWorkshopBlock(panel, next);
+  }
+
+  private requestFitting(action: Extract<import('../net/intent').MetaAction,
+    { t: 'equipItem' | 'unequipItem' | 'dropItem' }>): void {
+    this.attemptWorkshop(this.inventory, () => this.getWorld().requestMeta(action));
+  }
+
+  private showWorkshopBlock(panel: HTMLElement, block: WorkshopBlock): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    this.workshopBlockMotion.show(panel, block, () => this.getWorld() === world &&
+      this.panelSeat(panel) === seat && this.folioDrawn(panel));
+  }
+
+  /** A disabled button must remain disabled. Only the primary press gets
+   * feedback. Hover, focus and the click after a successful craft do nothing. */
+  private bindWorkshopLimit(panel: HTMLElement, button: HTMLButtonElement, block: WorkshopBlock): void {
+    if (!button.disabled) return;
+    button.addEventListener('pointerdown', e => {
+      if (e.button === 0 && button.disabled) this.showWorkshopBlock(panel, block);
+    });
+  }
+
+  private playWorkshop(panel: HTMLElement, kind: WorkshopCue['kind']): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    const cue = world.lastWorkshop?.get(seat);
+    if (!cue || cue.kind !== kind) return;
+    this.workshopMotion.show(cue, panel, () =>
+      this.getWorld() === world && world.lastWorkshop.get(seat) === cue &&
+      this.panelSeat(panel) === seat && this.folioDrawn(panel));
+  }
+
+  private onCargo(panel: HTMLElement, target: HTMLElement | null, apply: () => void): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    const prior = world.lastCargo?.get(seat), board = this.bountyBoardId;
+    const contact = target?.getBoundingClientRect();
+    apply();
+    const cue = world.lastCargo?.get(seat);
+    if (!contact || !cue || prior === cue) return;
+    const bag = panel === this.inventory;
+    if (bag) this.salvageMotion.stop();
+    else this.slateMotion.stop();
+    this.cargoMotion.show(cue, panel, contact, () =>
+      this.getWorld() === world && this.panelSeat(panel) === seat && this.folioDrawn(panel)
+      && world.lastCargo.get(seat) === cue && (bag
+        ? this.inventoryOpen && (!cue.lane || this.salvageLaneFor(panel) === cue.lane)
+        : this.bountiesOpen && this.bountyBoardId === board), bag);
+  }
+
+  private onSalvage(panel: HTMLElement, target: HTMLElement | null, apply: () => void): void {
+    const world = this.getWorld(), seat = this.panelSeat(panel);
+    const prior = world.lastSalvage?.get(seat);
+    const contact = target?.getBoundingClientRect();
+    this.cargoMotion.stop();
+    this.onCargo(panel, target, apply);
+    const cue = world.lastSalvage?.get(seat);
+    if (!contact || !cue || prior === cue) return;
+    this.salvageMotion.show(cue, panel, contact, () =>
+      this.getWorld() === world && this.panelSeat(panel) === seat && this.folioDrawn(panel)
+      && world.lastSalvage.get(seat) === cue);
   }
 
   refreshSalvage(): void {
@@ -7644,7 +8101,7 @@ export class UI {
           </div>` : '';
         const slotsLeft = world.craftSlots() - craftedCount(target);
         if (slotsLeft <= 0) {
-          affixRows = '<div style="color:#8a8678;font-size:11px">This piece holds no more craft.</div>';
+          affixRows = '<div data-craft-limit style="color:#bfaa86;font-size:11px"><span>This piece holds no more craft.</span></div>';
         } else {
           const options = craftableAffixesFor(target, acc.craftLore, acc);
           affixRows = options.map(o => {
@@ -7696,10 +8153,23 @@ export class UI {
       this.craftTargetUid = Number(btn.dataset.ctar);
       this.refreshSalvage();
     }));
+    for (const btn of q<HTMLButtonElement>('button[data-chisel]:disabled,button[data-craft]:disabled')) {
+      const [raw, affix] = (btn.dataset.craft ?? btn.dataset.chisel!).split(':');
+      const uid = Number(raw), item = findCarried(seat.meta, uid)?.item;
+      if (!item) continue;
+      const cap = socketCap(ITEM_BASES[item.baseId]?.category ?? 'ring');
+      const cost = affix ? CRAFT_CFG.cost(expertiseRank(acc.craftLore, ITEM_AFFIXES[affix].family)) : CRAFT_CFG.socketCost;
+      this.bindWorkshopLimit(this.salvageMenu, btn, !affix && (item.sockets?.length ?? 0) >= cap
+        ? { kind: 'sockets', uid, cap }
+        : craftedCount(item) >= world.craftSlots() ? { kind: 'budget', uid, cap: world.craftSlots() }
+        : { kind: 'funds', uid, cost, affix });
+    }
     q<HTMLButtonElement>('button[data-chisel]').forEach(btn => btn.addEventListener('click', () => {
-      world.requestMeta({ t: 'craftSocket', uid: Number(btn.dataset.chisel) });
-      this.refreshSalvage();
-      this.refreshInventory();
+      this.attemptWorkshop(this.salvageMenu, () => this.withInlay(this.salvageMenu, () => {
+        world.requestMeta({ t: 'craftSocket', uid: Number(btn.dataset.chisel) });
+        this.refreshSalvage();
+        this.refreshInventory();
+      }));
     }));
     q<HTMLButtonElement>('button[data-craft]').forEach(btn => btn.addEventListener('click', () => {
       // THE SMITHING MINIGAME: the strike-timing bar decides how far the
@@ -7709,9 +8179,12 @@ export class UI {
       this.minigameActive = true;
       runSmithMinigame(({ score }) => {
         this.minigameActive = false;
-        world.requestMeta({ t: 'craftAffix', uid: Number(uid), affixId, score });
-        this.refreshSalvage();
-        this.refreshCharSheet(); // a worn-piece craft moves live stats
+        this.attemptWorkshop(this.salvageMenu, () => {
+          world.requestMeta({ t: 'craftAffix', uid: Number(uid), affixId, score });
+          this.refreshSalvage();
+          this.refreshCharSheet(); // a worn-piece craft moves live stats
+          this.playWorkshop(this.salvageMenu, 'smith');
+        });
       });
     }));
     this.salvageMenu.querySelector<HTMLButtonElement>('[data-salv-close]')?.addEventListener('click', () => this.closeSalvage());
@@ -7767,33 +8240,7 @@ export class UI {
     return `<svg width="22" height="22" viewBox="0 0 22 22" style="flex:0 0 22px">${body}</svg>`;
   }
 
-  /** def → the portrait fabric's def-like. The fabric is vis-pure and cannot
-   *  read FACTIONS, so the faction's horn style is stamped here (exactly the
-   *  derivation drawActor makes for live bodies). THE TELL FABRIC's book
-   *  face is stamped here too (portrait.ts stays vis-pure): def-level tells
-   *  render at their sane default value — the worn gauge rides the
-   *  extraParts lane (baked, static pose), tint and adorn swap pre-bake. */
-  private portraitDefOf(def: MonsterDef): PortraitDefLike {
-    const like: PortraitDefLike = { ...def, demonHorns: !!FACTIONS[def.faction ?? '']?.nubHorns };
-    if (def.tells?.length) {
-      const dress = tellPortraitDress(def.tells);
-      if (dress.parts?.length) like.extraParts = [...(like.extraParts ?? []), ...dress.parts];
-      if (dress.tint) like.color = mixHex(like.color, dress.tint.color, dress.tint.f);
-      if (dress.adorn) like.adorn = dress.adorn;
-    }
-    return like;
-  }
 
-  /** The resolved portrait subject — composite parts expanded from the live
-   *  registry so a leviathan's page wears its claws. */
-  private portraitSubject(def: MonsterDef): PortraitSubject {
-    return portraitSubjectOf(this.portraitDefOf(def), {
-      resolvePart: id => {
-        const p = MONSTERS[id];
-        return p ? this.portraitDefOf(p) : undefined;
-      },
-    });
-  }
 
   /** A LIVE ACTOR's portrait subject — worn exactly as it stands (collar
    *  tack and all), with its def's dials/worm/parts layered on when the
@@ -7810,7 +8257,7 @@ export class UI {
     }, {
       resolvePart: id => {
         const p = MONSTERS[id];
-        return p ? this.portraitDefOf(p) : undefined;
+        return p ? portraitDefOf(p) : undefined;
       },
     });
   }
@@ -7853,7 +8300,7 @@ export class UI {
         let subject: PortraitSubject | null = null;
         if (cv.dataset.bport) {
           const def = MONSTERS[cv.dataset.bport];
-          if (def) subject = this.portraitSubject(def);
+          if (def) subject = bestiarySubject(def);
         } else if (cv.dataset.bactor) {
           const a = this.getWorld().actors.find(x => x.id === Number(cv.dataset.bactor));
           if (a) subject = this.portraitSubjectOfActor(a);
@@ -7886,7 +8333,7 @@ export class UI {
     if (!cv) return;
     const def = MONSTERS[cv.dataset.bport ?? ''];
     if (!def) return;
-    const subject = this.portraitSubject(def);
+    const subject = bestiarySubject(def);
     const tick = (): void => {
       if (!this.bestiaryOpen || !cv.isConnected) { this.bestiaryAnim = 0; return; }
       try {
@@ -8107,7 +8554,7 @@ export class UI {
     let affixRows = '<div style="color:#8a8678;font-size:11px">Lay a piece on the stone (pick one above).</div>';
     if (target) {
       const cost = oracleRerollCost(target.rarity);
-      const afford = world.canAffordEssence(world.localSeat, cost);
+      const afford = world.canAffordEssence(seat, cost);
       affixRows = target.affixes.map((a, idx) => {
         const def = ITEM_AFFIXES[a.id];
         const tierDef = def?.tiers[a.tier];
@@ -8121,7 +8568,7 @@ export class UI {
           : a.locked ? '<span style="color:#8a8678">🔒 sealed: the stone has spoken</span>'
           : `<button data-commune="${target.uid}:${idx}" ${afford ? '' : 'disabled'}>
               Commune (${this.essCostText(cost)})${afford ? '' : ' — not enough'}</button>`;
-        return `<div class="skill-entry">
+        return `<div class="skill-entry" data-oracle-line="${target.uid}:${idx}">
           <div class="name" style="font-size:11px">${line}</div>
           <div class="bind-btns">${state}</div>
         </div>`;
@@ -8145,6 +8592,7 @@ export class UI {
     this.oracleMenu.scrollTop = oracleScroll;
 
     const q = <T extends HTMLElement>(sel: string): T[] => [...this.oracleMenu.querySelectorAll<T>(sel)];
+    const refreshStorage = (): void => { this.refreshOracle(); this.refreshInventory(); this.refreshCharSheet(); };
     const wireRelicResults = (scope: ParentNode): void => {
       scope.querySelectorAll<HTMLButtonElement>('[data-relic-page]').forEach(btn => btn.addEventListener('click', () => {
         this.relicStashPage = Number(btn.dataset.relicPage); this.refreshOracle();
@@ -8152,9 +8600,9 @@ export class UI {
       scope.querySelectorAll<HTMLElement>('[data-stash-tile]').forEach(tile => tile.addEventListener('contextmenu', ev => {
         ev.preventDefault(); if (dndCarried()) return;
         const uid = Number(tile.dataset.itemUid), equipped = seat.meta.containers.reliquary?.some(i => i.uid === uid);
-        if (tile.dataset.drag?.startsWith('personalStashTile:')) world.requestMeta({ t: 'personalStash', uid, operation: 'take' });
-        else world.requestMeta({ t: 'oracleRelic', uid, operation: equipped ? 'unseat' : 'withdraw' });
-        this.refreshOracle(); this.refreshInventory(); this.refreshCharSheet();
+        this.storageMotion.request(this.oracleMenu, `[data-stash-tile][data-item-uid="${uid}"]`,
+          tile.dataset.drag?.startsWith('personalStashTile:') ? { t: 'personalStash', uid, operation: 'take' }
+            : { t: 'oracleRelic', uid, operation: equipped ? 'unseat' : 'withdraw' }, refreshStorage);
       }));
       scope.querySelectorAll<HTMLButtonElement>('[data-relic-release]').forEach(btn => btn.addEventListener('click', () => {
         // A deliberate second press, kept inline so the game never opens a native modal.
@@ -8163,14 +8611,16 @@ export class UI {
         this.refreshOracle();
       }));
       scope.querySelectorAll<HTMLButtonElement>('button[data-relic-operation]').forEach(btn => btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'oracleRelic', uid: Number(btn.dataset.relicUid),
-          operation: btn.dataset.relicOperation as 'store' | 'equip' | 'unseat' | 'withdraw' });
-        this.refreshOracle(); this.refreshInventory(); this.refreshCharSheet();
+        const uid = Number(btn.dataset.relicUid), operation = btn.dataset.relicOperation as 'store' | 'equip' | 'unseat' | 'withdraw';
+        this.storageMotion.request(this.oracleMenu, `[data-relic-operation="${operation}"][data-relic-uid="${uid}"]`,
+          { t: 'oracleRelic', uid, operation }, refreshStorage);
       }));
     };
     for (const operation of ['store', 'take'] as const) q<HTMLButtonElement>(`[data-personal-stash-${operation}]`).forEach(btn => btn.addEventListener('click', () => {
-      world.requestMeta({ t: 'personalStash', uid: Number(btn.getAttribute(`data-personal-stash-${operation}`)), operation });
-      this.refreshOracle(); this.refreshInventory();
+      const uid = Number(btn.getAttribute(`data-personal-stash-${operation}`));
+      const parent = btn.closest('details') ? 'details[data-relic-details="locker"] ' : '';
+      this.storageMotion.request(this.oracleMenu, `${parent}[data-personal-stash-${operation}="${uid}"]`,
+        { t: 'personalStash', uid, operation }, () => { this.refreshOracle(); this.refreshInventory(); });
     }));
     wireRelicResults(this.oracleMenu);
     const search = this.oracleMenu.querySelector<HTMLInputElement>('[data-relic-search]');
@@ -8196,6 +8646,10 @@ export class UI {
       this.oracleTargetUid = Number(btn.dataset.otar);
       this.refreshOracle();
     }));
+    if (target) q<HTMLButtonElement>('button[data-commune]:disabled').forEach(btn => {
+      this.bindWorkshopLimit(this.oracleMenu, btn, { kind: 'funds', uid: target.uid,
+        index: Number(btn.dataset.commune!.split(':')[1]), cost: oracleRerollCost(target.rarity) });
+    });
     q<HTMLButtonElement>('button[data-commune]').forEach(btn => btn.addEventListener('click', () => {
       // THE COMMUNION MINIGAME: trace the runes; precision + haste = score.
       if (this.minigameActive) return;
@@ -8203,9 +8657,12 @@ export class UI {
       this.minigameActive = true;
       runRuneMinigame(({ score }) => {
         this.minigameActive = false;
-        world.requestMeta({ t: 'rerollAffix', uid: Number(uid), affix: Number(idx), score });
-        this.refreshOracle();
-        this.refreshCharSheet();
+        this.attemptWorkshop(this.oracleMenu, () => {
+          world.requestMeta({ t: 'rerollAffix', uid: Number(uid), affix: Number(idx), score });
+          this.refreshOracle();
+          this.refreshCharSheet();
+          this.playWorkshop(this.oracleMenu, 'oracle');
+        });
       });
     }));
     this.oracleMenu.querySelector<HTMLButtonElement>('[data-oracle-close]')?.addEventListener('click', () => this.closeOracle());
@@ -8224,6 +8681,7 @@ export class UI {
       }
     }
     this.vendorOpen = true;
+    this.vendorTickerRestockAt = world.vendorRestockAt;
     // THE BREAKER'S EYE, abroad (the salvage baseline): arriving at a
     // counter whose scrap gate is open opens the bag beside it — the
     // inventory IS the sell menu — and ARMS the wheel only by THE ARRIVAL
@@ -8244,6 +8702,18 @@ export class UI {
         if (!this.vendorOpen) return;
         const world = this.getWorld();
         if (world.vendorRestockAt !== this.vendorTickerRestockAt) { this.refreshVendor(); return; }
+        // A cooling writ can become available while the counter stays open.
+        for (const bar of this.vendorMenu.querySelectorAll<HTMLProgressElement>('[data-forge-cooling]')) {
+          const uid = Number(bar.dataset.forgeCooling);
+          const w = world.forgeWrits(this.panelSeat(this.vendorMenu)).find(row => row.uid === uid);
+          if (!w) continue;
+          bar.value = bar.max - w.restSec;
+          if (w.restSec > 0) continue;
+          const button = this.vendorMenu.querySelector<HTMLButtonElement>(`[data-forge-begin="${uid}"]`);
+          const base = this.vendorMenu.querySelector<HTMLSelectElement>(`[data-forge-base="${uid}"]`);
+          if (button && base?.value) button.disabled = false;
+          bar.remove();
+        }
         for (const el of this.vendorMenu.querySelectorAll<HTMLElement>('[data-vheadline]')) {
           const v = VENDORS.find(x => x.id === el.dataset.vheadline);
           if (v?.headline) el.textContent = `· ${v.headline(world)}`;
@@ -8254,6 +8724,8 @@ export class UI {
   }
 
   closeVendor(): void {
+    this.forgeMotion.stop();
+    this.counterMotion.stop();
     if (this.vendorOpen && this.panelSeat(this.vendorMenu) === this.getWorld().localSeat) this.conversation?.armReentry();
     this.vendorOpen = false;
     this.scrapMode = false;
@@ -8287,6 +8759,26 @@ export class UI {
     hideTooltip();
   }
 
+  /** The station can cover the actors. Replay their actual handoff in the open panel. */
+  paintBoroughReceipt(): void {
+    const canvas = this.boroughMenu.querySelector<HTMLCanvasElement>('canvas[data-borough-receipt]');
+    const ctx = canvas?.getContext('2d');
+    if (!ctx || !canvas) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const flashes = this.getWorld().flashes;
+    for (let i = flashes.length-1; i >= 0; i--) {
+      const f = flashes[i];
+      if (f.boroughCue?.recipient !== this.boroughFolkId || !f.fx) continue;
+      const art = BOROUGH_MOMENTS[f.fx.slice(6) as keyof typeof BOROUGH_MOMENTS];
+      if (!art) continue;
+      ctx.save(); ctx.translate(58,36); ctx.scale(2,2);
+      paintBorough(ctx, { ...f, radius: 5, pos: { x: 7, y: 11 }, boroughCue: { ...f.boroughCue, dx: -15, dy: 0 } },
+        1 - f.life/f.maxLife, art.motion);
+      ctx.restore();
+      break;
+    }
+  }
+
   refreshBorough(): void {
     if (!this.boroughOpen) return;
     const world = this.getWorld();
@@ -8299,9 +8791,11 @@ export class UI {
         ? `<b style="color:#d85a4a">UNDER ASSAULT</b> — ${Math.ceil(v.timer)}s of fury left`
         : '<b style="color:#d85a4a">drive off the stragglers!</b>';
     const lifePct = Math.round(100 * v.folk.life / Math.max(1, v.folk.maxLife()));
-    const gearRows = m.items.map(i =>
-      `<button data-bgive="${i.uid}" data-tip="item" data-item-uid="${i.uid}"
-        style="color:${ITEM_RARITIES[i.rarity].color}">${i.name}</button>`).join(' ')
+    const gearRows = m.items.map(i => {
+      const reason = i.locked ? 'Locked' : i.relicKey ? 'Bound relic' : v.gifts >= v.maxGifts ? 'Pack full' : '';
+      return `<button data-bgive="${i.uid}" data-tip="item" data-item-uid="${i.uid}" ${reason ? 'disabled' : ''}
+        style="color:${ITEM_RARITIES[i.rarity].color}">${i.name}${reason ? ' · ' + reason : ''}</button>`;
+    }).join(' ')
       || '<span style="color:#8a8678;font-size:11px">Your bag is empty.</span>';
     const essRows = ESSENCE_IDS.map(id => {
       const pkg = v.arming.essence[id];
@@ -8321,7 +8815,8 @@ export class UI {
     // The whole panel is a drop target: drag a bag piece onto it to gift it.
     this.boroughMenu.dataset.drop = `armFolk:${v.folk.id}`;
     this.boroughMenu.innerHTML = `
-      ${this.closeGlyphHtml()}<h3 style="color:#e8c87a">⌂ Arm ${v.folk.name}</h3>
+      ${this.closeGlyphHtml()}<h3 style="color:#e8c87a;position:relative;padding-right:58px">⌂ Arm ${v.folk.name}
+        <canvas data-borough-receipt width="116" height="64" aria-hidden="true" style="position:absolute;right:0;top:50%;transform:translateY(-50%);width:58px;height:32px;pointer-events:none"></canvas></h3>
       <div style="font-size:12px;color:#b8b4a4;margin-bottom:6px">
         ${stage} &nbsp;·&nbsp; folk standing: <b>${v.folkAlive}/${v.folkTotal}</b>
         &nbsp;·&nbsp; ${v.folk.name}: ${lifePct}% &nbsp;·&nbsp; gifts ${v.gifts}/${v.maxGifts}
@@ -8419,6 +8914,7 @@ export class UI {
     const prevSearch = this.vendorMenu.querySelector<HTMLInputElement>('input[data-vcomm-search]');
     const searchFocused = !!prevSearch && document.activeElement === prevSearch;
     const caret = searchFocused ? prevSearch.selectionStart : null;
+    const turned = this.vendorTickerRestockAt !== world.vendorRestockAt;
     this.vendorTickerRestockAt = world.vendorRestockAt;
     const isClient = !!world.clientActionHook;
 
@@ -8508,7 +9004,7 @@ export class UI {
           const heldRow = canLock ? world.vendorEntryHold(holdKey, e) : undefined;
           const atCap = !heldRow && lockedCount >= lockCap;
           const canBuy = afford && !tradeRefusal && !entryLock;
-          const holdAttr = canLock && (heldRow || !atCap) ? `data-vhold="${v.id}:${idx}"` : "";
+          const holdAttr = !canLock ? '' : atCap ? `data-vhold-limit="${v.id}:${idx}"` : `data-vhold="${v.id}:${idx}"`;
           // THE QUIET GLASS (2026-09-11, her ask): only a HELD ware wears the
           // lock pip — an open padlock on every tile was noise. The gesture
           // still lands on any tile (holdAttr); the foot line names it.
@@ -8522,13 +9018,14 @@ export class UI {
           // hover story carries the whole requirements line. Reserve and
           // lock marks keep precedence (they say whether it can be bought at
           // all; this only says whether it will cast).
-          const short = e.kind === 'skill' ? world.reqShortfall(e.inst.def.id, seat) : undefined;
+          const missing = e.kind === 'skill' ? world.attributeIssue(e.inst.def.id, seat)?.missing[0] : undefined;
+          const short = missing && e.kind === 'skill' ? ATTRIBUTES[missing].short + ' ' + e.inst.def.requirements?.[missing] : undefined;
           const badge = heldRow
             ? `<div style="position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:8px;color:${heldRow.commission ? '#7fe0d8' : v.accent}">${heldRow.commission ? 'ORDER' : 'RESERVED'}</div>`
             : entryLock
               ? `<div style="position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:8px;color:#8a8678">🔒${e.depthReq ? ` D${e.depthReq}` : ''}</div>`
               : short
-                ? `<div style="position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:8px;color:#d05050;white-space:nowrap;overflow:hidden">${esc(short.replace(/^needs /, '').split(',')[0]!.trim())}</div>`
+                ? `<div style="position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:8px;color:#d05050;white-space:nowrap;overflow:hidden">${esc(short)}</div>`
                 : '';
           if (e.kind !== 'item') {
             // A GEM find: a 1×1 tile wearing the gem's own color + initials
@@ -8577,7 +9074,7 @@ export class UI {
           const mk = mkind ? MEMORY_KINDS[mkind] : null;
           const face = mk
             ? `<span style="width:22px;height:22px;border-radius:4px;background:${mk.color}22;border:1px solid ${mk.color};
-                display:flex;align-items:center;justify-content:center;font-size:11px;color:${mk.color}">${mk.glyph}</span>
+                display:flex;align-items:center;justify-content:center;font-size:11px;color:${mk.color}">${memoryWisp(mk.color,20,mk.facets)}</span>
               <span style="position:absolute;bottom:1px;right:1px;font-size:9px;line-height:10px;padding:0 2px;
                 background:#241d2e;border:1px solid ${mk.color};border-radius:3px;color:#e8e0f8">${i.mem!.length}</span>`
             : itemFaceHtml(i.baseId);
@@ -8680,14 +9177,17 @@ export class UI {
     // The device truth for card 5's one multiply is the same pad read the
     // prompts speak (getPadActive).
     const writs = world.forgeWrits(seat);
+    const traceBind = resolveBindTokens('{bind:skillSlot0}', this.getSettings(), this.getPadActive?.() ?? false);
     const cxName = (c: number): string => ['low', 'medium', 'high'][c - 1] ?? 'low';
     const forgeHtml = writs.length ? `<h3 style="margin:10px 0 4px 0">The Forge — trace the piece</h3>`
       + writs.map(w => {
         const bases = world.forgeBases(w.uid, seat);
         const resting = w.restSec > 0;
+        const cap = traceSlipCapFor(w.complexity);
         return `<div class="skill-entry">
           <div class="name">Smith's Writ — a ${cxName(w.complexity)}-complexity ${esc(w.category)} piece</div>
-          <div class="desc">Pick the base of the writ's class, then trace its line — the more intricate the piece, the more line there is to hold. The steadier the hand, the finer the roll. It always forges; the hand buys the quality.${resting ? ` The ruined line rests ${Math.ceil(w.restSec)}s.` : ''}</div>
+          <div class="desc">Hold ${esc(traceBind)} to follow the line. Esc returns the writ. ${cap ? `More than ${cap} slips ruins the piece and leaves the writ to cool.` : 'Slips reduce accuracy. A steadier hand improves the roll.'}</div>
+          ${resting ? `<progress data-forge-cooling="${w.uid}" aria-label="Writ cooling" max="${TRACE_CFG.failCooldownSec}" value="${TRACE_CFG.failCooldownSec-w.restSec}" style="width:100%;accent-color:#87ccde"></progress>` : ''}
           <div class="bind-btns"><select data-forge-base="${w.uid}">${bases.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select>
           <button data-forge-begin="${w.uid}"${resting || !bases.length ? ' disabled' : ''}>Trace it</button></div>
         </div>`;
@@ -8701,6 +9201,16 @@ export class UI {
       <div class="bind-btns panel-foot"><button data-vendor-close>Step away</button></div>`;
 
     const q = <T extends HTMLElement>(sel: string): T[] => [...this.vendorMenu.querySelectorAll<T>(sel)];
+    // A new clock alone can mean a zone change. Show the actual shelf
+    // turn only while its counter is open and its receipt is recent.
+    if (turned) for (const label of q<HTMLElement>('[data-vheadline]')) {
+      const cue = world.lastRestock?.get(label.dataset.vheadline!);
+      if (!cue || world.time < cue.at || world.time - cue.at > 1) continue;
+      this.homecomingMotion.restock(cue, this.vendorMenu, label, () =>
+        this.vendorOpen && this.getWorld() === world && this.panelSeat(this.vendorMenu) === seat &&
+        world.lastRestock.get(cue.key) === cue && this.folioDrawn(this.vendorMenu));
+      break;
+    }
     for (const btn of q<HTMLButtonElement>('[data-vpage]')) {
       btn.onclick = () => {
         const [id, page] = btn.dataset.vpage!.split(':');
@@ -8713,13 +9223,86 @@ export class UI {
         const uid = Number(btn.dataset.forgeBegin);
         const sel = this.vendorMenu.querySelector<HTMLSelectElement>(`select[data-forge-base="${uid}"]`);
         if (!sel?.value) return;
-        this.getWorld().requestMeta({ t: 'forgeBegin', writUid: uid, baseId: sel.value, pad: this.getPadActive?.() ?? false });
-        // The bench takes the hand — the panel steps aside so the line is clear.
-        this.closeVendor();
+        const previous = world.forgeBlocks.get(seat);
+        let contact = btn.getBoundingClientRect();
+        world.requestMeta({ t: 'forgeBegin', writUid: uid, baseId: sel.value, pad: this.getPadActive?.() ?? false });
+        const refusal = world.forgeBlocks.get(seat);
+        if (!refusal || refusal === previous) { this.closeVendor(); return; }
+        // The counter stays open so the player can see which writ was refused.
+        if (refusal.kind === 'rest') {
+          this.refreshVendor();
+          const locked = this.vendorMenu.querySelector<HTMLButtonElement>(`[data-forge-begin="${uid}"]`);
+          if (locked) contact = locked.getBoundingClientRect();
+        }
+        this.forgeMotion.show(refusal, this.vendorMenu, contact, () => this.vendorOpen &&
+          this.getWorld() === world && this.panelSeat(this.vendorMenu) === seat &&
+          this.folioDrawn(this.vendorMenu) && world.forgeBlocks.get(seat) === refusal);
       });
     }
 
     const refresh = (): void => { this.refreshVendor(); this.refreshInventory(); };
+    // Only an accepted action creates a fresh buyer-specific receipt.
+    const exchange = (button: HTMLElement, action: () => void): void => {
+      const contact = button.getBoundingClientRect();
+      const last = world.lastCounterSale.get(seat), prior = world.lastMerchantBlock.get(seat);
+      this.merchantMotion.stop();
+      action();
+      const block = world.lastMerchantBlock.get(seat);
+      if (block && block !== prior) {
+        // Losing access can remove this entire control on the next refresh.
+        if (block.kind !== 'service' && block.kind !== 'awakening') refresh();
+        const { vbuy, vabuy, vcommPick } = button.dataset;
+        if (vbuy) this.merchantTile(vbuy, block);
+        else if (vabuy) this.merchantAnswer(`[data-vabuy="${vabuy}"]`, block);
+        else if (vcommPick) this.merchantAnswer(`[data-vcomm-pick="${CSS.escape(vcommPick)}"]`, block);
+        return;
+      }
+      refresh();
+      const cue = world.lastCounterSale.get(seat);
+      if (!cue || cue === last) return;
+      const owner = near.find(v => v.id === cue.vendor);
+      if (owner) this.counterMotion.show(cue, owner, this.vendorMenu, contact, () =>
+        this.vendorOpen && this.getWorld() === world && this.panelSeat(this.vendorMenu) === seat &&
+        this.folioDrawn(this.vendorMenu) && world.lastCounterSale.get(seat) === cue);
+    };
+    // Disabled controls still answer a deliberate press, without issuing a
+    // purchase. The engine checks the same gates again on an active click.
+    const closed = (v: VendorDef): boolean => world.clientActionHook
+      ? world.netVendorTradeOpen === false : !!world.vendorTradeRefusal(v);
+    q<HTMLElement>('[data-vware],[data-vgem]').forEach(tile => {
+      const address = tile.dataset.vware ?? tile.dataset.vgem!;
+      const [vid, idx] = address.split(':'), vendor = near.find(v => v.id === vid);
+      const entry = vendor?.stock(world)[Number(idx)];
+      if (!entry || !vendor) return;
+      const button = tile.querySelector<HTMLButtonElement>('button[data-vbuy]');
+      if (tile.dataset.vbuy || (button && !button.disabled)) return;
+      const respond = (): void => {
+        if (vendor.stock(world)[Number(idx)] !== entry) return;
+        const short = vendor.priceOf(world, entry).essences?.find(c => !world.canAffordEssence(seat, c));
+        const block = closed(vendor) ? world.merchantTradeBlock()
+          : vendor.entryLock?.(world, entry) ? world.merchantDepthBlock(entry)
+          : short ? world.merchantPaymentBlock(seat, short) : undefined;
+        if (block) this.merchantTile(address, block);
+      };
+      if (button) button.addEventListener('pointerdown', ev => { if (ev.button === 0) respond(); });
+      else tile.addEventListener('click', respond);
+    });
+    q<HTMLButtonElement>('button[data-vabuy]:disabled').forEach(btn => btn.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      const [vid, raw] = btn.dataset.vabuy!.split(':'), tier = Number(raw), v = near.find(x => x.id === vid);
+      if (!v) return;
+      const price = ABILITY_ESSENCE_CFG.vendor.prices[tier - 1];
+      const block = closed(v) ? world.merchantTradeBlock()
+        : world.abilityEssTierRefusal(v, tier) ? world.merchantTierBlock(v, tier)
+        : price && !world.canAffordEssence(seat, price) ? world.merchantPaymentBlock(seat, price) : undefined;
+      if (block) this.merchantAnswer(`[data-vabuy="${btn.dataset.vabuy}"]`, block);
+    }));
+    q<HTMLButtonElement>('button[data-vcomm-pick]:disabled').forEach(btn => btn.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      const [, kind, ...rest] = btn.dataset.vcommPick!.split(':');
+      const block = world.merchantOrderBlock(kind as 'skill' | 'support', rest.join(':'));
+      if (block) this.merchantAnswer(`[data-vcomm-pick="${CSS.escape(btn.dataset.vcommPick!)}"]`, block);
+    }));
     // Buy rides list buttons AND the glass's tiles alike — one attribute,
     // one handler (the selector is deliberately element-agnostic).
     q<HTMLElement>('[data-vbuy]').forEach(btn => btn.addEventListener('click', () => {
@@ -8728,20 +9311,18 @@ export class UI {
       if (!vendor) return;
       // buyT IS the intent literal — pass it through (a new counter's intent
       // needs no dispatch edit here, only its union arm + world handler).
-      world.requestMeta({ t: vendor.buyT, index: Number(idx) });
-      refresh();
+      exchange(btn, () => world.requestMeta({ t: vendor.buyT, index: Number(idx) }));
     }));
     // The Ability Essence sell lane — one unit per click, tier by counter.
     q<HTMLButtonElement>('button[data-vabuy]').forEach(btn => btn.addEventListener('click', () => {
       const [vid, tier] = btn.dataset.vabuy!.split(':');
-      world.requestMeta({ t: 'buyAbilityEss', vendor: vid, tier: Number(tier) });
-      refresh();
+      exchange(btn, () => world.requestMeta({ t: 'buyAbilityEss', vendor: vid, tier: Number(tier) }));
     }));
     // THE PATRON'S HOLD: the toggle reads the row's CURRENT held state and
     // asks for the flip — the world validates capacity/nearness (host-side
     // in co-op; the client's optimistic repaint self-heals off the snapshot).
     // The shared hold consumes controller clicks after firing.
-    q<HTMLElement>('[data-vhold]').forEach(el => el.addEventListener('pointerdown', ev => {
+    q<HTMLElement>('[data-vhold],[data-vhold-limit]').forEach(el => el.addEventListener('pointerdown', ev => {
       const pad = ev.button === 0 && isPadPointerId(ev.pointerId);
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const target = this.vendorHoldTarget(el); if (!target) return;
@@ -8764,12 +9345,14 @@ export class UI {
     }));
     q<HTMLButtonElement>('button[data-vcomm-pick]').forEach(btn => btn.addEventListener('click', () => {
       const [vid, kind, ...rest] = btn.dataset.vcommPick!.split(':');
-      world.requestMeta({
-        t: 'vendorCommission', vendor: vid,
-        gem: { kind: kind as 'skill' | 'support', id: rest.join(':') },
+      exchange(btn, () => {
+        const prior = world.lastMerchantBlock.get(seat);
+        world.requestMeta({
+          t: 'vendorCommission', vendor: vid,
+          gem: { kind: kind as 'skill' | 'support', id: rest.join(':') },
+        });
+        if (world.lastMerchantBlock.get(seat) === prior) this.vendorCommOpen = null;
       });
-      this.vendorCommOpen = null;
-      refresh();
     }));
     const search = this.vendorMenu.querySelector<HTMLInputElement>('input[data-vcomm-search]');
     search?.addEventListener('input', () => {
@@ -8907,7 +9490,7 @@ export class UI {
         data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
         <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
         <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)}${s.level > 1 ? ` <b>L${s.level}</b>` : ''}</span>
-        <span class="arts-sup-actions"><button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
+        <span class="arts-sup-actions"><button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `aria-disabled="true" style="opacity:.62;cursor:not-allowed" title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
       </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
         title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -9518,8 +10101,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       e.stopPropagation();
       const hero = this.getWorld().seatHero(this.panelSeat(this.inventory));
       const inst = hero.skills[Number(btn.dataset.rackunbind)];
-      if (inst) world.requestMeta({ t: 'unlearn', skillId: inst.def.id });
-      refresh();
+      if (inst) this.requestMemory(this.buildPanel, this.rackAddress(Number(btn.dataset.rackunbind)),
+        { t: 'unlearn', skillId: inst.def.id }, refresh);
     }));
     // Top-rack left-click -> navigate to & expand that Art card; right-click -> unlearn!
     q<HTMLElement>('.arts-rack-seat[data-rack-jump]').forEach(seatEl => {
@@ -9544,12 +10127,19 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         if (dndCarried()) return;
         const skillId = seatEl.dataset.rackJump!;
         const seat = this.panelSeat(this.inventory);
-        if (!seat.meta.knownSkills.has(skillId) && !seat.grantedInsts?.has(skillId)) return;
+        const selector = `[data-rack-jump="${CSS.escape(skillId)}"]`;
+        if (!seat.meta.knownSkills.has(skillId)) {
+          if (seat.grantedInsts?.has(skillId)) {
+            e.preventDefault();
+            hideTooltip();
+            this.memoryAnswer(this.buildPanel, selector, { kind: 'granted' });
+          }
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         hideTooltip();
-        world.requestMeta({ t: 'unlearn', skillId });
-        refresh();
+        this.requestMemory(this.buildPanel, selector, { t: 'unlearn', skillId }, refresh);
       });
     });
     // Lower Art card right-click -> unlearn back to inventory (identical to top rack),
@@ -9623,43 +10213,72 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // via the pickTreeNode intent — the engine gate speaks the refusals).
     q<HTMLButtonElement>('button[data-modepick]').forEach(btn => btn.addEventListener('click', () => {
       const [skillId, nodeId] = btn.dataset.modepick!.split(':');
+      const seat = this.panelSeat(container), prior = world.lastOath?.get(seat);
+      const current = seat.meta.knownSkills.get(skillId);
+      const block = current && world.treePickBlock(seat, current, nodeId);
+      if (block && current && treeSpentCount(current.treeNodes, nodeId) < treeInstanceNodeRanks(current, nodeId)) {
+        this.branchMotion.show(container, () => btn, current, nodeId, block,
+          () => this.getWorld() === world && this.panelSeat(container) === seat && this.folioDrawn(container));
+        return;
+      }
+      this.branchMotion.stop();
+      const contact = btn.getBoundingClientRect();
       world.requestMeta({ t: 'pickTreeNode', skillId, nodeId });
       refresh();
+      const cue = world.lastOath?.get(seat);
+      if (cue?.kind === 'tree' && cue !== prior) this.oathMotion.show(cue, container, contact,
+        () => this.getWorld() === world && world.lastOath.get(seat) === cue && this.folioDrawn(container));
     }));
-    q<HTMLButtonElement>('button[data-levelup]').forEach(btn => btn.addEventListener('click', () => {
-      world.requestMeta({ t: 'levelSkill', skillId: btn.dataset.levelup! }); refresh();
-    }));
-    q<HTMLButtonElement>('button[data-gemlvl]').forEach(btn => btn.addEventListener('click', () => {
-      const [skillId, sock] = btn.dataset.gemlvl!.split(':');
-      world.requestMeta({ t: 'levelSupportSocket', skillId, socket: Number(sock) });
-      refresh();
-    }));
+    const owner = this.panelSeat(this.inventory);
+    q<HTMLButtonElement>('button[data-levelup]').forEach(btn => {
+      const skillId = btn.dataset.levelup!, id = CSS.escape(skillId);
+      const selector = `.arts-card[data-skill-id="${id}"] .arts-power-bar .bind-btns`;
+      this.bindMemoryLimit(this.buildPanel, btn, selector, () => {
+        const inst = owner.meta.knownSkills.get(skillId);
+        if (!inst) return;
+        if (inst.level >= skillMaxLevel(inst.def)) return { kind: 'max' };
+        return this.shortMemoryCost(owner, skillLevelAbilityCost(inst.level + 1));
+      });
+      btn.addEventListener('click', () => this.requestMemory(this.buildPanel, selector, { t: 'levelSkill', skillId }, refresh));
+    });
     // Tree surfaces follow the Skills page's owner. Native buttons also keep
     // keyboard activation and data-drag-pass press-drag passthrough.
     q<HTMLButtonElement>('button[data-treeopen]').forEach(btn => btn.addEventListener('click', () => {
       const seatId = this.panelSeatIds.get(container) ?? this.panelSeatIds.get(this.buildPanel) ?? this.panelSeatIds.get(this.inventory);
       this.openSkillTree(btn.dataset.treeopen!, seatId);
     }));
-    q<HTMLButtonElement>('button[data-unsocket]').forEach(btn => btn.addEventListener('click', () => {
-      const [skillId, sock] = btn.dataset.unsocket!.split(':');
-      world.requestMeta({ t: 'unsocket', skillId, socket: Number(sock) });
+    // Re-read at contact. A new attacker or a full pack can invalidate an
+    // already-open card. No rejected click queues a change on another seat.
+    q<HTMLButtonElement>('button[data-unsocket],button[data-unsocket-bag]').forEach(btn => btn.addEventListener('click', () => {
+      const seat = this.panelSeat(this.inventory);
+      const stored = btn.dataset.unsocketBag !== undefined;
+      const [id, index] = (btn.dataset.unsocketBag ?? btn.dataset.unsocket!).split(':');
+      const socket = Number(index);
+      const gate = world.swapReadiness(seat, 'unsocket', stored ? undefined : id);
+      const reason = gate.reason ? (gate.remaining !== undefined ? 'hot' : 'foe')
+        : freeCellCount(seat.meta.items) < 1 ? 'full' : undefined;
+      if (reason) {
+        // Refresh a stale field warning before anchoring. Otherwise the
+        // next readiness refresh replaces the pressed control mid-recoil.
+        const attr = stored ? 'data-unsocket-bag' : 'data-unsocket';
+        const selector = `button[${attr}="${CSS.escape(id + ':' + index)}"]`;
+        if (gate.reason && !btn.hasAttribute('aria-disabled')) refresh();
+        const target = this.buildPanel.querySelector<HTMLButtonElement>(selector);
+        if (target) this.inscriptionMotion.show(this.buildPanel, target, reason, () =>
+          this.getWorld() === world && target.isConnected && this.folioDrawn(this.buildPanel) && this.panelSeat(this.inventory) === seat);
+        return;
+      }
+      this.inscriptionMotion.stop();
+      if (stored) hideTooltip();
+      if (stored) world.requestMeta({ t: 'unsocketBagSkill', uid: Number(id), socket });
+      else world.requestMeta({ t: 'unsocket', skillId: id, socket });
       refresh();
     }));
-    q<HTMLButtonElement>('button[data-unsocket-bag]').forEach(btn => {
-      const unsocketStored = (): void => {
-        const [uid, socket] = btn.dataset.unsocketBag!.split(':').map(Number);
-        hideTooltip();
-        world.requestMeta({ t: 'unsocketBagSkill', uid, socket });
-        refresh();
-      };
-      btn.addEventListener('click', unsocketStored);
-      btn.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (dndCarried()) return;
-        unsocketStored();
-      });
-    });
+    q<HTMLButtonElement>('button[data-unsocket-bag]').forEach(btn => btn.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!dndCarried()) btn.click();
+    }));
     q<HTMLElement>('[data-graft-lift]').forEach(chip => chip.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('[data-graft-unbind]')) return;
       const key = chip.dataset.graftLift!;
@@ -10725,16 +11344,42 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (astrolabe?.moving) astrolabe.ink.show();
     });
 
-    this.passiveTree.querySelector<HTMLButtonElement>('[data-passive-refund-mode]')?.addEventListener('click', () => {
+    // Disabled buttons don't dispatch click. Answer pointer contact without
+    // enabling the control, submitting a turn, or rotating the live topology.
+    const refundButton = this.passiveTree.querySelector<HTMLButtonElement>('[data-passive-refund-mode]');
+    const currentTree = () => this.treeOpen && this.getWorld() === world && this.panelSeat(this.passiveTree) === seat;
+    refundButton?.addEventListener('pointerdown', e => {
+      if (e.button === 0 && refundButton.disabled)
+        this.starBlockMotion.show(this.passiveTree, refundButton, world.starServiceBlock(seat, false) ?? 'sealed', currentTree);
+    });
+    refundButton?.addEventListener('click', () => {
+      const blocked = world.starServiceBlock(seat, false);
+      if (blocked) {
+        this.starBlockMotion.show(this.passiveTree, refundButton, blocked, currentTree);
+        return;
+      }
+      this.starBlockMotion.stop();
       this.treeRefundMode = !this.treeRefundMode;
       this.refreshTree();
     });
     this.passiveTree.querySelectorAll<HTMLButtonElement>('.tree-ring-btn').forEach(btn => {
+      const band = btn.dataset.ringBand as StarRingBand;
+      const delta = Number(btn.dataset.ringDelta) as -1 | 1;
+      const show = (kind: import('../engine/passiveRefund').StarBlock) =>
+        this.starBlockMotion.show(this.passiveTree, btn, kind, currentTree, { band, delta });
+      const reason = () => world.starServiceBlock(seat, true)
+        ?? (canRotateStarRing(seat.meta, band, delta).refusal ? 'strand' : undefined);
+      btn.addEventListener('pointerdown', e => {
+        if (e.button === 0 && btn.disabled) show(reason() ?? 'sealed');
+      });
       btn.addEventListener('click', () => {
-        const band = btn.dataset.ringBand as StarRingBand;
-        const delta = Number(btn.dataset.ringDelta) as -1 | 1;
+        this.starBlockMotion.stop();
+        const old = world.lastStarBlock.get(seat);
         world.requestMeta({ t: 'rotateStarRing', band, delta });
         if (!world.clientActionHook) this.refreshTree();
+        const reply = world.lastStarBlock.get(seat);
+        const kind = world.clientActionHook ? reason() : reply !== old ? reply?.kind : undefined;
+        if (kind) show(kind);
       });
     });
 
@@ -10938,10 +11583,19 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const m = this.panelSeat(this.passiveTree).meta;
     const node = PASSIVE_NODES[el.dataset.node!];
     if (this.treeRefundMode) {
-      world.requestMeta({ t: 'refundPassive', nodeId: el.dataset.node! });
+      const seat = this.panelSeat(this.passiveTree), id = el.dataset.node!;
+      const old = world.lastStarBlock.get(seat);
+      this.starBlockMotion.stop();
+      world.requestMeta({ t: 'refundPassive', nodeId: id });
       this.refreshTree();
       this.refreshCharSheet();
       hideTooltip();
+      const reply = world.lastStarBlock.get(seat);
+      const resolve = (key: string) => this.passiveTree.querySelector<SVGCircleElement>(`.tree-node[data-node="${CSS.escape(key)}"]`);
+      const target = reply && reply !== old && resolve(id);
+      if (target && reply) this.starBlockMotion.show(this.passiveTree, target, reply.kind,
+        () => this.treeOpen && this.getWorld() === world && this.panelSeat(this.passiveTree) === seat,
+        undefined, reply.dependent ? resolve(reply.dependent) : null);
       return;
     }
     if (node?.choice && !choiceDealSpent(node, m.choices, PASSIVE_NODES)) { this.openChoicePopup(node, el); return; }
@@ -11849,7 +12503,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       available: owner => !!this.couchSeatFor(owner).meta.knownSkills.get(skillId)?.def.tree
         && !this.getWorld().memorySecondaryRefusal(skillId),
       enter: (_owner, fresh) => { if (fresh) { pane.zoom = 1; pane.pan = { x: 0, y: 0 }; } },
-      presented: visible => { if (!visible) this.artsEngraving.hideTree(el); },
+      presented: visible => { if (!visible) { this.artsEngraving.hideTree(el); this.branchVeil.hide(el); } },
       refresh: () => { hideTooltip(); this.refreshSkillTree(skillId); } });
     return pane;
   }
@@ -12012,7 +12666,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         stroke-width="${gn.kind === 'minor' ? 1.5 : 2.5}"${st.state === 'sealed' ? ' opacity="0.55"' : ''}
         data-node="${id}" data-tip="stnode"/>`;
       if (st.state === 'sealed') {
-        circles += `<text x="${gn.x}" y="${gn.y + r * 0.42}" text-anchor="middle" font-size="${Math.max(9, r * 1.1)}" fill="#6a6478" style="pointer-events:none">🔒</text>`;
+        // One lock at the actual exclusion. The paper carries its descendants.
+        if (spent.some(key => graph.nodes.get(key)?.excludes.has(id))) {
+          circles += `<g transform="translate(${gn.x} ${gn.y}) scale(${r / 14})" pointer-events="none" aria-hidden="true">
+            <path d="M-5 0V-4a5 5 0 0 1 10 0V0" fill="none" stroke="var(--inv-light)" stroke-width="2.7"/>
+            <path d="M-7 -2H7V6L0 9L-7 6Z" fill="var(--inv-light)"/>
+            <path d="M0 1V5" stroke="var(--inv-surface)" stroke-width="3" stroke-linecap="round"/>
+          </g>`;
+        }
       } else if (st.ranks > 1) {
         circles += `<text x="${gn.x}" y="${gn.y + 3}" text-anchor="middle" font-size="8" font-weight="bold"
           fill="${st.have > 0 ? '#0a0a0e' : '#8a8678'}" style="pointer-events:none">${st.have}/${st.ranks}</text>`;
@@ -12027,6 +12688,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const pip = free > 0 && !discipline
       ? `<span style="color:#ffd700" title="${free} tree point${free === 1 ? '' : 's'} waiting — click a lit node">◉ ${free} waiting</span>`
       : '';
+    // Reserve the same route line before and after the pick. Shorter names
+    // must not pull the entire tree out from under the pointer.
     const status = committed
       ? `<span style="color:${def.color}" title="${esc(committed.description ?? committed.name)}">${esc(committed.name)}</span>`
       : open
@@ -12045,7 +12708,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       <div class="tree-point-ledger">
         <span>Lv ${inst.level}</span>${this.treeLevelBarHtml(inst, 140)}
         <span style="color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'}</span>${pip}${this.empowermentBudgetHtml(inst)}
-        <span style="color:#5a5668">·</span>${status}
+        ${open && limbs.length > 1 ? `<span style="flex-basis:100%">${status}</span>` : status}
       </div>
       <svg viewBox="${this.skillTreeViewBox(pane)}" class="st-svg">${edges}${circles}</svg>
       <div class="tree-navigation-hint">
@@ -12053,7 +12716,9 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       </div>`;
 
     const rebuilt = this.setPanelHtml(pane.el, html);
-    if (this.folioDrawn(pane.el)) this.artsEngraving.drawTree(pane.el, seat, inst);
+    const visible = this.folioDrawn(pane.el);
+    this.branchVeil.sync(pane.el, seat.meta, graph, sealed, spent, visible);
+    if (visible) this.artsEngraving.drawTree(pane.el, seat, inst);
     if (!rebuilt) return;
     // Clicks: a lit node spends through the ordinary intent; the drawer
     // (when open) re-renders and cascades back into every open pane.
@@ -12066,13 +12731,43 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         // Resolve the skill and action permissions for the player clicking now.
         const currentWorld = this.getWorld(), owner = this.panelSeat(pane.el);
         const current = owner.meta.knownSkills.get(pane.skillId);
-        const node = current?.def.tree?.nodes?.find(n => n.id === el.dataset.node);
-        if (!current || !node || currentWorld.memorySecondaryRefusal(pane.skillId) || currentWorld.swapRefusal(owner, 'socket')) return;
-        const chosen = current.treeNodes?.includes(node.id);
+        // Both explicit nodes and older branch definitions are drawn
+        // from this resolved graph. Resolve the click the same way.
+        const node = current && treeGraph(current.def)?.nodes.get(el.dataset.node!)?.node;
+        if (!current || !node) return;
         const choices = node.over?.summon?.arts;
-        if (!el.classList.contains('available') && (!chosen || !(choices?.balanceSchools || node.choiceActions?.length))) return;
+        const have = treeSpentCount(current.treeNodes, node.id);
+        const editable = have > 0 && (choices?.balanceSchools || node.choiceActions?.length);
+        const spend = el.classList.contains('available');
+        const follow = () => pane.el.querySelector<SVGCircleElement>('.st-node[data-node="' + CSS.escape(node.id) + '"]');
+        // A spent node can still own a chooser. Never turn an edit into
+        // another purchase, or play a refusal over an ordinary capped node.
+        if (!spend && editable) {
+          if (currentWorld.memorySecondaryRefusal(pane.skillId) || currentWorld.swapRefusal(owner, 'socket')) return;
+        } else {
+          if (have >= treeInstanceNodeRanks(current, node.id)) return;
+          const block = currentWorld.treePickBlock(owner, current, node.id);
+          if (block) {
+            if (spend && block.reason !== 'dormant') this.refreshSkillTree(pane.skillId);
+            if (block.reason === 'fork' || block.reason === 'sealed') this.branchVeil.close(pane.el, node.id);
+            this.branchMotion.show(pane.el, follow, current, node.id, block, () =>
+              this.getWorld() === currentWorld && this.panelSeat(pane.el) === owner && this.folioDrawn(pane.el) &&
+              owner.meta.knownSkills.get(pane.skillId) === current);
+            return;
+          }
+          if (!spend) { this.refreshSkillTree(pane.skillId); return; }
+        }
+        this.branchMotion.stop();
+        const prior = currentWorld.lastOath?.get(owner);
         if (el.classList.contains('available')) currentWorld.requestMeta({ t: 'pickTreeNode', skillId: pane.skillId, nodeId: node.id });
         if (this.inventoryOpen) this.refreshInventory(); else this.refreshSkillTree(pane.skillId);
+        const cue = currentWorld.lastOath?.get(owner);
+        if (cue?.kind === 'tree' && cue !== prior && cue.skill === pane.skillId && cue.node === node.id) {
+          const circle = follow();
+          if (circle) this.oathMotion.show(cue, pane.el, circle.getBoundingClientRect(), () =>
+            this.getWorld() === currentWorld && this.panelSeat(pane.el) === owner && this.folioDrawn(pane.el) &&
+            currentWorld.lastOath.get(owner) === cue, follow);
+        }
         if (choices?.balanceSchools && choices.schools?.length || node.choiceActions?.length) {
           const anchor = pane.el.querySelector<SVGCircleElement>('[data-node="' + node.id + '"]');
           if (anchor) this.openSkillNodeChoicePopup(current, node, anchor, pane);
@@ -12380,7 +13075,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const hearsayRows = hearsay.length
       ? `<h3 style="margin:12px 0 4px 0">Hearsay at the dock</h3>` + hearsay.map(h => `<div class="skill-entry">
           <div class="desc" style="font-style:italic">“${esc(h.line)}”</div>
-          ${h.canChart ? `<div class="bind-btns"><button data-sail-hearsay="${esc(h.id)}"${world.mortalValueOf() < h.price ? ' disabled' : ''}>Buy chart · ${h.price}</button></div>` : ''}
+          ${h.canChart ? `<div class="bind-btns"><button data-sail-hearsay="${esc(h.id)}"${world.mortalValueOf() < h.price ? ` aria-disabled="true" style="opacity:.62" title="Essence carried ${world.mortalValueOf()} / ${h.price}"` : ''}>Buy chart · ${h.price}</button></div>` : ''}
         </div>`).join('')
       : '';
     const hereSea = world.seaNameOf(world.zone);
@@ -12393,20 +13088,37 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       + `<div class="bind-btns"><button data-sail-chart>Set sail</button></div></div>`
       + hearsayRows
       + `<div class="bind-btns panel-foot"><button data-sail-close>Close</button></div>`;
-    this.sailMenu.querySelectorAll<HTMLButtonElement>('button[data-sail-port]').forEach(btn => {
+    this.sailMenu.querySelectorAll<HTMLButtonElement>('button[data-sail-port],button[data-sail-chart],button[data-sail-hearsay]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.sailTo(btn.dataset.sailPort!);
-        this.closeSail();
-      });
-    });
-    this.sailMenu.querySelector<HTMLButtonElement>('button[data-sail-chart]')?.addEventListener('click', () => {
-      world.chartCourse();
-      this.closeSail();
-    });
-    this.sailMenu.querySelectorAll<HTMLButtonElement>('button[data-sail-hearsay]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'harborChart', omen: btn.dataset.sailHearsay! });
-        this.refreshSail(); // the row leaves the board; the map gained the mark
+        const { sailHearsay, sailPort } = btn.dataset;
+        const prior = world.lastQuay?.get(world.localSeat), contact = btn.getBoundingClientRect();
+        if (sailHearsay) {
+          // A visibly unavailable chart may explain its price but never
+          // silently spend a newly replenished wallet on this press.
+          if (btn.getAttribute('aria-disabled') === 'true') {
+            if (!world.previewChartShortfall(sailHearsay)) { this.refreshSail(); return; }
+          } else world.requestMeta({ t: 'harborChart', omen: sailHearsay });
+        }
+        else if (sailPort) world.sailTo(sailPort);
+        else world.chartCourse();
+        const cue = world.lastQuay?.get(world.localSeat);
+        // The harbor is a station. A failed crossing leaves the chart
+        // visible, so the pointer toward the actual pier has a home.
+        if (!sailHearsay && (!cue || cue === prior)) { this.closeSail(); return; }
+        if (sailHearsay && cue?.kind === 'short' && cue !== prior) {
+          btn.setAttribute('aria-disabled', 'true');
+          btn.style.opacity = '.62';
+          btn.title = 'Essence carried ' + cue.carried + ' / ' + cue.price;
+          this.quayMotion.show(cue, this.sailMenu, contact, () => this.sailOpen && this.folioDrawn(this.sailMenu)
+            && this.getWorld() === world && world.lastQuay.get(world.localSeat) === cue, btn);
+          return;
+        }
+        if (sailHearsay) this.refreshSail();
+        if (cue && cue !== prior) {
+          // Keep the original contact even when the paid rumor disappears.
+          this.quayMotion.show(cue, this.sailMenu, contact, () => this.sailOpen && this.folioDrawn(this.sailMenu)
+            && this.getWorld() === world && world.lastQuay.get(world.localSeat) === cue);
+        }
       });
     });
     this.sailMenu.querySelector<HTMLButtonElement>('button[data-sail-close]')?.addEventListener('click', () => this.closeSail());
@@ -12445,6 +13157,14 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       }, 500);
     }
     this.folio.adopt('bounties');
+    // A dwell can turn work in before its counter is visible.
+    const cue = world.lastSlate?.get(seat);
+    if (cue?.receipt && cue.receipt === world.bountyReceipt && cue.boardId === board && world.time - cue.receipt.at < 2) {
+      this.slateMotion.show(cue, this.bountyMenu, null, () =>
+        this.bountiesOpen && this.bountyBoardId === board && this.folioDrawn(this.bountyMenu)
+        && this.getWorld() === world && this.panelSeat(this.bountyMenu) === seat
+        && world.bountyReceipt === cue.receipt && world.lastSlate.get(seat) === cue);
+    }
   }
 
   private bountyViewFingerprint(v: ReturnType<World['bountyBoardView']>): string {
@@ -12458,6 +13178,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   }
 
   closeBounties(): void {
+    this.slateMotion.stop();
+    this.bountySession++;
     this.bountiesOpen = false;
     this.bountyPendingTake = null;
     this.bountyGestureActive = false;
@@ -12756,7 +13478,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         if (!item) return '';
         if (item.mem) {
           const mk = MEMORY_KINDS[memoryKindOf(item) ?? 'rough'];
-          return `<span style="width:22px;height:22px;border-radius:4px;background:${mk.color}22;border:1px solid ${mk.color};display:flex;align-items:center;justify-content:center;font-size:11px;color:${mk.color}">${mk.glyph}</span>`
+          return `<span style="width:22px;height:22px;border-radius:4px;background:${mk.color}22;border:1px solid ${mk.color};display:flex;align-items:center;justify-content:center;font-size:11px;color:${mk.color}">${memoryWisp(mk.color,20,mk.facets)}</span>`
             + `<span class="bounty-shelf-swatch-size" style="color:#e8e0f8;border:1px solid ${mk.color}">${item.mem.length}</span>`;
         }
         if (item.gem) return gemTileFaceHtml(item);
@@ -13070,52 +13792,61 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       world.dismissBountyReceipt(this.bountyBoardId);
       this.refreshBounties();
     });
-    const takeRewardUid = (uid: number): void => {
-      const before = world.bountyRewards.length;
-      world.requestMeta({ t: 'bountyClaimReward', uid });
-      if (world.bountyRewards.length < before) {
-        this.memFlash.set(uid, Date.now() + 2600);
-        if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
-      }
-      this.refreshBounties();
+    const takeRewardUid = (uid: number, target: HTMLElement): void => {
+      this.onCargo(this.bountyMenu, target, () => {
+        const seat = this.panelSeat(this.bountyMenu);
+        const prior = world.lastCargo?.get(seat);
+        world.requestMeta({ t: 'bountyClaimReward', uid });
+        const cue = world.lastCargo?.get(seat);
+        if (cue && cue !== prior && cue.received) {
+          this.memFlash.set(cue.destination ?? uid, Date.now() + 2600);
+          if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
+        }
+        this.refreshBounties();
+      });
     };
     this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-open-inv]')?.addEventListener('click', () => {
       if (this.inventory.classList.contains('hidden')) this.toggleInventory();
       this.refreshBounties();
     });
-    this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-take-all]')?.addEventListener('click', () => {
-      const uids = world.bountyRewards.filter(r => r.boardId === this.bountyBoardId).map(r => r.item.uid);
-      world.requestMeta({ t: 'bountyClaimAll', boardId: this.bountyBoardId });
-      const until = Date.now() + 2600;
-      const stillOnBoard = new Set(world.bountyRewards.map(r => r.item.uid));
-      for (const uid of uids) { if (!stillOnBoard.has(uid)) this.memFlash.set(uid, until); }
-      if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
-      this.refreshBounties();
+    this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-take-all]')?.addEventListener('click', event => {
+      this.onCargo(this.bountyMenu, event.currentTarget as HTMLElement, () => {
+        const seat = this.panelSeat(this.bountyMenu), prior = world.lastCargo?.get(seat);
+        world.requestMeta({ t: 'bountyClaimAll', boardId: this.bountyBoardId });
+        const cue = world.lastCargo?.get(seat), until = Date.now() + 2600;
+        if (cue !== prior) for (const uid of cue?.destinations ?? []) this.memFlash.set(uid, until);
+        if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
+        this.refreshBounties();
+      });
     });
     this.bountyMenu.querySelectorAll<HTMLElement>('[data-bounty-reward-uid]').forEach(row => {
       row.addEventListener('click', (ev) => {
         if ((ev.target as HTMLElement).closest('button')) return;
-        takeRewardUid(Number(row.dataset.bountyRewardUid));
+        takeRewardUid(Number(row.dataset.bountyRewardUid), row.querySelector<HTMLElement>('[data-bounty-take]') ?? row);
       });
     });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-take]').forEach(btn => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        takeRewardUid(Number(btn.dataset.bountyTake));
+        takeRewardUid(Number(btn.dataset.bountyTake), btn);
       });
     });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-discard]').forEach(btn => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        world.requestMeta({ t: 'bountyDiscardReward', uid: Number(btn.dataset.bountyDiscard) });
-        this.refreshBounties();
+        this.onCargo(this.bountyMenu, btn, () => {
+          world.requestMeta({ t: 'bountyDiscardReward', uid: Number(btn.dataset.bountyDiscard) });
+          this.refreshBounties();
+        });
       });
     });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-discard-group]').forEach(btn => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        world.requestMeta({ t: 'bountyDiscardGroup', groupId: btn.dataset.bountyDiscardGroup! });
-        this.refreshBounties();
+        this.onCargo(this.bountyMenu, btn, () => {
+          world.requestMeta({ t: 'bountyDiscardGroup', groupId: btn.dataset.bountyDiscardGroup! });
+          this.refreshBounties();
+        });
       });
     });
 
@@ -13131,7 +13862,32 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       return pose.z;
     };
 
+    const owner = this.panelSeat(this.bountyMenu), session = this.bountySession;
+    const boardAction = (contact: DOMRect, send: () => void, repaint = true) => {
+      if (this.bountySession !== session || !this.bountiesOpen || this.bountyBoardId !== boardId ||
+        this.getWorld() !== world || this.panelSeat(this.bountyMenu) !== owner) return;
+      // The tear animation outlives the event's seat routing microtask.
+      const previous = world.uiActionSeatId, prior = world.lastSlate?.get(owner), zone = world.zone;
+      world.uiActionSeatId = owner.id;
+      try { send(); } finally { world.uiActionSeatId = previous; }
+      const cue = world.lastSlate?.get(owner);
+      if (repaint) this.refreshBounties();
+      if (!cue || cue === prior || cue.boardId !== boardId) return;
+      this.cargoMotion.stop();
+      const closed = !this.bountiesOpen && cue.action === 'take';
+      this.slateMotion.show(cue, closed ? document.documentElement : this.bountyMenu, contact, () =>
+        this.getWorld() === world && world.zone === zone && world.lastSlate.get(owner) === cue &&
+        (closed ? !this.bountiesOpen : this.bountiesOpen && this.bountyBoardId === boardId
+          && this.panelSeat(this.bountyMenu) === owner && this.folioDrawn(this.bountyMenu)
+          && (!cue.receipt || world.bountyReceipt === cue.receipt)));
+      return cue;
+    };
     const performTearAccept = (id: string, noteEl: HTMLElement | null, animate: boolean): void => {
+      const contact = (noteEl?.querySelector('[data-bounty-accept]') ?? noteEl ?? this.bountyMenu).getBoundingClientRect();
+      const request = () => {
+        this.bountyPendingTake = id;
+        world.requestMeta({ t: 'bountyAccept', id });
+      };
       if (handFull) {
         if (noteEl) {
           if (noteEl.classList.contains('is-refused')) {
@@ -13140,20 +13896,21 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             noteEl.classList.add('is-refused');
           }
         }
-        world.requestMeta({ t: 'bountyAccept', id });
+        boardAction(contact, () => world.requestMeta({ t: 'bountyAccept', id }), false);
         return;
       }
       const pose = this.bountyNotePoses.get(`${boardId}:${id}`);
-      if (pose) {
-        this.bountyTornScraps.push({ boardId, nx: pose.nx, ny: pose.ny, rot: Math.max(-10, Math.min(10, pose.rot)) });
-        if (this.bountyTornScraps.length > 6) this.bountyTornScraps.splice(0, this.bountyTornScraps.length - 6);
-      }
+      const take = () => {
+        const cue = boardAction(contact, request);
+        if (pose && cue?.action === 'take') {
+          this.bountyTornScraps.push({ boardId, nx: pose.nx, ny: pose.ny, rot: Math.max(-10, Math.min(10, pose.rot)) });
+          if (this.bountyTornScraps.length > 6) this.bountyTornScraps.shift();
+        }
+      };
       const reducedMotion = typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (!animate || !noteEl || reducedMotion) {
-        this.bountyPendingTake = id;
-        world.requestMeta({ t: 'bountyAccept', id });
-        this.refreshBounties();
+        take();
         return;
       }
       this.bountyGestureActive = true;
@@ -13171,11 +13928,9 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       noteEl.style.zIndex = '2600';
       noteEl.classList.add('is-ripping');
       window.setTimeout(() => {
+        if (this.bountySession !== session) return;
         this.bountyGestureActive = false;
-        if (!this.bountiesOpen) return;
-        this.bountyPendingTake = id;
-        world.requestMeta({ t: 'bountyAccept', id });
-        this.refreshBounties();
+        take();
       }, 220);
     };
 
@@ -13412,9 +14167,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         }
         // THE TEAR-OFF: mark the reach, ask the world, then let the repaint
         // read the answer (in hand → the board closes; refused → it stands).
-        this.bountyPendingTake = btn.dataset.bountyAccept!;
-        world.requestMeta({ t: 'bountyAccept', id: btn.dataset.bountyAccept! });
-        this.refreshBounties();
+        boardAction(btn.getBoundingClientRect(), () => {
+          this.bountyPendingTake = btn.dataset.bountyAccept!;
+          world.requestMeta({ t: 'bountyAccept', id: btn.dataset.bountyAccept! });
+        });
       });
     });
 
@@ -13430,24 +14186,50 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
           pose.z = ++this.bountyPinnedZ;
           this.persistBountyPoses();
         }
-        world.requestMeta({ t: 'bountyLock', id, locked: locking });
-        this.refreshBounties();
+        boardAction(btn.getBoundingClientRect(), () => world.requestMeta({ t: 'bountyLock', id, locked: locking }));
       });
     });
-    this.bountyMenu.querySelector<HTMLButtonElement>('button[data-bounty-writs]')?.addEventListener('click', () => {
+    // A disabled board can explain the wait without asking the host to post.
+    const writRest = (button: HTMLElement, remaining: number): void => {
+      const board = this.bountyBoardId, seat = this.panelSeat(this.bountyMenu);
+      this.quayMotion.stop();
+      this.pledgeMotion.show({ kind: 'rest', remaining }, this.bountyMenu, button, () =>
+        this.bountiesOpen && this.bountyBoardId === board && this.folioDrawn(this.bountyMenu)
+        && this.getWorld() === world && this.panelSeat(this.bountyMenu) === seat);
+    };
+    this.bountyMenu.querySelector<HTMLButtonElement>('button[data-bounty-writs]:disabled')?.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      const remaining = world.bountyBoardView(this.bountyBoardId).coastWrits?.restSec ?? 0;
+      if (remaining > 0) writRest(event.currentTarget as HTMLElement, remaining);
+      else this.refreshBounties();
+    });
+    this.bountyMenu.querySelector<HTMLButtonElement>('button[data-bounty-writs]')?.addEventListener('click', event => {
+      const seat = this.panelSeat(this.bountyMenu);
+      const contact = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+      const prior = world.lastQuay?.get(seat), board = this.bountyBoardId;
+      const last = world.lastPledge.get(seat);
+      this.pledgeMotion.stop();
       world.requestMeta({ t: 'bountyCoastWrits' });
       this.refreshBounties();
+      const answer = world.lastPledge.get(seat);
+      if (answer && answer !== last && answer.kind === 'rest') {
+        const button = this.bountyMenu.querySelector<HTMLElement>('[data-bounty-writs]');
+        if (button) writRest(button, answer.remaining);
+        return;
+      }
+      const cue = world.lastQuay?.get(seat);
+      if (cue && cue !== prior) this.quayMotion.show(cue, this.bountyMenu, contact,
+        () => this.bountiesOpen && this.bountyBoardId === board && this.folioDrawn(this.bountyMenu)
+          && this.getWorld() === world && this.panelSeat(this.bountyMenu) === seat && world.lastQuay.get(seat) === cue);
     });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-turnin]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'bountyTurnIn', id: btn.dataset.bountyTurnin! });
-        this.refreshBounties();
+        boardAction(btn.getBoundingClientRect(), () => world.requestMeta({ t: 'bountyTurnIn', id: btn.dataset.bountyTurnin! }));
       });
     });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-abandon]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'bountyAbandon', id: btn.dataset.bountyAbandon! });
-        this.refreshBounties();
+        boardAction(btn.getBoundingClientRect(), () => world.requestMeta({ t: 'bountyAbandon', id: btn.dataset.bountyAbandon! }));
       });
     });
     this.bountyMenu.querySelector<HTMLButtonElement>('button[data-bounty-close]')?.addEventListener('click', () => this.closeBounties());
@@ -13591,23 +14373,11 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const company = world.hiredMercs;
     const cap = world.mercHireCap();
     const full = company.length >= cap;
-    const rows = post.offers.length
-      ? post.offers.map((o, i) => {
-        const cost = world.mercHireCost(o);
+    const offers = post.offers.slice();
+    const rows = offers.length
+      ? offers.map((o, i) => {
         const vet = o.kind === 'retired';
-        // THE VETERAN'S COIN (MERC_CFG.retiredTint): a player-made blade
-        // prices in ONE fine essence, counted at the mortal exchange;
-        // templates take the mixed wallet. Drawn == charged (hireMercenary).
-        const tint = vet ? MERC_CFG.retiredTint : null;
-        const tintUnits = tint ? essenceUnitsForValue(tint, cost) : 0;
-        const afford = tint
-          ? (world.meta.essences[tint] ?? 0) >= tintUnits
-          : world.mortalValueOf() >= cost;
-        // THE LIVE-AVAILABILITY GATE (world.mercOfferBlocked): a locked
-        // sheet keeps its veteran rows while their retiree rides with
-        // another patron — the row shows the same words the hire path
-        // would refuse with (drawn == tested).
-        const blocked = world.mercOfferBlocked(o);
+        const { cost, tint, tintUnits, afford, blocked, barrier } = world.mercHireTerms(o);
         // The blade's own face: its class-look hero body (the portrait
         // fabric's class seat) — an offer sheet you read at a glance.
         const cls = CLASSES.find(c => c.id === o.classId);
@@ -13618,7 +14388,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             ${vet ? `<span class="tags" style="color:#b8a0e0">· VETERAN, retired at level ${o.retiredLevel}</span>` : ''}</span></div>
           <div class="desc">${esc(o.blurb)}</div>
           <div class="desc" style="color:#8a9a8a">Fights at your measure (level ${L}): a blade is fitted to its patron.</div>
-          <div class="bind-btns"><button data-merc-hire="${i}" ${full || !afford || blocked ? 'disabled' : ''}>
+          <div class="bind-btns"><button data-merc-hire="${i}" ${barrier ? 'aria-disabled="true" style="opacity:.55;cursor:not-allowed"' : ''}>
             Hire — ${tint
               ? `${tintUnits}× <span style="color:${ESSENCES[tint].color}">${ESSENCES[tint].glyph} ${ESSENCES[tint].label}</span>`
               : `${cost} ${ESSENCE_VALUE_LABEL}`}</button>
@@ -13660,10 +14430,32 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       + `<div class="desc" style="margin:-4px 0 10px 0;font-style:italic">${esc(pitch)}</div>`
       + contract + rows + retire
       + `<div class="bind-btns panel-foot"><button data-merc-close>Close</button></div>`;
+    const sign = (btn: HTMLButtonElement, act: () => void): void => {
+      const prior = world.lastOath?.get(world.localSeat), contact = btn.getBoundingClientRect();
+      act();
+      this.refreshMercMenu();
+      const cue = world.lastOath?.get(world.localSeat);
+      if (!cue || cue === prior || cue.kind === 'tree') return;
+      this.oathMotion.show(cue, this.mercMenu, contact, () => this.mercOpen && this.folioDrawn(this.mercMenu)
+        && this.getWorld() === world && world.lastOath.get(world.localSeat) === cue);
+    };
     this.mercMenu.querySelectorAll<HTMLButtonElement>('button[data-merc-hire]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.hireMercenary(Number(btn.dataset.mercHire));
-        this.refreshMercMenu(); // re-render: the offer struck, the contract line, the purse
+        const index = Number(btn.dataset.mercHire), offer = offers[index];
+        if (!offer || post !== world.mercOutpost || post.offers[index] !== offer) {
+          this.refreshMercMenu(); return;
+        }
+        if (btn.getAttribute('aria-disabled') === 'true') {
+          // Explain a disabled action on pointer or keyboard activation. Never
+          // charge a newly affordable price until the refreshed offer is accepted.
+          const { barrier } = world.mercHireTerms(offer);
+          if (!barrier) { this.refreshMercMenu(); return; }
+          this.oathMotion.show(barrier, this.mercMenu, btn.getBoundingClientRect(),
+            () => this.mercOpen && this.folioDrawn(this.mercMenu) && this.getWorld() === world && btn.isConnected,
+            () => btn);
+          return;
+        }
+        sign(btn, () => world.hireMercenary(index));
       });
     });
     this.mercMenu.querySelectorAll<HTMLButtonElement>('button[data-merc-dismiss]').forEach(btn => {
@@ -13671,8 +14463,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         const i = Number(btn.dataset.mercDismiss);
         const name = world.hiredMercs[i]?.name ?? 'the blade';
         if (!window.confirm(`Dismiss ${name}? The contract ends; a veteran returns to the pool.`)) return;
-        world.dismissMercenary(`${name} takes their leave.`, i);
-        this.refreshMercMenu();
+        sign(btn, () => world.dismissMercenary(`${name} takes their leave.`, i));
       });
     });
     this.mercMenu.querySelector<HTMLButtonElement>('button[data-merc-retire]')?.addEventListener('click', () => {
@@ -14796,6 +15587,36 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   /** The QUESTS view of the map panel: the journal of active + completed quests. */
   private renderQuestsTab(world: World): void {
     const log = world.questLog();
+    const discoveries = CLASSES.filter(c => world.account.pendingClassUnlocks.has(c.id));
+    // Like the Vault, only expose ordinal references in markup. Capture the
+    // displayed rumor in the listener so a claim cannot retarget a stale click.
+    const offers=world.metaProgressionActive()?shroudedClassUnlocks(world.account):[];
+    const view=offers.length?world.ledgerView():undefined;
+    const rumorJournal=offers.length?`<details data-class-rumors style="padding:6px 9px;margin-bottom:6px;background:#191721">
+      <summary style="color:#ebc682;cursor:pointer">Class rumors · ${offers.length} available${world.account.trackedClass?' · 1 tracked':''}</summary>
+      <p style="font-size:11px;color:#ded5bd">Track one rumor on the gold bar beside XP. Complete any one deed to discover the class. Its clues become clearer as you progress.</p>
+      ${offers.map((u,i)=>{
+        if(u.kind!=='class')return '';
+        const chosen=world.account.trackedClass===u.payload.classId;
+        const read=classRumorRead(world.account,u,view);
+        return `<div style="padding:8px;border-left:2px solid ${chosen?'#ffcf66':'#52435f'};margin:4px 0;background:#10101a">
+          <button style="float:right;margin-left:8px" data-track-rumor="${i}" aria-pressed="${chosen}">${chosen?'Stop tracking':'Track'}</button>
+          <b style="color:#ebc682">Rumor ${i+1}</b> · ${esc(read.body)}
+          ${read.rows.map(r=>`<div style="font-size:11px;color:#ded5bd;margin-top:4px;clear:both">
+            ${esc(r.label)} · ${Math.floor(r.frac*100)}%
+            <div style="height:4px;background:#42384b;margin-top:2px"><div style="height:100%;width:${r.frac*100}%;background:#efba5d"></div></div>
+          </div>`).join('')}
+          ${read.detail?`<small>${esc(read.detail)}</small>`:''}</div>`;
+      }).join('')}</details>`:'';
+    const ascentRewardJournal = discoveries.length ? `<details style="padding:6px 9px;margin-bottom:6px;background:#191721">
+      <summary style="color:#d6c1ec;cursor:pointer">New classes (${discoveries.length})</summary>
+      <div style="color:#ede5d2">${discoveries.map(c => esc(c.name)).join(' · ')}</div>
+      <div style="font-size:11px;color:#d8d4c8">Their Arts can now drop. ${isVaultAvailable(world.account) ? 'Unlock these classes for free in the Vault.' : 'Unlock them for free when the Vault opens.'}</div></details>` : '';
+    const callings = world.meta.vocations.map(id => VOCATIONS[id]).filter(Boolean);
+    const treeKey = resolveBindTokens('{bind:panelTree}', this.getSettings(), this.getPadActive?.() ?? false);
+    const callingJournal = callings.length ? `<div style="padding:6px 9px;margin-bottom:6px;background:#191721">
+      <b style="color:#dfcea3">Vocations</b> &nbsp; ${callings.map(v => `<span style="color:${v.color}">${esc(v.name)}</span>`).join(' · ')}
+      <div style="font-size:11px;color:#d8d4c8">Find your crests at the heart of the passive tree${treeKey && treeKey !== '—' ? ' ['+esc(treeKey)+']' : ''}.</div></div>` : '';
     const badge = (c: string): string => c
       ? `<span style="font-size:9px;padding:1px 6px;border-radius:7px;background:#241f30;color:${QUEST_CATEGORY_COLORS[c as QuestCategory] ?? QUEST_CATEGORY_COLORS.campaign};margin-left:6px">${c}</span>`
       : '';
@@ -14821,6 +15642,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       : '<div style="color:#8a8678;font-size:11px;padding:6px 2px">None yet.</div>';
     // Preserve scroll across the 0.5s auto-refresh (else a scrolled journal snaps to
     // the top twice a second) — same pattern as the map's #map-aside.
+    const rumorsOpen=this.worldMap.querySelector<HTMLDetailsElement>('[data-class-rumors]')?.open;
     const prevScroll = this.worldMap.querySelector<HTMLElement>('#quest-scroll')?.scrollTop ?? 0;
     const html = `
       ${this.closeGlyphHtml()}<h2>Quest Journal</h2>
@@ -14829,19 +15651,48 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       <div id="quest-scroll" style="overflow-y:auto;max-height:64vh;padding:2px 4px 8px 2px">
         ${questRewardHtml(world)}
         ${questImbueHtml(world)}
+        ${callingJournal}
+        ${ascentRewardJournal}
+        ${rumorJournal}
         <h3 style="font-size:12px;color:#c8a8e8;margin:4px 0 6px 0">Active (${log.active.length})</h3>
         ${activeHtml}
         <h3 style="font-size:12px;color:#8a8678;margin:14px 0 6px 0">Completed (${log.completed.length})</h3>
         ${doneHtml}
+        ${world.odyssey.state?.defeated.length ? `<p>Reward per Odyssey leader · ${esc(world.odyssey.leaderRewardText())}</p>` : ''}
         ${world.odyssey.clues().map(line => `<p style="color:#9ebdb5;font-size:11px">${esc(line)}</p>`).join('')}
       </div>`;
     // Same skip-if-unchanged discipline as the map view (setPanelHtml).
     if (!this.setPanelHtml(this.worldMap, html)) return;
     const qs = this.worldMap.querySelector<HTMLElement>('#quest-scroll');
+    const rumors=this.worldMap.querySelector<HTMLDetailsElement>('[data-class-rumors]');
+    if(rumors&&rumorsOpen)rumors.open=true;
     if (qs) qs.scrollTop = prevScroll;
+    this.worldMap.querySelectorAll<HTMLButtonElement>('[data-track-rumor]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const u=offers[Number(btn.dataset.trackRumor)];
+        if(u?.kind!=='class'||!shroudedClassUnlocks(world.account).includes(u))return;
+        const id=u.payload.classId;
+        if(world.account.trackedClass===id)delete world.account.trackedClass;
+        else world.account.trackedClass=id;
+        world.accountDirty=true;
+        this.refreshMap();
+      });
+    });
+    hydrateAbilityIcons(this.worldMap);
+    const questPledge = (btn: HTMLElement, act: () => void): boolean => {
+      const seat = world.localSeat, before = world.lastPledge.get(seat);
+      this.pledgeMotion.stop();
+      act();
+      const cue = world.lastPledge.get(seat);
+      if (!cue || cue === before) return false;
+      this.pledgeMotion.show(cue, this.worldMap, btn, () => this.mapOpen && this.mapTab === 'quests'
+        && this.getWorld() === world && this.folioDrawn(this.worldMap) && world.lastPledge.get(seat) === cue);
+      return cue.kind === 'pack';
+    };
     this.worldMap.querySelectorAll<HTMLButtonElement>('[data-quest-reward]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'questReward', questId: btn.dataset.questReward!, choiceId: btn.dataset.rewardChoice! });
+        if (questPledge(btn, () => world.requestMeta({ t: 'questReward',
+          questId: btn.dataset.questReward!, choiceId: btn.dataset.rewardChoice! }))) return;
         if (world.completedQuests.has(btn.dataset.questReward!) && world.reliquaryLesson()) {
           if (this.mapOpen) this.toggleMap();
           this.containerPane.openFromMenu('reliquary');
@@ -14850,8 +15701,8 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     });
     this.worldMap.querySelectorAll<HTMLButtonElement>('[data-quest-imbue]').forEach(btn => {
       btn.addEventListener('click', () => {
-        world.requestMeta({ t: 'questImbue', questId: btn.dataset.questImbue!,
-          uid: Number(btn.dataset.itemUid), affixId: btn.dataset.affixId! });
+        questPledge(btn, () => world.requestMeta({ t: 'questImbue', questId: btn.dataset.questImbue!,
+          uid: Number(btn.dataset.itemUid), affixId: btn.dataset.affixId! }));
         this.refreshMap();
       });
     });
@@ -15137,10 +15988,29 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
   // (null = a sealed stage's conclusion, off the board).
   // Exported as a type so the host flow and this screen can never drift.
 
+  private mountSagaImpression(impression?: import('../data/sagaArt').SagaImpression | null): void {
+    const body = this.deathScreen.querySelector<HTMLElement>('.death-content');
+    if (!body || !impression) return;
+    const badge = document.createElement('canvas');
+    badge.className = 'saga-impression';
+    badge.width = 144; badge.height = 100;
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', impression.title);
+    badge.title = impression.title;
+    const brush = badge.getContext('2d');
+    if (!brush) return;
+    brush.translate(badge.width / 2, badge.height / 2);
+    brush.scale(2.9, 2.9);
+    paintSagaDeed(brush, impression.sign, .96);
+    (body.querySelector(':scope > div:first-child') ?? body).prepend(badge);
+  }
+
   /** Remote players resume their existing class pick after inspecting their own fall. */
-  showGuestDeath(recap: DeathRecap, onContinue: () => void): void {
+  showGuestDeath(recap: DeathRecap | undefined, onContinue: () => void, impression?: import('../data/sagaArt').SagaImpression): void {
     this.hideAll();
-    const next = mountDeathEpilogue(this.deathScreen, 'YOU HAVE DIED', fatalEventTitle(recap), 'Choose next character', [{ recap }]);
+    const next = mountDeathEpilogue(this.deathScreen, 'YOU HAVE DIED', recap ? fatalEventTitle(recap) : '',
+      'Choose next character', recap ? [{ recap }] : []);
+    this.mountSagaImpression(impression);
     this.deathScreen.classList.remove('hidden');
     next.onclick = onContinue;
   }
@@ -15189,6 +16059,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         : st.of > 1
           ? `<div class="reck-standing">Harvest #${st.byEssence} · Renown #${st.byRenown} — of ${st.of} remembered runs.</div>`
           : `<div class="reck-standing">The chronicle opens: this run is its first entry.</div>`;
+    const impression = (fell || world.runEndReason === 'death') ? world.lastSagaFall : null;
     const next = mountDeathEpilogue(this.deathScreen, title, `
       <div>${who}Level ${world.player.level} ${world.meta.classDef.name}
         &nbsp;·&nbsp; ${deed} &nbsp;·&nbsp;
@@ -15208,6 +16079,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       <div style="margin-top:6px;color:var(--text-dim);font-size:12px">
         What you assign at the Reckoning is kept forever; what you leave does not cross to the next run.</div>`,
       reck.minted > 0 ? `The Reckoning — assign your ${META_CURRENCY_LABEL}` : retired || fell ? 'Onward' : 'Rise Again', recaps);
+    this.mountSagaImpression(impression);
     this.deathScreen.classList.remove('hidden');
     // The deathPresentation's epilogue fades in over the dispersing body.
     // Lock the action through the reveal so a held attack cannot skip it.
@@ -15405,6 +16277,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       grid.querySelectorAll<HTMLElement>('[data-graft-skill]').forEach(card => {
         card.addEventListener('click', () => {
           chosen = chosen === card.dataset.graftSkill ? null : card.dataset.graftSkill!;
+          if (chosen) abilityArtworkImage(abilityArtworkUrl('skill', chosen));
           grid.querySelectorAll<HTMLElement>('.graft-card').forEach(c =>
             c.classList.toggle('graft-chosen', c.dataset.graftSkill === chosen));
           updateFoot();
@@ -15667,7 +16540,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
-    for (const [id, key] of [['opt-damagesum', 'summedDamageText'], ['opt-damagelabels', 'damageEffectLabels'], ['opt-supportready', 'supportReadyHint'], ['opt-castslot', 'castSlotHint'], ['opt-floatavoid', 'floatingTextAvoidance'], ['opt-rewardavoid', 'rewardLabelAvoidance'], ['opt-crowdedmeters', 'crowdedMeters'], ['opt-castname', 'castNameHint'], ['opt-castmovement', 'castMovementHint']] as const) {
+    for (const [id, key] of [['opt-damagesum', 'summedDamageText'], ['opt-damagelabels', 'damageEffectLabels'], ['opt-supportready', 'supportReadyHint'], ['opt-castslot', 'castSlotHint'], ['opt-floatavoid', 'floatingTextAvoidance'], ['opt-rewardavoid', 'rewardLabelAvoidance'], ['opt-crowdedmeters', 'crowdedMeters'], ['opt-firststeps', 'firstStepsText'], ['opt-castvalues', 'castValues'], ['opt-ulttitles', 'ultimateTitles'], ['opt-castname', 'castNameHint'], ['opt-castmovement', 'castMovementHint']] as const) {
       root.querySelector<HTMLElement>('#' + id)?.addEventListener('click', () => {
         const settings = this.getSettings(); settings[key] = !settings[key];
         this.saveSettings(); this.renderOptions(root, onBack);
@@ -15744,9 +16617,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
-    // THE HOVER NAMEPLATE: which bodies bid for the cursor plate — NAMED
-    // (distinct elites only, the classic read) or ALL (every def-carrying
-    // body: the identification lens for diagnosis and nitpick-hunting).
+    root.querySelector<HTMLElement>('#opt-enemyrank')?.addEventListener('click', () => {
+      const st = this.getSettings();
+      st.enemyRankStyle = nextEnemyRankStyle(st.enemyRankStyle);
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
     root.querySelector<HTMLElement>('#opt-hovernames')?.addEventListener('click', () => {
       const st = this.getSettings();
       st.hoverNameplates = st.hoverNameplates === 'all' ? 'named' : 'all';
@@ -15892,6 +16768,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       const st = this.getSettings();
       const i = NOTICE_ANCHORS.findIndex(a => a.id === st.noticeAnchor);
       st.noticeAnchor = NOTICE_ANCHORS[(i + 1) % NOTICE_ANCHORS.length].id;
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
+    root.querySelector<HTMLElement>('#opt-pickup-symbols')?.addEventListener('click', () => {
+      const st = this.getSettings();
+      st.pickupSymbolsOnly = !st.pickupSymbolsOnly;
       this.saveSettings();
       this.renderOptions(root, onBack);
     });

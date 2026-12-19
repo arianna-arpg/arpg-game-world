@@ -1,4 +1,4 @@
-import { DEFAULT_INTERFACE_STYLE, INTERFACE_STYLE_CATEGORIES, INTERFACE_STYLE_TOKENS,
+import { interfaceTokensFor, DEFAULT_INTERFACE_STYLE, INTERFACE_STYLE_CATEGORIES, INTERFACE_STYLE_TOKENS,
   normalizeInterfaceStyle, type InterfaceStyle } from './interfaceStyleConfig';
 import { installInterfaceSurfaceStyles } from './interfaceSurfaces';
 
@@ -29,12 +29,8 @@ export function styleInventorySurface(root: HTMLElement, value: InterfaceStyle):
   const isDocRoot = root === document.documentElement;
   if (appliedSurfaceStyle.get(root) === sig) return;
   appliedSurfaceStyle.set(root, sig);
-  const tokens: Record<string, string> = { ...INTERFACE_STYLE_TOKENS };
-  for (const category of INTERFACE_STYLE_CATEGORIES) {
-    const choice = category.choices.find(c => c.id === style[category.key])!;
-    if (!isDocRoot) root.setAttribute(`data-ui-${category.key}`, choice.motif);
-    Object.assign(tokens, choice.tokens);
-  }
+  const tokens = interfaceTokensFor(style, isDocRoot ? undefined :
+    (key, motif) => root.setAttribute('data-ui-' + key, motif));
   for (const [key, tokenValue] of Object.entries(tokens)) root.style.setProperty(key, tokenValue);
   if (!('--inv-ward-seal' in tokens)) root.style.removeProperty('--inv-ward-seal');
   if (isDocRoot) activeTokens = tokens;

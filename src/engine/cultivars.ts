@@ -176,6 +176,13 @@ export function cultivarRadiusMult(stage: CultivarStage, canopyRadiusStat = 1): 
   return CULTIVAR_CFG.stageRadiusMult[stage] * Math.max(0.35, canopyRadiusStat);
 }
 
+/** Resolved range of a growth pulse, resting bulb or active Dew-Bell. Used by combat and both render seats. */
+export function cultivarPulseRadius(spec: CultivarSpec, stage: CultivarStage, canopyRadius: number,
+  aoeScale: number, resting = false): number {
+  return (spec.canopyBaseRadius ?? 56) * cultivarRadiusMult(stage,canopyRadius) * aoeScale
+    * (resting ? CULTIVAR_CFG.rootstockRestRadius : 1);
+}
+
 /** Advance growth cleanly within `[0, CULTIVAR_CFG.maxGrowth]` and report stage transitions. */
 export function stepCultivarGrowth(
   prevGrowth: number,

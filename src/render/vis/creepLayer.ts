@@ -18,6 +18,7 @@
 
 import type { CreepField, CreepSource } from '../../engine/creep';
 import { anisoMode, crestPoint, rimMulOf, CREEP_CFG } from '../../engine/creep';
+import { drawFrontMaterial } from './frontArrival';
 import { VIS_CFG } from './visConfig';
 import { shade, withAlpha } from './color';
 import { heartbeat } from './painters';
@@ -402,14 +403,25 @@ export function drawCreepLayer(
     const clipWays = run && s.def.front?.yieldWays && run.nearWays.length > 0;
     if (clipWays) {
       ctx.save();
-      const clip = new Path2D();
       const b = s.bound + 8;
-      clip.rect(s.pos.x - b, s.pos.y - b, b * 2, b * 2);
+      // Intersect the dry cutouts. A single even-odd path would paint water
+      // back onto the overlap between two neighbouring causeway discs.
       for (const w of run!.nearWays) {
+        const clip = new Path2D();
+        clip.rect(s.pos.x - b, s.pos.y - b, b * 2, b * 2);
         clip.moveTo(w.x + w.r, w.y);
         clip.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        ctx.clip(clip, 'evenodd');
       }
-      ctx.clip(clip, 'evenodd');
+    }
+
+    // A fielded material owns the body, contact edge and wake together.
+    // The fallback membrane and its circular pulse belong to unthemed sources.
+    if (run?.arrival) {
+      const open = s.def.front?.flow?.confine ? creep.flowOpen(s) : null;
+      drawFrontMaterial(ctx, s, time, open ?? undefined);
+      if (clipWays) ctx.restore();
+      continue;
     }
 
     const spr = membraneSprite(s);

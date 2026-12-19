@@ -23,7 +23,7 @@
 import { fieldDesign, paintFieldPortrait } from '../fieldbook/art';
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import {
-  adornSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, shapeIsOriented, spriteHalf,
+  adornSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, bodyTracksFacing, spriteHalf,
   type BodyLook,
 } from './body';
 import { registerVisCache } from './caches';
@@ -177,11 +177,13 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
     material: s.material, adorn: s.adorn, look: s.look, demonHorns: s.demonHorns,
     extraParts: s.extraParts,
   };
-  if (fieldDesign(s.id)) {
+  const design = fieldDesign(s.id);
+  if (design) {
     if (shadows) drawShadow(ctx, 0, 0, r, 1);
     ctx.save();
-    ctx.scale(breatheScale, breatheScale);
-    const pose = Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
+    const post = design.family === 'Training';
+    if (!post) ctx.scale(breatheScale, breatheScale);
+    const pose = post ? 0 : Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
     paintFieldPortrait(ctx, s, r, facing, pose);
     if (s.extraParts?.length) {
       ctx.rotate(facing);
@@ -237,7 +239,7 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
   // live parts in facing space, adorn always facing-rotated.
   if (shadows) drawShadow(ctx, 0, 0, r, 1);
   const lookDef = lookOf(s.look);
-  const rot = lookDef || shapeIsOriented(s.shape) ? facing : 0;
+  const rot = bodyTracksFacing(s.shape,lookDef) ? facing : 0;
   ctx.save();
   if (breatheScale !== 1) ctx.scale(breatheScale, breatheScale);
   if (rot !== 0) ctx.rotate(rot);

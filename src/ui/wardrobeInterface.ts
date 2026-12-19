@@ -9,12 +9,19 @@ import { decorateArts } from './artsEngraving';
 import { iconSvg } from './icons';
 import { disposalFittingHtml } from './disposalFittings';
 import { equipmentFaceHtml } from '../render/itemIcons';
+import { DEFAULT_ENEMY_RANK, ENEMY_RANK_STYLES, enemyRankStyle, type EnemyRankStyle } from '../meta/enemyDisplay';
+import { paintEnemyPlate } from '../render/vis/enemyReadout';
+import { drawEnemyRank, rankMark } from '../render/vis/fieldRegalia';
+import { bodySprite, spriteHalf } from '../render/vis/body';
+import { MONSTERS } from '../data/monsters';
+import type { Actor } from '../engine/actor';
 import type { SkillDef } from '../engine/skills';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export interface WardrobeInterfaceOptions {
   get(): InterfaceStyle;
-  save(style: InterfaceStyle): void;
+  rank?(): EnemyRankStyle;
+  save(style: InterfaceStyle, rank: EnemyRankStyle): void;
 }
 
 // Both Wardrobe entrances can replace the page directly. Tie animation cleanup
@@ -46,8 +53,30 @@ function runeActivityLabel(level: number): string {
 }
 
 /** Draft changes stay within this sample. Save alone updates the actual pages. */
+/** Draw the same target plate and field ornament as combat. A static
+ * specimen must never consume a game actor ID or touch a live world. */
+function paintRankSample(canvas:HTMLCanvasElement,draft:InterfaceStyle,mode:EnemyRankStyle){
+  const c=canvas.getContext('2d');
+  if(!c)return;
+  const def=MONSTERS.goblin_brute;
+  const a={...def,id:0,defId:def.id,name:'Ragtooth',rarity:'crowned',life:73,maxLife:()=>100,
+    eliteAffixes:['bull_rush','iron_poise'],anatomyCues:{parts:[],segments:[],weakpoints:[]}} as unknown as Actor;
+  const half=spriteHalf(def.radius);
+  c.clearRect(0,0,canvas.width,canvas.height);
+  c.save();c.scale(2,2);c.translate(218,5);
+  paintEnemyPlate(c,a,422,.73,undefined,draft);
+  c.translate(0,90);
+  c.drawImage(bodySprite(def),-half,-half);
+  drawEnemyRank(c,a,1,true,mode);
+  c.fillStyle='#23151a';c.fillRect(-17,-27,34,4);
+  c.fillStyle='#b93738';c.fillRect(-17,-27,25,4);
+  if(mode==='marks')rankMark(c,'crowned',-23,-25,.86);
+  c.restore();
+}
+
 export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInterfaceOptions, sampleSkills: readonly SkillDef[], back: () => void): void {
   let draft = normalizeInterfaceStyle(options.get());
+  let rank = enemyRankStyle(options.rank?.());
   registerRuneSample();
   const sliderId = `${esc(root.id)}-wardrobe-rune-activity`;
   renderInterfacePage(root, { id:'interface-style', className:'wardrobe', label:'Interface style', body:`
@@ -82,6 +111,12 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
       </div>
       <p class="wd-muted">Preview · <span data-template-name></span></p>
     </aside><div class="wd-interface-choices">
+      <div class="wd-interface-choice">
+        <label for="${sliderId}-rank"><b>Enemy ranks</b></label>
+        <select id="${sliderId}-rank" data-interface-enemy-rank>${Object.entries(ENEMY_RANK_STYLES).map(([id,name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select>
+        <canvas data-enemy-sample width="872" height="238" role="img" aria-label="Crowned enemy and target life bar"></canvas>
+        <small>Choose how ranks appear in battle. The target bar follows your interface style. Attack warnings always stay visible.</small>
+      </div>
       <div class="wd-appearance-grid">${INTERFACE_STYLE_CATEGORIES.map(category => `<label class="wd-interface-choice"><b>${esc(category.label)}</b>
         <select data-interface-choice="${category.key}" aria-label="${esc(category.label)}">${category.choices.map(choice => `<option value="${esc(choice.id)}">${esc(choice.name)}</option>`).join('')}</select>
         <small data-interface-description="${category.key}"></small></label>`).join('')}</div>
@@ -117,7 +152,15 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
     slider.setAttribute('aria-valuetext', readout.value);
     if (sample.dataset.activity !== level) sample.dataset.activity = level;
   };
+  const rankSelect = root.querySelector<HTMLSelectElement>('[data-interface-enemy-rank]')!;
+  rankSelect.addEventListener('change', () => {
+    rank = enemyRankStyle(rankSelect.value);
+    note.textContent = 'Preview only. Save to apply.';
+    paint();
+  });
   const paint = (): void => {
+    rankSelect.value = rank;
+    paintRankSample(root.querySelector<HTMLCanvasElement>('[data-enemy-sample]')!, draft, rank);
     styleInventorySurface(preview, draft);
     styleInventorySurface(sample, draft);
     paintActivity();
@@ -142,9 +185,10 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
     note.textContent = 'Preview only. Save to apply to your pages.'; paint();
   }));
   root.querySelector('[data-interface-save]')!.addEventListener('click', () => {
-    options.save({ ...draft }); note.textContent = 'Interface style saved. Your pages now share this style.';
+    options.save({ ...draft }, rank); note.textContent = 'Interface style and enemy ranks saved.';
   });
   root.querySelector('[data-interface-default]')!.addEventListener('click', () => {
+    rank = DEFAULT_ENEMY_RANK;
     draft = { ...DEFAULT_INTERFACE_STYLE }; note.textContent = 'Default preview restored. Save to apply.'; paint();
   });
   root.querySelector('[data-interface-back]')!.addEventListener('click', back);

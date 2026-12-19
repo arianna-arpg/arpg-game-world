@@ -144,9 +144,9 @@ export function drawBuffIcon(ctx: CanvasRenderingContext2D, buff: ActiveBuff,
   drawBuffTile(ctx, wornBuffRow(buff.def.id, buff), rect, procCue, undefined, undefined, false, pixelScale);
 }
 
-export function drawBuffTile(ctx: CanvasRenderingContext2D, row: BuffRow, rect: BuffIconRect, proc?: ProcCueRow, power?: SelfBankCue, skin?: CosmeticHotbarStyle, timers = false, pixelScale?: number): void {
+export function drawBuffTile(ctx: CanvasRenderingContext2D, row: BuffRow, rect: BuffIconRect, proc?: ProcCueRow, power?: SelfBankCue, skin?: CosmeticHotbarStyle, timers = false, pixelScale?: number, retiring = false): void {
   const {x,y,w,h}=rect, remaining=row.remaining;
-  const fraction=buffTimeFraction(row);
+  const fraction=retiring?undefined:buffTimeFraction(row);
   const balance = proc ? {color:proc.color, fill:Math.min(1,proc.count/proc.cap)} : power;
   const shape = BUFF_SHAPES[buffBehavior(row)], cx=x+w/2, cy=y+h/2;
   const borderColor = skin?.border ?? VIS_CFG.buffIcons.edge;
@@ -224,7 +224,7 @@ export function drawBuffTile(ctx: CanvasRenderingContext2D, row: BuffRow, rect: 
       ctx.fillStyle='#fff';ctx.fillText(text,x+w+1,cy,25);
     }
   }
-  if (row.count !== undefined) {
+  if (!retiring && row.count !== undefined) {
     if (grant) drawSupportNumber(ctx,row.count,x+w+1,y+4,11,w);
     else drawCountSeal(ctx,x+w-6,y+5,6.5,row.count,skin?.trim ?? '#c8d6d0');
   }

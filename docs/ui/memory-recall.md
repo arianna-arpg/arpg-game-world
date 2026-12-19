@@ -43,6 +43,25 @@ Both manual and automatic recalls establish and restore the pane owner's
 action context explicitly; an automatic beat has no originating DOM event
 from which to infer a couch guest. Engine actions remain host-authoritative.
 
+## Visual feedback
+
+Selecting a facet traces light along that card. Its sign and pressed border
+stay visible while the pouch opens. An invalid choice leaves all three cards
+available. If the ground seals spoils or inventory fills, each affected Recall
+button shows a closing arch or a wisp rebounding from a satchel. A paused
+batch adds two bars to Stop. Hover and assistive output retain the reason.
+
+A reel of fleeting impressions turns over the source portrait. Only the
+real reward appears in full color. A known promise reveals its artwork
+directly. Art socket counts come from the rarity registry. The receipt
+and View in bag stay available after the wisps fade.
+
+Open all follows the normal cadence. Each group keeps its own animation
+clock and place in the list, including spent groups and promises with
+the same portrait. The last impression coasts to a stop as the queue
+moves on or stops. Reduced motion shows settled feedback. Closing the
+pane drops all animation state. The visuals never roll or delay a grant.
+
 ## Verification
 
 - `npm run check`

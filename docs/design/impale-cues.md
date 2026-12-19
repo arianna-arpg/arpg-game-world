@@ -34,8 +34,10 @@ attribution, duration and discharge rules are unchanged.
   It shares `metalSpikes.ts` geometry with the body part.
 - Impale shares the ailment compositor's opacity budget with bleed, burn,
   poison and Doom; no family is dropped. Several Impale types share one silver
-  layer and one body cluster. Existing status colors/pips still distinguish
-  their damage types. The ordinary status snapshot supplies co-op parity with
+  border and one body cluster. Each active bank also wears a side point
+  defined in `FAMILY_RIMS`. Plain steel can release on any damaging hit.
+  A riveted broadhead, hot blade, ice shard, fork or thorn shows a matching
+  physical, fire, cold, lightning or chaos requirement. The ordinary status snapshot supplies co-op parity with
   no new saved state, wire fields, caches or particles.
 
 ## Verification

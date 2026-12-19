@@ -1,3 +1,9 @@
+import { paintDockHoist } from './portsOfCall';
+import { drawFoldFixture } from './fold';
+import { drawTollStand } from './holdfast';
+import { drawBoroughFixture } from './borough';
+import { paintWardSeat } from './arenaBindings';
+import { paintSwarmHabitat } from './swarmRise';
 import { drawIronBrazier } from './ironBrazier';
 import { surfaceBeat, surfaceGlint, surfaceSeat, type SurfaceMotion } from './surfaceMotion';
 import { drawEarthwork, type EarthForm } from './earthworks';
@@ -35,7 +41,9 @@ import { BIOMES } from '../../world/biomes';
 import { hash01, mix, shade, withAlpha } from './color';
 import { materialOf, rampOf, type Ramp } from './materials';
 import { LightSightCache, polygonPath } from './sight';
-import { BAKE_SCALE, baked, drawGlow, drawGroupShadows, releaseCanvas } from './sprites';
+import { musterHorn as drawMusterHorn } from './harborGate';
+import { baked, drawGlow, drawGroupShadows, BAKE_SCALE, releaseCanvas } from './sprites';
+import { paintBoneGrave } from './bonework';
 import { registerVisCache } from './caches';
 import { VIS_CFG } from './visConfig';
 
@@ -2573,6 +2581,18 @@ export interface SlabParams {
 // `shape` picks the silhouette outright — the arch branch or the monolith one.
 registerPainterParams('slab', { shape: 'string', fill: 'color', edge: 'color' });
 
+const surgicalGrave:GroupPainter=(env,group)=>{
+  // The asset browser also paints these stones without a running world.
+  for(const d of group){
+    const spent=d.kind==='bonewright_grave_spent';
+    const flight=spent?env.world?.flashes?.find(f=>{
+      const at=f.bonework?.target;
+      return f.fx==='world:bonework_graft'&&at&&Math.hypot(at.x-d.pos.x,at.y-d.pos.y)<=1;
+    }):undefined;
+    paintBoneGrave(env.ctx,d.pos,d.radius,spent,flight?1-flight.life/flight.maxLife:undefined);
+  }
+};
+
 const slabHalf = (o: Doodad): number => Math.ceil(o.radius * 1.55) + 4;
 
 /** Standing stones: rounded tombstones and jagged monoliths. */
@@ -3071,16 +3091,7 @@ const dock: GroupPainter = (env, group, def) => {
     ctx.fillStyle = light;
     ctx.beginPath(); ctx.arc(0, -o.radius * 0.9, 4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    const sp = world.sailPrompt();
-    if (sp) {
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 11px Verdana';
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.lineWidth = 3;
-      ctx.strokeText(sp, o.pos.x, o.pos.y - o.radius - 20);
-      ctx.fillStyle = '#9ad0e8';
-      ctx.fillText(sp, o.pos.x, o.pos.y - o.radius - 20);
-    }
+    if (world.sailHoist > 0) paintDockHoist(ctx, o.pos.x, o.pos.y, o.radius, world.sailHoist, time);
   }
 };
 
@@ -3997,6 +4008,16 @@ const caveMouth: GroupPainter = (env, group, def) => {
  *  licks wheeling over a molten core, live ember motes spiraling off — and a
  *  warm ground halo that CLIPS to the lit polygon (vis/sight.ts), so the glow
  *  pools against a wall instead of melting into or through it. */
+const pastureSignal: GroupPainter = (env,group) => {
+  for(const d of group)drawFoldFixture(env.ctx,d,env.world,env.time);
+};
+const holdfastStand: GroupPainter = (env, group) => {
+  for (const d of group) drawTollStand(env.ctx,d,env.world);
+};
+const boroughSignal: GroupPainter = (env, group) => {
+  for (const d of group) drawBoroughFixture(env.ctx, d, env.world, env.time);
+};
+
 const campfire: GroupPainter = (env, group, def) => {
   const { ctx, world, time, theme } = env;
   const p = (def.params ?? {}) as { bowl?: boolean; flame?: ColorSpec; fuel?: ColorSpec; cold?: boolean };
@@ -7192,6 +7213,11 @@ const boneShelf: GroupPainter = (env, group, def) => {
  *  breathing ember heart. `broken: true` params draw the shattered face —
  *  greyed, still, cracked through, heart dark. */
 const wardSeal: GroupPainter = (env, group, def) => {
+  const material = def.params?.material as import('../../data/arenaBindingArt').ArenaBinding | undefined;
+  if (material) {
+    for (const d of group) paintWardSeat(env.ctx, d, material, !!def.params?.broken, !!def.params?.tally, env.time);
+    return;
+  }
   const p = (def.params ?? {}) as { ring?: string; sigil?: string; ember?: string; broken?: boolean };
   const { ctx, theme, time } = env;
   const broken = !!p.broken;
@@ -10148,20 +10174,28 @@ const rootHairs: GroupPainter = (env, group, def) => {
   }
 };
 
+const harborHorn:GroupPainter=({ctx},group)=>{
+  for(const o of group){
+    ctx.save();ctx.translate(o.pos.x,o.pos.y);ctx.rotate(o.rot??0);
+    drawMusterHorn(ctx,o.radius);ctx.restore();
+  }
+};
+
 export const PAINTERS: Record<string, GroupPainter> = {
+  harborHorn,
   altarBody: () => {}, // drawAltars owns the slab and field together; never paint a second body here.
   creatureTerrain,
   wheatStalk, windmillTower, chimneyStack, hideRack, targetButt, sewerGrate, lightShaft, culvertStair,
   trackGroove, shearDisc, rimeFlail, bumperDome, rollingStone, floorPlate, dartBolt,
   liquid, chasmPit, groundFissure, cliffMass, mound, boulder, cairn: cairnPainter, scree,
-  shard, vent, pod, dome, bones, slab, sparkle, platformRing, marrowWell,
+  shard, vent, pod, dome, bones, surgicalGrave, slab, sparkle, platformRing, marrowWell,
   kelp, coral, sapling, plank, dock, palisade, windowSlit, caveMouth, hatch,
-  campfire, groundShadow, trunk, brush, fern, vineMat, gravelPath, tilledEarth, shimmer, fogFloor,
+  pastureSignal, holdfastStand, boroughSignal, campfire, groundShadow, trunk, brush, fern, vineMat, gravelPath, tilledEarth, shimmer, fogFloor,
   hyphae, shelfFungus, toadstools,
   membrane, veins, eyeStalk, ribArch, teethRow,
   clotMound, arteryStalk, sphincterDoor, membraneSeal, villusBed, lashBed, gutKnuckle, ocularKnot, colossalHeart,
   watcherStone, hungBell, spiralStone,
-  chitinFin, umbilic, mawPit,
+  chitinFin, umbilic, mawPit, swarmHabitat: paintSwarmHabitat,
   finBlade, impaler, groundChain, stairFlight,
   cactus, duneCrest, saltPillar, boneArch, awningPoles, mirageGhost, web, deadTree, stump, log, snowman, signpost, serviceSign, firewoodPile, splitWoodStack,
   fountain, well, lanternPost, bench, marketStall, brokenCart,

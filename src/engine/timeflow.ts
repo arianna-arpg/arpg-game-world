@@ -64,12 +64,15 @@ export interface ActorTimeFilter {
   onlyTeam?: Team;
 }
 
+export type ClockMotif = 'dial' | 'partings' | 'cathedral' | 'pendulum' | 'harvest' | 'vocation';
+
 /** Renderer feedback while a hold is live — pure data, drawn by
  *  Renderer.drawTimeflow. Omit for surfaces that cover the screen anyway. */
 export interface TimeHudSpec {
   /** Full-screen wash (any CSS color; keep the alpha subtle). */
   tint?: string;
-  /** A quiet banner naming the moment ("Time Stop"). */
+  clockMotif?: ClockMotif;
+  /** Accessible name or optional caption for unillustrated, custom holds. */
   label?: string;
 }
 
@@ -95,6 +98,7 @@ export interface TimeHold {
  *  alone, 'pack' brings everything it owns (default), 'team' frees its
  *  whole side, 'none' holds even the caster (a trap, not a blessing). */
 export interface ChronoSpec {
+  clockMotif?: ClockMotif;
   scale: number;
   /** RAW seconds; scaled by the caster's effectDuration investment. */
   duration: number;
@@ -123,7 +127,7 @@ export const TIME_CFG = {
     // freeze. Delete this line to let the world breathe during the choice.
     'menu:vocation': {
       scale: 0, kind: 'menu',
-      hud: { tint: 'rgba(18,24,38,0.30)', label: 'time holds' },
+      hud: { tint: 'rgba(18,24,38,0.30)', label: 'time holds', clockMotif: 'vocation' },
     },
     // THE RESOURCE HARVEST's rite (engine/harvest.ts HARVEST_CFG, driver
     // on World.updateHarvest) — a world freeze OUTSIDE the menu mode: kind
@@ -135,7 +139,7 @@ export const TIME_CFG = {
     // real time everywhere; the hud wash mirrors HARVEST_CFG.hud.
     'harvest': {
       scale: 0, kind: 'harvest',
-      hud: { tint: 'rgba(14,22,16,0.30)', label: 'the harvest holds' },
+      hud: { tint: 'rgba(14,22,16,0.30)', label: 'the harvest holds', clockMotif: 'harvest' },
     },
     // THE TRACE (engine/trace.ts, docs/design/steady-hand.md) — the steady
     // hand's own freeze, the rite's twin: solo-only through the same
@@ -144,7 +148,7 @@ export const TIME_CFG = {
     // visible and tests the hand, not the memory.
     'trace': {
       scale: 0, kind: 'trace',
-      hud: { tint: 'rgba(24,18,10,0.30)', label: 'the hand holds' },
+      hud: { tint: 'rgba(24,18,10,0.30)' },
     },
   } as Record<string, { scale: number; kind?: string; hud?: TimeHudSpec }>,
 } as const;
@@ -270,10 +274,20 @@ export class Timeflow {
   /** The hud spec to draw this frame: the NEWEST live hold carrying one
    *  (a skill stop outranks the ambient surface wash it interrupted). */
   overlay(): TimeHudSpec | null {
+    return this.visibleHold()?.hud ?? null;
+  }
+
+  visibleHold(): Readonly<TimeHold> | undefined {
     for (let i = this.holds.length - 1; i >= 0; i--) {
-      if (this.holds[i].hud) return this.holds[i].hud!;
+      if (this.holds[i].hud) return this.holds[i];
     }
-    return null;
+  }
+
+  /** Timeless choices have no countdown. Never derive seconds from world scale. */
+  remainingHold(hold: Readonly<TimeHold>): number | null {
+    const until = this.untils.get(hold.id);
+    if (until === undefined || !hold.duration) return null;
+    return Math.max(0, Math.min(1, (until - this.age) / hold.duration));
   }
 
   private matches(a: TimeBody, f: ActorTimeFilter): boolean {

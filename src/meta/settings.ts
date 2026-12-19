@@ -15,6 +15,7 @@
 // START is the pad's hardwired Escape, mirroring the keyboard rule.
 // ---------------------------------------------------------------------------
 
+import { type EnemyRankStyle, DEFAULT_ENEMY_RANK, enemyRankStyle } from './enemyDisplay';
 import { PAD_CFG, AIM_ASSIST_MODES, padDisplay, type AimAssistMode, type PadTuning } from '../core/gamepad';
 import type { SeatProfileId } from '../data/couch';
 import { NOTICE_CFG, NOTICE_ANCHORS, PICKUP_FEED_CFG, type NoticeAnchorId } from '../world/bulletins';
@@ -119,6 +120,12 @@ export interface Settings {
   castSlotHint: boolean;
   castMovementHint: boolean;
   castNameHint: boolean;
+  /** Show exact cast counts and seconds alongside the illustrated meter. */
+  castValues: boolean;
+  /** Show the cast name alongside its Ultimate illustration. */
+  ultimateTitles: boolean;
+  /** Brief, contextual prompts on the prologue's control lesson. */
+  firstStepsText: boolean;
   crowdedMeters: boolean;
   /** THE FALTER (render/screenFx.ts ScreenFxDef.falter): faintness and the
    *  swoon deliberately HOLD presented frames — a simulated lag spike, the
@@ -151,15 +158,9 @@ export interface Settings {
   memoryPreview: boolean;
   /** Presentation shortcut, keyed by character and NPC definition, never account-wide. */
   npcShopVisits: string[];
-  /** THE HOVER NAMEPLATE (renderer drawEliteNameHover): which bodies bid for
-   *  the D2-style cursor plate. 'named' (default) — distinctly-NAMED enemies
-   *  only, the classic elite read. 'all' — every def-carrying actor on any
-   *  team (monsters, minions, NPCs, critters, scenery bodies): the
-   *  identification lens, so a player or a developer can name the exact
-   *  entity under the cursor without recalling its look. The plate keeps one
-   *  shape — name over def identity + rarity tier — and the nearest-one /
-   *  concealment / nemesis laws hold in both modes. */
+  /** Enemies use the target bar. 'all' also identifies non-hostile bodies. */
   hoverNameplates: HoverNameplatesMode;
+  enemyRankStyle: EnemyRankStyle;
   /** The AIM TICK (the facing/cast-direction pointer on acting bodies):
    *  a style from the registry (render/vis/aimtick.ts — line, dot, …) and
    *  an opacity. 0 hides ticks entirely — see the monster, not the marker. */
@@ -271,6 +272,7 @@ export interface Settings {
    *  ("Warcry (Common) x1"). Canvas-drawn, so an open inventory panel always
    *  composites above it. */
   pickupFeed: boolean;
+  pickupSymbolsOnly?: boolean;
   /** Seconds each pickup row stands (rails in PICKUP_FEED_CFG). */
   pickupFeedSec: number;
   /** THE UI LAYOUT (ui/panelmove.ts): the movable-UI opt-in (OFF = the
@@ -345,6 +347,10 @@ export interface SettingsSave {
   castSlotHint?: boolean;
   castMovementHint?: boolean;
   castNameHint?: boolean;
+  castValues?: boolean;
+  /** Separate from the retired text-only override, which defaulted off. */
+  ultimateNames?: boolean;
+  firstStepsText?: boolean;
   crowdedMeters?: boolean;
   statusFalter?: boolean;
   invertMove?: boolean;
@@ -355,6 +361,7 @@ export interface SettingsSave {
   memoryPreview?: boolean;
   npcShopVisits?: string[];
   hoverNameplates?: HoverNameplatesMode;
+  enemyRankStyle?: EnemyRankStyle;
   aimTick?: Partial<AimTickOptions>;
   poolBars?: PoolBarsMode;
   resumeSpawn?: ResumeSpawn;
@@ -378,6 +385,7 @@ export interface SettingsSave {
   noticeChannels?: Record<string, boolean>;
   floatKinds?: Record<string, boolean>;
   pickupFeed?: boolean;
+  pickupSymbolsOnly?: boolean;
   pickupFeedSec?: number;
   /** THE UI LAYOUT (additive — older saves simply lack it). */
   layout?: { movable?: boolean; seats?: Record<string, unknown>; locked?: Record<string, unknown> };
@@ -537,6 +545,9 @@ export const makeSettings = (): Settings => ({
   castSlotHint: false,
   castMovementHint: false,
   castNameHint: false,
+  castValues: false,
+  ultimateTitles: true,
+  firstStepsText: true,
   crowdedMeters: false,
   statusFalter: true,
   invertMove: false,
@@ -547,6 +558,7 @@ export const makeSettings = (): Settings => ({
   memoryPreview: MEMORY_REVEAL_CFG.autoplayPreview,
   npcShopVisits: [],
   hoverNameplates: 'named',
+  enemyRankStyle: DEFAULT_ENEMY_RANK,
   aimTick: { ...DEFAULT_AIM_TICK },
   poolBars: 'smart',
   resumeSpawn: WORLDSTATE_CFG.resume,
@@ -570,6 +582,7 @@ export const makeSettings = (): Settings => ({
   noticeChannels: {},
   floatKinds: {},
   pickupFeed: true,
+  pickupSymbolsOnly: false,
   pickupFeedSec: PICKUP_FEED_CFG.defaultSec,
   layout: { ...DEFAULT_UI_LAYOUT, seats: {}, locked: {} },
   menuBar: { anchor: MENU_CFG.anchorDefault, dock: MENU_CFG.dockDefault },
@@ -600,6 +613,9 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   castSlotHint: s.castSlotHint,
   castMovementHint: s.castMovementHint,
   castNameHint: s.castNameHint,
+  castValues: s.castValues,
+  ultimateNames: s.ultimateTitles,
+  firstStepsText: s.firstStepsText,
   crowdedMeters: s.crowdedMeters,
   statusFalter: s.statusFalter,
   invertMove: s.invertMove,
@@ -610,6 +626,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   memoryPreview: s.memoryPreview,
   npcShopVisits: [...s.npcShopVisits],
   hoverNameplates: s.hoverNameplates,
+  enemyRankStyle: s.enemyRankStyle,
   aimTick: { ...s.aimTick },
   poolBars: s.poolBars,
   resumeSpawn: s.resumeSpawn,
@@ -633,6 +650,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   noticeChannels: { ...s.noticeChannels },
   floatKinds: { ...s.floatKinds },
   pickupFeed: s.pickupFeed,
+  pickupSymbolsOnly: s.pickupSymbolsOnly,
   pickupFeedSec: s.pickupFeedSec,
   layout: { movable: s.layout.movable, seats: { ...s.layout.seats }, locked: { ...s.layout.locked } },
   menuBar: { ...s.menuBar },
@@ -717,6 +735,9 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     castSlotHint: s.castSlotHint === true,
     castMovementHint: s.castMovementHint === true,
     castNameHint: s.castNameHint === true,
+    castValues: s.castValues === true,
+    ultimateTitles: s.ultimateNames !== false,
+    firstStepsText: s.firstStepsText !== false,
     crowdedMeters: s.crowdedMeters === true,
     statusFalter: s.statusFalter ?? true,
     invertMove: s.invertMove ?? false,
@@ -730,6 +751,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     // Unknown values (and pre-dial saves) fall back to the classic read —
     // the additive-field law: no schema bump, older saves simply lack it.
     hoverNameplates: s.hoverNameplates === 'all' ? 'all' : 'named',
+    enemyRankStyle: enemyRankStyle(s.enemyRankStyle),
     // Tick identity: unknown styles (a removed entry) fall back; the alpha
     // re-clamps so a hand-edited save can't smuggle a 500% tick.
     aimTick: {
@@ -777,6 +799,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     noticeChannels: boolRecord(s.noticeChannels),
     floatKinds: boolRecord(s.floatKinds),
     pickupFeed: s.pickupFeed ?? true,
+    pickupSymbolsOnly: s.pickupSymbolsOnly === true,
     pickupFeedSec: clamp(s.pickupFeedSec ?? PICKUP_FEED_CFG.defaultSec,
       PICKUP_FEED_CFG.secMin, PICKUP_FEED_CFG.secMax),
     // THE UI LAYOUT (additive): the opt-in defaults OFF; seats keep only

@@ -24,7 +24,14 @@ A **TimeHold** is `{ id, scale, kind?, duration?, actors?, hud? }`:
   it and only matching bodies bend, each on its own clock.
 - **duration** — RAW seconds (see clock rules); omit for held-until-`release`
   (what DOM surfaces use).
-- **hud** — `{ tint, label }`, drawn by `Renderer.drawTimeflow`. Pure data.
+- **hud** — `{ tint, label, clockMotif }`, drawn by `Renderer.drawTimeflow`.
+  The newest visible hold owns the face. The rim uses its actual remaining
+  fraction from `Timeflow.remainingHold`. An open-ended hold has no timer.
+  Only the entrance, exit and ambient motion use presentation time, so the
+  vocation emblem can open while a menu holds the raw clock still. The Art
+  can supply a motif through `ChronoSpec` when it uses the default wash.
+  A custom HUD can opt into a caption with a label alone. Tint-only scripts
+  stay silent. A reused hold id refreshes its countdown.
 
 Folding: world scale = product of world-scoped hold scales.
 `actorScale(a)` = product of matching actor-scoped holds × every

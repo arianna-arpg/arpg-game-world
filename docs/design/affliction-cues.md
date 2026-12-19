@@ -4,7 +4,7 @@ For the actor materials, full native debuff inventory and combat playtest notes,
 see [Reading debuffs on the actor](debuff-visuals.md). Shock now draws forked
 strokes at the side edges through the same Gentle, Still, and Off settings.
 
-Revised September 20, 2026. Each ailment retains its own material effect,
+Each ailment retains its own material effect,
 including when several are active at the same time. The prior combined
 low-life-tinted wash and strongest-three motif selection have been removed.
 
@@ -13,10 +13,8 @@ low-life-tinted wash and strongest-three motif selection have been removed.
   strengthens the same material.
 - **Burn:** kindling and ember trails rise along the edges, with small flame
   tongues licking the lower rim. Burn does not recolor a whole-screen wash.
-- **Poison:** an independent green vignette encroaches as poison severity grows,
-  leaving the center transparent. It paints below the localized materials so
-  blood and kindling keep their own colors.
-- **Doom:** violet hooks tighten at the corners according to the armed payload.
+- **Poison** fills a skull vial according to the actual stack fraction.
+- **Doom** closes the jaws of a violet mask as its armed clock runs down.
 - **Impale:** small metal spikes point inward from all four screen edges while
   the status is present, with matching lodged steel on the affected body. This
   presence cue does not forecast a future hit; see `impale-cues.md`.
@@ -26,10 +24,10 @@ low-life-tinted wash and strongest-three motif selection have been removed.
 ## Severity and coexistence
 
 Every family reads its own incoming pressure against current life. A large
-burn never makes a mild bleed drip harder or a mild poison vignette reach
-farther. Multiple statuses within the same family (burn and scorch, for
-example) share that family's effect and combine their pressure. Separate
-fallback colors remain separate layers.
+burn leaves the size of a mild bleed or poison vial unchanged. Sources
+within a family combine their pressure for the common background only.
+Burn and Scorch contribute to the same rising sparks. The flame and
+cracked ember each follow their own damage and clock.
 
 Each active family has a quiet presence floor, even when defenses prevent
 near-term life damage. Severity scales its opacity and geometry above that
@@ -37,20 +35,144 @@ floor. Full life does not suppress the effect. The independent low-life
 warning keeps its own red palette, heartbeat and control; it neither selects,
 recolors nor replaces an ailment layer.
 
-`AFFLICTION_CUE_CFG.opacityBudget` limits total authored layer strength. Quiet
-presence is reserved first, then the extra intensity shares the remaining
-room. All families remain represented; there is no top-N cutoff. This is an
-intensity budget, not a claim that overlapping strokes have exactly that
-pixel alpha. Material effects are clipped to narrow side bands, Doom occupies
-corners, and poison has a transparent center. The HUD draws afterward.
+The opacity budget covers overlapping layers. Broad effects such as blood
+and the fire trails use a shared allowance across the screen. The side
+materials are clipped to disjoint vertical intervals. The compositor
+charges their largest floor and largest extra intensity against that
+allowance. A distant material can stay legible as more conditions arrive.
+The low-life warning and the HUD each have their own rendering pass.
 
-Particle/strand counts are fixed per profile rather than increasing with
-stacks. Blood and sparks fade around their animation loops; no screen shake
-or flashing is added. The poison gradient reuses the existing bake cache.
+### Crowded edges
+
+The renderer fits the preferred heights in `RIM_MATERIALS` into two
+narrow strips. It adjusts neighbouring heights together to minimize
+displacement. Stacks change the existing drawing. Pressure can change
+the space it needs. The default settings in `AFFLICTION_CUE_CFG.layout`
+give one or two effects their repeated positions. At three, each keeps
+a single impression per side. By six, each occupies one side. When
+the combined height outgrows a side, the art scales proportionally.
+There is no cutoff. The HUD above Life carries exact counts even when
+the shapes become too small to count individually.
+
+In Gentle, the renderer remembers sides for the current player, fades
+copies as space changes and rebalances after a cleanse. Still uses a
+settled fit. Off leaves the original body treatment available. As the
+local view fills, duplicate ink and colour pips recede. Native physical
+effects, other actors and the status grid remain. The fixed placement
+switch exists for reproducing the earlier captures.
+
+A profile sets the maximum work per side. A growing stack can loosen
+individual threads or increase the number of grains within that limit.
+Blood and sparks fade around their animation loops.
 Options → Display & motion → **Ailment Screen Effects** offers Gentle, Still and Off.
 Still freezes these material motions; Off removes the layers. Specialized
 control effects (frost, stun, faintness, etc.) and survival/low-life controls
 retain their own behavior.
+
+## Control and perception
+
+A status with a dedicated screen effect can use its screen kind as the
+family in `FAMILY_RIMS`. The attachment uses the same seats, opacity budget
+and motion settings as other side art. The existing screen effect retains
+its own controls. A change of kind prevents the old attachment from
+appearing on top of a new treatment.
+
+Give both stages of a buildup matching heights to transfer the occupied
+space directly. The outgoing shape fades into the incoming one at the
+actual conversion. Two independent grants still get two spaces. For a
+stack-scaled pall, the first stack has a legible outline while the wash
+tracks the full intensity range. Darkness and pall ease independently
+using the control renderer's entry and release times. The compass current
+checks the occupied sides, heights and opacity before painting each arrow.
+
+## Shared families
+
+`composeAfflictionPaint` resolves the local player's screen from the same
+family grouping used by `composeAfflictionEdge`. A row in `FAMILY_RIMS`
+pairs a status with its expected family, drawing, colour, clock and preferred
+heights. Changing the status to a different family bypasses the old drawing.
+`AMBIENT_WEIGHT` controls how much of each background remains. Zero keeps
+only the individual designs. They use the same spacing, crossfades, opacity
+limits and motion settings as the other side materials. The Scalded wave
+reads `bankFrac` from the actor or snapshot and adds a hot core only for
+an existing bank. Impale uses one steel border plus a separate point for
+each bank. Neither display predicts a discharge.
+
+## Material edges
+
+Set `screenCue.motif` on the status and give it a profile in
+`RIM_MATERIALS`. Choose the shape, normalized anchor positions, depth
+and period. The painter derives highlights and shadows from the source
+colour. The narrow terrain effects keep their own positions near the lower
+sides to avoid a sudden screen wash when crossing a shoreline.
+
+The renderer tracks each material for the current player. Gentle mode
+blooms for 190 ms and recedes over 230 ms. A refresh continues the motion.
+Only the paint lingers after a cleanse. Death, changing seats or switching
+off the layer clears the corresponding history. Reduced motion uses Still.
+The transition shares the same total opacity limit as other afflictions.
+
+Each selective restriction also marks the affected slots on the bearer’s
+bar. Use the resolved Art tags and the status’s `forbidsTags`. A shared
+Art can take more than one binding. A refresh leaves the binding in place.
+An expired binding releases its slot immediately, even during the short
+retreat of the edge material.
+
+Root strands follow accepted alternating inputs. Buildup uses the ceiling
+of the latest application, including bonus stacks. The coal, brand and keg
+take their countdown from the earliest live expiry payload. A visual
+registered for a possible rupture is insufficient to light the fuse. The
+network snapshot carries an optional armed flag and any changed ceiling.
+The recipient uses the flag only for presentation.
+
+The movement brushes in `movementMaterials.ts` share their palette,
+timing and side limits with the other materials. A shallow wake, the
+deeper breaker and Soul-Chill occupy separate heights. Contact refreshes
+the movement penalty each tick. Keep idle motion on the shared clock
+and reserve the stack fraction for changes such as fractures in cold wax,
+the iron tread and the Boreal field lines.
+
+For continuous footing, regions and moving surfaces report eligible
+contact every simulation step. The active water depth replaces the
+previous depth. Soul-Chill, Bog Rot and the entry stun stay independent.
+Only the specific status instance owned by the surface releases on exit.
+A timed hit keeps its own potency, caster and duration. The tentacle
+field releases immediately and its edge withdraws over 60 ms in Gentle.
+
+For a taper, scale the penalty by the square of the remaining fraction.
+Default spans in seconds are 0.20 for Wading, 0.24 for Swimming, 0.16 for
+Seabed, 0.40 for Bogged and 0.44 for Sodden. Affliction recovery scales
+the span. The footing visual signal uses the square root of that weight
+so the body and edges fade linearly on the host and on connected clients.
+
+The seven stacking brushes in `stackMaterials.ts` share the rim clock.
+They read the fraction of the actual cap, including independent lanes.
+The debuff icon keeps the exact count while the edge eases between steps.
+
+The twenty brushes in `markerMaterials.ts` separate carried marks from
+stat changes. Exposed opens with the real stamped life window. Replicas
+read the host’s anatomy state. A status with `screenCue.trackDuration`
+uses the fraction remaining on its own clock. Blooming shares its bud
+between the edge and the timed shoulder part on the minion. If a replica
+has no timer, leave the stem in place and skip the countdown. The owner
+does not inherit the minion’s screen treatment.
+
+When a buildup is consumed, its successor can inherit the same screen
+position. Give both materials the same preferred heights and configure
+the status’s normal `buildup.into`. As one replaces the other they share
+one space and crossfade over the entry time. If they are both active
+they keep independent spaces. Beheld and Seen use this transition, as
+do Queasy and Retching.
+
+Run `node balance/debuff-coverage.cjs --rim-pixels` to check side coverage,
+the clear center, transitions, redraw stability and motion preferences
+at three sizes. With captures available, inspect a specific crossing using
+`npx electron balance/affliction-rim-sheet.cjs --full --case=rim-swimming-and-soulchill --at=16`.
+Frame numbers start at zero.
+
+Run `node --import tsx balance/probe_afflictioncues.ts` for pressure,
+stack, overlap, seat and expiry checks. The [comparison course](gameplay-text-audit.md#affliction-comparisons)
+also records native encounters with floating amounts off.
 
 ## Pressure estimate
 

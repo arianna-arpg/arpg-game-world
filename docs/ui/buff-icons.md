@@ -7,6 +7,12 @@ modifiers and remaining time.
 
 A time bar at the foot of a timed icon follows the applied lifetime, including duration scaling and refreshes. Independently expiring stacks use the longest remaining stack. For older snapshots without a known total, the final five seconds show the countdown. The exact remaining time is available on hover. Wardrobe can also show seconds beside the buff.
 
+## Expiry and compaction
+
+`buffFlow` tracks each player's strip by effect kind and id. The final quarter second dims timed effects with a glint. Short effects use at most 40% of their lifetime for that fade. Removing an untimed effect or consuming one early also retires its artwork. Stacks and refreshes keep the same place. An expired tile loses its timer, counter and hover immediately. A neighbouring row folds in at the edge with its optional seconds intact. Only the larger half of the fold can receive inspection. Reduced motion skips the transition.
+
+`VIS_CFG.buffMotion` tunes the fade and slide. The live row includes Mireille's blessing through `sharedBuff`. Its one party clock still governs experience, with a book animation decorating a normal timed tile. Art magazines and support counters stay attached to their granting slots.
+
 ## Attribution and extension
 
 `engine/buffSource.ts` provides `buffWithSource(effect, instance)`. It copies

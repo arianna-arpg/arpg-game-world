@@ -136,7 +136,7 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   };
   dropSup(); step(0.6);
   const row1 = w.pickupFeed.find(e => e.seatId === seatId && e.label === `${sup.name} (Inscription Memory)`);
-  check('C6: a vacuumed gem writes its feed row ("Name (Inscription Memory)" — the Memory family, skill-items M1)', !!row1 && row1.count === 1,
+  check('C6: a vacuumed gem writes its feed row ("Name (Inscription Memory)" — the Memory family, skill-items M1)', !!row1 && row1.emblem==='support' && row1.count === 1,
     row1 ? `${row1.label} x${row1.count}` : 'no row');
   check('C7: the overhead pickup line wears kind \'pickup\' (hidden by default, feed keeps the ledger)',
     w.texts.some(t => t.kind === 'pickup'));
@@ -206,7 +206,7 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   const postRow = w.pickupFeed.find(e => e.seatId === seatId && e.label === `${sup.name} (Inscription Memory)`);
   check('C13: applySnapshot rebuilds notices, feed rows and float kinds exactly',
     w.notices.length === preNotices
-    && !!postRow && !!preRow && postRow.count === preRow.count && postRow.bornAt === preRow.bornAt
+    && !!postRow && !!preRow && postRow.emblem === 'support' && postRow.count === preRow.count && postRow.bornAt === preRow.bornAt
     && w.texts.some(t => t.kind === 'xp'));
 }
 
@@ -215,16 +215,31 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   const s = makeSettings();
   check('D1: defaults — 3s notices at top, feed ON at 3s, sparse records empty',
     s.noticeSec === NOTICE_CFG.defaultSec && s.noticeAnchor === NOTICE_CFG.anchorDefault
-    && s.pickupFeed && s.pickupFeedSec === PICKUP_FEED_CFG.defaultSec
+    && s.pickupFeed && !s.pickupSymbolsOnly && s.pickupFeedSec === PICKUP_FEED_CFG.defaultSec
     && Object.keys(s.noticeChannels).length === 0 && Object.keys(s.floatKinds).length === 0);
   s.noticeSec = 99; s.pickupFeedSec = 0.01;
-  s.noticeChannels.events = false; s.floatKinds.dmg = false; s.pickupFeed = false;
+  s.noticeChannels.events = false; s.floatKinds.dmg = false; s.pickupFeed = false; s.pickupSymbolsOnly = true;
   const back = deserializeSettings(serializeSettings(s));
   check('D2: durations re-clamp into the fabric rails on load',
     !!back && back.noticeSec === NOTICE_CFG.secMax && back.pickupFeedSec === PICKUP_FEED_CFG.secMin);
   check('D3: sparse mutes + the feed switch survive the round-trip',
     !!back && back.noticeChannels.events === false && back.floatKinds.dmg === false
-    && back.pickupFeed === false);
+    && back.pickupFeed === false && back.pickupSymbolsOnly === true);
+  const legacy=serializeSettings(makeSettings());
+  delete legacy.pickupSymbolsOnly;
+  legacy.pickupFeed=false;
+  const migrated=deserializeSettings(legacy);
+  check('D5: older saves keep a hidden feed and default to named icons',
+    !!migrated && !migrated.pickupFeed && migrated.pickupSymbolsOnly===false);
+  for(const enabled of [true,false]) for(const names of [true,false]){
+    const v=makeSettings();
+    v.pickupFeed=enabled;v.pickupSymbolsOnly=!names;v.pickupFeedSec=5;
+    v.floatKinds.pickup=!enabled;
+    const round=deserializeSettings(serializeSettings(v));
+    check('Pickup feed '+enabled+' / names '+names+' independent of overhead text',
+      !!round && round.pickupFeed===enabled && round.pickupSymbolsOnly===!names
+      && round.pickupFeedSec===5 && round.floatKinds.pickup===!enabled);
+  }
   const junk: SettingsSave = {
     ...serializeSettings(makeSettings()),
     noticeAnchor: 'nowhere' as SettingsSave['noticeAnchor'],

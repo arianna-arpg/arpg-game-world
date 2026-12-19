@@ -37,6 +37,7 @@
 // careful build.
 // ---------------------------------------------------------------------------
 
+import type { WorldMoment } from '../data/worldMoments';
 import type { Actor } from './actor';
 
 /** Worn by a MonsterDef (`squish: true | SquishSpec`) — the whole opt-in. */
@@ -49,6 +50,8 @@ export interface SquishSpec {
   /** Line floated at the crunch (default none — most squishes speak
    *  through the flash alone). */
   text?: string;
+  /** Material left at the actual point of tread. Defaults to the ordinary trample. */
+  moment?: WorldMoment;
   /** Flash/line tint (default the def's own body color). */
   color?: string;
   /** Suppress the flash/line entirely (a silent pop). */
@@ -63,7 +66,7 @@ export const SQUISH_CFG = {
    *  a rim graze is a near miss, not a step. */
   treadFrac: 0.85,
   /** Crunch FX (per squish, unless spec.quiet). */
-  fx: { radius: 22, life: 0.3 },
+  fx: { radius: 22, life: 0.3, maxReach: 40, margin: 14 },
   /** Float size of the spec's crunch line. */
   textSize: 12,
 } as const;

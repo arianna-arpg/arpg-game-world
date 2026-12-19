@@ -25,6 +25,8 @@ export interface BuffRow {
   skillMagazine?: true;
   /** A secondary buff keeps its own face even when its source also supplies its skill slot. */
   effectFace?: boolean;
+  /** Animation inside the standard tile. */
+  decoration?: 'book';
   gateMark?: BuffLook['subject'];
   details?: string[];
 }
@@ -475,7 +477,14 @@ function computeBuffRows(actor: Actor, mantleOnly: boolean): BuffRow[] {
   return statuses ? [...rows, ...statuses.values()] : rows;
 }
 
-export function buffRows(actor: Actor, opts?: { mantleOnly?: boolean }): BuffRow[] {
+/** A party-wide effect can own one shared clock and remain an ordinary
+ * bar entry for each recipient. Keep it outside the actor memo and wire. */
+export function buffRows(actor: Actor, opts?: { mantleOnly?: boolean; sharedBuff?: BuffRow }): BuffRow[] {
+  const shared=opts?.sharedBuff;
+  if(shared&&!opts.mantleOnly&&!actor.dead&&!actor.downed){
+    const own=buffRows(actor);
+    return own.some(b=>b.kind===shared.kind&&b.id===shared.id)?own:[...own,shared];
+  }
   if (actor.dead || actor.downed) return EMPTY_BUFF_ROWS;
   const mantleOnly = opts?.mantleOnly === true;
   const memo = mantleOnly ? buffMantleMemo : buffRowsMemo;

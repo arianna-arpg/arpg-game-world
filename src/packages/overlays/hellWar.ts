@@ -516,7 +516,7 @@ export class HellWarField implements WorldOverlay {
 
   /** A front-marshal fell: the local push collapses — into a suppression
    *  that HEALS. The vacuum fills; the war forgets. */
-  onMarshalSlain(lordId: string, at: MapCoord): void {
+  onMarshalSlain(lordId: string, at: MapCoord, announce=true): string | undefined {
     const i = this.seats.findIndex(x => x.lord === lordId);
     if (i < 0) return;
     const lord = lordDef(lordId);
@@ -527,22 +527,26 @@ export class HellWarField implements WorldOverlay {
       mul: WAR_CFG.modifier.marshalMul, from: this.time, until: this.time + dur,
     });
     this.seats[i].power = Math.max(WAR_CFG.power.floor, this.seats[i].power - WAR_CFG.modifier.marshalPowerNick);
-    if (lord) this.pushBulletin(`${lord.short}'s marshal falls, and the push collapses. For now.`, lord.color);
+    if (!lord) return;
+    const line = `${lord.short}'s marshal falls, and the push collapses. For now.`;
+    if (announce) this.pushBulletin(line, lord.color);
+    return line;
   }
 
   /** A manifested LORD was cast down: its power collapses everywhere — the
    *  rivals flood the footprint — and then it REGATHERS. No throne changes
    *  hands; there is nothing here the player can end. */
-  onLordSlain(lordId: string): void {
+  onLordSlain(lordId: string, announce=true): string | undefined {
     const i = this.seats.findIndex(x => x.lord === lordId);
     if (i < 0) return;
     const s = this.seats[i];
     s.power = Math.max(WAR_CFG.power.floor, s.power * WAR_CFG.manifest.collapseMul);
     s.manifestAt = this.time + WAR_CFG.manifest.cooldown;
     const lord = lordDef(lordId);
-    if (lord) {
-      this.pushBulletin(`${lord.name} is CAST DOWN, and the war does not even pause.`, lord.color);
-    }
+    if (!lord) return;
+    const line = `${lord.name} is CAST DOWN, and the war does not even pause.`;
+    if (announce) this.pushBulletin(line, lord.color);
+    return line;
   }
 
   // --- incursion attribution -----------------------------------------------------

@@ -1,6 +1,9 @@
 import { TOWN_PORTAL_CFG } from '../data/townportals';
 import type { World } from '../engine/world';
 import { keyDisplay, type Settings } from '../meta/settings';
+import { PASSAGE_STYLES, type PortalRefusalStamp } from '../data/passageArt';
+import { paintPassage } from '../render/vis/passage';
+import { refusalShakeX } from '../render/vis/skillRefusal';
 import { iconSvg } from './icons';
 import { PORTAL_BUTTON_CFG, portalButtonVisible } from './portalConfig';
 import { Z_LADDER } from './zorder';
@@ -21,6 +24,9 @@ export class PortalButton {
   private lastHint: string | null = null;
   private lastPortalBind = '\0';
   private cachedReadyHint = '';
+  private refusalCanvas?: HTMLCanvasElement;
+  private lastFeedbackTime=-1;
+  private lastFeedbackStamp?: PortalRefusalStamp;
   private lastSize = -1;
   private lastSeatInput = '';
   private lastSeatApplied = '';
@@ -64,13 +70,21 @@ export class PortalButton {
           width: `${c.size}px`, height: `${c.size}px`, placeItems: 'center' });
       }
     }
-    if (!visible) return;
-    const reason = this.world().townPortalRefusal();
+    if(!visible){this.paintRefusal(undefined,0);return;}
+    const world=this.world();
+    let stamp=world.localSeat.actor.portalRefusal;
+    for(const seat of world.seats){
+      const guest=seat.couch && seat.actor.portalRefusal;
+      if(guest && (!stamp || guest.at>stamp.at))stamp=guest;
+    }
+    this.paintRefusal(stamp,world.time);
+    const reason = world.townPortalRefusal();
     const disabled = !!reason;
     if (disabled !== this.lastDisabled) {
       this.lastDisabled = disabled;
-      b.disabled = disabled;
-      b.style.opacity = disabled ? '0.45' : '1';
+      b.setAttribute('aria-disabled',String(disabled));
+      const face=b.querySelector('svg');
+      if(face)face.style.opacity=disabled?'0.45':'1';
     }
     let hint: string;
     if (reason) {
@@ -87,6 +101,36 @@ export class PortalButton {
       this.lastHint = hint;
       b.dataset.uiHint = hint;
     }
+  }
+
+  /** The feedback belongs to the actual button, including when the menu is dragged. */
+  private paintRefusal(stamp:PortalRefusalStamp|undefined,now:number):void {
+    const button=this.element,style=stamp && PASSAGE_STYLES[stamp.form];
+    const age=stamp?now-stamp.at:0;
+    if(!stamp||!style||age<0||age>=style.seconds){
+      if(this.refusalCanvas){this.refusalCanvas.remove();this.refusalCanvas=undefined;button.style.translate='';}
+      this.lastFeedbackStamp=undefined;
+      return;
+    }
+    if(this.refusalCanvas&&this.lastFeedbackStamp===stamp&&this.lastFeedbackTime===now)return;
+    this.lastFeedbackStamp=stamp;this.lastFeedbackTime=now;
+    const size=48,pixels=window.devicePixelRatio||1;
+    const canvas=this.refusalCanvas??document.createElement('canvas');
+    if(!this.refusalCanvas){
+      this.refusalCanvas=canvas;canvas.width=canvas.height=Math.round(size*pixels);
+      canvas.setAttribute('aria-hidden','true');
+      Object.assign(canvas.style,{position:'absolute',left:'50%',transform:'translateX(-50%)',width:size+'px',height:size+'px',pointerEvents:'none'});
+      button.appendChild(canvas);
+    }
+    const rect=button.getBoundingClientRect();
+    canvas.style.bottom=rect.top>=size?'calc(100% - 5px)':'auto';
+    canvas.style.top=rect.top>=size?'auto':'calc(100% - 5px)';
+    canvas.dataset.portalBlock=stamp.form;
+    const recoil=refusalShakeX(age);button.style.translate=recoil?recoil+'px 0':'';
+    const c=canvas.getContext('2d');if(!c)return;
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);
+    c.setTransform(pixels*1.5,0,0,pixels*1.5,canvas.width/2,canvas.height/2);
+    paintPassage(c,{pos:{x:0,y:0},radius:20,color:style.color,life:style.seconds-age,maxLife:style.seconds},age/style.seconds,stamp.form);
   }
 
   /** Independent anchors read the Menu's final position after its sync. */

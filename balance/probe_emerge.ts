@@ -35,6 +35,9 @@ import '../src/render/vis/dissolveLayer'; // registers the dust / sparkle / wetp
 import { registerDoodadRule, normalizeDoodadBound, type Doodad, type DoodadKind } from '../src/engine/levelgen';
 import type { Actor } from '../src/engine/actor';
 import { vec } from '../src/core/math';
+import { ActiveTheaterRun } from '../src/engine/theater';
+import { FACTION_ENTRY_ART } from '../src/data/factionEntrances';
+import '../src/data/theater';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
@@ -200,6 +203,44 @@ registerDoodadRule('qa_emerge_urn', { overlap: 'inert', spacing: 0,
   const had = w.emergences.length > 0;
   w.loadZone(SIM_ARENA_ID);
   check('H3 a zone (re)load clears the arrivals (zone-local after-images)', had && w.emergences.length === 0);
+}
+
+// Real theatre formations place each actor before the entrance records its seat.
+{
+  const spots = { camps: [vec(hero.pos.x + 150, hero.pos.y)], pois: [vec(hero.pos.x + 240, hero.pos.y + 80)] };
+  for (const faction of Object.keys(FACTION_ENTRY_ART)) {
+    const start = w.actors.length;
+    new ActiveTheaterRun(w, 'patrol', { id: 'entry-test', kind: 'patrol', chance: 1, params: { followers: 1 } }, faction, null, 0).spawn(spots);
+    const group = w.actors.slice(start).filter(a => !a.partLink);
+    check(faction + ' patrol lead and follower emerge at their own seats', group.length === 2 && group.every(a => {
+      const rec = w.emergeOf(a);
+      if (a.ambushArmed) return !rec && a.emergeUntil === undefined;
+      return rec?.spec.art === FACTION_ENTRY_ART[faction] && !!rec?.held && rec.pos.x === a.pos.x && rec.pos.y === a.pos.y && a.untargetable;
+    }));
+    const priorProtection = group.map(a => a.emergeHeldTargetable ?? false);
+    for (const a of group) if (a.ambushArmed) w.springAmbush(a);
+    settle(90);
+    check(faction + ' patrol regains its original targetability after landing', group.every((a, i) =>
+      !w.emergeOf(a) && a.emergeUntil === undefined && a.untargetable === priorProtection[i]));
+  }
+  const start = w.actors.length;
+  new ActiveTheaterRun(w, 'siege', { id: 'siege-test', kind: 'siege', chance: 1, params: { attackers: 1, defenders: 1 } }, 'undead', 'goblin', 0).spawn(spots);
+  const arrivals = w.actors.slice(start).filter(a => !a.partLink).map(a => w.emergeOf(a)?.spec.art);
+  check('Each side of a siege uses its own entrance', arrivals.includes('barrowHands') && arrivals.includes('grassBlind'));
+  settle(90);
+  const ready = stand('skeleton_warrior', spots.camps[0].x, spots.camps[0].y);
+  check('Immediate arrivals preserve the existing combat clock', !!w.presentFactionEntrance(ready, 'barrowHands', 'immediate') && !ready.untargetable && ready.emergeUntil === undefined);
+  for (let i = 0; i < EMERGE_CFG.maxLive; i++) w.presentFactionEntrance(stand('skeleton_warrior', hero.pos.x + i * 5, hero.pos.y + 150));
+  const spare = stand('skeleton_warrior', hero.pos.x + 125, hero.pos.y + 150);
+  check('At the faction budget an extra spawn remains playable', !w.presentFactionEntrance(spare) && !spare.untargetable);
+  check('The marshal or ruler still appears in a full troop wave', !!w.presentFactionEntrance(stand('skeleton_warrior', hero.pos.x + 180, hero.pos.y), 'middenRibs'));
+  const lurker = stand('patch_lurker', hero.pos.x + 210, hero.pos.y);
+  check('A dormant ambusher keeps its concealment at spawn', lurker.ambushArmed && lurker.untargetable && !w.presentFactionEntrance(lurker));
+  w.springAmbush(lurker);
+  check('The lurker owns its wake-up animation', !lurker.ambushArmed && w.emergeOf(lurker)?.spec.motion === 'stir');
+  check('A full faction wave leaves capacity for a mechanical emergence', !!w.emergeBody(spare, { spec: { motion: 'burstout' } }) && spare.untargetable);
+  settle(90);
+  check('The revealed lurker remains targetable after its wake-up', !lurker.untargetable && lurker.emergeUntil === undefined);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

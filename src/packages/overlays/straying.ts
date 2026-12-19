@@ -64,6 +64,7 @@ export interface StrayingSurge {
   strays: [number, number];
   /** What the strays spawn as — the pasture kinds. */
   strayTable: PackTableEntry[];
+  visuals?: { animals: Record<string,import('../../data/foldArt').FoldAnimal>; warningSeconds?: number };
   /** THE BELL'S WORK: stray def id → the feral def it converts to. A kind
    *  missing here falls back to `convertFallback`. */
   convertTo: Record<string, string>;
@@ -493,7 +494,7 @@ registerOmenSource((world: World) => {
   const om = sf?.surge().omen;
   if (!sf || !om) return [];
   return sf.peek().filter(s => s.latent).map(s => ({
-    id: `straying-${s.id}`, at: { x: s.x, y: s.y }, zoneId: s.zoneId,
+    bearingArt: 'stray' as const, id: `straying-${s.id}`, at: { x: s.x, y: s.y }, zoneId: s.zoneId,
     color: sf.surge().color ?? BELL_GOLD,
     lines: om.lines, whisper: om.whisper, reveal: om.reveal,
     widenPerMin: om.widenPerMin, age: s.age,

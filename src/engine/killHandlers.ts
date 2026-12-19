@@ -64,6 +64,12 @@ export interface KillCtx {
   text(at: Vec2, msg: string, color: string, size?: number): void;
   /** World news (an event's epilogue, a front turning) onto THE NOTICE
    *  FEED — screen-anchored, channel-muted; never a floater at a body. */
+  rememberNews?(msg: string): void;
+  /** Place the consequence at the slain actor and keep its full account in world news. */
+  reportStudy(form:'mastery'|'bounty', subject:string|undefined, news:string, color:string):void;
+  reportFall(beat: import('../data/encounterOmens').EncounterOmen, news: string, color: string): void;
+  chartDestination?(effect:import('../data/worldMoments').WorldMoment,destination:string,color:string,seconds:number,group:string):void;
+  retireMoments?(group: string): void;
   notice(msg: string, color?: string, size?: number, channel?: string): void;
   /** Run-ledger bump. KEYS ARE CROSS-FILE CONTRACTS — unlock predicates read
    *  them verbatim (hunt tiers, Warbands' crowned_killed, the Conclave's
@@ -76,7 +82,7 @@ export interface KillCtx {
    *  moments worth a durable write (first sighting, tier crossings, mastery);
    *  routine counts ride the next scheduled account save. */
   bumpAccountLedger(key: string, by?: number, flush?: boolean): number;
-  flash(at: Vec2, radius: number, color: string, life?: number, flashVisual?: string): void;
+  flash(at: Vec2, radius: number, color: string, life?: number, flashVisual?: string, tier?: number, details?: {facing?:number;bonework?:import('../data/boneworkArt').BoneworkCue;seetheCue?:import('../data/seetheArt').SeetheCue}): void;
   /** Spawn a hostile at a clamped position (the cultist's blood-demon verb). */
   spawnHostileAt(defId: string, level: number, at: Vec2): Actor;
   /** Force-recede every creep-fabric source heart within `r` of `at` (the
@@ -97,7 +103,7 @@ export interface KillCtx {
    *  LIVE state and tear down via cleanseCreepAt — grown skin is borrowed
    *  weather, never a scar (the fabric itself rebuilds clean each visit). */
   growCreepAt(at: Vec2, kindId: string, r: number,
-    opts?: { reach?: number; bornFrac?: number; announce?: { text: string; color?: string } }): number;
+    opts?: { reach?: number; bornFrac?: number; tier?: number; onFirstPlant?: () => void; announce?: { text: string; color?: string } }): number;
   /** The sim's overlay view (the warlord power-break feeds it). */
   simView(): OverlayView;
 }
@@ -195,7 +201,7 @@ registerKillHandler({
     ctx.sim.warlord.onWarlordKilled(ctx.actor.faction!, ctx.time, ctx.simView());
     ctx.bumpLedger('warlords_killed'); // → unlocks Demon Invasions
     const fname = (FACTIONS[ctx.actor.faction!]?.name ?? ctx.actor.faction!).replace(/^the /, '');
-    ctx.notice(`${fname} warlord slain! Their power breaks.`, '#ffd700', 18, 'war');
+    ctx.reportFall('sceptre', `${fname} warlord slain! Their power breaks.`, '#d6ae67');
   },
 });
 
@@ -239,7 +245,7 @@ registerKillHandler({
   when: ctx => BROODMOTHER_KINDS.has(ctx.actor.defId ?? ''),
   run: ctx => {
     ctx.bumpLedger('broodmothers_slain');
-    ctx.notice('The brood-mother falls — and the swarm keeps humming.', '#b8c84a', 15, 'events');
+    ctx.reportFall('brood', 'The brood-mother falls — and the swarm keeps humming.', '#b8c84a');
   },
 });
 
@@ -258,7 +264,7 @@ registerKillHandler({
     // The epicenter falls, the skin EVERYWHERE recoils — the blightgrowth
     // the incursion's events grew here visibly lets go of the floor.
     ctx.cleanseCreepAt(ctx.actor.pos, 1e9);
-    ctx.notice(`The Eldritch presence recoils! (×${mul.toFixed(1)} spoils)`, '#7fce6a', 20, 'events');
+    ctx.reportFall('recoil', `The Eldritch presence recoils! (×${mul.toFixed(1)} spoils)`, '#7fce6a');
   },
 });
 
@@ -300,6 +306,6 @@ registerKillHandler({
   run: ctx => {
     ctx.bumpLedger('manor_lady_faced');
     ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice('The house exhales. Somewhere below, a door unlocks itself.', '#d8c8f0', 16, 'events');
+    ctx.reportFall('repose', 'The house exhales. Somewhere below, a door unlocks itself.', '#d8c8f0');
   },
 });

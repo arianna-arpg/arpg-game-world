@@ -1,5 +1,7 @@
 import { drawRelief } from './skillRelief';
 import './projectileArtVoice';
+import { drawScion } from './artFamilyCues';
+import type { CultivarStrain } from '../../engine/cultivars';
 import '../../data/glyphParts';
 import { paintLook, lookPalette } from './parts';
 import { projectileFlightProfile } from '../../data/projectileArtVisuals';
@@ -22,7 +24,7 @@ import { PROJ_FORM_GEO } from '../../engine/projForms';
 import { drawBlizzard } from './blizzard';
 import { drawSpellFlightCore } from './spellFlightCore';
 import { drawSkillMark } from './skillBurstVoice';
-import { CRESCENT_ARC, traceAoePath } from './aoeTrace';
+import { CRESCENT_ARC, traceAoePath, traceGroundFootprint } from './aoeTrace';
 import { AOE_SHAPE } from '../../engine/skills';
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { shade, withAlpha, hash01 } from './color';
@@ -259,11 +261,7 @@ export { fieldProfile } from '../../data/skillAreaVisuals';
 export function clipSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual): void {
   const { x, y } = z.pos, r = z.radius;
   ctx.beginPath();
-  if (z.seg) {
-    const s = z.seg, angle = Math.atan2(s.by - s.ay, s.bx - s.ax);
-    ctx.arc(s.ax, s.ay, r, angle + Math.PI / 2, angle + Math.PI * 1.5);
-    ctx.arc(s.bx, s.by, r, angle - Math.PI / 2, angle + Math.PI / 2); ctx.closePath();
-  } else traceAoePath(ctx, x, y, r, z.shape, z.facing, z.arcRad);
+  traceGroundFootprint(ctx,z.pos,r,z.shape,z.facing,z.arcRad,z.seg);
   ctx.clip();
   for (const [fraction, circular] of [[z.edgeFrac, true], [z.edge, false]] as const) {
     if (!fraction || fraction <= 0) continue;
@@ -304,7 +302,90 @@ function drawFieldImprint(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, ki
   }
 }
 
+const foliarScions = { fire:'pyre_thorn', cold:'rime_calyx', lightning:'fulgur_bough', chaos:'blight_pitcher' } as const satisfies Record<Exclude<NonNullable<SkillFieldVisual['foliarElement']>,'physical'>, CultivarStrain>;
+
 export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, time: number): boolean {
+  const painted = drawNativeSkillField(ctx,z,time);
+  if (!z.foliarElement || z.foliarElement === 'physical' || !z.exploded || z.linger <= 0 || z.onGround || !(z.radius > 0)) return painted;
+  ctx.save(); clipSkillField(ctx,z);
+  const strain = foliarScions[z.foliarElement];
+  const scale = Math.min(1.15, z.radius / 32);
+  for (let i=0;i<3;i++) {
+    const angle = z.facing + i*TAU/3;
+    const r = z.radius * Math.max(.76, (Math.max(z.edgeFrac ?? 0, z.edge ?? 0) + 1) / 2);
+    const t = (i+1)/4;
+    const x = z.seg ? z.seg.ax + (z.seg.bx-z.seg.ax)*t : z.pos.x + r*Math.cos(angle);
+    const y = z.seg ? z.seg.ay + (z.seg.by-z.seg.ay)*t : z.pos.y + r*Math.sin(angle);
+    ctx.save(); ctx.translate(x,y); ctx.scale(scale,scale); drawScion(ctx,strain); ctx.restore();
+  }
+  ctx.restore();
+  return true;
+}
+
+/** A rose window opening in the turf. The rim stays put while the inlay
+ * brightens on the field's real cadence. Only the recipient shows a payout. */
+function drawConsecratedEcho(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, phase: number): void {
+  const r = z.radius, beat = (1 + Math.cos(phase * TAU)) * .5;
+  const ink = '#b6ffce', gold = '#ffeaad';
+  ctx.save();
+  clipSkillField(ctx, z);
+  ctx.translate(z.pos.x, z.pos.y);
+  ctx.globalAlpha *= Math.min(1, z.linger / .32, (z.mendAge ?? 1) / .18);
+  const wash = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  wash.addColorStop(0, withAlpha(ink, .03));
+  wash.addColorStop(.79, withAlpha(z.color, .12 + .09 * beat));
+  wash.addColorStop(1, withAlpha(ink, .27));
+  ctx.fillStyle = wash;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.lineJoin = 'round';
+  const n = r < 56 ? 6 : 10;
+  for (let i = 0; i < n; i++) {
+    const a = TAU * i / n;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * .92);
+    for (const side of [1, -1]) {
+      ctx.bezierCurveTo(side*r*.05, -r*.74, side*r*.37, -r*.65, 0, -r*.22);
+      ctx.moveTo(0, -r * .92);
+    }
+    ctx.strokeStyle = withAlpha(ink, .32 + .23 * beat);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -r*.93);
+      ctx.quadraticCurveTo(side*r*.17, -r*.995, side*r*.25, -r*.90);
+      ctx.quadraticCurveTo(side*r*.12, -r*.91, 0, -r*.93);
+      ctx.fillStyle = withAlpha(i % 2 ? ink : gold, .75);
+      ctx.fill();
+    }
+    if (i % 2 === 0) {
+      // Upright even on a rotating footprint, distinct from damage glyphs.
+      ctx.translate(0, -r * .69);
+      ctx.rotate(-a);
+      const k = Math.min(8, r * .095) * (.9 + .1 * beat);
+      ctx.beginPath();
+      ctx.moveTo(-k, 0); ctx.lineTo(k, 0);
+      ctx.moveTo(0, -k); ctx.lineTo(0, k);
+      ctx.strokeStyle = 'rgba(24,67,48,.8)';
+      ctx.lineWidth = k * .75;
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha(gold, .77 + .23 * beat);
+      ctx.lineWidth = k * .42;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawNativeSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, time: number): boolean {
+  if (z.mendPhase !== undefined && z.skillId === 'consecration' && z.exploded && z.linger > 0
+      && !z.onGround && z.radius > 0 && Number.isFinite(z.radius + z.pos.x + z.pos.y)) {
+    drawConsecratedEcho(ctx, z, z.mendPhase);
+    return true;
+  }
   if (!z.onGround && presenceProfile(z.skillId)?.family === 'storm' && z.radius > 0 && Number.isFinite(z.radius + z.pos.x + z.pos.y + time)) {
     ctx.save(); clipSkillField(ctx, z); drawPresenceField(ctx, z, time); ctx.restore(); return true;
   }
@@ -316,6 +397,27 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
     ctx.save(); clipSkillField(ctx, z); ctx.translate(z.pos.x, z.pos.y);
     ctx.globalAlpha *= z.exploded ? 1 : .38;
     drawBlizzard(ctx, z, time, p.blizzard); ctx.restore(); return true;
+  }
+  if (p.dewBells && z.exploded) {
+    ctx.save(); clipSkillField(ctx,z); ctx.translate(z.pos.x,z.pos.y);
+    const n=fieldMarkCount(p,z.radius), turn=Math.PI*2;
+    const size=Math.min(10,z.radius*.13), phase=(z.layoutSeed ?? 0)%n;
+    ctx.strokeStyle=withAlpha(z.color,.64); ctx.lineWidth=Math.min(1.7,size*.2); ctx.lineCap='round';
+    for(let i=0;i<n;i++) {
+      const a=(i+phase*.27)*turn/n;
+      ctx.save(); ctx.rotate(a); ctx.translate(z.radius*.82,0);
+      const sway=.12*Math.sin(time*1.6+i); ctx.rotate(sway);
+      ctx.beginPath(); ctx.moveTo(0,-size*1.1); ctx.quadraticCurveTo(-size*.8,-size*1.5,-size*.86,-size*.3);
+      ctx.stroke(); ctx.translate(-size*.86,-size*.3);
+      ctx.fillStyle=withAlpha(z.color,.44);
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(-size*.34,0,-size*.37,size*.38);
+      ctx.lineTo(-size*.55,size*.68); ctx.quadraticCurveTo(0,size*.42,size*.55,size*.68);
+      ctx.quadraticCurveTo(size*.26,0,0,0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle=withAlpha(shade(z.color,.7),.8);
+      ctx.beginPath(); ctx.ellipse(0,size*(.88+.1*Math.sin(time*2+i)),size*.13,size*.2,0,0,turn); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore(); return true;
   }
   if (p.column && z.exploded) {
     const r = z.radius;

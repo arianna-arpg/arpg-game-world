@@ -63,6 +63,8 @@ import type { Actor } from './actor';
 
 /** The grab verbs — presets over one state pair (see header). */
 export type GrabVerb = 'carry' | 'drag' | 'pin' | 'swallow';
+/** Original two fields remain readable by older rendering clients. */
+export type GrabReadout = [label:string, progress:number, verb?:GrabVerb, since?:number];
 
 /** THE FRIENDLY CATCH — a throw tempered to HAND the catch to kin instead
  *  of launching it (the wrestling tag-in; the wrangler feeds the gulper).
@@ -148,6 +150,7 @@ export interface GrabSpec {
 
 /** The live pair record (Actor.gripping — the holder OWNS the hold). */
 export interface GripHold {
+  since?: number;
   /** The held victim's actor id (victim.heldBy mirrors back). */
   id: number;
   verb: GrabVerb;
