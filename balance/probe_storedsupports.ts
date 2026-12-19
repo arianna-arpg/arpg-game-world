@@ -69,7 +69,7 @@ try {
  w.loadZone(field.id);for(const a of w.actors)if(a.team==='enemy')a.dead=true;
  w.lastCombatAt=w.time;
  const hot=canonical(m.items);assert.equal(w.unsocketBagSkill(item.uid,2),false);assert.equal(canonical(m.items),hot);
- assert.ok(storedSupportsHtml(m.items,w.swapRefusal(seat,'unsocket')).includes('disabled title="the blood is still hot"'));
+ assert.ok(storedSupportsHtml(m.items,w.swapRefusal(seat,'unsocket')).includes('aria-disabled="true" title="the blood is still hot"'));
  w.lastCombatAt=-999;
  w.devGrabSpawn('dire_wolf');const foe=w.actors[w.actors.length-1];foe.pos={x:w.player.pos.x+50,y:w.player.pos.y};
  assert.equal(w.unsocketBagSkill(item.uid,2),false);assert.equal(canonical(m.items),hot);

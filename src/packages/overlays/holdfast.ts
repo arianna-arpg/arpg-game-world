@@ -320,7 +320,8 @@ registerZoneInfoSource((world: World, zoneId: string): ZoneInfoEntry[] => {
 //   re-offers, structurally — candidacy below reads only 'sealed' (THE
 //   STANDING CONTRACT).
 registerVentureAsk({
-  id: 'holdfast',
+  id: 'holdfast', visualResolution: true,
+  trailmark:world=>world.holdfastTrailmark(),
   standing: (world: World, def: ZoneDef): string | null => {
     const hf = world.sim.holdfastField;
     const info = hf?.infoFor(def.id);
@@ -363,7 +364,7 @@ registerVentureAsk({
     }
     const ask = gdef.unlock.kind === 'pay-currency' && gdef.unlock.currency === 'mortal'
       ? `the wardens ask ${holdfastTollLabel(gdef, def.level)}`
-      : 'the wardens ask a gem';
+      : 'the wardens ask for one loose Inscription Memory';
     return { verdict: 'standing' as const, pos, label: `Open ${gdef.name} — ${ask}` };
   },
 });

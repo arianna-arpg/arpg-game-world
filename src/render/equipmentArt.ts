@@ -14,8 +14,12 @@ const stamps: Readonly<Record<string, readonly [silhouette: string, cuts: string
   quiver: ['M9 13 5 6l1-4 4 3 2 7 2-1-1-7 2-3 3 3-1 7 3 1 3-6 4-2v5l-4 5 2 2-5 13-7 1-6-14z', 'M9 16l14 3m-12 0 3 8m5-7-2 7M7 6l4 7m4-9v8m10-4-4 6'],
 };
 const cache = new Map<string,string>();
+/** The forge uses the inventory's exact die, including its interior cuts. */
+export function equipmentDie(category: string) {
+  return Object.hasOwn(stamps, category) ? stamps[category] : undefined;
+}
 export function equipmentStamp(category: string): string | undefined {
-  const stamp = Object.hasOwn(stamps, category) ? stamps[category] : undefined;
+  const stamp = equipmentDie(category);
   if (!stamp) return;
   let svg = cache.get(category);
   if (!svg) {

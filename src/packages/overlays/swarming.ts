@@ -41,6 +41,7 @@
 // ---------------------------------------------------------------------------
 
 import { clamp } from '../../core/math';
+import type { FlightForm, SeetheCue } from '../../data/seetheArt';
 import { Rng } from '../../core/rng';
 import { MONSTERS } from '../../data/monsters';
 import type { PackTableEntry, ZoneDef } from '../../data/zones';
@@ -61,6 +62,7 @@ const SEETHE_AMBER = '#d89a3a'; // the Seethe's banner fallback
 /** A FLAVOUR a fresh wing rolls — how thick the sky gets and how wide a band
  *  it drags (all deliberately SMALLER than a migration's: a spear, not a tide). */
 export interface SwarmingVariant {
+  formation?: FlightForm;
   id: string;
   name: string;
   weight: number;
@@ -410,6 +412,12 @@ export class SwarmingField implements WorldOverlay {
     return this.broodOn(zoneId) ? 0.6 : 0;
   }
 
+  /** Both arrival and retreat carry the same formation and the wing’s present strength. */
+  wingAppearance(variant:string, streamCap:number):SeetheCue {
+    const strongest=Math.max(1,...this.cfg.variants.map(v=>v.streamCap));
+    return {form:this.cfg.variants.find(v=>v.name===variant)?.formation??'braid',load:Math.min(1,streamCap/strongest)};
+  }
+
   /** The wing currently covering a zone, or null. The engine pours the
    *  hostile stream off this (mirrors migrationOn, hostile + fast). */
   swarmOn(zoneId: string): SwarmInfo | null {
@@ -462,29 +470,41 @@ export class SwarmingField implements WorldOverlay {
 
   /** A hive throat fell in a brood ground. Returns the ground's standing
    *  count + the cycle tally (the kill row's toast reads both). */
-  onBroodNodeBroken(zoneId: string): { standing: number; tally: number } | null {
+  onBroodNodeBroken(zoneId: string): { standing:number; tally:number; bearing?:number } | null {
     const b = this.broods.find(x => x.zoneId === zoneId);
     if (!b) return null;
     b.broken = Math.min(b.quota, b.broken + 1);
-    return { standing: this.standing(b), tally: this.tally() };
+    const standing=this.standing(b),tally=this.tally(),origin=this.nodesById[zoneId]?.map;
+    let bearing:number|undefined;
+    if(!standing && tally && origin){
+      let nearest=Infinity;
+      for(const brood of this.broods){
+        const at=this.nodesById[brood.zoneId]?.map;
+        if(!at||!this.standing(brood))continue;
+        const d=coordDist(origin,at);
+        if(d<nearest){nearest=d;bearing=Math.atan2(at.y-origin.y,at.x-origin.x);}
+      }
+    }
+    return {standing,tally,bearing};
   }
 
   /** A winged alate fell mid-flight. Enough of them BREAK the wing — it
    *  turns for home spent (no plant, no acceleration). */
-  onAlateDown(): { alatesDown: number; brokeNow: boolean } | null {
+  onAlateDown(flightId?:string, bulletin=true): { alatesDown:number; brokeNow:boolean; homeFacing:number; cue?:SeetheCue } | null {
     const f = this.flight;
-    if (!f || this.phase !== 'winged') return null;
+    if (!f || this.phase !== 'winged' || (flightId!==undefined && flightId!==f.id)) return null;
     f.alatesDown++;
     const brokeNow = !f.broken && f.alatesDown >= this.cfg.alateGuard;
     if (brokeNow) {
       f.broken = true;
       f.phase = 'home';
-      this.bulletins.push({
+      if(bulletin)this.bulletins.push({
         text: 'The wing BREAKS: its alates cut down, the Swarming turns for home, spent.',
         color: f.color,
       });
     }
-    return { alatesDown: f.alatesDown, brokeNow };
+    return {alatesDown:f.alatesDown,brokeNow,homeFacing:Math.atan2(f.origin.y-f.dest.y,f.origin.x-f.dest.x),
+      cue:brokeNow?this.wingAppearance(f.variant,f.streamCap+f.gorged*this.cfg.gorgeCapBonus):undefined};
   }
 
   /** PREDATION — the engine bridges the pure fields: it feeds every live

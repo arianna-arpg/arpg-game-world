@@ -53,7 +53,7 @@ const killFed = allEncounterSpecs().filter(e => e.timePerKill > 0 && !e.extract 
 check('A1 enrollment: the kill-fed lane is populated (breach + mirror rift at least)',
   killFed.length >= 2, killFed.map(e => e.id).join(', '));
 check('A2 enrollment: every kill-fed def carries its wane tell',
-  killFed.every(e => !!e.waneText), killFed.filter(e => !e.waneText).map(e => e.id).join(', ') || 'all told');
+  killFed.every(e => !!(e.waneMoment || e.waneText)), killFed.filter(e => !e.waneMoment && !e.waneText).map(e => e.id).join(', ') || 'all told');
 
 // === B. THE FARM RIG =========================================================
 // Perpetual screen-wipe: three minted casualties per tick (≈180 kills/sec —
@@ -78,7 +78,7 @@ function farmRig(def: EncounterDef): void {
   check(`B0 ${def.id}: the def's lead faction fields bodies`, table.length > 0, def.factions[0]);
 
   let frames = 0, timerCapOk = true, bonusOk = true, reachOk = true;
-  let lastBonus = 0, lastReach = Infinity, waneFlips = 0, prevWaned = false, sawWaneText = false;
+  let lastBonus = 0, lastReach = Infinity, waneFlips = 0, prevWaned = false, sawWaneCue = false;
   const maxFrames = Math.ceil((ceiling + 30) / dt);
   while (enc.phase === 'open' && frames < maxFrames) {
     for (let k = 0; k < 3 && table.length; k++) {
@@ -101,7 +101,8 @@ function farmRig(def: EncounterDef): void {
     lastReach = reach;
     if (enc.waned && !prevWaned) {
       waneFlips++;
-      if (def.waneText && w.texts.some(t => t.text === def.waneText)) sawWaneText = true;
+      sawWaneCue = def.waneMoment ? world.flashes.some(f => f.fx === 'world:' + def.waneMoment)
+        : !!def.waneText && w.texts.some(t => t.text === def.waneText);
     }
     prevWaned = !!enc.waned;
   }
@@ -118,7 +119,7 @@ function farmRig(def: EncounterDef): void {
   check(`B5 ${def.id}: the reachable ceiling only ever fell`, reachOk);
   check(`B6 ${def.id}: the wane latched exactly once, at the dry well`,
     waneFlips === 1 && !!enc.waned, `flips=${waneFlips}`);
-  check(`B7 ${def.id}: the wane tell spoke (def.waneText floated)`, sawWaneText);
+  check(`B7 ${def.id}: the exhaustion cue fired`, sawWaneCue);
 
   // Post-open phases refuse the feed: a kill during the collapse moves nothing.
   if (enc.phase === 'collapsing' && table.length) {

@@ -151,6 +151,18 @@ export type DomainLawKind =
   | 'overdrive_floor'
   | 'gravity_well';
 
+export interface CrucibleRim {
+  kind: DomainLawKind;
+  pos: Vec2;
+  tier: number;
+  radius: number;
+  color: string;
+  shape?: number;
+  facing?: number;
+  arcRad?: number;
+  seg?: { ax: number; ay: number; bx: number; by: number };
+}
+
 export interface DomainLawSpec {
   kind: DomainLawKind;
   /** 'ricochet_cage': max perimeter rebounds per friendly projectile (default 2). */
@@ -203,7 +215,7 @@ export interface ActiveGestaltBeam {
   tier: number;
   life: number;
   maxLife: number;
-  mode: GestaltConductMode;
+  mode: GestaltConductMode | 'replay';
   skillId?: string;
 }
 

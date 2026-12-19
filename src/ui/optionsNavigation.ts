@@ -1,3 +1,4 @@
+import { ENEMY_RANK_STYLES, enemyRankStyle } from '../meta/enemyDisplay';
 import { ACTION_IDS, ACTION_LABELS, PAD_ACTION_IDS, PAD_ACTION_LABELS, keyDisplay, type ActionId, type Settings } from '../meta/settings';
 import type { SaveImportPlan } from '../meta/portage';
 import { AIM_ASSIST_MODES, padDisplay } from '../core/gamepad';
@@ -267,6 +268,18 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
         <button id="opt-crowdedmeters" title="FIXED keeps bars at their usual position above each body. AVOID CROWD moves overlapping groups with a line to their owner.">${s.crowdedMeters ? 'AVOID CROWD' : 'FIXED'}</button>
       </div>
       <div class="rebind-row">
+        <span>First Steps Instructions</span>
+        <button id="opt-firststeps" title="Add short instructions to the movement and Art lessons. The controls and progress symbols stay visible either way.">${s.firstStepsText ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="rebind-row">
+        <span>Cast Counts and Seconds</span>
+        <button id="opt-castvalues" title="Keep exact repeat counts, banked stages and channel times visible beside cast bars. Hold Inspect to see them temporarily.">${s.castValues ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="rebind-row">
+        <span>Ultimate Titles</span>
+        <button id="opt-ulttitles" title="Show the Art name alongside its animation. With names off, hold Inspect to see the name.">${s.ultimateTitles ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="rebind-row">
         <span>Art Cast Name</span>
         <button id="opt-castname" title="Show the art name above your hero while casting.">${s.castNameHint ? 'ON' : 'OFF'}</button>
       </div>
@@ -279,8 +292,12 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
         <button id="opt-castmovement" title="Show a caption during casts that hold your hero in place.">${s.castMovementHint ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
-        <span>Hover Nameplates</span>
-        <button id="opt-hovernames" title="Which bodies show the cursor nameplate. NAMED: distinctly-named enemies only, the classic elite read. ALL: every creature, minion, townsfolk and critter names itself under the cursor (name over kind + tier), so you can identify the exact entity without recalling its look. One plate at a time either way, and hidden bodies never tell.">${s.hoverNameplates === 'all' ? 'ALL' : 'NAMED'}</button>
+        <span>Hover details</span>
+        <button id="opt-hovernames" title="Point at an enemy to see its life, rank and affixes. ALL also identifies allies, townsfolk and other creatures.">${s.hoverNameplates === 'all' ? 'ALL' : 'ENEMIES'}</button>
+      </div>
+      <div class="rebind-row">
+        <span>Enemy rank markers</span>
+        <button id="opt-enemyrank" title="Cycle between thin rings, small symbols, the target bar alone and ornate crests. Pack powers and attack warnings always stay visible.">${ENEMY_RANK_STYLES[enemyRankStyle(s.enemyRankStyle)].toUpperCase()}</button>
       </div>
       </section>
       <section class="options-section"><h2>Item labels</h2>
@@ -324,7 +341,7 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
       </div>
       <div class="rebind-row">
         <span>Ailment Screen Effects</span>
-        <button id="opt-affliction" title="Blood drips, rising kindling, poison haze, mire and befuddlement appear together, each scaling with its own severity. STILL stops their motion; OFF hides these layers. Status icons, body effects, frost, stun and the separate low-life pulse keep their own behavior.">${s.afflictionOverlays.toUpperCase()}</button>
+        <button id="opt-affliction" title="Choose how ailments appear along the screen edges. STILL holds the side illustrations in place. OFF hides them. Status icons, body effects, frost, stars, darkening, pallor, reversed movement and the low-life pulse keep their own settings.">${s.afflictionOverlays.toUpperCase()}</button>
       </div>
       <div class="rebind-row">
         <span>Faintness Frame-Falter</span>
@@ -379,12 +396,16 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
         <button id="opt-supportready" title="Show a message in Arts when inscriptions can be changed. Restrictions remain visible either way.">${s.supportReadyHint ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
-        <span>Pickup Feed (right flank)</span>
-        <button id="opt-pickupfeed" title="Lists exactly what entered your bags ('Warcry (Common) x1') stacked on the right where the inventory opens, coalescing repeat grabs into one row. Drawn beneath every panel: an open inventory always covers it, never the reverse.">${s.pickupFeed ? 'ON' : 'OFF'}</button>
+        <span>Pickup feed (right side)</span>
+        <button type="button" id="opt-pickupfeed" aria-pressed="${s.pickupFeed}" title="Show recent pickups on the right. Hiding the feed keeps your name and timing preferences.">${s.pickupFeed ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
-        <span>Pickup Feed Time</span>
-        <span class="pad-opt"><input type="range" id="opt-pickupsec" min="${PICKUP_FEED_CFG.secMin * 10}" max="${PICKUP_FEED_CFG.secMax * 10}" step="5"
+        <span>Show item names in feed</span>
+        <button type="button" id="opt-pickup-symbols" aria-pressed="${!s.pickupSymbolsOnly}" ${s.pickupFeed ? '' : 'disabled'} title="Icons and counts stay visible. With names off, hover over an icon to read its name.">${s.pickupSymbolsOnly ? 'OFF' : 'ON'}</button>
+      </div>
+      <div class="rebind-row">
+        <span>Pickup feed time</span>
+        <span class="pad-opt"><input type="range" id="opt-pickupsec" ${s.pickupFeed ? '' : 'disabled'} min="${PICKUP_FEED_CFG.secMin * 10}" max="${PICKUP_FEED_CFG.secMax * 10}" step="5"
           value="${Math.round(s.pickupFeedSec * 10)}"
           title="How long each pickup row stands before it fades (a repeat grab refreshes its row's clock)."> <b id="val-pickupsec">${s.pickupFeedSec.toFixed(1)}s</b></span>
       </div>

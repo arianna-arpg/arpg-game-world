@@ -503,7 +503,7 @@ registerOmenSource((world: World) => {
   const om = hf?.surge().omen;
   if (!hf || !om) return [];
   return hf.peek().filter(h => h.latent).map(h => ({
-    id: `haunting-${h.id}`, at: { x: h.x, y: h.y }, zoneId: h.zoneId,
+    bearingArt: 'haunt' as const, id: `haunting-${h.id}`, at: { x: h.x, y: h.y }, zoneId: h.zoneId,
     color: hf.surge().color ?? HAUNT_PALE,
     lines: om.lines, whisper: om.whisper, reveal: om.reveal,
     widenPerMin: om.widenPerMin, age: h.age,

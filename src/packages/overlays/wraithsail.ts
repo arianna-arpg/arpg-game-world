@@ -131,6 +131,11 @@ interface ShipState {
   preDock: { x: number; y: number } | null;
 }
 
+export function wraithsailRooms(shipId: string) {
+  const base = `cave_${shipId}`;
+  return { deck: `${base}_deck`, hold: `${base}_hold`, cabin: `${base}_cabin` };
+}
+
 export class WraithsailField implements WorldOverlay {
   readonly id = 'wraithsail';
   /** Durable: a lone wanderer that forgot where she was on every relaunch
@@ -329,7 +334,8 @@ export class WraithsailField implements WorldOverlay {
    *  Returns true if she was in fact docked here. */
   onPartyBroken(zoneId: string): boolean {
     const s = this.ship;
-    if (!s || s.mode !== 'docked' || s.dockZoneId !== zoneId) return false;
+    // The zone may tick repeatedly before the next sea step releases the mooring.
+    if (!s || s.mode !== 'docked' || s.dockZoneId !== zoneId || s.dockLeft <= 0) return false;
     s.dockLeft = 0; // the next tick's undock path handles the seaward turn
     return true;
   }

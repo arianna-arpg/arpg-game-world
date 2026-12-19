@@ -1,7 +1,7 @@
 import type { Actor } from '../../engine/actor';
 import { deathPresentationPose, type DeathPresentation } from '../../engine/deathPresentation';
 import { DEATH_PRESENTATION as CFG } from '../../data/deathPresentation';
-import { bodySprite, adornSprite, spriteHalf, lookOf, shapeIsOriented, drawLiveParts, type BodyLook } from './body';
+import { bodySprite, adornSprite, spriteHalf, lookOf, bodyTracksFacing, drawLiveParts, type BodyLook } from './body';
 import { drawGlow, drawShadow } from './sprites';
 
 // One snapshot per performance; reused for every shard, released with the world.
@@ -19,7 +19,7 @@ function portrait(actor: Actor, state: DeathPresentation, time: number): HTMLCan
   ctx.translate(half, half);
   const def = lookOf(actor.look);
   ctx.save();
-  if (def || shapeIsOriented(actor.shape)) ctx.rotate(actor.facing);
+  if (bodyTracksFacing(actor.shape,def)) ctx.rotate(actor.facing);
   ctx.drawImage(bodySprite(look), -half, -half);
   if (def?.live) drawLiveParts(ctx, look, def, time);
   ctx.restore();

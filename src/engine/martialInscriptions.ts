@@ -128,10 +128,11 @@ export class MartialInscriptions {
   private rupture(target: Actor, inst: SkillInstance, study: Study): void {
     const gem = hostSockets(inst).find(s => s.def.chiPoint);
     if (!gem || target.dead || target.invulnerable) return;
+    const point = chiMark(target, study);
     study.angle = undefined;
     study.progress = 0;
     noteSupportFired(inst, [gem.def.id], this.world.time);
-    this.world.ruptureChiPoint(target, study.owner, 8 + 3 * gem.level);
+    this.world.ruptureChiPoint(target, study.owner, 8 + 3 * gem.level, point);
   }
 
   crossRim(shot: Projectile, from: Vec2): number {

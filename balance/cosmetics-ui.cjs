@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
     await js('__game.account().ledger.account_deaths=1; __game.ui.showAccountScreen(); void 0');
     await click('#acct-wardrobe'); await wait(200);
     assert(await js("!!document.querySelector('.wardrobe canvas')"), 'Vault opens Wardrobe');
-    assert.equal(await js("document.querySelectorAll('[data-wd-slot]').length"), 12);
+    assert(await js("!!document.querySelector('[data-wd-slot=combatSymbol]') && !!document.querySelector('[data-wd-slot=levelUp]') && document.querySelectorAll('[data-wd-slot]').length>=14"), 'Wardrobe categories and independent combat symbols');
     await click('[data-wd-id="moon_glass"]');
     assert.equal(await js('__game.account().cosmetics.loadout.slots.playerSkin'), undefined, 'preview does not equip');
     await click('[data-wd-equip]');

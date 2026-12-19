@@ -22,7 +22,7 @@
 
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import {
-  adornSprite, bodySprite, drawLiveParts, lookOf, shapeIsOriented, spriteHalf,
+  adornSprite, bodySprite, drawLiveParts, lookOf, bodyTracksFacing, spriteHalf,
   type BodyLook,
 } from './body';
 import { registerVisCache } from './caches';
@@ -220,7 +220,7 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
   // live parts in facing space, adorn always facing-rotated.
   if (shadows) drawShadow(ctx, 0, 0, r, 1);
   const lookDef = lookOf(s.look);
-  const rot = lookDef || shapeIsOriented(s.shape) ? facing : 0;
+  const rot = bodyTracksFacing(s.shape,lookDef) ? facing : 0;
   ctx.save();
   if (breatheScale !== 1) ctx.scale(breatheScale, breatheScale);
   if (rot !== 0) ctx.rotate(rot);

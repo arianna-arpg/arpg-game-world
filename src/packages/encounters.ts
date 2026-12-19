@@ -80,6 +80,7 @@ export const ENCOUNTER_CFG = {
  *  Balor's Rite). Rolled by weight at trigger; adding a flavor is one entry. */
 export interface InvasionType {
   id: string;
+  breachArt?: import('../data/riftworkArt').RiftworkForm;
   /** Shown in bulletins / the minimap ("Imp Incursion"). */
   label: string;
   /** Relative likelihood this flavor is rolled when an invasion ignites. */
@@ -466,7 +467,9 @@ export interface BoroughSpec {
    *  scattered camp scatter (the extraction dressing idiom — small kinds
    *  only, so a runtime stamp can never wall a path). */
   site: {
-    center: { kind: string };
+    center: { kind: string; spent?: string };
+    signal?: { offset: [number, number]; radius: number };
+    bench?: { offsets: [number, number][]; radius: number };
     dressing: { kind: string; count: [number, number]; ring: [number, number] }[];
   };
   /** Bumped when the folk are wiped (the loss half; onClose stays the hold). */
@@ -586,13 +589,14 @@ export interface EncounterDef {
   timePerKill: number;
   /** Tiny radius nudge per kill. */
   radiusPerKill: number;
-  /** THE WANING TELL — floated once, mid-fight, the moment the kill-fed well
+  /** THE WANING TELL — shown once, mid-fight, the moment the kill-fed well
    *  runs dry (bonusUsed reaches the rolled scale's maxBonusTime): from here
    *  the clock only falls, however fast the field is cleared. REQUIRED on
    *  kill-fed defs (timePerKill > 0) — a snowball budget that runs out
    *  silently is a hidden timer, and hidden timers are unauthorable by
    *  omission (eventqa: the waning law). */
   waneText?: string;
+  waneMoment?: import('../data/worldMoments').WorldMoment;
   ledger: EncounterLedger;
   /** The DIMENSIONS this encounter may place in (default ['surface']) — the
    *  same seam the overlays use (WorldHooks.dimensions), so "breaches tear in
@@ -649,6 +653,8 @@ export interface EchoPartySpec {
    *  hint are skipped — a monster must know how to WANT a skill — and a bar
    *  that mirrors nothing leaves the vessel fighting with its own def kit. */
   maxSkills?: number;
-  /** Floated over each reflection as it forms. */
+  /** Attached to each reflected body as it forms. */
+  arrivalMoment?: import('../data/worldMoments').WorldMoment;
+  /** Optional announcement for definitions without arrival art. */
   announce?: string;
 }

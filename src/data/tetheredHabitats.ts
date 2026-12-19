@@ -37,6 +37,7 @@ registerLandmark({
   ]},
 });
 registerSidezone({
+  denFinish: 'kennelSlack',
   kind:'ashen_kennel_gate',dwell:0.7,
   mint:({parent,seed,id})=>{
     const cave=mintCave(parent,seed,id,'hell_steppes',{noDeeper:true});

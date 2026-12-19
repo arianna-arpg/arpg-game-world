@@ -6,16 +6,18 @@ export const COSMETIC_SLOTS = {
   playerModel: 'Character models',
   playerSkin: 'Character skins', playerEffect: 'Character effects', footprints: 'Footprints',
   avatar: 'Avatars', skillSkin: 'Art skins', skillRecolor: 'Art colors', summonSkin: 'Summon skins',
-  portalSkin: 'Town portals', portalRecolor: 'Portal colors', hotbarSkin: 'Hotbars', wispSkin: 'Soul wisps',
+  portalSkin: 'Town portals', portalRecolor: 'Portal colors', hotbarSkin: 'Hotbars', combatSymbol: 'Combat symbols', levelUp: 'Level-ups', wispSkin: 'Soul wisps',
 } as const;
 export type CosmeticSlot = keyof typeof COSMETIC_SLOTS;
 export type CosmeticMotif = 'stars' | 'petals' | 'embers';
 export interface CosmeticPaint {
+  symbol?: import('./mendCue').MendArt;
   /** Presentation look id; never replaces class, anatomy or collision data. */
   look?: string;
   projectile?: string;
   portal?: string;
   hotbar?: string;
+  levelFinish?: import('../data/ascentArt').LevelFinish;
   color?: string;
   material?: string;
   adorn?: ActorAdorn;
@@ -50,7 +52,7 @@ export interface CosmeticLoadout {
 }
 export interface CosmeticGrant { id: string; source: string; reference: string }
 export interface CosmeticApplication extends CosmeticGrant { skill: string }
-export interface CosmeticState { grants: CosmeticGrant[]; loadout: CosmeticLoadout; applications?: CosmeticApplication[] }
+export interface CosmeticState { symbolPrefs?: import('./combatSymbols').SymbolPrefs; grants: CosmeticGrant[]; loadout: CosmeticLoadout; applications?: CosmeticApplication[] }
 export const emptyCosmeticLoadout = (): CosmeticLoadout => ({ slots: {}, skills: {} });
 export const emptyCosmetics = (): CosmeticState => ({ grants: [], loadout: emptyCosmeticLoadout() });
 
@@ -63,6 +65,9 @@ export function registerCosmetic(def: CosmeticDef): void {
   if (def.paint.look && def.slot !== 'playerModel' && def.slot !== 'wispSkin') throw new Error(`Model look requires a model or wisp slot: ${def.id}`);
   if (def.paint.projectile && def.slot !== 'skillSkin') throw new Error(`Projectile art requires a skill skin: ${def.id}`);
   if (def.paint.portal && def.slot !== 'portalSkin') throw new Error(`Portal art requires a portal skin: ${def.id}`);
+  if (def.paint.levelFinish && def.slot !== 'levelUp') throw new Error(`Level art requires a level-up slot: ${def.id}`);
+  if ((def.slot==='combatSymbol') !== !!def.paint.symbol || (def.paint.symbol?.tint && !/^#[0-9a-f]{6}$/i.test(def.paint.symbol.tint)))
+    throw new Error('Invalid combat symbol: '+def.id);
   if (def.paint.hotbar && def.slot !== 'hotbarSkin') throw new Error(`Hotbar art requires a hotbar skin: ${def.id}`);
   if (def.paint.summonBodies) {
     const bodies = Object.entries(def.paint.summonBodies);

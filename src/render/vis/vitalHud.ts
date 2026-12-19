@@ -1,3 +1,4 @@
+import { drawLifeClasp, type LifeClasp } from './lifeClasp';
 import { clamp } from '../../core/math';
 import { registerVisCache } from './caches';
 import { drawPotionMotion } from './potionMotion';
@@ -134,7 +135,7 @@ function chord(fraction: number) {
 }
 export function drawVitalOrb(c: Ink, id: HudOrb, x: number, y: number, r: number,
   current: number, max: number, reserved: number, time: number | undefined, ward = 0, seal?: number,
-  motion: OrbMotion = VITAL_GLASS[id].motion, wardThreshold = 0): void {
+  motion: OrbMotion = VITAL_GLASS[id].motion, wardThreshold = 0, clasp?: LifeClasp): void {
   const atlas = faces[id] ?? bakeFace(id);
   const art = VITAL_GLASS[id];
   const f = max > 0 ? clamp(current / max, 0, 1) : 0, level = GLASS * (1 - 2 * f);
@@ -193,13 +194,14 @@ export function drawVitalOrb(c: Ink, id: HudOrb, x: number, y: number, r: number
   if (ward > 0) {
     c.font = 'bold 11px Verdana';
     c.fillStyle = '#a8ccff';
-    c.fillText(String(Math.ceil(ward)), 0, -12);
-  } else emblem(c, id, 0, -20, .84, art.rim);
-  if (seal !== undefined && max > 0) {
-    c.font = '9px Verdana';
-    c.fillStyle = '#ffd700';
-    // The moving seal line can pass either number. Give its caption a separate baseline.
-    c.fillText('\u26bf sealed', 0, 28);
+    const edge=seal!==undefined&&max>0?GLASS*(1-2*clamp(seal/max,0,1)):Infinity;
+    const baseline=clasp?.high?-7:edge>-23&&edge<-8?Math.min(-12,edge-4):-12;
+    const text=String(Math.ceil(ward));
+    c.lineJoin='round';c.lineWidth=2;c.strokeStyle='#11131d';c.strokeText(text,0,baseline);
+    c.fillText(text, 0, baseline);
+  } else if(!clasp?.high) emblem(c, id, 0, -20, .84, art.rim);
+  if (max>0 && (clasp||seal!==undefined)) {
+    drawLifeClasp(c,clasp??{form:'lock',close:1,open:0});
   }
   c.restore();
   // Keep the original HUD type size even when the vessel shrinks to fit a narrow seat.

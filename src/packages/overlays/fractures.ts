@@ -45,6 +45,7 @@ const FRACTURE_VIOLET = '#8a4ae0';
  *  into. Pure data: a new faction's capstone is one of these + a boss def + a
  *  tileset, ZERO engine change. */
 export interface FractureCapstone {
+  chamberArt?: import('../../data/chamberArt').ChamberForm;
   /** Boss monster id spawned in the chamber (Crowned, tagged for the kill hook). */
   boss: string;
   /** Tileset the off-graph chamber is minted from (its theme + layout). */
@@ -530,21 +531,23 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const out: AttentionPoint[] = [];
   const run = world.fractureView();
   if (run && run.phase !== 'done') {
+    const waymark = {kind:'fault', variant:run.variant, time:run.timer/Math.max(.01,run.maxTimer)} as const;
     if (run.phase === 'dormant') {
-      out.push({ id: `fracture-run-${run.id}`, pos: run.origin, color: run.color, glyph: '🕳', label: 'a volatile fracture', z: 6 });
+      out.push({ waymark:{...waymark,phase:'volatile'}, id: `fracture-run-${run.id}`, pos: run.origin, color: run.color, glyph: '🕳', label: 'a volatile fracture', z: 6 });
     } else if (run.phase === 'fissure') {
       out.push({
         id: `fracture-run-${run.id}`, pos: run.head, color: run.color, glyph: '🕳',
+        waymark:{...waymark,phase:run.grace>0?'grace':run.waymarkChasing?'pursuit':'falling'},
         label: run.grace > 0 ? 'the fracture: run it down!' : 'the fissure: chase it!', z: 8,
       });
     } else if (run.phase === 'chasm' && run.chasm) {
-      out.push({ id: `fracture-run-${run.id}`, pos: run.chasm, color: run.color, glyph: '🕳', label: 'the chasm: clear it!', z: 8 });
+      out.push({ waymark:{...waymark,phase:'chasm'}, id: `fracture-run-${run.id}`, pos: run.chasm, color: run.color, glyph: '🕳', label: 'the chasm: clear it!', z: 8 });
     }
   }
   // A pending rift's portal, in the zone you're standing in (too rare to lose
   // to a missed glance — its map marker already pulls you to the zone).
   for (const r of world.fractureRiftsView()) {
-    out.push({ id: `fracture-rift-${r.variant}`, pos: r.pos, color: r.color, glyph: '✷', label: `the ${r.variant} rift`, z: 7 });
+    out.push({ waymark:{kind:'fault',variant:r.variant,phase:'portal',time:1}, id: `fracture-rift-${r.variant}`, pos: r.pos, color: r.color, glyph: '✷', label: `the ${r.variant} rift`, z: 7 });
   }
   return out;
 });
@@ -563,7 +566,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
 // stamp. Everything here is a pure read over the overlay's seat + the zone
 // run — the fracture's spawn/seat/divert logic is byte-untouched.
 registerPackageAsk({
-  pkg: 'fractures',
+  pkg: 'fractures', visualResolution: true,
   title: 'the fracture',
   standing: (world: World, def): string | null => {
     const info = world.sim.fractureField?.fractureIn(def.id);

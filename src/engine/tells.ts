@@ -113,6 +113,8 @@ export interface TellSpec {
    *  (registerTellSource); unknown ids resolve 0 and validateTells names
    *  them, so a package tell can ship ahead of its source. */
   source: string;
+  /** Restrict a cue to this latched health-ladder phase (zero-based). */
+  duringPhase?: number;
   /** Input band mapped onto 0..1 — [at0, at1]; at1 < at0 INVERTS (a fuse
    *  counting down reads [3, 0]). Absent = the source already speaks 0..1.
    *  REQUIRED for unbounded sources (charge/fuse/stored — validateTells). */
@@ -134,6 +136,13 @@ export interface TellSpec {
  *  and the probe can hand-build one. READS ONLY: a source must never write. */
 export interface TellBody {
   id: number;
+  aiPhaseIdx?: number;
+  aiScriptIdx?: number;
+  aiRuleState?: {active?:boolean}[];
+  aiPhaseSince?: number;
+  aiImpulseType?: string;
+  aiImpulseUntil?: number;
+  aiImpulsePending?: { impulse: { type: string }; commitAt: number };
   life: number;
   maxLife(): number;
   plies: number;
@@ -267,12 +276,20 @@ export interface TellWorld {
 export type TellSource = (a: TellBody, w: TellWorld, arg?: string) => number;
 
 /** Sources whose raw reading is NOT already 0..1 — their specs must band. */
-const UNBOUNDED = new Set<string>(['charge', 'fuse', 'stored', 'foecast', 'warding', 'kin', 'brood', 'clutch']);
+const UNBOUNDED = new Set<string>(['charge', 'fuse', 'stored', 'foecast', 'warding', 'kin', 'brood', 'clutch', 'phaseAge']);
 
 export const TELL_SOURCES: Record<string, TellSource> = {
   /** Constant — the identity-marker lane (temperament dress: the mark IS
    *  the rolled mind, honest by construction). */
   always: () => 1,
+  ruleActive: (a,_w,arg) => a.aiRuleState?.[Number(arg)]?.active ? 1 : 0,
+  scriptAct: (a, _w, arg) => a.aiScriptIdx === Number(arg) ? 1 : 0,
+  /** Seconds in the actual AI phase. A restored phase without a clock has already settled. */
+  phaseAge: (a, w) => (a.aiPhaseIdx ?? -1) < 0 ? 0 : a.aiPhaseSince === undefined ? Infinity : Math.max(0, w.time - a.aiPhaseSince),
+  /** A movement impulse is visible only while the brain actually wears the override. */
+  impulse: (a, w, arg) => a.aiImpulseType && (!arg || a.aiImpulseType === arg) && (a.aiImpulseUntil ?? 0) > w.time ? 1 : 0,
+  /** Folded preparation and committed pursuit share a single body part. */
+  impulsePose: (a, w, arg) => a.aiImpulsePending && (!arg || a.aiImpulsePending.impulse.type === arg) ? .5 : TELL_SOURCES.impulse(a,w,arg),
   /** Own life fraction (band [1, 0.3] = "reads as the wounds deepen"). */
   life: a => {
     const max = a.maxLife();
@@ -517,6 +534,7 @@ function sourceOf(id: string): { fn: TellSource | undefined; arg?: string } {
  *  quantize. Pure; deterministic; the ONE resolver the sweep, the wire,
  *  and every probe read (drawn == tested). */
 export function resolveTell(spec: TellSpec, a: TellBody, w: TellWorld): number {
+  if (spec.duringPhase !== undefined && a.aiPhaseIdx !== spec.duringPhase) return 0;
   const { fn, arg } = sourceOf(spec.source);
   if (!fn) return 0;
   let v = fn(a, w, arg);
@@ -536,6 +554,8 @@ export function resolveTell(spec: TellSpec, a: TellBody, w: TellWorld): number {
   // threshold channel (adorn `at`) can never disagree across the seam.
   return Math.round(Math.round(v * steps) / steps * 1000) / 1000;
 }
+
+type PhaseArtBrain = { rules?:{ wornPart?:PartSpec }[]; phases?: { wornPart?: PartSpec }[]; script?: { wornPart?: PartSpec }[] };
 
 /** Authored rows, rolled personality, then the shared retreat vocabulary.
  * Defaults apply at mint/adopt, including runtime-added definitions and
@@ -562,11 +582,17 @@ export function tellSpecsOf(
 // mutate in place on rebuild: zero steady-state allocation, and a painter
 // param object the sweep can write through (`fill`).
 
+export interface WornPart extends PartSpec {
+  motionRow?: number;
+  motionAlpha?: [number,number];
+  motionFace?: PartSpec;
+}
+
 export interface TellDress {
   /** The rev the dress was built at (rebuild only when the actor's moved). */
   rev: number;
   /** Worn gauge parts, materialized (own params objects; `fill` = value). */
-  parts?: PartSpec[];
+  parts?: WornPart[];
   /** Pre-bake color swap: mix(base, color, f) — f quantized. */
   tint?: { color: string; f: number };
   /** Under-glow: alpha at draw = a (color absent = the body's own). */
@@ -611,6 +637,7 @@ export function materializeTellDress(
           inst = { ...ch.part, params: { ...ch.part.params } };
           d.parts[partIdx] = inst;
         }
+        if (ch.part.unfold) { inst.motionRow = i; inst.motionAlpha = ch.alpha; }
         if (!inst.params) inst.params = {};
         inst.params.fill = v;
         if (ch.scale) inst.scale = lerp(ch.scale[0], ch.scale[1], v);
@@ -689,7 +716,7 @@ export function tellPortraitDress(specs: TellSpec[]): TellDress {
  *  name a resolvable source, band its unbounded sources, and wear a channel
  *  whose part painter exists. Returns human-readable faults (probe food). */
 export function validateTells(
-  defs: Record<string, { tells?: TellSpec[]; brainVariants?: { tells?: TellSpec[] }[];
+  defs: Record<string, { tells?: TellSpec[]; brain?: PhaseArtBrain; brainVariants?: { tells?: TellSpec[]; brain?: PhaseArtBrain }[];
     retreatTells?: TellSpec[] } | undefined>,
   painters: Record<string, unknown>,
 ): string[] {
@@ -705,19 +732,34 @@ export function validateTells(
     if (spec.band && spec.band[0] === spec.band[1]) {
       bad.push(`${tag}: degenerate band [${spec.band[0]}, ${spec.band[1]}]`);
     }
+    if (spec.duringPhase !== undefined && (!Number.isInteger(spec.duringPhase) || spec.duringPhase < 0)) bad.push(`${tag}: invalid phase index`);
     if (spec.steps !== undefined && spec.steps < 1) bad.push(`${tag}: steps < 1`);
     const ch = spec.channel;
     if (ch.kind === 'part' && !painters[ch.part.kind]) {
       bad.push(`${tag}: part kind '${ch.part.kind}' resolves to no painter`);
     }
   };
+  const checkPhaseParts = (owner: string, brain?: PhaseArtBrain): void => {
+    brain?.rules?.forEach((rule,index)=>{
+      if(rule.wornPart && !painters[rule.wornPart.kind])bad.push(`${owner} rule[${index}]: no painter for '${rule.wornPart.kind}'`);
+    });
+    (brain?.script?.length ? brain.script : brain?.phases)?.forEach((phase, index) => {
+      if (phase.wornPart && !painters[phase.wornPart.kind]) {
+        bad.push(`${owner} phase[${index}]: no painter for '${phase.wornPart.kind}'`);
+      }
+    });
+  };
   for (const id in defs) {
     const def = defs[id];
     if (!def) continue;
     def.tells?.forEach((t, i) => checkRow(id, t, i));
     (def.retreatTells ?? WIND_PUFF).forEach((t, i) => checkRow(`${id} retreat`, t, i));
-    def.brainVariants?.forEach((v, vi) =>
-      v.tells?.forEach((t, i) => checkRow(`${id} variant[${vi}]`, t, i)));
+    checkPhaseParts(id, def.brain);
+    def.brainVariants?.forEach((v, vi) => {
+      const owner = `${id} variant[${vi}]`;
+      v.tells?.forEach((t, i) => checkRow(owner, t, i));
+      checkPhaseParts(owner, v.brain);
+    });
   }
   return bad;
 }

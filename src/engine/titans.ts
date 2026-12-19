@@ -1,4 +1,4 @@
-import { dist, type Vec2 } from '../core/math';
+import { dist, rand, type Vec2 } from '../core/math';
 import { TitanField, type TitanJourney } from '../packages/overlays/titans';
 import { bumpLedger } from '../packages/ledger';
 import { GridWalkField } from '../world/gridWalk';
@@ -7,7 +7,7 @@ import { blocksMovement, hitSurfaceOf, doodadRuleOf, type Doodad } from './level
 import { shapeBoundR } from './shapes';
 import type { World } from './world';
 
-export interface TitanScenePiece { key: string; kind: string; x: number; y: number; r: number; rot: number }
+export interface TitanScenePiece { key: string; kind: string; x: number; y: number; r: number; rot: number; warning?: Doodad['titanWarning'] }
 interface Piece { d: Doodad; born: number }
 
 /** Keep every previously connected pair of travel anchors connected. The
@@ -134,12 +134,17 @@ export class TitanRuntime {
         a.pos = w.clampPos(p, a.radius);
         a.facing = Math.atan2(ahead.y - p.y, ahead.x - p.x);
       }
-      const offer = (key: string, kind: string, pos: Vec2, radius: number, rot = 0) => {
+      const unread = !j.seen.includes(w.zone.id);
+      let nearestGap = Infinity, trailFraction = 0, trailAt = w.player.pos;
+      const offer = (key: string, kind: string, pos: Vec2, radius: number, fraction: number, rot = 0) => {
         if (this.crossings.has(key)) return;
         wanted.add(key);
         let piece = this.pieces.get(key);
         if (!piece) {
-          const d: Doodad = { pos: { ...pos }, radius, kind: 'titan_warning', rot,
+          const a = route.point(Math.max(0,fraction-.01)), b = route.point(Math.min(1,fraction+.01));
+          const warning = { form:def.wakeSign ?? 'fault' as const, born:w.time, seconds:f.tuning.warningSeconds,
+            heading:Math.atan2(b.y-a.y,b.x-a.x), seed:Math.round(fraction*9331) };
+          const d: Doodad = { titanWarning:warning, pos: { ...pos }, radius, kind: 'titan_warning', rot,
             contactSource: source, contactGroup: `${j.id}:${kind}` };
           piece = { d, born: w.time };
           this.pieces.set(key, piece); this.owned.add(d); w.doodads.push(d); changed = true;
@@ -161,12 +166,15 @@ export class TitanRuntime {
               if (!trial) { this.crossings.add(key); wanted.delete(key); return; }
               this.scarGround = trial;
             }
-            d.kind = kind; w.markDoodadsChanged(d); changed = true;
+            d.kind = kind; d.titanWarning = undefined; w.markDoodadsChanged(d); changed = true;
           }
         }
-        if (dist(w.player.pos, pos) < f.tuning.discoveryRadius && f.discover(j.id, w.zone.id)) {
-          bumpLedger(w.ledger, 'titans_seen');
-          w.text(w.player.pos, `The wake of ${def.name}. Follow the devastation.`, def.color, 16);
+        if (unread) {
+          const gap = dist(w.player.pos, pos);
+          if (gap < f.tuning.discoveryRadius && gap < nearestGap) {
+            if (nearestGap === Infinity) void rand(-10,10); // retain the retired text jitter in seeded worlds
+            nearestGap = gap; trailAt = pos; trailFraction = fraction;
+          }
         }
         // Crush eligible scenery without deleting or altering its definition.
         // Hold only our own fallen pieces; release into safe native regrowth.
@@ -182,7 +190,7 @@ export class TitanRuntime {
         // Leave space for the targetable head and its weak points.
         if (t < Math.max(0, tail) || t > Math.min(1, head - def.body.radius * 1.7 / route.length)) continue;
         const p = route.point(t), q = route.point(Math.min(1, t + 0.01));
-        offer(`${j.id}:body:${n}`, def.body.kind, p, def.body.radius, Math.atan2(q.y - p.y, q.x - p.x));
+        offer(`${j.id}:body:${n}`, def.body.kind, p, def.body.radius, t, Math.atan2(q.y - p.y, q.x - p.x));
       }
       for (let layer = 0; layer < def.wake.length; layer++) {
         const wake = def.wake[layer], count = Math.max(2, Math.ceil(route.length / wake.spacing));
@@ -198,8 +206,14 @@ export class TitanRuntime {
             pos.x += Math.cos(angle) * wake.drift.radius;
             pos.y += Math.sin(angle) * wake.drift.radius;
           }
-          offer(`${j.id}:wake:${layer}:${n}`, wake.kind, pos, wake.radius);
+          offer(`${j.id}:wake:${layer}:${n}`, wake.kind, pos, wake.radius, t);
         }
+      }
+      if (nearestGap < Infinity && f.discover(j.id, w.zone.id)) {
+        bumpLedger(w.ledger, 'titans_seen');
+        const back = route.point(Math.max(0,trailFraction-.01)), ahead = route.point(Math.min(1,trailFraction+.01));
+        w.discoverTitanWake(def.wakeSign ?? 'fault', trailAt, Math.atan2(ahead.y-back.y,ahead.x-back.x),
+          def.color, `The wake of ${def.name}. Follow the devastation.`);
       }
     }
     for (const [key, p] of this.pieces) if (!wanted.has(key)) {
@@ -223,7 +237,7 @@ export class TitanRuntime {
   scene(): TitanScenePiece[] | undefined {
     if (!this.pieces.size) return;
     return [...this.pieces].map(([key, p]) => ({ key, kind: p.d.kind, x: p.d.pos.x,
-      y: p.d.pos.y, r: p.d.radius, rot: p.d.rot ?? 0 }));
+      y: p.d.pos.y, r: p.d.radius, rot: p.d.rot ?? 0, warning: p.d.titanWarning }));
   }
   applyNet(scene: TitanScenePiece[] = []): void {
     const w = this.world, keys = new Set(scene.map(p => p.key));
@@ -243,6 +257,7 @@ export class TitanRuntime {
         w.markDoodadsChanged(p.d); changed = true;
       }
       p.d.rot = row.rot;
+      p.d.titanWarning = row.warning;
     }
     if (changed) w.rebuildClientTerrain();
   }

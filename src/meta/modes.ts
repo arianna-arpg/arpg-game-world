@@ -120,7 +120,7 @@ export interface ModeStageDef {
    *  makes enemies; it just can't make PROGRESS. Declared here so a future
    *  ghost-mode that the world forgets is one flag, not a hunt. */
   nemesisMemory?: boolean;
-  /** Flavor line floated over the character on waking (fade respawns only). */
+  /** Reference text for the sanctuary wake (fade respawns only). */
   wakeText?: string;
 }
 
@@ -184,7 +184,8 @@ export interface CharacterModeDef {
   muOffer?: ModeOfferSpec;
   /** Fade-respawn pacing (seconds); FADE_DEFAULTS when omitted. */
   respawnFx?: { fadeOutSec: number; holdSec: number; fadeInSec: number };
-  /** A line shown centered on the black screen mid-crossing. */
+  /** Visual on the crossing veil. Text is kept as authored reference. */
+  crossingArt?: 'hourglass';
   crossingText?: string;
   /** The death ladder, in order. Index = PlayerMeta.modeStage. */
   stages: ModeStageDef[];
@@ -290,6 +291,7 @@ export const MODES: CharacterModeDef[] = [
       release: true,
       only: true,
     },
+    crossingArt: 'hourglass',
     crossingText: 'Death cannot keep you.',
     stages: [
       {

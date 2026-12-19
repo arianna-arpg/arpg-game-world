@@ -23,6 +23,7 @@ import { CONTEST_CFG, type ContestSpec } from './objectives';
 import { registerTransit } from './transit';
 
 export const PYRE_CFG = {
+  finishArt: 'pyre' as const,
   /** How many pyres the zone rolls (ObjectiveSpec.count overrides). */
   count: [3, 4] as [number, number],
   /** Seconds of held ground to kindle one (ObjectiveSpec.kindleSec → the

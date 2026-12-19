@@ -1,4 +1,4 @@
-import { SKILL_STRIKES, STRIKE_VISUAL_STYLE as C, type SkillStrikeProfile } from '../../data/skillStrikeVisuals';
+import { MARTIAL_STEPS, SKILL_STRIKES, STRIKE_VISUAL_STYLE as C, type SkillStrikeProfile } from '../../data/skillStrikeVisuals';
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { drawSkillMark } from './skillBurstVoice';
 import { traceFlashFigure } from './aoeTrace';
@@ -125,4 +125,4 @@ export function drawSkillStrike(ctx: CanvasRenderingContext2D, f: EffectVoiceFla
   }
   ctx.restore();
 }
-for (const [id, p] of Object.entries(SKILL_STRIKES)) registerEffectVoice('skillStrike:' + id, (ctx, f, t) => drawSkillStrike(ctx, f, t, p));
+for (const [id, p] of Object.entries({ ...SKILL_STRIKES, ...MARTIAL_STEPS })) registerEffectVoice('skillStrike:' + id, (ctx, f, t) => drawSkillStrike(ctx, f, t, p));

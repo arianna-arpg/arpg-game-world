@@ -1,3 +1,4 @@
+import { cleanSymbolPrefs, chooseSymbol, type SymbolChoice } from '../engine/combatSymbols';
 import '../data/cosmetics';
 import { COSMETICS, COSMETIC_SLOTS, HOTBAR_FRAMES, type HotbarFrame, emptyCosmetics, emptyCosmeticLoadout,
   type CosmeticLoadout, type CosmeticSlot, type CosmeticState, type CosmeticGrant } from '../engine/cosmetics';
@@ -112,6 +113,8 @@ export function sanitizeCosmetics(raw: unknown): CosmeticState {
     if (used.has(key)) continue;
     used.add(key); (state.applications ??= []).push({ id: b.id, source: b.source, reference: b.reference, skill: b.skill });
   }
+  const prefs=cleanSymbolPrefs(raw.symbolPrefs,id=>ownsCosmetic(state,id));
+  if(prefs)state.symbolPrefs=prefs;
   state.loadout = sanitizeCosmeticLoadout(raw.loadout, (id, skill) => canEquip(state, id, skill),
     skill => !!state.applications?.some(b => b.skill === skill && skillColorUnlocked(state, b.id, skill)));
   return state;
@@ -121,6 +124,7 @@ export function sanitizeCosmeticLoadout(raw: unknown, owned: (id: string, skill?
   const out = emptyCosmeticLoadout();
   if (!record(raw)) return out;
   if (record(raw.slots)) for (const slot of Object.keys(COSMETIC_SLOTS) as CosmeticSlot[]) {
+    if(slot==='combatSymbol')continue;
     const id = raw.slots[slot];
     if (typeof id === 'string' && COSMETICS[id]?.slot === slot && !COSMETICS[id].consume && owned(id)) out.slots[slot] = id;
   }
@@ -153,8 +157,11 @@ export function cosmeticPick(loadout: CosmeticLoadout | undefined, slot: Cosmeti
   return def?.slot === slot && (!def.consume || !!skill)
     && (!def.skills || (skill !== undefined && def.skills.includes(skill))) ? def : undefined;
 }
+export function equipCombatSymbol(a:Account,key:string,pick?:SymbolChoice):boolean {
+  return chooseSymbol(a.cosmetics,key,pick,id=>ownsCosmetic(a.cosmetics,id));
+}
 export function equipCosmetic(a: Account, slot: CosmeticSlot, id: string | null | undefined, skill?: string): boolean {
-  if (!Object.prototype.hasOwnProperty.call(COSMETIC_SLOTS, slot) || (skill && (!word(skill) || (slot !== 'skillSkin' && slot !== 'skillRecolor')))) return false;
+  if (slot==='combatSymbol' || !Object.prototype.hasOwnProperty.call(COSMETIC_SLOTS, slot) || (skill && (!word(skill) || (slot !== 'skillSkin' && slot !== 'skillRecolor')))) return false;
   if (id && (COSMETICS[id]?.slot !== slot || !canEquip(a.cosmetics, id, skill)
     || (skill && COSMETICS[id].skills && !COSMETICS[id].skills!.includes(skill)))) return false;
   if (skill && (slot === 'skillSkin' || slot === 'skillRecolor')) {

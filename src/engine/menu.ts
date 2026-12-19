@@ -89,6 +89,8 @@ export interface MenuEntryDef {
   /** THE REACH LAW: is the page usable RIGHT NOW for this seat? Absent =
    *  always (the keyed panels). A station page reads its own near-read. */
   usable?: (r: MenuReads) => boolean;
+  /** The scene-level page gate. Several entries can share one page. */
+  sealPage?: string;
   /** Why it is sealed — the tooltip's one plain line. */
   sealedHint?: string | ((r: MenuReads) => string);
   /** The tooltip's description while open. */

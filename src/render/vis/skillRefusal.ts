@@ -2,11 +2,18 @@
  * slot scrambles — replacing floating refusal blurbs with direct hotbar-slot
  * recoil, diagnostic rim/badge marks, vital-orb lock pulses, and scramble arcs. */
 
+import type { AttributeId } from '../../engine/stats';
+import type { DoctrineBlock } from '../../engine/battleDoctrines';
+import { drawDoctrineBlock } from './doctrineBlock';
+import { drawAttributeBlock } from './attributeBlock';
+
 export type SkillRefusalKind = 'mana' | 'life' | 'target' | 'roster' | 'bank' | 'locked';
 
 export interface SkillRefusalStamp {
   skillId: string;
   kind: SkillRefusalKind;
+  missing?: readonly AttributeId[];
+  doctrine?: DoctrineBlock;
   at: number;
 }
 
@@ -18,6 +25,9 @@ export interface SlotScrambleStamp {
 
 export const SKILL_REFUSAL_SEC = 0.42;
 export const SKILL_SCRAMBLE_SEC = 0.55;
+// The recoil ends normally. Leave the cause on the face a little longer.
+export const refusalDuration = (missing?: readonly AttributeId[], doctrine?: DoctrineBlock) =>
+  missing?.length ? 1.65 : doctrine ? 1.4 : SKILL_REFUSAL_SEC;
 
 const REFUSAL_COLORS: Record<SkillRefusalKind, string> = {
   mana: '#5ea8ff',
@@ -32,6 +42,13 @@ function matchesSlot(stampSkillId: string, skillId: string, hostSkillId?: string
   return stampSkillId === skillId || (hostSkillId !== undefined && stampSkillId === hostSkillId);
 }
 
+/** Shared physical response of a control that refused an input. */
+export function refusalShakeX(elapsed:number):number {
+  if(elapsed<0 || elapsed>=SKILL_REFUSAL_SEC)return 0;
+  const u=elapsed/SKILL_REFUSAL_SEC;
+  return Math.sin(u*Math.PI*5)*(1-u)*4.5;
+}
+
 /** Horizontal recoil offset (UI px) for a refused or scrambled hotbar slot. */
 export function slotRefusalShakeX(
   p: { skillRefusal?: SkillRefusalStamp; slotScramble?: SlotScrambleStamp },
@@ -44,8 +61,7 @@ export function slotRefusalShakeX(
   if (ref && matchesSlot(ref.skillId, skillId, hostSkillId)) {
     const dt = time - ref.at;
     if (dt >= 0 && dt < SKILL_REFUSAL_SEC) {
-      const u = dt / SKILL_REFUSAL_SEC;
-      return Math.sin(u * Math.PI * 5) * (1 - u) * 4.5;
+      return refusalShakeX(dt);
     }
   }
   const scr = p.slotScramble;
@@ -76,8 +92,17 @@ export function drawHotbarSlotRefusal(
 ): void {
   if (!refusal || time === undefined || !matchesSlot(refusal.skillId, skillId, hostSkillId)) return;
   const dt = time - refusal.at;
-  if (dt < 0 || dt >= SKILL_REFUSAL_SEC) return;
-  const u = dt / SKILL_REFUSAL_SEC;
+  const duration = refusalDuration(refusal.missing, refusal.doctrine);
+  if (dt < 0 || dt >= duration) return;
+  const u = dt / duration;
+  if (refusal.doctrine) {
+    drawDoctrineBlock(ctx, refusal.doctrine, x, y, slot, u);
+    return;
+  }
+  if (refusal.missing?.length) {
+    drawAttributeBlock(ctx, refusal.missing, x, y, slot, u);
+    return;
+  }
   const fade = 1 - u;
   const color = REFUSAL_COLORS[refusal.kind];
 

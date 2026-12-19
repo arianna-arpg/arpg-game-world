@@ -15,6 +15,7 @@ import { WATER_SURFACE } from './waterSurface';
 import type { DoodadVisualDef } from '../render/vis/painters';
 import { ARENA_BOSS_DOORS } from './arenaBossTilesets';
 import { TITAN_DOODAD_VISUALS } from './titans';
+import { SWARM_RISES, swarmHabitatKind } from './worldMoments';
 import { WELL_DOODAD_VISUALS } from './wells';
 import { FIELD_CURIO_DOODAD_VISUALS, GLITTER_HOARD_FORMS } from './fieldCurios';
 import { ACTIVITY_COVER_POOLS, activityCoverKind } from './activityDisguises';
@@ -38,7 +39,24 @@ const WATER_LOOK = {
 const mineralGlint = {kind:'glint', rhythm:'mineral', anchors:[[-.18,-.38]], size:.23, color:'#fff5e7'} as const;
 const capSpores = {kind:'spores', rhythm:'stir', anchors:[[0,-.20],[.12,-.10]], size:.07, color:'#dbcfa7'} as const;
 
+const swarmHabitats: Record<string, DoodadVisualDef> = Object.fromEntries(SWARM_RISES.map(motif =>
+  [swarmHabitatKind(motif), { painter: 'swarmHabitat', order: 17, params: { motif } }]));
+
+import { FOLD_PHASES } from './foldArt';
+import { TOLL_STANDS } from './holdfastArt';
+import { ARENA_BINDINGS } from './arenaBindingArt';
+
 export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
+  ...Object.fromEntries(['idle', 'muster', 'assault', 'held', 'lost'].map(phase =>
+    ['borough_signal_' + phase, { painter: 'boroughSignal', order: 54 }])),
+  ...Object.fromEntries(['idle', 'muster', 'assault', 'held', 'lost'].map(phase =>
+    ['borough_bench_' + phase, { painter: 'boroughSignal', order: 54 }])),
+  ...Object.fromEntries(TOLL_STANDS.flatMap(stand => ['ready','paid','sealed','burst','hinge'].map(state =>
+    ['toll_' + stand + '_' + state, { painter: 'holdfastStand', order: 54 }]))),
+  ...Object.fromEntries(FOLD_PHASES.flatMap(phase => ['pen','bell'].map(role =>
+    ['stray_'+role+'_'+phase,{painter:'pastureSignal',order:54}]))),
+  borough_embers: { painter: 'boroughSignal', order: 53 },
+  ...swarmHabitats,
   altar_plinth: { painter: 'altarBody', order: 58 }, // the native altar pass paints its physical slab
   service_sign_oracle: { painter: 'serviceSign', order: 59, params: { name: 'Oracle’s House', glyph: '◉', color: '#c7adeb' } },
   service_sign_inn: { painter: 'serviceSign', order: 59, params: { name: 'Mireille’s Inn', glyph: '☾', color: '#e4c580' } },
@@ -2413,6 +2431,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -3.2, color: '#c8ffa0', intensity: 0.3, flicker: 1.4 },
   },
   bone: { painter: 'bones', order: 52, params: { color: '#d8cdb8' } },
+  bonewright_grave: {painter:'surgicalGrave',order:55,shadow:.55},
+  bonewright_grave_spent: {painter:'surgicalGrave',order:53,shadow:.3},
   tombstone: {
     longShadow: 0.9,
     painter: 'slab', bakeWhole: 'static', order: 55, shadow: 0.6,
@@ -2487,10 +2507,10 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   // THE MUSTER HORN (data/harborholds.ts): the harborhold's horn post on the
   // gate apron — dwell to open the hold panel (arm the defense, pay the
-  // restoration, read the town's standing). The signpost painter under an
-  // ember-warm watch light: visible from the shore road at dusk.
+  // restoration, read the town's standing). The mounted brass horn catches
+  // an ember-warm watch light at dusk.
   muster_horn: {
-    painter: 'signpost', order: 55, shadow: 0.4, longShadow: 1.4,
+    painter: 'harborHorn', order: 55, shadow: 0.4, longShadow: 1.4,
     light: { radius: 75, color: '#ffb464', intensity: 0.3, flicker: 2.4 },
   },
   // THE BOUNTY BOARD (Lastlight's inn front + data/harborholds.ts service
@@ -2729,6 +2749,11 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   ritual_pentagram: { painter: 'pentagram', order: 57 },
   // Arena ward seals (data/arenas.ts): the boss-gating ritual anchors. The
   // live seal burns; its broken face is the same painter, stilled + cracked.
+  ...Object.fromEntries(Object.entries(ARENA_BINDINGS).flatMap(([material, art]) =>
+    ['', '_broken', '_tally'].map(suffix => [art.kind + suffix, {
+      painter: 'wardSeal', order: 57, params: { material, broken: suffix === '_broken', tally: suffix === '_tally' },
+      ...(suffix ? {} : { light: { radius: -2.15, color: art.light, intensity: 0.24, flicker: 1.7 } }),
+    }]))),
   ward_seal: {
     painter: 'wardSeal', order: 57,
     params: { ring: '#c8763a', sigil: '#ffb066', ember: '#ff9a50' },

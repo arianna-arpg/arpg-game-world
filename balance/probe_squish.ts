@@ -123,6 +123,8 @@ const step = (w: World, n = 1): void => { for (let i = 0; i < n; i++) w.update(1
   step(w, 2);
   check('worm: treading the TAIL segment, far from the head, is treading the creature',
     ant.dead, `head-to-boot ${Math.hypot(w.player.pos.x - 700, w.player.pos.y - 500).toFixed(0)}u`);
+  const resin = w.flashes.find(f => f.fx === 'world:amberPress');
+  check('worm: the resin is under the last worker', !!resin && Math.hypot(resin.pos.x-tail.x,resin.pos.y-tail.y)<2);
 }
 
 // --------------------------------------------- the boot goes over, not into

@@ -14,6 +14,8 @@ export interface StatusVisualResponse {
 type Signal = (status: Readonly<ActiveStatus>) => number | undefined;
 const signals = new Map<string, Signal>([
   ['potency', s => s.power ?? 1],
+  // Linear paint over a quadratic recovery. Timed Arts have no contact signal.
+  ['footing', s => s.footing === undefined ? undefined : Math.sqrt(s.footing)],
   ['stacks', s => s.stacks],
   ['bankFraction', s => s.bankFrac ?? 0],
   ['applicationDamageShare', s => s.visualBasis && s.visualBasis.life > 0

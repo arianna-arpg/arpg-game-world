@@ -1,3 +1,5 @@
+import { fallenSign, type CampaignRelic } from './odysseyAtlas';
+import type { OdysseyOperationSign } from './odysseySignals';
 import { MONSTERS } from './monsters';
 
 /** Content and pacing knobs for the first Odyssey campaign slice. */
@@ -25,18 +27,18 @@ export const ODYSSEY_CFG = {
 export interface OdysseyFactionDef {
   id: string; name: string; leader: string; leaderName: string; kit: string; ultimate: string;
   tileset: string; direction: 'n' | 's' | 'e' | 'w'; escort: string;
-  operation: string; clue: string;
+  operation: string; operationSign: OdysseyOperationSign; campaignRelic: CampaignRelic; clue: string;
 }
 
 export const ODYSSEY_FACTIONS: OdysseyFactionDef[] = [
-  { id: 'goblin', name: 'Goblins', leader: 'odyssey_goblin', leaderName: 'Grask, Keeper of the War Chest', kit: 'goblin_chief', ultimate: 'grand_battery_overdrive', tileset: 'meadow', direction: 'e', escort: 'goblin_shaman', operation: 'Burn the siege stores', clue: 'Their siege stores contain stones that pulse toward the same distant signal.' },
-  { id: 'bandit', name: 'Bandits', leader: 'odyssey_bandit', leaderName: 'Veyra, the Road Sovereign', kit: 'toll_king', ultimate: 'broadside_of_the_black_flag', tileset: 'meadow', direction: 'w', escort: 'bandit_fusilier', operation: 'Seize the dispatch ledger', clue: 'The stolen dispatches price passage toward a signal no map names.' },
-  { id: 'undead', name: 'Undead', leader: 'odyssey_undead', leaderName: 'Nhal, Marshal of the Last Procession', kit: 'lich_marshal', ultimate: 'mausoleum_of_hungry_earth', tileset: 'crypt', direction: 's', escort: 'skeleton_archer', operation: 'Silence the mustering crypt', clue: 'The dead march to a pulse older than their orders. Its bearing matches the signal.' },
-  { id: 'beastkin', name: 'Beastkin', leader: 'odyssey_beastkin', leaderName: 'Orun, the Crown of Hooves', kit: 'beastlord_khan', ultimate: 'thundering_hussar_charge', tileset: 'foothills', direction: 'w', escort: 'beastkin_impaler', operation: 'Break the tribute convoy', clue: 'Their tribute marks a migration away from the distant pulse.' },
-  { id: 'demon', name: 'Demons', leader: 'odyssey_demon', leaderName: 'Azrath, the Furnace Regent', kit: 'balor_warlord', ultimate: 'furnace_of_unwritten_hours', tileset: 'wasteland', direction: 'n', escort: 'imp', operation: 'Quench the offering furnace', clue: 'Their furnace draws power from the signal, but its keepers fear the next beat.' },
-  { id: 'carven', name: 'Carven', leader: 'odyssey_carven', leaderName: 'The Root-Crowned Sovereign', kit: 'carven_king', ultimate: 'primordial_eden_canopy', tileset: 'tendersrows', direction: 'e', escort: 'vine_marionette', operation: 'Break the root tithe', clue: 'Carved rings record attempts to contain the same distant pulse.' },
-  { id: 'chitin', name: 'Chitin', leader: 'odyssey_chitin', leaderName: 'The Amber Matriarch', kit: 'brood_sovereign', ultimate: 'amber_sarcophagus', tileset: 'marsh', direction: 's', escort: 'chitin_lancer', operation: 'Destroy the brood provisions', clue: 'Amber chambers echo the signal. The brood has been listening.' },
-  { id: 'gnoll', name: 'Gnolls', leader: 'odyssey_gnoll', leaderName: 'Rakh, Voice of the Long Hunger', kit: 'gnoll_howler', ultimate: 'pandemonium_riot_act', tileset: 'stonecrown', direction: 'w', escort: 'gnoll_longshot', operation: 'Scatter the war feast', clue: 'The war chants answer the same pulse with a warning, not a prayer.' },
+  { id: 'goblin', campaignRelic: 'keystone', operationSign: 'stores', name: 'Goblins', leader: 'odyssey_goblin', leaderName: 'Grask, Keeper of the War Chest', kit: 'goblin_chief', ultimate: 'grand_battery_overdrive', tileset: 'meadow', direction: 'e', escort: 'goblin_shaman', operation: 'Burn the siege stores', clue: 'Their siege stores contain stones that pulse toward the same distant signal.' },
+  { id: 'bandit', campaignRelic: 'dispatch', operationSign: 'ledger', name: 'Bandits', leader: 'odyssey_bandit', leaderName: 'Veyra, the Road Sovereign', kit: 'toll_king', ultimate: 'broadside_of_the_black_flag', tileset: 'meadow', direction: 'w', escort: 'bandit_fusilier', operation: 'Seize the dispatch ledger', clue: 'The stolen dispatches price passage toward a signal no map names.' },
+  { id: 'undead', campaignRelic: 'chime', operationSign: 'crypt', name: 'Undead', leader: 'odyssey_undead', leaderName: 'Nhal, Marshal of the Last Procession', kit: 'lich_marshal', ultimate: 'mausoleum_of_hungry_earth', tileset: 'crypt', direction: 's', escort: 'skeleton_archer', operation: 'Silence the mustering crypt', clue: 'The dead march to a pulse older than their orders. Its bearing matches the signal.' },
+  { id: 'beastkin', campaignRelic: 'antler', operationSign: 'convoy', name: 'Beastkin', leader: 'odyssey_beastkin', leaderName: 'Orun, the Crown of Hooves', kit: 'beastlord_khan', ultimate: 'thundering_hussar_charge', tileset: 'foothills', direction: 'w', escort: 'beastkin_impaler', operation: 'Break the tribute convoy', clue: 'Their tribute marks a migration away from the distant pulse.' },
+  { id: 'demon', campaignRelic: 'crucible', operationSign: 'furnace', name: 'Demons', leader: 'odyssey_demon', leaderName: 'Azrath, the Furnace Regent', kit: 'balor_warlord', ultimate: 'furnace_of_unwritten_hours', tileset: 'wasteland', direction: 'n', escort: 'imp', operation: 'Quench the offering furnace', clue: 'Their furnace draws power from the signal, but its keepers fear the next beat.' },
+  { id: 'carven', campaignRelic: 'burl', operationSign: 'tithe', name: 'Carven', leader: 'odyssey_carven', leaderName: 'The Root-Crowned Sovereign', kit: 'carven_king', ultimate: 'primordial_eden_canopy', tileset: 'tendersrows', direction: 'e', escort: 'vine_marionette', operation: 'Break the root tithe', clue: 'Carved rings record attempts to contain the same distant pulse.' },
+  { id: 'chitin', campaignRelic: 'amber', operationSign: 'brood', name: 'Chitin', leader: 'odyssey_chitin', leaderName: 'The Amber Matriarch', kit: 'brood_sovereign', ultimate: 'amber_sarcophagus', tileset: 'marsh', direction: 's', escort: 'chitin_lancer', operation: 'Destroy the brood provisions', clue: 'Amber chambers echo the signal. The brood has been listening.' },
+  { id: 'gnoll', campaignRelic: 'horn', operationSign: 'feast', name: 'Gnolls', leader: 'odyssey_gnoll', leaderName: 'Rakh, Voice of the Long Hunger', kit: 'gnoll_howler', ultimate: 'pandemonium_riot_act', tileset: 'stonecrown', direction: 'w', escort: 'gnoll_longshot', operation: 'Scatter the war feast', clue: 'The war chants answer the same pulse with a warning, not a prayer.' },
 ];
 
 // Distinct identities keep ambient warlords and tutorial commanders from
@@ -48,6 +50,7 @@ for (const f of ODYSSEY_FACTIONS) {
     ...base,
     id: f.leader,
     name: f.leaderName,
+    bossFinish: base.bossFinish ?? fallenSign(f.campaignRelic),
     faction: f.id,
     boss: true,
     base: {

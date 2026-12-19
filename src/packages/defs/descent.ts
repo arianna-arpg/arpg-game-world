@@ -115,6 +115,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const v = world.descentShaftView();
   if (!v) return [];
   return [{
+    waymark:{kind:'shaft',phase:'lower'},
     id: 'descent_shaft', pos: v.pos, color: DESCENT_ACCENT, glyph: '⛏',
     label: "the Delver's shaft: dwell to descend", z: 2,
   }];

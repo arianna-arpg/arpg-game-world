@@ -144,6 +144,7 @@ export function deterministicPopupJitter(targetId: number, salt: number): number
 }
 
 export interface DamageTextInputMeta {
+  symbolSource?: string;
   amounts?: Partial<Record<DamageType, number>>;
   type?: DamageType | 'untyped';
   cadence?: DamageCadence;
@@ -161,6 +162,9 @@ export interface DamageTextInputMeta {
 }
 
 export interface DamageTextSummary {
+  mixedSymbols?: boolean;
+  mixedLane?: boolean;
+  symbolSource?: string;
   burst: number;
   target: number;
   total: number;
@@ -198,6 +202,7 @@ export interface DamageTextSummary {
 }
 
 export interface DamageTextPopup {
+  symbolSource?: string;
   pos: Vec2; text: string; color: string; life: number; maxLife: number; size: number;
   kind?: string;
   damage?: DamageTextSummary;
@@ -212,6 +217,7 @@ export interface DamageTextPopup {
 type TypeTotals = Partial<Record<DamageType | 'untyped', number>>;
 
 interface Burst {
+  symbolSource?: string;
   id: number;
   total: number;
   last: number;
@@ -303,6 +309,11 @@ export class DamageTextBursts {
       row.sources.set(source, part);
     }
 
+    // An aggregate can name one Art only when every constituent agrees.
+    if (!row.count) row.symbolSource=meta?.symbolSource;
+    else if (row.symbolSource!==meta?.symbolSource) row.symbolSource=undefined;
+    if (!part.count) part.symbolSource=meta?.symbolSource;
+    else if (part.symbolSource!==meta?.symbolSource) part.symbolSource=undefined;
     row.total += amount;
     row.count++;
     part.total += amount;
@@ -344,6 +355,8 @@ export class DamageTextBursts {
       hitAt: now,
       at: { ...at },
       source,
+      ...(meta?.symbolSource ? {symbolSource:meta.symbolSource,
+        ...(!row.symbolSource ? {mixedSymbols:true} : {}), ...(!part.symbolSource ? {mixedLane:true} : {})} : {}),
       sourceBurst: part.id,
       sourceTotal: part.total,
       sourceCount: part.count,

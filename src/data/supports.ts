@@ -1318,7 +1318,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'consecrated_echo', name: 'Consecrated Echo',
     description: 'Inscribed warcry arts create consecrated ground that heals allies standing within it.',
     color: '#8ae0a8', requiresTags: ['warcry'],
-    healField: { amount: 6 },
+    healField: { amount: 6, fieldVisualId: 'consecration' },
     mods: [],
     perLevel: [mod('healPower', 'increased', 0.08)],
     weight: 5,

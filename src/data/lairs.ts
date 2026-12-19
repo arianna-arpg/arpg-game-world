@@ -70,6 +70,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'frostmaw_maw',
+  denFinish: 'mawThaw',
   dwell: 0.7,
   ledgerOnEnter: 'frostmaw_entered',
   mint: ({ parent, seed, id }) => {
@@ -134,6 +135,7 @@ registerLandmark({
 
 registerLair({
   id: 'giants_cairn',
+  huntFinish: 'cairnStones',
   landmark: 'giants_cairn',
   seat: {
     biomes: ['highland', 'downs'],
@@ -167,6 +169,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'hovel_door',
+  denFinish: 'hagBroom',
   dwell: 0.7,
   ledgerOnEnter: 'hag_hollow_entered',
   mint: ({ parent, seed, id }) => {
@@ -210,7 +213,7 @@ registerDormantTag('vault_warden'); // no reset row — roused is roused
 // Any landed wound wakes HER alone (radius 0 — there is only ever one).
 registerRouseRule('vault_warden', () => ({
   woundFrac: 1, radius: 0,
-  toast: 'The stone remembers how to move.', color: '#f0d078', size: 14,
+  visual: { motif: 'sphinxKeystone' }, color: '#f0d078', size: 14,
 }));
 
 registerDoodadRule('sphinx_gate', { overlap: 'trigger', spacing: 60 });
@@ -230,6 +233,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'sphinx_gate',
+  denFinish: 'sphinxAnswer',
   dwell: 0.7,
   ledgerOnEnter: 'riddle_vault_entered',
   mint: ({ parent, seed, id }) => {
@@ -293,6 +297,7 @@ registerLandmark({
 
 registerLair({
   id: 'barrow_watch',
+  huntFinish: 'watchLantern',
   landmark: 'barrow_watch',
   seat: {
     biomes: ['downs', 'field'],
@@ -340,6 +345,7 @@ registerLandmark({
 
 registerLair({
   id: 'gnoll_moot',
+  huntFinish: 'mootCord',
   landmark: 'gnoll_moot',
   seat: {
     biomes: ['downs', 'butteland', 'grove'],
@@ -378,6 +384,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'maze_gate',
+  denFinish: 'mazePass',
   dwell: 0.7,
   ledgerOnEnter: 'maze_entered',
   mint: ({ parent, seed, id }) => {
@@ -431,6 +438,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'wyrm_barrow_mouth',
+  denFinish: 'wyrmVent',
   dwell: 0.7,
   ledgerOnEnter: 'wyrm_barrow_entered',
   mint: ({ parent, seed, id }) => {
@@ -486,6 +494,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'spinney_bole',
+  denFinish: 'silkCurtain',
   dwell: 0.7,
   ledgerOnEnter: 'spinney_entered',
   mint: ({ parent, seed, id }) => {
@@ -541,6 +550,7 @@ registerLandmark({
 
 registerLair({
   id: 'wellspring',
+  huntFinish: 'springPetals',
   landmark: 'naiad_spring',
   seat: {
     biomes: ['forest', 'downs', 'farmland', 'highland', 'marsh', 'karst'],
@@ -578,6 +588,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'roost_crag',
+  denFinish: 'roostCinders',
   dwell: 0.7,
   ledgerOnEnter: 'drake_roost_entered',
   mint: ({ parent, seed, id }) => {
@@ -645,6 +656,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'trench_maw',
+  denFinish: 'trenchAir',
   dwell: 0.7,
   ledgerOnEnter: 'leviathan_trench_entered',
   mint: ({ parent, seed, id }) => {
@@ -785,6 +797,7 @@ registerLandmark({
 
 registerLair({
   id: 'marsh_leviathan',
+  huntFinish: 'wallowReeds',
   landmark: 'leviathan_wallow',
   seat: {
     biomes: ['marsh'],
@@ -1021,7 +1034,7 @@ registerDormantTag('kiln_sleeper'); // no reset row — a woken landlord stays w
 // him alone (radius 0: there is only ever one of him).
 registerRouseRule('kiln_sleeper', () => ({
   woundFrac: 1, radius: 0,
-  toast: 'The hoard shifts. The coils were never stone.', color: '#ff9a3a', size: 14,
+  visual: { motif: 'hoardScutes' }, color: '#ff9a3a', size: 14,
 }));
 
 registerDoodadRule('kiln_maw', { overlap: 'trigger', spacing: 60 });
@@ -1044,6 +1057,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'kiln_maw',
+  denFinish: 'kilnShards',
   dwell: 0.7,
   ledgerOnEnter: 'kilnhoard_entered',
   mint: ({ parent, seed, id }) => {
@@ -1138,6 +1152,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'bower_gate',
+  denFinish: 'bowerOpen',
   dwell: 0.7,
   ledgerOnEnter: 'scythe_court_entered',
   mint: ({ parent, seed, id }) => {
@@ -1201,6 +1216,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'stamping_gap',
+  denFinish: 'herdDust',
   dwell: 0.7,
   ledgerOnEnter: 'stamping_ground_entered',
   mint: ({ parent, seed, id }) => {
@@ -1243,7 +1259,7 @@ registerDormantTag('rime_sleeper'); // no reset row — thawed is thawed
 // The first chip wakes it alone (radius 0 — the glacier kept only one).
 registerRouseRule('rime_sleeper', () => ({
   woundFrac: 1, radius: 0,
-  toast: 'The ice CRACKS. The mountain under it turns.', color: '#8ed0ec', size: 14,
+  visual: { motif: 'rimeShoulders' }, color: '#8ed0ec', size: 14,
 }));
 
 registerDoodadRule('glacier_mouth', { overlap: 'trigger', spacing: 60 });
@@ -1263,6 +1279,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'glacier_mouth',
+  denFinish: 'glacierSplit',
   dwell: 0.7,
   ledgerOnEnter: 'rimevault_entered',
   mint: ({ parent, seed, id }) => {
@@ -1317,6 +1334,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'hunt_gate',
+  denFinish: 'huntTrail',
   dwell: 0.7,
   ledgerOnEnter: 'hunts_rest_entered',
   mint: ({ parent, seed, id }) => {
@@ -1374,6 +1392,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'tide_hollow',
+  denFinish: 'ebbWrack',
   dwell: 0.7,
   ledgerOnEnter: 'tidewomb_entered',
   mint: ({ parent, seed, id }) => {
@@ -1442,6 +1461,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'drum_burrow',
+  denFinish: 'drumQuiet',
   dwell: 0.7,
   ledgerOnEnter: 'drumshell_entered',
   mint: ({ parent, seed, id }) => {
@@ -1595,6 +1615,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'windlass_gate',
+  denFinish: 'windlassLift',
   dwell: 0.7,
   ledgerOnEnter: 'chainworks_entered',
   mint: ({ parent, seed, id }) => {
@@ -1678,6 +1699,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'geode_crack',
+  denFinish: 'geodeVein',
   dwell: 0.7,
   ledgerOnEnter: 'geode_sett_entered',
   mint: ({ parent, seed, id }) => {
@@ -1763,6 +1785,7 @@ registerLandmark({
 
 registerLair({
   id: 'rimewick_clutch',
+  huntFinish: 'wickSnuff',
   landmark: 'rimewick_clutch',
   seat: {
     biomes: ['highland'],
@@ -1896,6 +1919,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'wax_gate',
+  denFinish: 'waxFlow',
   dwell: 0.7,
   ledgerOnEnter: 'honeyfold_entered',
   mint: ({ parent, seed, id }) => {
@@ -2048,6 +2072,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'larder_crag',
+  denFinish: 'larderGrass',
   dwell: 0.7,
   ledgerOnEnter: 'pard_larder_entered',
   mint: ({ parent, seed, id }) => {
@@ -2119,6 +2144,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'midden_mouth',
+  denFinish: 'middenScatter',
   dwell: 0.7,
   ledgerOnEnter: 'baboon_midden_entered',
   mint: ({ parent, seed, id }) => {
@@ -2200,6 +2226,7 @@ registerLandmark({
 
 registerSidezone({
   kind: 'horn_gate',
+  denFinish: 'watchHush',
   dwell: 0.7,
   ledgerOnEnter: 'sleepless_watch_entered',
   mint: ({ parent, seed, id }) => {
@@ -2347,6 +2374,7 @@ registerLandmark({
 
 registerLair({
   id: 'storm_crown',
+  huntFinish: 'groundedFork',
   landmark: 'storm_crown_site',
   seat: {
     biomes: ['highland'],

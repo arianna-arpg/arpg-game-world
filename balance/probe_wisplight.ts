@@ -52,6 +52,7 @@ import { presenceMul, presenceTable } from '../src/engine/presence';
 import { survivalEaseStat, SURVIVAL_EASE_CAP } from '../src/world/regions';
 import { STATUS_DEFS } from '../src/engine/status';
 import { riderRefusal } from '../src/engine/possess';
+import { updateAI } from '../src/engine/ai';
 import type { OverlayView } from '../src/world/overlay';
 import type { PackageGate } from '../src/packages/types';
 import { WisplightField, wispKindOf, type WisplightSurge } from '../src/packages/overlays/wisplight';
@@ -349,6 +350,11 @@ const mkField = (surge: WisplightSurge, seed = 0x5eed): WisplightField =>
     if (scene && scene.wisps.length) {
       // THE TOUCH: walk into the first light.
       const target = scene.wisps[0];
+      const stand = { ...target.a.pos };
+      w.player.pos = { x: stand.x + 100, y: stand.y };
+      for (let i = 0; i < 60; i++) { updateAI(target.a, w, 1 / 60); w.update(1 / 60); }
+      check('G6a: a light in sight waits at its stand until touched', target.state === 'standing'
+        && Math.hypot(target.a.pos.x - stand.x, target.a.pos.y - stand.y) < 0.5);
       // Visible candidates: the bog dweller now ambushes underground and
       // correctly refuses the blessing until its reveal has completed.
       const weak = mint('fen_hound', 3, target.a.pos.x + 60, target.a.pos.y);

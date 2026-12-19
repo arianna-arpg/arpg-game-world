@@ -1,5 +1,39 @@
-import { glassFace } from '../engine/optics';
-import { drawBeastPrint } from './vis/beastTracks';
+import { dressedMend, hasNumbers, hasSymbol, symbolsFor } from '../engine/combatSymbols';
+import { damageIdentity, damageMark, impactSymbol } from './vis/combatSymbols';
+import { mendMeter, mendVessel, mendFade } from './vis/mendArt';
+import { EncounterClock, CLOCK_STYLE } from './vis/encounterClock';
+import { encounterClockView } from './encounterClockView';
+import { WaymarkLayer } from './vis/waymark';
+import { drawHoldBadge, drawHoldPointer, drawHoldSignal, holdCount } from './vis/holdSignal';
+import { drawAssaultStandard } from './vis/assaultStandard';
+import { drawFocusAxis, drawMartialMark, drawPlantCues, drawRiposteBrace, drawTrackingRoot, drawWeakenedFlight } from './vis/artFamilyCues';
+import { GLASS, glassFace } from '../engine/optics';
+import { counterArt } from '../data/thresholdArt';
+import { paintSoulGlass } from './vis/thresholdArt';
+import { FADE_DEFAULTS } from '../meta/modes';
+import { reinforcementArrivals } from './vis/reinforcementArrivals';
+import { drawGriefWound } from './vis/spiritSigns';
+import { wearWrit } from './vis/writ';
+import { paintCoachWard } from './vis/nightCourt';
+import { wearSagaMask } from './vis/saga';
+import { sagaKeyFor } from '../data/sagaArt';
+import { paintQuarryWarrant } from './vis/sutureHunt';
+import { HeldTimeCue } from './vis/heldTime';
+import { MooringCue } from './vis/mooring';
+import { paintSettledGrafts } from './vis/bonework';
+import { OfferingChoice, drawOfferingChoice } from './vis/offeringChoice';
+import { paintBankingTools, passageOpenPose } from './vis/passage';
+import { paintTrackerGuide } from './vis/fieldStudy';
+import { ARRIVAL_BEARINGS, ARRIVAL_ACROSS_FLOORS } from '../data/arrivalArt';
+import { OMEN_BEARINGS } from '../data/encounterOmens';
+import { veilgateGuides } from '../data/veilgate';
+import { FIELD_BEARINGS, FIELD_ORDERS, FIELD_PERSONAL } from '../data/questFieldArt';
+import { paintQuestBinding } from './vis/questField';
+import { ODYSSEY_BEARINGS, ODYSSEY_PERSONAL } from '../data/odysseySignals';
+import { VOYAGE_BEARINGS } from '../data/voyageSignals';
+import { arrivalBodyReveals, arrivalDescents, bodyWorldMoments, raisedWorldMoments, witnessMomentGaps, witnessMomentPoint, trackedGroundMoments, uprightWornArrivals, wornArrivals } from '../data/worldMoments';
+import { descentLift, drawArrivalLight } from './vis/arrivalLight';
+import { drawTrailBed } from './vis/huntSigns';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
 import { CastBarOverlay, prepareCastBar } from './vis/castBars';
@@ -11,14 +45,20 @@ import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
 import { damageTextRows, damageTextAlpha } from './vis/damageText';
 import { DAMAGE_TEXT_CFG } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
-import { combatTargetStrength } from './vis/combatTargets';
+import { visitCastContacts } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
 import { skillBarSupportMarks, supportCaption } from '../engine/supportPresentation';
 import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
-import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
+import { paintOath, oathMs } from './vis/oathArt';
+import { drawSmithLine, drawSmithResult, resultSeconds } from './vis/smithLine';
+import { CounterSigns } from './vis/counterSigns';
+import { paintGraft, paintStock, stockMs, graftMs } from './vis/homecomingArt';
+import { buffIconRect, buffAuxiliaryLift } from './vis/buffIcons';
+import { buffFlow, drawFlowTile } from './vis/buffFlow';
+import { survivalDials, drawSurvivalDial } from './vis/survivalDials';
 import { buffAddendum } from './vis/buffAddendum';
 import { buffMantleRows, buffRows, buffRowDetails } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
@@ -28,6 +68,7 @@ import { drawMeleeReach } from './vis/meleeReachLayer';
 import { drawForesight, foresightProgress } from './vis/foresightLayer'; // THE FORESIGHT's painter (draws the geometry alone)
 import { foresightView } from '../engine/foresight'; // THE FORESIGHT ON THE WIRE: a stub's row, else the resolve
 import { altarInfluences } from '../engine/altarCues';
+import { drawVotiveAltar, drawVotiveGift, votiveKind, votiveWake } from './vis/votive';
 import { drawAltarInfluence } from './vis/altarCueLayer';
 import { CombatMeterLayout } from './vis/combatMeters';
 import { bodyActionPoseOf } from '../engine/bodyAction';
@@ -39,12 +80,17 @@ import { drawBodyContrast } from './vis/bodyContrast';
 import { drawRaisedGuard } from './vis/raisedGuard';
 import { guardArcRadians } from '../engine/combatCues';
 import { chestReadout, drawChestReadout } from './vis/chestReadout';
-import { drawCastSlot } from './vis/castReadout';
-import { drawHotbarSlotRefusal, drawHotbarScrambleArc, drawOrbRefusalPulse, slotRefusalShakeX } from './vis/skillRefusal';
+import { drawComboPrompt } from './vis/comboPrompt';
+import { leydenAnswer, drawLeydenAnswer } from './vis/leydenAnswer';
+import { activeCastSlotIndex, drawCastSlot } from './vis/castReadout';
+import { SlotBindingDisplay, drawSlotBindings } from './vis/slotBindings';
+import { drawHotbarSlotRefusal, drawHotbarScrambleArc, drawOrbRefusalPulse, slotRefusalShakeX, refusalDuration } from './vis/skillRefusal';
+import { drawAttributeMessage } from './vis/attributeBlock';
 import { treePointBudget } from '../engine/skillEmpowerment';
 import { concealmentActive } from '../engine/perception';
 import { anatomyCueState, anatomyOverheadRise, type AnatomyCueState } from '../engine/anatomyCues';
 import { feedingCueState, type FeedingTransfer } from '../engine/feedingCues';
+import { drawOrbKindling, drawOrbPour, drawOrbSlot } from './vis/orbfall';
 import { drawFeedingBody, drawFeedingTransfer, drawRestoreHud } from './vis/feedingCueLayer';
 import { drawResourceFlow, drawResourcePickup } from './vis/resourceFlowLayer';
 import { RESOURCE_FLOW } from '../data/resourceVisuals';
@@ -62,6 +108,7 @@ import { drawOrbMote } from './vis/orbMote';
 import { ASSAULT, assaultOrbitPositions } from '../engine/assault';
 import { cosmeticPortalColor, drawCosmeticPortal, cosmeticProjectileExtent, cosmeticHotbar, drawCosmeticHotbar, hotbarFramePath } from './vis/cosmeticEffects';
 import { HIVECALL } from '../engine/hivecall';
+import { drawProgressRail, rumorFraction } from './vis/rumorRail';
 import { CosmeticTrails, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit } from './vis/cosmetics';
 import { cosmeticSummonSkill, cosmeticSkillPaint } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
@@ -79,7 +126,7 @@ import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
 import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
-import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
+import { cultivarPulseRadius, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
 import { skillInstanceName } from '../engine/skillEmpowerment';
 import { ITEM_RARITIES } from '../engine/items';
@@ -95,7 +142,8 @@ import { toneTint } from '../engine/tuning';
 import type { Actor } from '../engine/actor';
 import { throngEvolution } from '../engine/throngEvolution';
 import { throngMarkerOf, throngSightSet, wornThrongKindsOf } from '../engine/throng';
-import { GRAB_VERB_LABEL } from '../engine/grab';
+import type { GrabVerb } from '../engine/grab';
+import { legacyGripVerb, paintRestraint } from './vis/restraint';
 import { PLY_CFG } from '../engine/plies';
 import { SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
 import { CHARGE_DEFS, chargeColor } from '../engine/charges';
@@ -107,14 +155,19 @@ import { drawComboBody, drawComboHud } from './vis/comboCueLayer';
 import { poolCueRows } from '../engine/reserveCues';
 import { payloadCueRows, type PayloadCueRow } from '../engine/payloadCues';
 import { procCueRows } from '../engine/procCues';
-import { drawBuffMagazine, drawCooldownReturn, drawProcBody, drawProcHud, drawProcBuff } from './vis/procCueLayer';
+import { drawBuffMagazine, drawCooldownReturn, drawProcBody, drawProcHud } from './vis/procCueLayer';
 import { drawPayloadBody, drawPayloadHud, drawPayloadPlacements } from './vis/payloadCueLayer';
 import { drawPoolVents, drawPoolVentHud } from './vis/reserveCueLayer';
 import { CORPSE_CFG, LOW_LIFE_FLASH_SEC, REMNANT_COLORS, SNOW_CFG } from '../engine/world';
-import type { NpcSpeechLine, Seat, World } from '../engine/world';
+import type { NpcSpeechLine, RealmGateView, Seat, World } from '../engine/world';
 import { DIALOGUE_CFG } from '../data/dialogue';
 import { SPEECH_ATTENTION_CFG } from '../data/speechAttention';
 import { liveActorPortrait } from './actorPortrait';
+import { retinueView } from './retinueView';
+import { drawRetinue } from './vis/retinue';
+import { mantleView, clutchViews, plateHover } from './mantleView';
+import { drawMantle, drawClutch, broodFind } from './vis/mantle';
+import { studyBuff, standingView, drawStanding } from './vis/standing';
 import { BOUNTY_BOARD_CFG } from '../data/bountyboard';
 import { ATTENTION_CFG, collectAttention } from '../world/attention';
 import {
@@ -122,7 +175,8 @@ import {
 } from '../world/bulletins';
 import { dayCycle, sceneSkyTime } from '../world/daynight';
 import { GridWalkField } from '../world/gridWalk';
-import { regionKind, SURVIVAL_RESOURCES, visibleSurvivalMeter } from '../world/regions';
+import { drawArenaLining } from './vis/arenaLining';
+import { regionKind, SURVIVAL_RESOURCES } from '../world/regions';
 import { storyPointVisible } from './vis/storyVisibility';
 import type { PlacedStructure } from '../engine/levelgen';
 import { stratumOf } from '../world/strata';
@@ -134,6 +188,9 @@ import { PROJ_FORM_GEO } from '../engine/projForms';
 import { projectileDrawScale } from './vis/projectileBounds';
 import { actorInView } from './vis/actorBounds';
 import { transitRing } from '../data/transit';
+import { drawMemorial, memorialName, memorialLabels, type MemorialLabel } from './vis/memorial';
+import { drawShaftLamp } from './vis/shaftLamp';
+import { ControlRim, drawControlRim, shadeControlReadout } from './vis/controlRim';
 import { EVENT_COLOR, gateLookOf } from '../data/gateVisuals';
 import { courtLord } from '../packages/courts';
 import { boundaryGateOf } from '../data/boundaryGates';
@@ -147,27 +204,36 @@ const RENDER_CULL_PAD = 150;
 import { floorStyleOf, roofStyle } from '../data/structures';
 import { paintFloorRect } from './vis/floors';
 import { DEFAULT_KEYBINDS, keyDisplay, resolveBindTokens, type ActionId, type Settings } from '../meta/settings';
+import { drawRite } from './vis/harvestRite';
 import { HARVEST_SLOT_ACTIONS } from '../engine/harvest';
 import { UI_SCALE_CFG } from '../ui/uiScale';
 import { Z_LADDER } from '../ui/zorder';
 import { padDisplay } from '../core/gamepad';
+import { drawPickupRows } from './vis/aftercast';
 import { drawPinPrompt } from './vis/pinPrompt';
 import { collectActiveFx, collectFalterK, type ActiveFx } from './screenFx';
 import { afflictionPressureOf, type AfflictionPressure } from '../engine/afflictionPressure';
-import { composeAfflictionEdge, drawAfflictionLayers } from './vis/afflictionEdge';
+import { LocalStatusInk } from './vis/rimLayout';
+import { AfflictionRim, composeAfflictionPaint, drawAfflictionLayers, type AfflictionEdge } from './vis/afflictionEdge';
 import { RARITY_DEFS } from '../engine/rarity';
+import { DEFAULT_ENEMY_RANK } from '../meta/enemyDisplay';
+import { drawEnemyRank, rankMark } from './vis/fieldRegalia';
+import { targetSkin, targetFrame } from './vis/targetFrame';
+import { TargetReadout, pickPointedActor, enemyLife, canIdentify, targetTags, tagsBelow, lifePercent, fitEnemyTitle } from './vis/enemyReadout';
 import { magicPackLinks } from '../engine/magicPacks';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../data/magicPacks';
 import { drawMagicPackEffects, drawMagicPackRole } from './vis/magicPackLayer';
 import { eliteAffixLinks } from '../engine/eliteAffixes';
-import { ELITE_AFFIXES } from '../data/eliteAffixes';
 import { drawEliteAffixEffects } from './vis/eliteAffixLayer';
 import { FACTIONS, MONSTERS, type MonsterDef } from '../data/monsters';
+import { MuGuide } from './vis/muGuide';
+import { SceneGuide, teachingStage } from './vis/sceneGuide';
+import { drawVesselAnswer } from './vis/vesselAnswer';
 import { APPARITION_ROLE, MU_CFG } from '../data/mu';
 import { PACK_CFG, packLinks, type LinkStyleOf, type PackLink } from '../engine/pack';
 import { contrastGuard, hash01, hexToRgb, shade, valueNoise, withAlpha } from './vis/color';
 import { materialOf, rampOf } from './vis/materials';
-import { adornSprite, bodyFlashSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, shapeIsOriented, spriteHalf, type BodyLook } from './vis/body';
+import { adornSprite, bodyFlashSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, bodyTracksFacing, spriteHalf, type BodyLook } from './vis/body';
 import { bodyTintSprite, drawAdornHitFlash, drawBodyHitFlash, hitFlashAlphaOf } from './vis/hitFlash';
 import { TELL_CFG, tellDressOf } from '../engine/tells';
 import { guardReleaseCue } from '../engine/warningCues';
@@ -179,7 +245,7 @@ import { armedStatusCues } from '../engine/armedCues';
 import { drawArmedCues } from './vis/armedCueLayer';
 import { reactiveCueOf, wardCueActive } from '../engine/combatReadability';
 import { REACTIVE_CUE_CFG } from '../data/combatReadability';
-import { drawReactiveCue, drawGaspSpark, drawWardBody, drawWardLinks, drawWardBar } from './vis/combatReadabilityLayer';
+import { drawReactiveCue, drawGaspSpark, drawWardBody, drawWardLinks } from './vis/combatReadabilityLayer';
 import { drawCastingCue } from './vis/castingCueLayer';
 import { drawCastPreparation } from './vis/skillCastPreparation';
 import { playerCastPreparation } from '../engine/playerCastVisual';
@@ -192,11 +258,22 @@ import { drawWatchSense, drawWatchTrails } from './vis/watchLayer';
 import { drawMovementTether } from './vis/movementTetherLayer';
 import { driftColor } from './vis/colorDrift';
 import { drawPortraitInto, portraitSubjectOf, portraitTile, type PortraitDefLike, type PortraitSubject } from './vis/portrait';
+import { abilityArtworkImage, abilityArtworkUrl } from './abilityArtwork';
+import { ultimateIllustrations } from './vis/ultimateIllustrations';
 import { EYECATCH_STYLES } from './vis/eyecatch';
 import { eyecatchElapsed, ULT_CFG, type EyecatchState } from '../engine/ultimates';
 import { gaugeFrac, gaugeLocked, gaugeReady } from '../engine/gauge'; // THE GAUGE's slot meter
 import { baked, drawGlow, drawGroupLongShadows, drawShadow, releaseCanvas, sunCast } from './vis/sprites';
 import { drawCutStone, drawSlabCourse, propSurface } from './vis/propSurface';
+import { extractionLookFor } from '../data/extraction';
+import { TendingHand } from './vis/reviveHand';
+import { drawArmOffer } from './vis/borough';
+import { paintOpenSeam } from './vis/marrow';
+import {drawCampaignGate} from './vis/campaignFront';
+import {FRONT_TIME} from '../data/campaignFrontArt';
+import { LiminalCrossing, drawLiminalArch, drawLiminalSeam, drawLiminalInterior } from './vis/liminal';
+import { drawRiftworkGate } from './vis/riftwork';
+import { riftworkClosure } from '../data/riftworkArt';
 import { breachCrown, breachMembrane, drawCleftGate, faultGrains, faultTrail, faultReach, tornGround } from './vis/worldTears';
 import { drawRuneRing } from './vis/runeRing';
 import { registerVisCache, trimVisCaches } from './vis/caches';
@@ -212,7 +289,8 @@ import { RoomVeil } from './vis/roomVeil';
 import { SightVeil } from './vis/sightVeil';
 import { dressFading, softDryFace } from './vis/dressFade';
 import { dissolveDebrisAlpha, drawDissolveCracks, drawDissolves } from './vis/dissolveLayer'; // THE DISSOLUTION GRAMMAR's fragment engine (+ the litter painter + break voices register)
-import { drawEmergences, emergePoseOf } from './vis/emergeLayer'; // THE EMERGENCE GRAMMAR's ground share + the arriving body's pose
+import { drawEntryWings } from './vis/entryGroundArt';
+import { drawEmergences, emergePoseOf, emergeRecordOf } from './vis/emergeLayer'; // THE EMERGENCE GRAMMAR's ground share + the arriving body's pose
 import { drawStatusVoices } from './vis/statusVoiceLayer'; // THE STATUS VOICE — every landing accents its body (+ the nine family voices register)
 import './vis/worldMoments';
 import { corpseTumblePose } from './vis/worldVoices'; // THE WORLD'S OWN VOICES (toll / thrum / tune register) + the spilled body's tumble
@@ -224,7 +302,9 @@ import { LightLayer } from './vis/lights';
 import { drawSkyField, drawWeatherFx, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
 import { drawFogLayer } from './vis/fogLayer';
 import { drawCreepLayer } from './vis/creepLayer';
+import { vaporTear } from './vis/vaporTear';
 import { drawFluxLayer } from './vis/fluxLayer';
+import { drawWaterCell, shoreMask, type AnimatedRegionCell } from './vis/whitecaps';
 import { drawTrackLanes, drawTrackRiders, drawTrackWarnArcs } from './vis/trackLayer';
 import { drawGeyserBroil, drawGeyserColumns } from './vis/geyserLayer';
 import { drawVentRideBroil, drawVentRideJets } from './vis/ventRideLayer'; // THE VENT-RIDE (the scald kit): the cast's broil + the flight's jet
@@ -249,10 +329,12 @@ import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
-import type { SkillFieldVisual } from '../engine/skillFieldVisual';
+import { fieldMendPhase, fieldMendAge, type SkillFieldVisual } from '../engine/skillFieldVisual';
 import './vis/groundRising'; // Ground-born encounters signal through soil, dust and grasping hands.
 import './vis/battleDoctrines';
 import './vis/summonPacts'; // Authoritative soul banks, collected parts and burial grounds.
+import type { CrucibleRim } from '../engine/bespokeUltimates';
+import { drawCrucibleRim, drawAnchorClock, drawConductor, drawTotality } from './vis/crucibleArts';
 import { traceAoePath } from './vis/aoeTrace'; // THE AOE TRACER — one path builder per registered figure (drawn == tested with world.ts inAoe)
 import { AOE_SHAPE } from '../engine/skills';
 
@@ -277,6 +359,7 @@ import './vis/paintersBreakables'; // side-effect: Biome Breakables & Tactical W
 import { drawAmbientFx } from './vis/ambientFx';
 import { WEATHER_DEFS, type WeatherKind } from '../world/weather';
 import { foldZoneWash } from '../world/zoneWash';
+import { lifeClasp } from './vis/lifeClasp';
 import { drawGuardDial, drawVitalOrb, guardAt, guardLayout, type GuardSector } from './vis/vitalHud';
 import { VITAL_DIAL } from './vis/vitalMaterials';
 import { VIS_ABLATE, VIS_CFG, VIS_TELEMETRY } from './vis/visConfig';
@@ -319,43 +402,18 @@ function fxRimSprite(radius: number, color: string, lineWidth: number): HTMLCanv
   });
 }
 
-function rarityRingSprite(radius: number, ring: string): HTMLCanvasElement {
-  const rq = Math.round((radius + 4) * 2) / 2;
-  const half = Math.ceil(rq + 22);
-  return baked(`rarityRing|${ring}|${rq}`, half * 2, half * 2, c => {
-    c.strokeStyle = ring;
-    c.lineWidth = 2.5;
-    c.shadowColor = ring;
-    c.shadowBlur = 8;
-    c.beginPath();
-    c.arc(0, 0, rq, 0, Math.PI * 2);
-    c.stroke();
-  });
-}
-
 function rarityPipSprite(pipRadius: number, fillCol: string, shadowCol: string): HTMLCanvasElement {
   const rq = Math.round(pipRadius * 2) / 2;
-  const half = Math.ceil(rq + 18);
+  const half = Math.ceil(rq + 3);
   return baked(`rarityPip|${fillCol}|${shadowCol}|${rq}`, half * 2, half * 2, c => {
-    c.fillStyle = fillCol;
-    c.shadowColor = shadowCol;
-    c.shadowBlur = 8;
-    c.beginPath();
-    c.arc(0, 0, rq, 0, Math.PI * 2);
-    c.fill();
-  });
-}
-
-function crownedGlyphSprite(fontPx: number, ring: string): HTMLCanvasElement {
-  const half = Math.ceil(fontPx + 12);
-  return baked(`crownedGlyph|${ring}|${fontPx}`, half * 2, half * 2, c => {
-    c.shadowColor = ring;
-    c.shadowBlur = 4;
-    c.fillStyle = ring;
-    c.font = `bold ${fontPx}px Verdana`;
-    c.textAlign = 'center';
-    c.textBaseline = 'alphabetic';
-    c.fillText('♛', 0, 0);
+    const dot=(x:number,y:number,r:number,color:string)=>{
+      c.fillStyle=color;
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+    };
+    dot(0,0,rq+1.25,'#150f21');
+    dot(0,0,rq+.4,shadowCol);
+    dot(0,0,rq,fillCol);
+    dot(-.45,-.55,rq*.52,'#fffcde');
   });
 }
 
@@ -414,6 +472,8 @@ function blendRgb(from: string, to: string, k: number): string {
 }
 
 export class Renderer {
+  private readonly muGuide = new MuGuide();
+  private readonly sceneGuide = new SceneGuide();
   private floatingTextLayout = new CombatTextLayout(() => ({ ...VIS_CFG.combatFocus.numbers, enabled: true }));
   private rewardLabelTuningCache = { ...VIS_CFG.drops.rewardLabels, enabled: true as const };
   private rewardLabelLayout = new RewardLabelLayout(() => {
@@ -802,7 +862,14 @@ export class Renderer {
   /** This frame's collected status screen-fx (screenFx.ts) — gathered once
    *  at the top of render() for the falter gate, reused by drawStatusFx. */
   private frameFx: ActiveFx[] = [];
+  private readonly localInk=new LocalStatusInk();
   private inRenderPass = false;
+  private readonly raisedMoments: World['flashes'] = [];
+  private readonly raisedBearers: Actor[] = [];
+  private readonly fieldOrders: World['flashes'] = [];
+  private readonly boroughOfferings: World['flashes'] = [];
+  private readonly bodyMoments = new Map<number, World['flashes'][number]>();
+  private readonly attachedArrivals = new Map<number, World['flashes'][number]>();
   private framePressureMap = new Map<Actor, AfflictionPressure>();
   private frameMechanicMarksMap = new Map<Actor, readonly MechanicMark[]>();
   private frameStatusReadoutMap = new Map<Actor, StatusReadoutRow[]>();
@@ -907,6 +974,15 @@ export class Renderer {
 
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
+    // World-only and cinematic frames skip drawLabels, which normally drains
+    // the queue. Never carry their anchors into another frame or another zone.
+    this.labels.length = 0;
+    this.attachedArrivals.clear();
+    this.bodyMoments.clear();
+    this.boroughOfferings.length = 0;
+    this.raisedMoments.length = 0;
+    this.raisedBearers.length = 0;
+    this.fieldOrders.length = 0;
     this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
@@ -940,7 +1016,10 @@ export class Renderer {
     // the eye gets is briefly stale, exactly like the hitch it impersonates.
     // Boundary frames (zone/world flip) and resizes always draw — a swap's
     // first frame or a fresh backing store must never present stale pixels.
-    this.frameFx = world.player.dead || world.player.downed ? [] : collectActiveFx(world.player.statuses);
+    this.frameFx = world.player.dead || world.player.downed ? [] : collectActiveFx(world.player.statuses,world.player);
+    const overlay=this.frameFx.length ? this.getSettings?.().afflictionOverlays??'gentle' : 'off';
+    this.localInk.update(world.player,world.time,this.frameFx,
+      this.worldOnly||this.directorClean?'off':this.quietHud?.matches&&overlay!=='off'?'still':overlay);
     const resized = w !== this.falterW || h !== this.falterH;
     this.falterW = w; this.falterH = h;
     const falterK = (this.getSettings?.().statusFalter ?? true)
@@ -1110,6 +1189,8 @@ export class Renderer {
     ctx.translate(-this.cam.x + shx, -this.cam.y + shy);
 
     this.drawFloor(world);
+    if (world.arenaFloorUpdates.length && world.walk instanceof GridWalkField && !world.player.tier)
+      drawArenaLining(ctx,world.walk,world.arenaFloorUpdates,world.time,this.cam.x,this.cam.y,vw,vh);
     this.drawCollapseOverlay(world); // crumbling cloud cells: shiver, crack, let go
     // THE LIVING FLUX (vis/fluxLayer.ts): shifting pads, carrier rafts,
     // conjured clouds, gust streaks — ground, so under doodads and actors.
@@ -1265,6 +1346,69 @@ export class Renderer {
           if (f.pos.x < camAt.x - pad || f.pos.y < camAt.y - pad
             || f.pos.x > camAt.x + vw + pad || f.pos.y > camAt.y + vh + pad) continue;
         }
+        // A world report has one physical origin. Every viewport independently eases
+        // in the bearing as that origin leaves the screen, including a coop guest.
+        if ((f.odysseyAtlas || (f.fx && (ODYSSEY_PERSONAL.has(f.fx) || FIELD_PERSONAL.has(f.fx) || veilgateGuides.has(f.fx)))) && f.arrivalActorId !== world.player?.id) continue;
+        const bearingVoice = f.fx && (ARRIVAL_BEARINGS.get(f.fx) ?? OMEN_BEARINGS.get(f.fx) ?? VOYAGE_BEARINGS.get(f.fx) ?? ODYSSEY_BEARINGS.get(f.fx) ?? FIELD_BEARINGS.get(f.fx));
+        if (bearingVoice && world.seats.length) {
+          const hero = world.player;
+          const source = f.arrivalActorId === undefined ? undefined : world.actorById(f.arrivalActorId);
+          const target = source?.pos ?? f.pos;
+          const margin = Math.min(target.x-fx0, fx1-target.x, target.y-fy0, fy1-target.y);
+          const veil = f.fx && (ARRIVAL_BEARINGS.has(f.fx) || ODYSSEY_BEARINGS.has(f.fx) || FIELD_BEARINGS.has(f.fx))
+            ? Math.max(this.roomVeil.veiledAt(target), this.sightVeil.occludedAt(target)) : 0;
+          const alpha = Math.min(1, Math.max(0, (32-margin)/40, veil));
+          if (alpha > 0 && !hero.dead && !hero.downed && ((f.recoveryCueTier ?? 0) === hero.tier || (f.fx && ARRIVAL_ACROSS_FLOORS.has(f.fx)))
+              && (f.arrivalActorId === undefined || (source && !source.dead))
+              && Math.hypot(target.x-hero.pos.x,target.y-hero.pos.y) > 85) {
+            const bearing = Math.atan2(target.y-hero.pos.y,target.x-hero.pos.x);
+            const guide = { ...f, fx:bearingVoice, pos:witnessMomentPoint(hero,bearing,24),
+              chartBearing:bearing, omenAlpha:alpha*alpha*(3-2*alpha) };
+            // Arrival bearings are read beside the local hero, even under a canopy.
+            (f.fx && ARRIVAL_BEARINGS.has(f.fx) ? this.fieldOrders : this.raisedMoments).push(guide);
+          }
+        }
+        if (f.boroughCue?.actor !== undefined || f.foldCue?.actor !== undefined) { this.boroughOfferings.push(f); continue; }
+        if (f.arrivalActorId !== undefined) {
+          if (f.fx && bodyWorldMoments.has(f.fx)) {
+            this.bodyMoments.set(f.arrivalActorId, f);
+            continue;
+          }
+          const gap = f.fx && witnessMomentGaps.get(f.fx);
+          if (typeof gap === 'number') {
+            const witness = world.actorById(f.arrivalActorId);
+            if (witness && !witness.dead && this.anatomyCueVisible(witness, world)) {
+              const target=f.bearingActorId===undefined?undefined:world.actorById(f.bearingActorId);
+              if(f.bearingActorId===undefined || (target&&!target.dead)){
+                const order=!!f.fx && FIELD_ORDERS.has(f.fx);
+                const bearing=target?Math.atan2(target.pos.y-witness.pos.y,target.pos.x-witness.pos.x):f.chartBearing;
+                const pos=witnessMomentPoint(witness,(f.fx&&veilgateGuides.has(f.fx)?bearing:f.facing)??0,gap);
+                if(order){
+                  // Keep the reader's paper on screen at the outer edges of the map.
+                  const pad=f.radius*.58;
+                  if(pos.x<fx0+pad || pos.x>fx1-pad)pos.x=2*witness.pos.x-pos.x;
+                  if(pos.y<fy0+pad || pos.y>fy1-pad)pos.y=2*witness.pos.y-pos.y;
+                }
+                (order?this.fieldOrders:this.raisedMoments).push({...f,pos,
+                  chartBearing:bearing});
+              }
+            }
+            continue;
+          }
+          if (f.fx && trackedGroundMoments.has(f.fx)) {
+            const source=world.actorById(f.arrivalActorId);
+            if (source && !source.dead && this.anatomyCueVisible(source,world)) {
+              const aim=f.bearingActorId===undefined?undefined:world.actorById(f.bearingActorId);
+              if(f.bearingActorId===undefined || (aim&&!aim.dead&&this.anatomyCueVisible(aim,world))){
+                const facing=aim?Math.atan2(aim.pos.y-source.pos.y,aim.pos.x-source.pos.x):f.facing;
+                this.drawTerrainFlash({...f,pos:source.pos,facing},world);
+              }
+            }
+            continue;
+          }
+          this.attachedArrivals.set(f.arrivalActorId, f);
+          continue;
+        }
         if (f.mechanicLink) {
           const link = f.mechanicLink, from = world.actorById(link.from), to = world.actorById(link.to);
           if (from && to && !from.dead && !to.dead && this.anatomyCueVisible(from, world) && this.anatomyCueVisible(to, world)) {
@@ -1285,7 +1429,9 @@ export class Renderer {
         if (f.lightning?.discharge && f.lightning.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.movement && f.movement.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
-        this.drawTerrainFlash(f, world);
+        if (f.fx && counterArt.has(f.fx)) this.fieldOrders.push(f);
+        else if (f.fx && raisedWorldMoments.has(f.fx)) this.raisedMoments.push(f);
+        else this.drawTerrainFlash(f, world);
       }
     }
     this.drawCompanionCues(world);
@@ -1314,6 +1460,7 @@ export class Renderer {
         }
       }
     }
+    this.prepareEnemyFocus(world);
     if (!VIS_ABLATE.has('actors')) {
       // THE LITE TIER (engine/lite.ts): the crowd blits UNDER real bodies —
       // one composited sprite per body, no per-body state churn.
@@ -1325,31 +1472,53 @@ export class Renderer {
         if ((a.glass || a.bankSight) && a.mirrorHeldBy === undefined && this.companionCuePointVisible(a.pos, a.tier, world))
           this.drawGlassFixture(a, world);
       }
+      // Bodies already passed their own visibility gates. Keep the carried warrant visible
+      // through a pursuing squad, and retain the same shoulder socket after the salute.
+      for (const bearer of this.raisedBearers) {
+        const signal = this.attachedArrivals.get(bearer.id);
+        ctx.save(); ctx.translate(bearer.pos.x, bearer.pos.y);
+        if (bearer.questBinding) paintQuestBinding(ctx,bearer.radius,bearer.questBinding,0);
+        if (signal?.fx && raisedWorldMoments.has(signal.fx))
+          this.drawFlash({ ...signal, pos: { x: 0, y: 0 } }, true);
+        else if (bearer.writToken) wearWrit(ctx, bearer.radius, bearer.writToken);
+        if(bearer.quarryCut&&!this.raisedMoments.some(f=>f.arrivalActorId===bearer.id&&f.fx==='world:suture_'+bearer.quarryCut+'_mark')){
+          paintQuarryWarrant(ctx,bearer.quarryCut,bearer.radius,1);
+        }
+        if(bearer.boneGrafts?.length&&!this.raisedMoments.some(f=>f.arrivalActorId===bearer.id&&f.fx==='world:bonework_rise')){
+          paintSettledGrafts(ctx,bearer.boneGrafts,bearer.radius);
+        }
+        ctx.restore();
+      }
+      // Restock belongs to the visible merchant, never the shopper. The
+      // same delivery also plays by the counter clock if a shop is open.
+      if (world.lastRestock?.size) for (const cue of world.lastRestock.values()) {
+        const age = (world.time - cue.at)*1000;
+        if (age < 0 || age >= stockMs) continue;
+        const keeper = world.actors.find(a => a.id === cue.keeper && !a.dead);
+        if (!keeper || !this.companionCuePointVisible(keeper.pos, keeper.tier, world)) continue;
+        ctx.save(); ctx.translate(keeper.pos.x,keeper.pos.y-keeper.radius-18);
+        ctx.scale(.53,.53);
+        paintStock(ctx,cue,age,!!this.quietHud?.matches);
+        ctx.restore();
+      }
+      for(const pick of this.raisedBoneOfferings)drawOfferingChoice(ctx,pick,world.time);
+      for (const f of this.raisedMoments) this.drawTerrainFlash(f, world);
+      for (const f of this.boroughOfferings) {
+        if (f.foldCue?.actor !== undefined) {
+          const animal=world.actorById(f.foldCue.actor);
+          if(animal && !animal.dead && this.anatomyCueVisible(animal,world)) this.drawFlash({...f,pos:animal.pos,foldCue:{...f.foldCue,heading:animal.facing}},true);
+          continue;
+        }
+        const cue = f.boroughCue!, actor = world.actorById(cue.actor!);
+        if (actor && !actor.dead && this.anatomyCueVisible(actor, world)) {
+          this.drawFlash({ ...f, pos: actor.pos, boroughCue: { ...cue,
+            dx: f.pos.x + (cue.dx ?? 0) - actor.pos.x, dy: f.pos.y + (cue.dy ?? 0) - actor.pos.y } }, true);
+        }
+      }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
         if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(mark.x, mark.y, mark.radius, mark.facing - mark.arc / 2, mark.facing + mark.arc / 2);
-        if (mark.kind === 'point') {
-          ctx.fillStyle = '#593462';
-          ctx.fill();
-          ctx.lineWidth = 1.8;
-          ctx.strokeStyle = '#fff3a8';
-          ctx.stroke();
-          ctx.fillStyle = '#fff3a8';
-          ctx.fillRect(mark.x - 1, mark.y - 1, 2, 2);
-        } else {
-          ctx.strokeStyle = mark.kind === 'rim' ? 'rgba(157,243,212,.28)' : 'rgba(116,201,204,.35)';
-          ctx.lineWidth = mark.kind === 'rim' ? 5 : 2;
-          ctx.stroke();
-          if (mark.kind === 'rim') {
-            ctx.lineWidth = 1.4;
-            ctx.strokeStyle = '#a8eedc';
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
+        drawMartialMark(ctx, mark);
       }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
@@ -1357,7 +1526,7 @@ export class Renderer {
       // body admission; no concealed enemy gains an overlay through this path.
       if (!this.directorClean) for (const seat of world.localHumanSeats()) {
         if (this.castBars.has(seat.actor)) continue;
-        const bar = prepareCastBar(seat.actor, world, this.getSettings?.());
+        const bar = prepareCastBar(seat.actor, world, this.getSettings?.(), inspectionGestureHeld(), !!this.quietHud?.matches);
         if (bar) this.castBars.add(bar);
       }
       if (world.deathPresentation) drawPlayerDeath(this.ctx, world.player, world.deathPresentation, world.time);
@@ -1373,6 +1542,8 @@ export class Renderer {
     drawGuardArts(this.ctx, world);
     drawAuroras(this.ctx, world);
     drawGuardians(this.ctx, world);
+    // Travel cues clear the hero, beneath missiles and the sight veil.
+    this.liminal.paint(ctx,world,!!this.quietHud?.matches);
     this.drawProjectiles(world);
     // THE COLUMN + THE PLUME + THE LOB COMETS (vis/geyserLayer.ts): the
     // spout wraps whoever stands in it, so it draws OVER bodies — and
@@ -1418,6 +1589,18 @@ export class Renderer {
     this.roomVeil.draw(ctx, this.cam.x - shx, this.cam.y - shy, z, w, h, visibilityRasterView);
     if (slabOn) { const now = performance.now(); perfSlabsAddRen(REN_SLAB_IDX.veilsCanopy, now - slabT); slabT = now; }
 
+    // Field orders and counter illustrations have passed the anchor's
+    // sight and storey checks. A nearby roof must not shade their art.
+    if(this.fieldOrders.length && !VIS_ABLATE.has('actors')){
+      ctx.save();ctx.scale(z,z);ctx.translate(-this.cam.x+shx,-this.cam.y+shy);
+      for(const order of this.fieldOrders)this.drawTerrainFlash(order,world);
+      ctx.restore();
+    }
+
+    ctx.save();ctx.scale(z,z);ctx.translate(-this.cam.x+shx,-this.cam.y+shy);
+    this.counterSigns.paint(ctx, world, !!this.quietHud?.matches);
+    ctx.restore();
+
     // THE WORD LAYER: every world-anchored line of TEXT re-enters world
     // space ABOVE the room veil's wash. The veils still decide WHETHER a
     // line shows — labelRevealAt probes each anchor through roomVeil/
@@ -1452,7 +1635,7 @@ export class Renderer {
       this.drawTexts(world);
       this.drawSceneHeroHud(world); // scene fabric: hero-seated teaching bar + prompt (world-space)
       this.drawHarvest(world);      // harvest rites: node glints + live-bind symbol chips (world-space)
-    this.drawTrace(world);        // the forge's steady hand: outline + band + laid ink (world-space)
+      this.drawTrace(world);      // the forge's steady hand: outline + band + laid ink (world-space)
       if (world.devHitboxes) this.drawHitboxOverlay(world); // dev truth-layer: surfaces + forms as outlines
       if (!this.directorClean) this.drawPinPrompts(world);
       this.drawPadReticle(world);    // the pad's visible cursor — LAST, above canopy and roof
@@ -1475,10 +1658,13 @@ export class Renderer {
       if (slabOn) { const now = performance.now(); perfSlabsAddRen(REN_SLAB_IDX.lightsAtmos, now - slabT); perfSlabsCommitRen(now - renT0); }
       return;
     }
-    this.drawStatusFx(world);     // status ailment overlays (edge vignettes/frost/stars/framecage)
+    // Resolve the seats once so roaming effects can yield before the
+    // foreground art is painted, without changing the survival veil order.
+    const sideArt=this.sampleAfflictionOverlays(world);
+    this.drawStatusFx(world,sideArt);
     this.drawSurvivalVignette(world); // THE SURVIVAL VEIL: per-row meter washes (breath's asphyxiation blue)
     this.drawLowLifeGlow(world);  // low-life blood vignette + heartbeat + hit surge — over the veil: death keeps the last word
-    this.drawAfflictionOverlays(world); // blood, kindling, poison and curses retain separate identities
+    if(sideArt)this.drawAfflictionOverlays(world,sideArt);
     if (slabOn) { const now = performance.now(); perfSlabsAddRen(REN_SLAB_IDX.lightsAtmos, now - slabT); slabT = now; }
     // THE UI-SCALE SUB-PASS: pure screen-space widgets draw in virtual
     // (uiW×uiH) coords under one ctx.scale, so the player's UI Scale dial
@@ -1500,7 +1686,7 @@ export class Renderer {
     this.uiToCss = us * (this.frameW / Math.max(1, surfW));
     this.uiMouse.x = this.hudMouse.x / mScale / us; this.uiMouse.y = this.hudMouse.y / mScale / us;
     this.onCrest(crest, () => this.uiPass(us, () => {
-      this.drawTimeflow(world);     // held-time wash + banner (engine/timeflow.ts hud specs)
+      this.drawTimeflow(world);     // held-time wash and clock (engine/timeflow.ts hud specs)
       // THE HUD VEIL (the Mu stage, engine/scenes.ts): a spirit between lives
       // carries no orbs, no flasks, no bar — the scene's own channels (hero
       // bar, prompt, card) stay live through their separate passes.
@@ -1574,87 +1760,78 @@ export class Renderer {
     });
   }
 
-  /** D2-style hover nameplate: the DISTINCTLY-NAMED foe nearest the cursor
-   *  (one at a time — no label storms) shows its minted name over a tier/genus
-   *  subtitle ("Goresnap the Bilious" / "Rare Goblin"). Nemeses are skipped —
-   *  they wear their own permanent mark. Drawn on the post-fade layer so a
-   *  crown never covers the plate of a foe you can see — and CONCEALED foes
-   *  never bid at all: the cursor must not become a canopy probe.
-   *  Settings.hoverNameplates 'all' widens the BID, never the laws: every
-   *  def-carrying actor on any team — minions, NPCs, critters, scenery
-   *  bodies — shows the same plate, an unnamed common leading with the def
-   *  name itself (an exactly-duplicate subtitle stays unprinted; the two
-   *  line seats never move). The identification lens: name the entity under
-   *  the cursor, skip the bestiary recall. */
-  private drawEliteNameHover(world: World): void {
-    const allMode = (this.getSettings?.().hoverNameplates ?? 'named') === 'all';
-    // "The cursor" is wherever aim truly lives: the pad's reticle when the
-    // pad owns it, else the mouse — nameplates follow the same point skills do.
-    const cur = this.padAim ?? this.toWorld(this.hudMouse);
-    let best: Actor | null = null;
-    let bestReveal = 0;
-    let bd = 80;
-    for (const a of world.actors) {
-      if (a.dead || !a.defId) continue;
-      const hasAffixes = !!a.eliteAffixes?.length;
-      if (a.nemesis && !hasAffixes) continue;
-      if (!allMode && !a.nemesis && a.team !== 'enemy') continue;
-      const dx = a.pos.x - cur.x, dy = a.pos.y - cur.y;
-      const maxReach = bd + a.radius;
-      if (dx >= maxReach || dx <= -maxReach || dy >= maxReach || dy <= -maxReach) continue;
-      const d = Math.hypot(dx, dy) - a.radius;
-      if (d >= bd) continue;
-      const def = MONSTERS[a.defId];
-      if (!def) continue;
-      if (!allMode && !a.nemesis) {
-        if (!hasAffixes && a.name === def.name) continue;
-        const label = a.rarity ? RARITY_DEFS[a.rarity].label : '';
-        if (!hasAffixes && label && a.name === `${label} ${def.name}`) continue; // tier-prefixed, not minted
-      }
-      const reveal = this.labelRevealAt(world, a.pos); // hidden foes don't bid
-      if (reveal <= 0.02) continue;
-      bd = d; best = a; bestReveal = reveal;
+  private readonly targetReadout=new TargetReadout();
+  private readonly guestTargets:TargetReadout[]=[];
+  private readonly bodyFocus=new Map<Vec2,{primary:boolean;color:string;alpha:number}>();
+  private focusLabel?:{actor:Actor;alpha:number};
+
+  /** Resolve each seat once, before its body sprites. Edges inherit the
+   * actual pose and occlusion. Only the primary owns a life readout. */
+  private prepareEnemyFocus(world:World):void {
+    this.bodyFocus.clear();
+    this.focusLabel=undefined;
+    const cfg=VIS_CFG.combatFocus.bodies;
+    const vw=this.frameW*this.pixelScale,vh=this.frameH*this.pixelScale;
+    const inspectAll=this.getSettings?.().hoverNameplates==='all';
+    const mouse=this.hudMouse;
+    const onBar=!this.padAim&&this.hudClusterRects.some(box=>{
+      const x=mouse.x/this.pixelScale,y=mouse.y/this.pixelScale;
+      return x>=box.x&&x<=box.x+box.w&&y>=box.y&&y<=box.y+box.h;
+    });
+    const primary=this.padAim??(!onBar&&mouse.x>=0&&mouse.y>=0&&mouse.x<vw&&mouse.y<vh?this.toWorld(mouse):null);
+    const visible=!this.directorClean&&!world.scene?.hudVeil&&!this.worldOnly;
+    const guests=world.couchActive()?this.couchAims.length:0;
+    const seats=guests?world.couchSeats():undefined;
+    this.guestTargets.length=guests;
+    for(let i=guests;i>=0;i--){
+      const hero=i?seats?.[i-1]?.actor??world.player:world.player;
+      const reveal=(a:Actor,pos=a.pos)=>{
+        if(a.team==='enemy'&&!world.hostileTo(hero,a))return 0;
+        if(pos.x<this.cam.x-a.radius||pos.x>this.cam.x+vw/this.zoom+a.radius||
+            pos.y<this.cam.y-a.radius||pos.y>this.cam.y+vh/this.zoom+a.radius||
+            !this.anatomyCueVisible(a,world)||world.isConcealedFrom(hero,a)||
+            !world.lineOfSight(hero.pos,pos,hero.tier,a.tier))return 0;
+        return this.labelRevealAt(world,pos);
+      };
+      const aim=i?this.couchAims[i-1]:primary;
+      const readout=i?(this.guestTargets[i-1]??=new TargetReadout()):this.targetReadout;
+      const hit=visible?pickPointedActor(world.actors,aim,!i&&inspectAll,reveal,readout.target):undefined;
+      const hostile=hit?.actor.team==='enemy';
+      const quiet=!!this.quietHud?.matches||!visible||!!(hit&&!hostile);
+      readout.track(world.zone,world.time,hostile?hit:undefined,quiet,
+        a=>canIdentify(a)&&world.actors.includes(a)&&reveal(a,readout.point)>.05);
+      if(hit&&!hostile)this.focusLabel=hit;
+      if(!visible||!cfg.enabled)continue;
+      const seatColor=i?this.couchAims[i-1].color:undefined;
+      if(hostile)this.bodyFocus.set(hit.pos,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
+      visitCastContacts(world,hero,(a,p,strength=1)=>{
+        if(a.team!=='enemy'||!canIdentify(a)||this.bodyFocus.get(p)?.primary)return;
+        const alpha=reveal(a,p)*strength;
+        if((this.bodyFocus.get(p)?.alpha??0)>=alpha)return;
+        if(alpha>.05)this.bodyFocus.set(p,{primary:false,color:seatColor??cfg.color,alpha});
+      });
     }
-    if (!best) return;
-    const { ctx } = this;
-    const def = MONSTERS[best.defId!];
-    const affixTags = best.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
-    if (best.nemesis) {
-      if (!affixTags) return;
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = 0.85 * bestReveal;
-      ctx.fillStyle = '#e8dcc8';
-      ctx.font = '9px Verdana';
-      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 30);
-      ctx.restore();
-      return;
+  }
+
+  private drawEliteNameHover(world:World):void {
+    // Canopy fades have now advanced for this frame. Never leave a HUD
+    // plate above a roof that has just closed over a target.
+    for(let i=0;i<=this.guestTargets.length;i++){
+      const bar=i?this.guestTargets[i-1]:this.targetReadout;
+      if(bar.active&&bar.point&&this.labelRevealAt(world,bar.point)<=.05)
+        bar.track(world.zone,world.time,undefined,true,()=>false);
     }
-    const tint = (best.rarity ? RARITY_DEFS[best.rarity].ring : '') || '#e8dcc8';
-    const sub = best.magicPack ? undefined : (best.rarity && RARITY_DEFS[best.rarity].label
-      ? `${RARITY_DEFS[best.rarity].label} ${def.name}` : def.name);
-    const subShown = !!(sub && sub !== best.name);
-    const baseLift = affixTags ? (subShown ? 31 : 20) : 20;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.globalAlpha = bestReveal;
-    ctx.fillStyle = tint;
-    ctx.font = 'bold 12px Verdana';
-    ctx.fillText(best.name, best.pos.x, best.pos.y - best.radius - baseLift);
-    // Pack identity is the only caption; its world effects explain the mechanic.
-    // Named Rare/Empowered foes add a concise species subtitle + keyword addendum.
-    if (subShown) {
-      ctx.globalAlpha = 0.75 * bestReveal;
-      ctx.font = '10px Verdana';
-      ctx.fillText(sub!, best.pos.x, best.pos.y - best.radius - (affixTags ? 19 : 8));
+    const hit=this.focusLabel;
+    if(!hit)return;
+    const a=hit.actor,c=this.ctx;
+    const species=MONSTERS[a.defId??'']?.name;
+    c.save();c.globalAlpha*=Math.min(hit.alpha,this.labelRevealAt(world,a.pos));
+    c.textAlign='center';c.font='bold 12px Verdana';c.fillStyle='#e8dcc8';
+    c.fillText(a.name,a.pos.x,a.pos.y-a.radius-20);
+    if(species&&species!==a.name){
+      c.font='10px Verdana';c.fillText(species,a.pos.x,a.pos.y-a.radius-8);
     }
-    if (affixTags) {
-      ctx.globalAlpha = 0.85 * bestReveal;
-      ctx.fillStyle = '#e8dcc8';
-      ctx.font = '9px Verdana';
-      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 8);
-    }
-    ctx.restore();
+    c.restore();
   }
 
   private drawPinPrompts(world: World): void {
@@ -1666,38 +1843,23 @@ export class Renderer {
       if (a.dead || a.downed) continue;
       const pin = a.statuses.find(s => s.remaining > 0 && STATUS_DEFS[s.id]?.immobilize?.alternatingPresses);
       if (pin) drawPinPrompt(this.ctx, a.pos.x, a.pos.y + a.radius + 14, pin, settings,
-        !!seat.couch || !!this.getMovementPadActive?.());
+        !!seat.couch || !!this.getMovementPadActive?.(),world.time,!!this.quietHud?.matches);
     }
   }
 
-  /** The pad's VISIBLE cursor: the assisted aim reticle, plus soft-lock
-   *  brackets hugging the magnetized target (core/cursor.ts paints both, in
-   *  the player's chosen cursor tint — one identity for mouse and pad).
-   *  Drawn as the last world-space pass so canopy/roof fades never swallow
-   *  the player's aim. */
+  /** Leave a free-aim reference on empty ground. A body is its own cursor. */
   private drawPadReticle(world: World): void {
-    // Couch guests' reticles first (each in its seat's own tint), then the
-    // hero's — the hero's aim stays the top-most read, exactly as solo.
-    for (const ga of this.couchAims) {
-      const gheld = ga.lockId !== null ? world.actorById(ga.lockId) : undefined;
-      const glock = gheld && !gheld.dead
-        ? { x: gheld.pos.x, y: gheld.pos.y, r: gheld.radius } : undefined;
-      drawAimReticle(this.ctx, ga.x, ga.y, ga.color, world.time, glock);
+    for(const [i,ga] of this.couchAims.entries()){
+      if(!this.guestTargets[i]?.target&&ga.lockId==null)drawAimReticle(this.ctx,ga.x,ga.y,ga.color,world.time);
     }
-    const pa = this.padAim;
-    if (!pa) return;
-    const held = pa.lockId !== null ? world.actorById(pa.lockId) : undefined;
-    const lock = held && !held.dead
-      ? { x: held.pos.x, y: held.pos.y, r: held.radius } : undefined;
-    const color = this.getSettings?.().cursor.color ?? DEFAULT_CURSOR_OPTIONS.color;
-    drawAimReticle(this.ctx, pa.x, pa.y, color, world.time, lock);
+    const pa=this.padAim;
+    if(!pa||pa.lockId!=null||this.targetReadout.target)return;
+    const color=this.getSettings?.().cursor.color??DEFAULT_CURSOR_OPTIONS.color;
+    drawAimReticle(this.ctx,pa.x,pa.y,color,world.time);
   }
 
-  /** A MANIFESTED NEMESIS (meta/nemesis.ts) wears its memory openly: a dashed
-   *  ring in its rank tint and its minted name + title overhead — a remembered
-   *  foe must read as one at a glance. The ring rides the body (and hides
-   *  with it under a crown); the NAME goes through the label pass, so it
-   *  stays readable over foliage yet leaks nothing while the foe is hidden. */
+  /** Keep the settled rank mask on the same shoulder as the animated arrival.
+   * Inspect or aim for the full name without colliding with the life meter. */
   private drawNemesisMark(a: Actor, world?: World): void {
     const z = this.zoom;
     if (z > 0 && this.canvas.width > 0 && this.canvas.height > 0) {
@@ -1707,24 +1869,24 @@ export class Renderer {
         || a.pos.y + pad < this.cam.y || a.pos.y - pad > this.cam.y + vh) return;
     }
     const { ctx } = this;
-    const tint = a.nemesis!.tint;
-    ctx.save();
-    ctx.strokeStyle = tint;
-    ctx.globalAlpha = 0.8;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.arc(a.pos.x, a.pos.y, a.radius + 7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-    this.queueLabel(a, `☠ ${a.name}`, tint, 16, { font: 'bold 12px Verdana', stroke: false });
+    if (world && !this.anatomyCueVisible(a, world)) return;
+    const { tint, mask = 'notch' } = a.nemesis!;
+    const arrival = 'world:' + sagaKeyFor(mask, 'hunter');
+    if (!this.raisedMoments.some(f => f.arrivalActorId === a.id &&
+      (f.fx === arrival || f.sagaDeed?.kind === 'rise' || f.sagaDeed?.kind === 'temper'))) {
+      ctx.save(); ctx.translate(a.pos.x, a.pos.y);
+      wearSagaMask(ctx, mask, tint, a.radius, 1); ctx.restore();
+    }
+    // Holding Inspect intentionally reveals all visible hunter identities.
+    if (inspectionGestureHeld()) {
+      this.queueLabel(a, a.name, tint, 16, { font:'bold 12px Verdana' });
+    }
   }
 
   /** CHARACTER-MODE fade (a survived death, meta/modes.ts): the whole screen —
    *  world and HUD alike — sinks to black, holds a beat, and returns as the
    *  character wakes in town. While the dark is near-full, the mode's crossing
-   *  line hangs centered in it. */
+   *  hourglass turns inside it. */
   private drawModeFade(world: World): void {
     if (world.screenFade <= 0) return;
     const { ctx, canvas } = this;
@@ -1732,13 +1894,15 @@ export class Renderer {
     ctx.globalAlpha = clamp(world.screenFade, 0, 1);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const line = world.modeDef().crossingText;
-    if (line && world.screenFade > 0.85) {
-      ctx.globalAlpha = clamp((world.screenFade - 0.85) / 0.15, 0, 1) * 0.9;
-      ctx.fillStyle = '#b8a0e0';
-      ctx.font = '20px Georgia';
-      ctx.textAlign = 'center';
-      ctx.fillText(line, canvas.width / 2, canvas.height / 2);
+    const mode = world.modeDef();
+    if (mode.crossingArt && world.pendingRespawn) {
+      const fx = mode.respawnFx ?? FADE_DEFAULTS;
+      const wake = world.pendingRespawn;
+      const elapsed = wake.phase === 'out' ? wake.t : fx.fadeOutSec + fx.holdSec + wake.t;
+      const start = fx.fadeOutSec*.64;
+      const span = fx.fadeOutSec + fx.holdSec + fx.fadeInSec*.52 - start;
+      paintSoulGlass(ctx,canvas.width/2,canvas.height/2,(elapsed-start)/Math.max(.01,span),
+        Math.min(1.45,canvas.height/320));
     }
     ctx.restore();
   }
@@ -1816,19 +1980,8 @@ export class Renderer {
     const haul = dv.haul.map(c => `${ESSENCES[c.essence].glyph}${c.count}`).join('  ');
     ctx.fillText(`Depth ${dv.depth}${haul ? `   ·   ${haul}` : ''}`, w / 2, 30);
     ctx.restore();
-    const sx = (dv.shaft.x - this.cam.x) * this.zoom, sy = (dv.shaft.y - this.cam.y) * this.zoom;
-    if (sx < 0 || sy < 0 || sx > w || sy > h) {
-      const ang = Math.atan2(sy - h / 2, sx - w / 2);
-      const ex = w / 2 + Math.cos(ang) * Math.min(w, h) * 0.4;
-      const ey = h / 2 + Math.sin(ang) * Math.min(w, h) * 0.4;
-      ctx.save();
-      ctx.translate(ex, ey); ctx.rotate(ang);
-      ctx.globalAlpha = 0.85; ctx.fillStyle = '#7fe0d8';
-      ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-8, -7); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
-      ctx.restore();
-      ctx.save(); ctx.textAlign = 'center'; ctx.font = '10px Verdana'; ctx.fillStyle = '#7fe0d8';
-      ctx.globalAlpha = 0.85; ctx.fillText('shaft', ex, ey + 20); ctx.restore();
-    }
+    drawShaftLamp(ctx,w,h,(dv.shaft.x-this.cam.x)*this.zoom,(dv.shaft.y-this.cam.y)*this.zoom,
+      dv.lightFrac,world.time,!!this.quietHud?.matches,this.uiScaleLive()*this.pixelScale);
   }
 
   /** Co-op party strip — a compact top-of-screen row of class-colored nameplates,
@@ -1869,41 +2022,12 @@ export class Renderer {
   }
 
   /** Breach diamonds (dormant) and their growing fields (open), in WORLD space. */
-  /** The Bonewright's body-part choices — glyph discs ringing it, each filling as
-   *  you dwell on it (the build-your-boss selection). */
+  private raisedBoneOfferings:import('./vis/offeringChoice').LiftedOffering[]=[];
+  private readonly offeringChoice = new OfferingChoice();
+  /** A specimen is inspected with aim. Only the idle dwell sews the graft. */
   private drawAmalgamPicks(world: World): void {
-    const picks = world.amalgamPickView();
-    if (!picks.length) return;
-    const { ctx } = this;
-    const pulse = 0.6 + 0.4 * Math.sin(world.time * 3);
-    ctx.save();
-    ctx.textAlign = 'center';
-    for (const p of picks) {
-      // Selection ring (fills as you dwell).
-      ctx.globalAlpha = 0.4 + 0.3 * pulse;
-      ctx.strokeStyle = '#9ad0b0';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p.pos.x, p.pos.y, 22, 0, Math.PI * 2);
-      ctx.stroke();
-      this.drawProgressRing(p.pos.x, p.pos.y, p.frac, 'choice_pick');
-      // Glyph disc.
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = '#13241c';
-      ctx.beginPath();
-      ctx.arc(p.pos.x, p.pos.y, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#9ad0b0';
-      ctx.font = 'bold 16px Verdana';
-      ctx.fillText(p.glyph, p.pos.x, p.pos.y + 6);
-      // Label.
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = '#cfe8d8';
-      ctx.font = '10px Verdana';
-      ctx.fillText(p.label, p.pos.x, p.pos.y - 26);
-    }
-    ctx.restore();
+    const aim=this.padAim??(this.hudMouse.x>=0?this.toWorld(this.hudMouse):null);
+    this.offeringChoice.layOut(this.ctx,world,aim,this.raisedBoneOfferings);
   }
 
   /** Underwater AIR POCKETS — a clean round wash over the chunky walkable grid cells,
@@ -1915,6 +2039,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const p of pockets) {
+      if ('surface' in p && p.surface==='breathingFold') continue;
       ctx.save();
       // Round wash (a breath of surface light) over the grid cells.
       const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.2, p.x, p.y, p.r);
@@ -1939,18 +2064,17 @@ export class Renderer {
     }
   }
 
-  /** The Hunt's beast tracks — a cluster of glowing paw prints to dwell on. */
+  /** Trampled cover marks the unread trail. Its dwell ring shares the interaction radius. */
   private drawHuntFootprint(world: World): void {
     const fp = world.huntFootprintView();
     if (!fp) return;
     const { ctx } = this;
     const pulse = 0.6 + 0.4 * Math.sin(world.time * 3);
     ctx.save();
-    ctx.fillStyle = '#d8a83a';
-    for (const [ox, oy] of [[-11, 7], [9, -3], [-2, -15], [15, 11]] as const) {
-      ctx.globalAlpha = 0.5 + 0.3 * pulse;
-      drawBeastPrint(ctx, fp.pos.x + ox, fp.pos.y + oy, -1, 9);
-    }
+    ctx.save();
+    ctx.translate(fp.pos.x, fp.pos.y);
+    drawTrailBed(ctx, .86 + .14 * pulse);
+    ctx.restore();
     ctx.globalAlpha = 0.35 * pulse;
     ctx.strokeStyle = '#d8a83a';
     ctx.lineWidth = 2;
@@ -1959,11 +2083,6 @@ export class Renderer {
     // (dwellRingsView → huntDwellView) lands exactly on it (drawn == dwelt).
     ctx.arc(fp.pos.x, fp.pos.y, transitRing('hunt_tracks').radius, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = '#e8c87a';
-    ctx.font = '11px Verdana';
-    ctx.textAlign = 'center';
-    ctx.fillText('Beast Tracks', fp.pos.x, fp.pos.y - 32);
     ctx.restore();
   }
 
@@ -1972,6 +2091,15 @@ export class Renderer {
     const EF = VIS_CFG.encounterField;
     const t = world.time;
     for (const e of world.encountersView()) {
+      if (e.def.borough?.site.signal) continue; // The working signal identifies the settlement and its current phase.
+      if (e.def.extract) {
+        // The node, its well and the idle dwell already mark the center.
+        if (e.phase === 'open') {
+          const look = extractionLookFor(world.zone.biome);
+          paintOpenSeam(ctx, e.pos, e.radius, look.accent, look.material ?? 'crystal', e.maxTimer - e.timer, t);
+        }
+        continue;
+      }
       // The rolled court lord owns the field's tint (its banner IS the tell —
       // you learn which power waits before its first minion lands a blow);
       // an uncourted field keeps its def color.
@@ -2060,14 +2188,24 @@ export class Renderer {
   /** THE gate painter — every realm gate draws from its GateLook row. A view
    *  row may carry its own `prompt` (a court door speaking its lord's line);
    *  the look's prompt is the kind-wide fallback. */
-  private drawRealmGate(g: { pos: Vec2; kind: string; color?: string; prompt?: string }, time: number): void {
+  private drawRealmGate(g: RealmGateView, time: number): void {
     const look = gateLookOf(g.kind);
     const col = (c: string): string => c === EVENT_COLOR ? (g.color ?? '#c8c8e8') : c;
     const { ctx } = this;
     const pulse = 1 + look.pulseAmp * Math.sin(time * look.pulseHz);
-    const r = look.radius * pulse;
-    if(look.cleft){
-      drawCleftGate(ctx,g.pos,r,look.core,col(look.rim),time);
+    const arch = g.court ?? look.arch;
+    const quiet = !!this.quietHud?.matches;
+    const r = look.radius * (quiet && g.variant ? 1 : pulse);
+    ctx.save();
+    if(arch){
+      drawLiminalArch(ctx,g,arch,look.radius,col(look.rim),time,quiet);
+    }else if(g.crest){
+      drawCampaignGate(ctx,g.pos,g.crest,col(look.rim),g.openedAt===undefined?1:Math.min(1,Math.max(0,(time-g.openedAt)/FRONT_TIME.gate)),look.radius);
+    }else if(g.riftForm){
+      drawRiftworkGate(ctx,g.pos,g.riftForm,col(look.rim),time,riftworkClosure(time,g.openedAt));
+    }else if(look.cleft){
+      if(g.variant) drawLiminalSeam(ctx,g,col(look.rim),r,time,quiet);
+      else drawCleftGate(ctx,g.pos,r,look.core,col(look.rim),time);
     } else {
       ctx.save();
       ctx.translate(g.pos.x, g.pos.y);
@@ -2105,8 +2243,9 @@ export class Renderer {
       }
       ctx.restore();
     }
+    if(g.crest || (g.riftForm && !look.cleft)) drawLiminalInterior(ctx,g,look.radius,col(look.rim),time,quiet);
     // Motes orbit UPRIGHT (outside the spin), embers circling the threshold.
-    if (look.motes) {
+    if (look.motes && !g.riftForm && !arch) {
       ctx.fillStyle = col(look.inner);
       for (let k = 0; k < look.motes.count; k++) {
         const a = time * look.motes.hz + (k / look.motes.count) * Math.PI * 2;
@@ -2118,7 +2257,7 @@ export class Renderer {
       }
     }
     // Glyph + prompt stay upright and legible whatever the gate does.
-    if (look.glyph) {
+    if (look.glyph && !g.riftForm && !arch) {
       ctx.globalAlpha = 1; ctx.fillStyle = look.glyphColor ?? col(look.inner);
       ctx.font = `${look.glyphSize ?? 18}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2126,14 +2265,15 @@ export class Renderer {
       ctx.textBaseline = 'alphabetic';
     }
     const prompt = g.prompt ?? look.prompt;
-    if (prompt) {
+    if (prompt && ((!arch && !g.riftForm && !g.crest) || inspectionGestureHeld())) {
+      const y = g.pos.y - look.radius * (arch || g.crest || g.riftForm ? 1.68 : 1) - 13;
       ctx.globalAlpha = 0.9; ctx.font = 'bold 11px Verdana'; ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3;
-      ctx.strokeText(prompt, g.pos.x, g.pos.y - look.radius - 13);
+      ctx.strokeText(prompt, g.pos.x, y);
       ctx.fillStyle = col(look.promptColor ?? look.inner);
-      ctx.fillText(prompt, g.pos.x, g.pos.y - look.radius - 13);
-      ctx.globalAlpha = 1;
+      ctx.fillText(prompt, g.pos.x, y);
     }
+    ctx.restore();
   }
 
   /** THE dwell progress ring — every linger-to-act draw goes through here. The
@@ -2152,51 +2292,13 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  /** The breach timer bar (the kill-fed countdown), screen-space near the top.
-   *  A COLLAPSING veil keeps the bar and drains it with the ring instead —
-   *  the last act stays legible to the second. */
+  private readonly encounterClock=new EncounterClock();
+
   private drawEncounterHud(world: World): void {
-    const open = world.encountersView().find(e => e.phase === 'open' || e.phase === 'collapsing');
-    if (!open) return;
-    const { ctx } = this;
-    const w = this.uiW; // virtual — this pass runs inside the UI-scale sub-pass
-    // Sits under the boss bar; both slide down when the co-op party strip shows.
-    const oy = world.party.strip.length > 1 ? 20 : 0;
-    const bw = 320, bh = 14, bx = w / 2 - bw / 2, by = 74 + oy;
-    const collapsing = open.phase === 'collapsing';
-    const from = open.veil?.collapseFrom ?? 0;
-    const frac = collapsing
-      ? (from > 0 ? clamp(open.radius / from, 0, 1) : 0)
-      : clamp(open.timer / open.maxTimer, 0, 1);
-    const lord = open.lordId ? courtLord(open.lordId) : undefined;
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 13px Verdana';
-    ctx.fillStyle = lord?.color ?? open.def.trigger.color;
-    // A staged encounter re-titles its bar (the borough's muster → assault);
-    // plain encounters keep speaking their scale.
-    ctx.fillText(open.hudLabel ?? open.scale.label, w / 2, by - 6);
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(bx, by, bw, bh);
-    // Drains warm → red as time runs out.
-    const r = Math.round(150 + (1 - frac) * 90), g = Math.round(70 + frac * 110);
-    ctx.fillStyle = `rgb(${r},${g},210)`;
-    ctx.fillRect(bx, by, bw * frac, bh);
-    // THE WANING LAW, drawn: the dim band past the fill is the REACHABLE
-    // ceiling — the time kills could still buy back (the unspent snowball
-    // well). It falls at wall-clock rate however the fight goes, shrinks as
-    // kills spend the well, and once the well is dry there is no band: the
-    // bar only falls. Non-kill-fed clocks (extract/borough/muster) carry no
-    // well, so they never grow one.
-    if (!collapsing && open.maxTimer > 0) {
-      const capFrac = clamp((open.timer + Math.max(0, open.scale.maxBonusTime - open.bonusUsed)) / open.maxTimer, 0, 1);
-      if (capFrac > frac + 0.004) {
-        ctx.globalAlpha = 0.3;
-        ctx.fillRect(bx + bw * frac, by, bw * (capFrac - frac), bh);
-        ctx.globalAlpha = 1;
-      }
-    }
-    ctx.strokeStyle = '#0a0a0e'; ctx.lineWidth = 1;
-    ctx.strokeRect(bx, by, bw, bh);
+    const e=world.encountersView().find(e=>e.phase==='open'||e.phase==='collapsing');
+    const y=CLOCK_STYLE.y+(world.party.strip.length>1?20:0);
+    this.encounterClock.draw(this.ctx,world,e,e&&encounterClockView(world,e),world.time,
+      this.uiW,y,this.uiMouse,inspectionGestureHeld());
   }
 
   /** THE SCENE FABRIC's hero-seated teaching channel (engine/scenes.ts,
@@ -2206,6 +2308,20 @@ export class Renderer {
    *  against the LIVE binds here exactly as at the top seat. */
   private drawSceneHeroHud(world: World): void {
     const sc = world.scene;
+    // Wakeward world
+    if (sc && sc.def.stages[sc.stageIx]?.kind==='drill' && teachingStage(sc.def.stages[sc.stageIx])) return;
+    if (sc && !inspectionGestureHeld()) {
+      const stage = sc.def.stages[sc.stageIx];
+      if (stage?.kind === 'mu') {
+        this.muGuide.draw(this.ctx, world, sc, !!this.quietHud?.matches);
+        return;
+      }
+      if (teachingStage(stage)) {
+        if (stage.kind === 'clash') this.sceneGuide.clash(this.ctx, world, sc, !!this.quietHud?.matches);
+        return;
+      }
+    }
+    // Wakeward end
     if (!sc || sc.barAt !== 'hero' || (!sc.bar && !sc.prompt)) return;
     const p = world.player;
     const { ctx } = this;
@@ -2252,77 +2368,19 @@ export class Renderer {
    *  construction). World-space like the rites' own chips. */
   private drawTrace(world: World): void {
     const v = world.traceView();
-    if (!v || v.pts.length < 2) return;
-    const { ctx } = this;
-    const amber = '#e0b060';
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    // the band corridor
-    ctx.globalAlpha = 0.22;
-    ctx.strokeStyle = '#c8b078';
-    ctx.lineWidth = v.band * 2;
-    ctx.beginPath();
-    ctx.moveTo(v.pts[0].x, v.pts[0].y);
-    for (let i = 1; i < v.pts.length; i++) ctx.lineTo(v.pts[i].x, v.pts[i].y);
-    ctx.stroke();
-    // the outline (dashed) + the reached portion (solid amber)
-    ctx.globalAlpha = 0.85;
-    ctx.setLineDash([7, 6]);
-    ctx.strokeStyle = '#8a7648';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(v.pts[0].x, v.pts[0].y);
-    for (let i = 1; i < v.pts.length; i++) ctx.lineTo(v.pts[i].x, v.pts[i].y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (v.frontier > 0) {
-      ctx.strokeStyle = amber;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(v.pts[0].x, v.pts[0].y);
-      for (let i = 1; i <= v.frontier && i < v.pts.length; i++) ctx.lineTo(v.pts[i].x, v.pts[i].y);
-      ctx.stroke();
+    const quiet = !!this.quietHud?.matches;
+    if (v && v.pts.length > 1) {
+      const settings = this.getSettings?.();
+      const bind = settings ? resolveBindTokens('{bind:skillSlot0}', settings, this.getPadActive?.() ?? false) : 'LMB';
+      drawSmithLine(this.ctx, v, bind, performance.now()/1000, quiet);
+      return;
     }
-    // the start mark
-    ctx.fillStyle = amber;
-    ctx.beginPath();
-    ctx.arc(v.pts[0].x, v.pts[0].y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    // the laid ink
-    for (let k = 1; k < v.ink.length; k++) {
-      const a = v.ink[k - 1];
-      const b = v.ink[k];
-      if (Math.hypot(b.x - a.x, b.y - a.y) > 40) continue;
-      ctx.globalAlpha = 0.75;
-      ctx.strokeStyle = b.in ? '#9adf7a' : '#e06a4a';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+    for (const seat of world.localHumanSeats()) {
+      const cue = world.forgeResults.get(seat);
+      if (!cue || seat.actor.dead || seat.actor.downed) continue;
+      const elapsed = world.time - cue.at;
+      if (elapsed >= 0 && elapsed < resultSeconds) drawSmithResult(this.ctx, cue, elapsed, quiet);
     }
-    // the readout chip + the live-bind prompt (the rites' own register)
-    const s2 = this.getSettings?.();
-    const bind = s2 ? resolveBindTokens('{bind:skillSlot0}', s2, this.getPadActive?.() ?? false) : 'LMB';
-    const line = v.outside ? 'the pen has left the band — find your way back'
-      : `hold ${bind} and trace · Esc steps away`;
-    const read = `${Math.round(v.progress * 100)}% · hand ${Math.round(v.accuracy * 100)}%` +
-      (v.slipCap > 0 ? ` · slips ${v.slips}/${v.slipCap}` : (v.slips ? ` · slips ${v.slips}` : ''));
-    const top = v.pts.reduce((m, p) => Math.min(m, p.y), Infinity) - 26;
-    const cx = v.pts.reduce((m, p) => m + p.x, 0) / v.pts.length;
-    ctx.globalAlpha = 0.9;
-    ctx.font = 'bold 12px Verdana';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(12,10,8,0.8)';
-    const w1 = Math.max(ctx.measureText(line).width, ctx.measureText(read).width) + 16;
-    ctx.fillRect(cx - w1 / 2, top - 30, w1, 34);
-    ctx.fillStyle = amber;
-    ctx.fillText(read, cx, top - 17);
-    ctx.fillStyle = v.outside ? '#e06a4a' : '#e8dcc0';
-    ctx.fillText(line, cx, top - 3);
-    ctx.textAlign = 'left';
-    ctx.restore();
   }
 
   private drawHarvest(world: World): void {
@@ -2371,55 +2429,11 @@ export class Renderer {
     }
     for (const r of v.rites) {
       const pad = r.pad || (this.getPadActive?.() ?? false);
-      ctx.font = 'bold 12px Verdana';
       const labels = r.steps.map(ix => {
         const act = HARVEST_SLOT_ACTIONS[ix] ?? 'skillSlot2';
         return s ? resolveBindTokens(`{bind:${act}}`, s, pad) : act;
       });
-      const chipH = 18, gap = 4, padX = 6;
-      const chipWs = labels.map(l => Math.max(chipH, ctx.measureText(l).width + padX * 2));
-      let total = -gap;
-      for (const cw of chipWs) total += cw + gap;
-      // A miss SHAKES the whole prompt (visual, never text — the word).
-      const shake = r.missT > 0 ? Math.sin(r.missT * 60) * 3 * (r.missT / 0.3) : 0;
-      let x = r.x - total / 2 + shake;
-      const y = r.y - 46;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      for (let i = 0; i < labels.length; i++) {
-        const done = i < r.done, cur = i === r.done;
-        ctx.globalAlpha = done ? 0.35 : cur ? 1 : 0.7;
-        ctx.fillStyle = 'rgba(10,10,14,0.78)';
-        ctx.fillRect(x, y - chipH / 2, chipWs[i], chipH);
-        ctx.strokeStyle = cur ? r.accent : 'rgba(200,200,190,0.4)';
-        ctx.lineWidth = cur ? 2 : 1;
-        if (cur) {
-          const pulse = 1 + 0.1 * Math.sin(r.left * 9);
-          ctx.save();
-          ctx.translate(x + chipWs[i] / 2, y);
-          ctx.scale(pulse, pulse);
-          ctx.strokeRect(-chipWs[i] / 2, -chipH / 2, chipWs[i], chipH);
-          ctx.restore();
-        } else {
-          ctx.strokeRect(x, y - chipH / 2, chipWs[i], chipH);
-        }
-        ctx.fillStyle = done ? '#8a8678' : cur ? r.accent : '#e8e0c8';
-        ctx.fillText(labels[i], x + chipWs[i] / 2, y + 1);
-        x += chipWs[i] + gap;
-      }
-      // The closing window, reddening at the last quarter.
-      const frac = Math.max(0, Math.min(1, r.left / r.window));
-      const bw = Math.max(90, total), bh = 5;
-      const bx = r.x - bw / 2 + shake, by = y + chipH / 2 + 5;
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = frac < 0.25 ? '#d05050' : r.accent;
-      ctx.fillRect(bx, by, bw * frac, bh);
-      ctx.strokeStyle = '#0a0a0e';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.textBaseline = 'alphabetic';
+      drawRite(ctx,r,labels,!!this.quietHud?.matches,s?.interfaceStyle);
     }
     ctx.globalAlpha = 1;
   }
@@ -2430,6 +2444,26 @@ export class Renderer {
    *  encounter never share ground). */
   private drawSceneHud(world: World): void {
     const sc = world.scene;
+    // Wakeward HUD
+    if (sc) {
+      const stage = sc.def.stages[sc.stageIx];
+      const quiet = !!this.quietHud?.matches;
+      const lesson = this.sceneGuide.finishing(sc) ? sc.def.stages[sc.stageIx-1] : stage;
+      if (teachingStage(lesson) && lesson.kind === 'drill') {
+        const hero = world.localSeat.actor;
+        // Use the same shaken world projection as names, then convert CSS to HUD units.
+        const {ox,oy,z} = this.wordView;
+        const x = (hero.pos.x-ox)*z/this.uiToCss;
+        const y = (hero.pos.y-oy+hero.radius)*z/this.uiToCss + 12;
+        const keys = this.getMovementPadActive?.() ? null :
+          (['moveUp','moveRight','moveDown','moveLeft'] as const).map(id => this.actionKey(id));
+        this.sceneGuide.drill(this.ctx, sc, lesson, x, y, this.uiW, keys, this.slotKeys()[0], quiet,
+          this.getSettings?.().firstStepsText!==false || inspectionGestureHeld(), this.uiH);
+        return;
+      }
+      if (!inspectionGestureHeld() && this.sceneGuide.journey(this.ctx, world, sc, this.uiW, quiet)) return;
+    }
+    // Wakeward end
     if (!sc || sc.barAt !== 'top' || (!sc.bar && !sc.prompt)) return;
     const { ctx } = this;
     const w = this.uiW;
@@ -2474,8 +2508,11 @@ export class Renderer {
       faultGrains(ctx,run.head,16,4,bearing,rock,world.time,seed,'shearing',false);
     }else if(run.phase==='chasm' && run.chasm){
       faultReach(ctx,run.chasm,world.sim.fractureField?.surge().chasm.radius ?? 130,rock,seed);
-      tornGround(ctx,run.chasm,42,26,bearing,rock,run.color,seed);
-      faultGrains(ctx,run.chasm,42,26,bearing,rock,world.time,seed,'shearing',true);
+      const u=run.openedAt===undefined?1:Math.min(1,Math.max(0,(world.time-run.openedAt)/.42));
+      const split=u*u*(3-2*u);
+      const length=16+26*split, width=4+22*split;
+      tornGround(ctx,run.chasm,length,width,bearing,rock,run.color,seed);
+      faultGrains(ctx,run.chasm,length,width,bearing,rock,world.time,seed,'shearing',true);
     }
   }
 
@@ -2513,22 +2550,53 @@ export class Renderer {
     ctx.strokeRect(bx, by, bw, bh);
   }
 
+  /** A scene crest shares the HUD with the road objective and the actual
+   *  hotbar cluster. Work in the drawing surface's pixels at any UI scale. */
+  private attentionAnchor(point: Vec2, crest: boolean): Vec2 {
+    const {width, height} = this.canvas;
+    const margin = ATTENTION_CFG.margin;
+    const x = clamp(point.x, margin, width - margin);
+    let top = margin, bottom = height - margin;
+    if (crest) {
+      const pixelsPerCss = width / Math.max(1, this.frameW);
+      const padding = 24 * ATTENTION_CFG.chevronScale;
+      top = Math.min(height * .32, Math.max(top,
+        ATTENTION_CFG.sceneHeaderHeight * this.uiToCss * pixelsPerCss + padding));
+      for (const cluster of this.hudClusterRects) {
+        if (x + padding < cluster.x * pixelsPerCss || x - padding > (cluster.x + cluster.w) * pixelsPerCss) continue;
+        bottom = Math.min(bottom, cluster.y * pixelsPerCss - padding);
+      }
+    }
+    return { x, y: clamp(point.y, top, Math.max(top, bottom)) };
+  }
+
   /** ATTENTION POINTERS (world/attention.ts): a screen-edge chevron + glyph disc
    *  toward every registered must-find point that is currently OFF-screen — the
    *  in-zone counterpart of the world-map markers. On-screen targets draw nothing
    *  (their own world visuals carry it). Generic pass: features join by
    *  registerAttentionSource, never by editing this. */
+  private readonly waymarks = new WaymarkLayer();
   private drawAttentionPointers(world: World): void {
-    const pts = collectAttention(world);
+    const pts = collectAttention(world, point=>{
+      const s=this.toScreen(point.pos),q=ATTENTION_CFG.onScreenSlack;
+      return s.x< -q||s.x>this.canvas.width+q||s.y< -q||s.y>this.canvas.height+q;
+    });
+    this.waymarks.draw(this.ctx, world, pts, this.padAim ? this.toScreen(this.padAim) : this.hudMouse,
+      pos => this.toScreen(pos), (pos, raised) => this.attentionAnchor(pos, raised),
+      id=>{
+        const a=world.actorById(id);
+        return a?portraitTile(liveActorPortrait(a),{size:32}):undefined;
+      });
     if (!pts.length) return;
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
-    const m = ATTENTION_CFG.margin, slack = ATTENTION_CFG.onScreenSlack;
+    const slack = ATTENTION_CFG.onScreenSlack;
     const t = world.time;
     for (const p of pts) {
+      if (p.waymark) continue;
       const s = this.toScreen(p.pos);
       if (s.x >= -slack && s.x <= w + slack && s.y >= -slack && s.y <= h + slack) continue; // visible — the world owns it
-      const cx = clamp(s.x, m, w - m), cy = clamp(s.y, m, h - m);
+      const {x: cx, y: cy} = this.attentionAnchor(s, !!p.crest || !!p.hold);
       const ang = Math.atan2(s.y - cy, s.x - cx);
       const pulse = 0.72 + 0.28 * Math.sin(t * 5);
       ctx.save();
@@ -2546,6 +2614,11 @@ export class Renderer {
       ctx.moveTo(24, 0); ctx.lineTo(13, -8); ctx.lineTo(13, 8); ctx.closePath();
       ctx.fill();
       ctx.rotate(-ang);
+      if (p.hold) {
+        drawHoldPointer(ctx, p.hold, t);
+        ctx.restore();
+        continue;
+      }
       // The disc + glyph (matches the event's map-marker identity).
       ctx.globalAlpha = 0.88;
       ctx.fillStyle = 'rgba(10,10,14,0.8)';
@@ -2555,9 +2628,14 @@ export class Renderer {
       ctx.globalAlpha = 1;
       ctx.font = '12px Verdana'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = p.color;
-      ctx.fillText(p.glyph, 0, 1);
+      if (p.crest) {
+        ctx.save(); ctx.scale(.58, .58);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        reinforcementArrivals[p.crest.motif](ctx, p.crest.age);
+        ctx.restore();
+      } else ctx.fillText(p.glyph, 0, 1);
       // The label, on the screen-centre side of the disc (never off the edge).
-      if (p.label) {
+      if (p.label && !p.crest) {
         ctx.font = '10px Verdana'; ctx.textBaseline = 'alphabetic';
         ctx.textAlign = cx < 110 ? 'left' : cx > w - 110 ? 'right' : 'center';
         ctx.globalAlpha = 0.85;
@@ -2572,28 +2650,39 @@ export class Renderer {
    *  wash draws through the baked edge-overlay fabric (vis/overlays.ts):
    *  the pulse rides globalAlpha over a cached sprite, so a fight full of
    *  ailments costs blits, not per-frame gradient rasters. */
-  private drawStatusFx(world: World): void {
+  private drawStatusFx(world: World, sideArt?:AfflictionEdge): void {
     const fx = this.frameFx; // gathered once at the top of render()
-    if (fx.length === 0) return;
+    if (!fx.length && !this.controlRim.active) return;
     const { canvas } = this;
     const w = canvas.width, h = canvas.height, t = performance.now() / 1000;
-    // Material ailment layers draw separately in drawAfflictionOverlays.
-    if (fx.some(f => f.def.kind === 'frost')) this.drawFrost(w, h, t);
+    const quiet=!!this.quietHud?.matches;
+    const rim=this.controlRim.sample(world.player,world.time,fx,quiet,world.player.dead||world.player.downed);
+    this.controlShade=rim?Math.min(1,Math.max(rim.ice,rim.fern*1.7,rim.daze,rim.reverse)):0;
+    if(rim){
+      const chill=Math.max(rim.fern,rim.ice);
+      if(chill>0)drawEdgeOverlay(this.ctx,w,h,{
+        key:'frost',innerFrac:.3,stops:[[0,'rgba(150,220,255,0)'],[1,'rgba(150,220,255,1)']],
+      },.22*chill);
+      drawControlRim(this.ctx,w,h,world.time,quiet,this.uiScaleLive()*this.pixelScale,rim,sideArt);
+    }
     if (fx.some(f => f.def.kind === 'framecage')) this.drawFrameCage(w, h, t, world);
-    if (fx.some(f => f.def.kind === 'stars')) this.drawStunStars(w, h, t);
-    if (fx.some(f => f.def.kind === 'spin')) this.drawSpin(w, h, t);
-    const pall = fx.filter(f => f.def.kind === 'pall');
-    if (pall.length) this.drawPall(w, h, Math.min(1, Math.max(...pall.map(f => (f.def.intensity ?? 1) * f.k))));
-    const dark = fx.filter(f => f.def.kind === 'darken');
-    if (dark.length) this.drawDarken(w, h, Math.min(1, Math.max(...dark.map(f => (f.def.intensity ?? 1) * f.k))));
+    if (rim?.pall) this.drawPall(w, h, rim.pall);
+    if (rim?.darken) this.drawDarken(w, h, rim.darken);
   }
 
   /** Independent simultaneous ailment layers. Low-life never selects,
    * recolors or replaces a status effect. The compositor budgets intensity. */
-  private drawAfflictionOverlays(world: World): void {
-    const mode = this.getSettings?.().afflictionOverlays ?? 'gentle';
-    if (mode === 'off' || world.player.dead || world.player.downed || !this.frameFx.length) return;
-    const edge = composeAfflictionEdge(this.frameFx, this.pressureOf(world.player), mode, performance.now() / 1000);
+  private sampleAfflictionOverlays(world: World): AfflictionEdge|undefined {
+    if (!this.frameFx.length && !this.afflictionRim.active) return;
+    const preference = this.getSettings?.().afflictionOverlays ?? 'gentle';
+    const mode = world.player.dead || world.player.downed || preference === 'off' ? 'off'
+      : this.quietHud?.matches ? 'still' : preference;
+    const live = this.frameFx.length && mode !== 'off'
+      ? composeAfflictionPaint(this.frameFx, this.pressureOf(world.player), mode, world.time) : undefined;
+    return this.afflictionRim.sample(world.player, world.time, live, mode);
+  }
+
+  private drawAfflictionOverlays(world: World, edge=this.sampleAfflictionOverlays(world)): void {
     if (edge) drawAfflictionLayers(this.ctx, this.canvas.width, this.canvas.height, edge);
   }
 
@@ -2645,67 +2734,11 @@ export class Renderer {
     drawFrameCageOverlay(this.ctx, w, h, t, world, this.cam.x, this.cam.y, this.zoom);
   }
 
-  /** Icy edge wash + drifting snowflakes (chill / frozen). */
-  private drawFrost(w: number, h: number, t: number): void {
-    const { ctx } = this;
-    drawEdgeOverlay(ctx, w, h, {
-      key: 'frost', innerFrac: 0.3,
-      stops: [[0, 'rgba(150,220,255,0)'], [1, 'rgba(150,220,255,1)']],
-    }, 0.22);
-    ctx.textAlign = 'center';
-    ctx.font = '16px Verdana';
-    ctx.fillStyle = 'rgba(230,248,255,0.85)';
-    for (let i = 0; i < 7; i++) {
-      const sx = ((i * 137 + Math.sin(t * 0.4 + i) * 60) % w + w) % w;
-      const sy = (((t * 40 + i * 90) % (h + 40)) + (h + 40)) % (h + 40) - 20;
-      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 2 + i);
-      ctx.fillText('❄', sx, sy);
-    }
-    ctx.globalAlpha = 1;
-    ctx.font = '12px Verdana';
-  }
-
-  /** WIDDERSHINS chevrons (the confusion family's spin): a ring of small
-   *  arrows orbiting COUNTERCLOCKWISE at the screen's rim — the turn
-   *  itself is the message. Kept sparse and edge-bound so the fight stays
-   *  readable; the flipped feet are the real effect, this only names it. */
-  private drawSpin(w: number, h: number, t: number): void {
-    const { ctx } = this;
-    const n = 7, R = Math.min(w, h) * 0.46;
-    ctx.strokeStyle = '#5ecec0';
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < n; i++) {
-      const a = -t * 1.6 + (i / n) * Math.PI * 2; // negative sweep = widdershins
-      const cx = w / 2 + Math.cos(a) * R;
-      const cy = h / 2 + Math.sin(a) * R * 0.62;
-      const dir = a - Math.PI / 2; // tangent along the counterclockwise travel
-      ctx.globalAlpha = 0.35 + 0.3 * Math.sin(t * 3 + i * 1.7);
-      const L = 9;
-      ctx.beginPath();
-      ctx.moveTo(cx - Math.cos(dir - 0.5) * L, cy - Math.sin(dir - 0.5) * L);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx - Math.cos(dir + 0.5) * L, cy - Math.sin(dir + 0.5) * L);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /** Little stars circling the upper screen (stun). */
-  private drawStunStars(w: number, h: number, t: number): void {
-    const { ctx } = this;
-    const n = 8, R = Math.min(w, h) * 0.42;
-    ctx.textAlign = 'center';
-    ctx.font = '20px Verdana';
-    ctx.fillStyle = '#fff04a';
-    for (let i = 0; i < n; i++) {
-      const a = t * 2 + (i / n) * Math.PI * 2;
-      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 4 + i);
-      ctx.fillText('★', w / 2 + Math.cos(a) * R, h * 0.2 + Math.sin(a) * R * 0.4);
-    }
-    ctx.globalAlpha = 1;
-    ctx.font = '12px Verdana';
-  }
+  /** Control ailments use the renderer's own clock history and the local body. */
+  private readonly afflictionRim = new AfflictionRim();
+  private readonly slotLocks = new SlotBindingDisplay();
+  private readonly controlRim = new ControlRim();
+  private controlShade=0;
 
   /** Heartbeat cycle phase (0..1) + the renderer-clock stamp behind it —
    *  phase is INTEGRATED per frame (never t × rate) so a quickening heart
@@ -2860,39 +2893,18 @@ export class Renderer {
     if (!squeezing) this.survVeilPhase = 0; // re-crossing the line leads with a fresh swell
   }
 
-  /** THE TIMEFLOW WASH (engine/timeflow.ts): while a hold carrying a hud
-   *  spec is live — a chronomancer's stop, an Ultimatum-style choice — wash
-   *  the screen in the hold's authored tint and name the moment in a quiet
-   *  breathing banner. Pure data: the hold brought the look; nothing here
-   *  knows any skill. (The escape menu's hold carries no hud — its DOM
-   *  covers the screen.) Shimmer rides performance.now(), the renderer's
-   *  clock — the WORLD clock is the thing that froze. */
-  private drawTimeflow(world: World): void {
-    const hud = world.timeflow.overlay();
-    if (!hud) return;
-    const { ctx } = this;
-    if (hud.tint) {
-      ctx.fillStyle = hud.tint;
-      // Virtual dims under the UI-scale pass: at scale ≥1 this covers the
-      // canvas exactly; below 1 it overdraws past the edge — clipped, harmless.
-      ctx.fillRect(0, 0, this.uiW, this.uiH);
-    }
-    if (hud.label) {
-      const t = performance.now() / 1000;
-      ctx.save();
-      ctx.font = 'bold 13px Verdana';
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 2.2);
-      ctx.fillStyle = '#a8ecf0';
-      ctx.fillText(`· ${hud.label.toUpperCase()} ·`, this.uiW / 2, 54);
-      ctx.restore();
-    }
+  private readonly heldTimeCue = new HeldTimeCue();
+  private drawTimeflow(world: World, now=performance.now()/1000): void {
+    const occupied=this.lastBossActor && !this.lastBossActor.dead;
+    const y=(occupied?96:50)+(world.party.strip.length>1?20:0);
+    this.heldTimeCue.draw(this.ctx,world,this.uiW,this.uiH,y,now);
   }
 
   // THE EYECATCH's avatar cache — one subject + one live canvas per pane
   // (keyed on the flash, so a new pane re-resolves; the body itself keeps
   // animating through drawPortraitInto every frame).
   private eyecatchKey = '';
+  private ultimateIllustrationAt?: number;
   private eyecatchSubject: PortraitSubject | null = null;
   private eyecatchAvatar: HTMLCanvasElement | null = null;
 
@@ -2912,6 +2924,7 @@ export class Renderer {
     const key = `${st.casterId}|${st.skillId}|${st.t0.toFixed(3)}`;
     if (this.eyecatchKey !== key) {
       this.eyecatchKey = key;
+      this.ultimateIllustrationAt = undefined;
       this.eyecatchSubject = this.eyecatchSubjectOf(world, st);
     }
     if (this.eyecatchSubject) {
@@ -2923,9 +2936,16 @@ export class Renderer {
       }
       drawPortraitInto(this.eyecatchAvatar, this.eyecatchSubject, performance.now() / 1000);
     }
+    const design = Object.hasOwn(ultimateIllustrations,st.skillId) ? ultimateIllustrations[st.skillId] : undefined;
+    const quiet = !!this.quietHud?.matches;
+    const showName = !design || this.getSettings?.().ultimateTitles !== false || inspectionGestureHeld();
+    const art = design ? abilityArtworkImage(abilityArtworkUrl('skill',st.skillId)) : undefined;
+    if (art) this.ultimateIllustrationAt ??= t < .07 ? -.2 : t;
+    const fade = !art ? 0 : quiet ? 1 : clamp((t-(this.ultimateIllustrationAt ?? t))/.14,0,1);
     painter(this.ctx, {
-      w: this.uiW, h: this.uiH, t, clock: performance.now() / 1000,
-      tint: st.tint, side: st.side, title: st.title, sub: st.sub,
+      illustration: design ? {design,art,fade,quiet} : undefined,
+      w: this.uiW, h: this.uiH, t, clock: quiet ? 0 : performance.now() / 1000,
+      tint: st.tint, side: st.side, title: showName ? st.title : '',
       avatar: this.eyecatchSubject ? this.eyecatchAvatar : null,
     });
   }
@@ -3323,12 +3343,10 @@ export class Renderer {
 
   private animRegionChunks = new WeakMap<GridWalkField, Map<number, {
     v: number;
-    cells: { cx: number; cy: number; vis: NonNullable<NonNullable<ReturnType<typeof regionKind>>['visual']> }[];
+    cells: AnimatedRegionCell[];
   }>>();
 
-  private getAnimRegionChunk(wf: GridWalkField, chx: number, chy: number): readonly {
-    cx: number; cy: number; vis: NonNullable<NonNullable<ReturnType<typeof regionKind>>['visual']>;
-  }[] {
+  private getAnimRegionChunk(wf: GridWalkField, chx: number, chy: number): readonly AnimatedRegionCell[] {
     let byWf = this.animRegionChunks.get(wf);
     if (!byWf) { byWf = new Map(); this.animRegionChunks.set(wf, byWf); }
     const ck = (chx + 4096) * 8192 + (chy + 4096);
@@ -3340,13 +3358,16 @@ export class Renderer {
     const gy0 = Math.max(0, chy * CHUNK);
     const gx1 = Math.min(wf.cols, (chx + 1) * CHUNK);
     const gy1 = Math.min(wf.rows, (chy + 1) * CHUNK);
-    const cells: { cx: number; cy: number; vis: NonNullable<NonNullable<ReturnType<typeof regionKind>>['visual']> }[] = [];
+    const cells: AnimatedRegionCell[] = [];
     for (let cy = gy0; cy < gy1; cy++) {
       for (let cx = gx0; cx < gx1; cx++) {
         const id = wf.regionAt((cx + 0.5) * cell, (cy + 0.5) * cell);
         if (id === 'ground') continue;
         const vis = regionKind(id)?.visual;
-        if (vis?.animate) cells.push({ cx, cy, vis });
+        if (vis?.animate) {
+          const shore = vis.animate === 'whitecaps' ? shoreMask(wf,cx,cy) : 0;
+          cells.push({cx,cy,vis,shore});
+        }
       }
     }
     byWf.set(ck, { v: wf.version, cells });
@@ -3384,6 +3405,7 @@ export class Renderer {
           const vis = entry.vis;
           let alpha = vis.alpha ?? 1;
           if (vis.animate === 'pulse') alpha *= 0.6 + 0.4 * Math.sin(tMs / 650 + cx * 0.3 + cy * 0.3);
+          else if (vis.animate === 'whitecaps') alpha *= .92 + .08 * Math.sin(world.time + cx*.21 + cy*.13);
           else if (vis.animate === 'drift') alpha *= 0.8 + 0.2 * Math.sin(tMs / 900 + cx * 0.2);
           else if (vis.animate === 'broil') {
             alpha *= 0.82 + 0.18 * Math.sin(tMs / 1400 + cx * 0.13 + cy * 0.09);
@@ -3399,6 +3421,7 @@ export class Renderer {
             ? `hsl(${(tMs / 24 + (cx * 11 + cy * 17) * 6) % 360} 78% 68%)`
             : vis.fill;
           ctx.fillRect(cx * cell, cy * cell, cell + 0.6, cell + 0.6);
+          if (vis.animate === 'whitecaps') drawWaterCell(ctx,cx,cy,cell,entry.shore,world.time);
         }
       }
     }
@@ -3522,6 +3545,7 @@ export class Renderer {
     const vw = this.canvas.width / this.zoom, vh = this.canvas.height / this.zoom;
     const x0 = this.cam.x - cell, x1 = this.cam.x + vw + cell;
     const y0 = this.cam.y - cell, y1 = this.cam.y + vh + cell;
+    const vapor=regionKind(cf.spec.region)?.collapseMaterial==='vapor';
     for (const i of cf.active) {
       const gx = i % cf.walk.cols, gy = (i / cf.walk.cols) | 0;
       const wx = gx * cell, wy = gy * cell;
@@ -3529,6 +3553,11 @@ export class Renderer {
       const frac = cf.crumbleFrac(i);
       const arming = frac < 0;
       const f = arming ? 0 : frac;
+      if(vapor){
+        ctx.globalAlpha=1;
+        vaporTear(ctx,wx+cell*.5,wy+cell*.5,cell*.54,arming ? .03:f,i,(i%7-3)*.22,arming ? .18:.24+.75*f,4);
+        continue;
+      }
       // The shiver: harder as the cell lets go.
       const t = world.time * (7 + (i % 5));
       const jx = Math.sin(t + i) * CFG.wobble * (0.25 + f);
@@ -4065,7 +4094,7 @@ export class Renderer {
   // each label is gated on the SAME concealment the player's eyes get
   // (labelRevealAt), so an anchor the world still hides leaks not one glyph
   // (the text half of the canopy's ambush rule).
-  private labels: { key: object; probe: Vec2; x: number; y: number; text: string; color: string; font: string; stroke: boolean }[] = [];
+  private labels: { key: object; opacity?: number; probe: Vec2; x: number; y: number; text: string; color: string; font: string; stroke: boolean }[] = [];
 
   /** Queue one line above an actor's head for the post-fade text pass.
    *  dy stacks lines: 8 hugs the scalp (names), 22 rides above the bars. */
@@ -4349,9 +4378,14 @@ export class Renderer {
       let r = reveals.get(L.key);
       if (r === undefined) { r = this.labelRevealAt(world, L.probe); reveals.set(L.key, r); }
       if (r <= 0.02) continue;
-      ctx.globalAlpha = r;
+      ctx.globalAlpha = r*(L.opacity??1);
       if (L.font !== lastFont) { ctx.font = L.font; lastFont = L.font; }
-      if (L.stroke) ctx.strokeText(L.text, L.x, L.y);
+      if (L.stroke) {
+        if (L.opacity !== undefined) {
+          ctx.save(); ctx.lineJoin='round'; ctx.lineWidth=2.6;
+          ctx.strokeText(L.text, L.x, L.y); ctx.restore();
+        } else ctx.strokeText(L.text, L.x, L.y);
+      }
       ctx.fillStyle = L.color;
       ctx.fillText(L.text, L.x, L.y);
     }
@@ -4925,6 +4959,8 @@ export class Renderer {
       }
       ctx.globalAlpha = 1;
       ctx.restore();
+      const relic = s.def.relic;
+      if (relic) drawVotiveGift(ctx, s, t, !!this.quietHud?.matches);
       if (s.used) {
         // A spent stone keeps the seam where the light left it.
         ctx.strokeStyle = withAlpha('#1a1a20', 0.7);
@@ -4932,7 +4968,7 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 1, y - 4); ctx.lineTo(x - 2, y + 6);
         ctx.stroke();
-      } else {
+      } else if (!relic) {
         // The gift: an orb breathing over the stone, motes rising to meet it.
         const oy = y - 18 + Math.sin(t * 1.6 + seed) * 1.6;
         const g = ctx.createRadialGradient(x, oy, 0, x, oy, 15);
@@ -4953,6 +4989,8 @@ export class Renderer {
           ctx.fill();
         }
         ctx.globalAlpha = 1;
+      }
+      if (!this.worldOnly && !s.used && (!relic || inspectionGestureHeld())) {
         ctx.textAlign = 'center';
         ctx.font = '10px Verdana';
         ctx.fillStyle = color;
@@ -4969,6 +5007,8 @@ export class Renderer {
     const t = world.time;
     for (const al of world.altars) {
       const { color, radius, name } = al.def;
+      const kind = votiveKind(al);
+      const power = kind ? votiveWake(al,t) : 0;
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
       const ramp = ALTAR_STONE_RAMP;
       const x = al.pos.x, y = al.pos.y;
@@ -4979,10 +5019,10 @@ export class Renderer {
       fg.addColorStop(1, withAlpha(color, 0));
       ctx.fillStyle = fg;
       ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.4;
+      ctx.globalAlpha = kind ? .26 + .31*power : .4;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 10]);
+      ctx.lineWidth = kind ? 1.4 + .55*power : 2;
+      if (!kind) ctx.setLineDash([8, 10]);
       ctx.beginPath();
       ctx.arc(x, y, radius, t * 0.15, t * 0.15 + Math.PI * 2);
       ctx.stroke();
@@ -5000,7 +5040,15 @@ export class Renderer {
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = withAlpha(color, 0.5 + 0.3 * Math.sin(t * 2.4 + i));
-        ctx.beginPath(); ctx.arc(sx, sy, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 1.4 + 1.05*power, 0, Math.PI * 2); ctx.fill();
+        if (kind && power > 0) {
+          ctx.save();
+          ctx.translate(sx,sy); ctx.rotate(a);
+          ctx.strokeStyle=withAlpha(color,power*.84); ctx.lineWidth=1.6;
+          ctx.beginPath();
+          ctx.moveTo(-4,-4);ctx.lineTo(-4-7*power,0);ctx.lineTo(-4,4);ctx.stroke();
+          ctx.restore();
+        }
       }
       // The altar itself: foot course, slab, chisel light.
       drawShadow(ctx, x, y + 3, 15, 0.5);
@@ -5029,6 +5077,8 @@ export class Renderer {
       ctx.moveTo(x, y - 8.2); ctx.lineTo(x + 3.8, y - 1.4); ctx.lineTo(x - 3.8, y - 1.4);
       ctx.closePath();
       ctx.stroke();
+      if (kind) drawVotiveAltar(ctx,kind,al,t,!!this.quietHud?.matches,power);
+      if (this.worldOnly || (kind && !inspectionGestureHeld())) continue;
       ctx.textAlign = 'center';
       ctx.font = 'bold 10px Verdana';
       const altarLabel=VIS_CFG.altar.label;
@@ -5106,37 +5156,22 @@ export class Renderer {
     }
   }
 
+  private readonly tendingHand = new TendingHand();
+  private readonly counterSigns = new CounterSigns();
+
   private drawCampfireHint(world: World): void {
-    // The town's linger-prompts share one draw: a named invitation over the
-    // station. (The pulsing ring beneath moved to drawDwellTells — every
-    // dwell target wears it now, stations and NPCs alike, from its transit
-    // row; this pass keeps the words.)
-    const hints: { h: { pos: Vec2; text: string } | null; ink: string }[] = [
-      { h: world.campfireHint(), ink: '#ffc878' },
-      { h: world.salvageHint(), ink: '#aac0f0' },
-      { h: world.bountyBoardHint(), ink: '#f0d8a0' },
-      { h: world.oracleHint(), ink: '#d0a8e8' },
-      { h: world.trackerHint(), ink: '#c8e0a8' },
-      { h: world.extractionHint(), ink: '#c8f0d4' },
-      { h: world.boroughHint(), ink: '#f0dfae' },
-      // THE REVIVE RINGS' words: the nearest downed body a hand may tend.
-      { h: world.reviveHint(), ink: '#a8d8a0' },
-    ];
-    const { ctx } = this;
-    for (const { h, ink } of hints) {
-      if (!h) continue;
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 11px Verdana';
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.lineWidth = 3;
-      ctx.strokeText(h.text, h.pos.x, h.pos.y - 36);
-      ctx.fillStyle = ink;
-      ctx.fillText(h.text, h.pos.x, h.pos.y - 36);
-      ctx.restore();
-    }
+    this.tendingHand.paint(this.ctx,world);
+    // The floor rings use drawDwellTells. Put the station-specific action
+    // above the fixture and drive it from the same dwell clock.
+    const fire = world.campfireHint();
+    if(fire) paintBankingTools(this.ctx,fire.pos,fire.progress,fire.strength,fire.cooling);
+    const tracker = world.trackerHint();
+    if (tracker) paintTrackerGuide(this.ctx,tracker.pos,tracker.progress,tracker.strength);
+    const borough = world.boroughHint();
+    if (borough) drawArmOffer(this.ctx, borough.pos, world.time, borough.reach, borough.dwell);
   }
 
+  private readonly mooringCue = new MooringCue();
   private drawExits(world: World): void {
     const { ctx } = this;
     const t = world.time;
@@ -5209,7 +5244,7 @@ export class Renderer {
       // player is entitled to read draws WHOLE above the sight veil (never a
       // half-dimmed ghost), and one the world still conceals stays concealed
       // to the last glyph (labelRevealAt, the legibility knee).
-      const label = locked ? `${e.label} — sealed` : e.label;
+      const label = e.label;
       this.queueDestinationLabel(e, e.pos, e.pos.x, e.pos.y + e.radius + 20, label, accent, e.radius);
       if (locked) {
         // A simple padlock glyph over the disc.
@@ -5243,34 +5278,31 @@ export class Renderer {
     // mouths, realm gates, doors, toll keepers, descent platforms, …) feeds ONE
     // pass; each ring's radius/width/color is its transit KIND's data row
     // (data/transit.ts), color falling back to the zone theme's accent.
-    for (const ring of world.dwellRingsView()) {
+    for (const site of world.holdSignals()) drawHoldSignal(ctx,site,world.time);
+    this.memorialRings.length=0;
+    for (const ring of world.dwellRingsView(false)) {
+      if (this.liminal.offer(world,ring)) continue;
+      if(ring.kind==='corpse_reclaim'){this.memorialRings.push(ring);continue;}
       this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, world.zone.theme.accent);
     }
-    // MAKE LANDFALL — the landing dwell at sea: the shared ring around the boat
-    // plus a shore prompt (the Voyage's exit rule). A Voyage Island names itself.
-    const ndw = world.voyageLandingView();
-    if (ndw) {
-      this.drawProgressRing(ndw.pos.x, ndw.pos.y, ndw.frac, 'voyage_landing', world.zone.theme.accent);
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 11px Verdana';
-      const msg = !ndw.ready ? 'Coming About'
-        : ndw.isle || 'Landfall';
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.lineWidth = 3;
-      ctx.strokeText(msg, ndw.pos.x, ndw.pos.y - 46);
-      ctx.fillStyle = '#9ad0e8';
-      ctx.fillText(msg, ndw.pos.x, ndw.pos.y - 46);
+    // MAKE LANDFALL — direction follows the streamed shore. Keep its name on inspection.
+    if (world.sailing || this.mooringCue.active) {
+      this.mooringCue.draw(ctx,world,this.padAim ?? (this.hudMouse.x>=0 ? this.toWorld(this.hudMouse) : null));
     }
-    // The toll keeper posts its offer above its head while you're near (and un-roused).
+    // Keep the price available before the dwell commits. Inspect either end of the parley for its full terms.
     const tp = world.holdfastTollPrompt();
     if (tp) {
       ctx.textAlign = 'center';
       ctx.font = 'bold 11px Verdana';
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
       ctx.lineWidth = 3;
-      ctx.strokeText(tp.text, tp.pos.x, tp.pos.y);
-      ctx.fillStyle = '#e8c87a';
-      ctx.fillText(tp.text, tp.pos.x, tp.pos.y);
+      const cursor = this.padAim ?? this.toWorld(this.hudMouse);
+      const inspect = [tp.keeper,tp.stand].some(p => Math.hypot(p.x-cursor.x,p.y-cursor.y) <= 18);
+      const label = inspect ? tp.text : tp.glyph + ' ' + tp.amount;
+      const x = inspect ? tp.pos.x : tp.stand.x, y = inspect ? tp.pos.y : tp.stand.y - 27;
+      ctx.strokeText(label,x,y);
+      ctx.fillStyle = tp.color;
+      ctx.fillText(label,x,y);
     }
   }
 
@@ -5325,8 +5357,6 @@ export class Renderer {
       if (!this.companionCuePointVisible(anc.pos, anc.tier ?? 0, world)) continue;
       const ar = 30;
       if (canCull && (anc.pos.x + ar < vx0 || anc.pos.x - ar > vx1 || anc.pos.y + ar < vy0 || anc.pos.y - ar > vy1)) continue;
-      const remFrac = Math.max(0, Math.min(1, anc.remaining / Math.max(0.05, anc.totalDuration)));
-      const recCount = anc.recordedCount ?? anc.recorded?.length ?? 0;
       ctx.save();
       if (anc.snapBack && anc.casterId >= 0 && typeof world.actorById === 'function') {
         const host = world.actorById(anc.casterId);
@@ -5343,71 +5373,26 @@ export class Renderer {
           ctx.setLineDash(EMPTY_DASH);
         }
       }
-      ctx.globalAlpha = 0.14;
-      ctx.fillStyle = anc.color;
-      ctx.beginPath();
-      ctx.arc(anc.pos.x, anc.pos.y, 20, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.42;
-      ctx.strokeStyle = anc.color;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      ctx.globalAlpha = 0.88;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(anc.pos.x, anc.pos.y, 20, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * remFrac);
-      ctx.stroke();
-      const pips = Math.max(1, Math.min(8, anc.maxCasts || 1));
-      for (let pi = 0; pi < pips; pi++) {
-        const pang = -Math.PI * 0.5 + (pi / pips) * Math.PI * 2;
-        const px = anc.pos.x + Math.cos(pang) * 25;
-        const py = anc.pos.y + Math.sin(pang) * 25;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
-        if (pi < recCount) {
-          ctx.globalAlpha = 0.92;
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-        } else {
-          ctx.globalAlpha = 0.4;
-          ctx.strokeStyle = anc.color;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-        }
-      }
+      ctx.globalAlpha = 1;
+      drawAnchorClock(ctx,anc);
       ctx.restore();
     }
     const remote = world.remoteSkillFields;
     const rawZones = world.zones ?? [];
-    const crucibleRims = world.remoteCrucibleRims ?? (!remote
-      ? rawZones
-        .filter(z => !!z.domain?.law && z.exploded && z.linger > 0 && z.delay <= 0)
-        .map(z => ({ pos: z.pos, radius: z.radius, color: z.color, tier: z.tier ?? z.caster?.tier ?? 0, kind: z.domain!.law!.kind }))
-      : []);
-    for (const rim of crucibleRims) {
-      if (!this.companionCuePointVisible(rim.pos, rim.tier, world)) continue;
-      if (canCull && (rim.pos.x + rim.radius < vx0 || rim.pos.x - rim.radius > vx1 || rim.pos.y + rim.radius < vy0 || rim.pos.y - rim.radius > vy1)) continue;
-      const innerR = Math.max(8, rim.radius - 2.5);
-      ctx.save();
-      ctx.strokeStyle = rim.color;
-      ctx.globalAlpha = 0.52;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(rim.pos.x, rim.pos.y, innerR, 0, Math.PI * 2);
-      ctx.stroke();
-      const posts = rim.kind === 'ricochet_cage' ? 12 : rim.kind === 'overdrive_floor' ? 16 : rim.kind === 'gravity_well' ? 8 : 6;
-      const rot = rim.kind === 'overdrive_floor' ? (world.time ?? 0) * 0.45 : 0;
-      ctx.globalAlpha = 0.72;
-      ctx.lineWidth = rim.kind === 'gravity_well' ? 2.6 : 1.6;
-      for (let pi = 0; pi < posts; pi++) {
-        const a0 = rot + (pi / posts) * Math.PI * 2;
-        const rIn = Math.max(4, innerR - (rim.kind === 'gravity_well' ? 9 : 6));
-        ctx.beginPath();
-        ctx.moveTo(rim.pos.x + Math.cos(a0) * innerR, rim.pos.y + Math.sin(a0) * innerR);
-        ctx.lineTo(rim.pos.x + Math.cos(a0) * rIn, rim.pos.y + Math.sin(a0) * rIn);
-        ctx.stroke();
+    const paintRim = (rim: CrucibleRim) => {
+      if (!this.companionCuePointVisible(rim.pos,rim.tier,world)) return;
+      const reach = rim.radius * 1.5;
+      if (canCull && !rim.seg && (rim.pos.x+reach<vx0 || rim.pos.x-reach>vx1 || rim.pos.y+reach<vy0 || rim.pos.y-reach>vy1)) return;
+      drawCrucibleRim(ctx,rim,world.time);
+    };
+    if (world.remoteCrucibleRims) {
+      for (const rim of world.remoteCrucibleRims) paintRim(rim);
+    } else if (!remote) {
+      for (const z of rawZones) {
+        if (!z.domain?.law || !z.exploded || z.linger<=0 || z.delay>0) continue;
+        paintRim({ kind:z.domain.law.kind, pos:z.pos, radius:z.radius, color:z.color,
+          tier:z.tier ?? z.caster?.tier ?? 0, shape:z.shape, facing:z.facing, arcRad:z.arcRad, seg:z.seg });
       }
-      ctx.restore();
     }
     const total = remote ? remote.length : rawZones.length;
     if (!total) return;
@@ -5441,10 +5426,14 @@ export class Renderer {
           }
           if (maxX < vx0 || minX > vx1 || maxY < vy0 || minY > vy1) continue;
         }
+        scratch.mendPhase = fieldMendPhase(rz);
+        scratch.mendAge = fieldMendAge(rz);
         scratch.skillId = rz.skillVisualId ?? rz.inst.def.id;
+        scratch.forecastFx = rz.forecastFx;
         scratch.pos = rz.pos;
         scratch.radius = rz.radius;
         scratch.color = rz.color;
+        scratch.foliarElement = rz.foliarElement;
         scratch.shape = rz.shape;
         scratch.facing = rz.facing;
         scratch.delay = rz.delay;
@@ -5674,6 +5663,10 @@ export class Renderer {
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
+      if (!z.exploded && z.forecastFx && !z.onGround && !z.edgeFrac) {
+        const maxLife = Math.max(.001, z.delay0 ?? z.telegraph);
+        if (drawEffectVoice(ctx, z.forecastFx, { pos: z.pos, radius: z.radius, color: z.color, life: z.delay, maxLife }, Math.max(0, Math.min(1, z.delay / maxLife)))) continue;
+      }
       if (z.onGround && world.walk instanceof GridWalkField && (world.player?.tier ?? 0) === z.tier) {
         const cells = groundedCellsIn(world.walk, z.pos, z.radius, z.onGround);
         ctx.save(); ctx.beginPath();
@@ -5692,7 +5685,7 @@ export class Renderer {
     }
   }
 
-  private flashInView(f: { movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; bolt?: boolean; meteor?: boolean }, shake = 0): boolean {
+  private flashInView(f: { convoyCrossing?: Vec2; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; bolt?: boolean; meteor?: boolean }, shake = 0): boolean {
     const zScale = this.zoom;
     if (!this.canvas || !this.cam || !(zScale > 0) || this.canvas.width <= 0 || this.canvas.height <= 0) return true;
     const pad = 8 + Math.abs(shake);
@@ -5717,6 +5710,10 @@ export class Renderer {
     const ext = Math.max(f.radius * 2.2, 48) + 24;
     let minX = f.pos.x - ext - (f.meteor ? 160 : 0), maxX = f.pos.x + ext;
     let minY = f.pos.y - ext - (f.bolt ? 550 : f.meteor ? 490 : 0), maxY = f.pos.y + ext;
+    if (f.convoyCrossing) {
+      minX = Math.min(minX, f.convoyCrossing.x - ext); maxX = Math.max(maxX, f.convoyCrossing.x + ext);
+      minY = Math.min(minY, f.convoyCrossing.y - ext); maxY = Math.max(maxY, f.convoyCrossing.y + ext);
+    }
     if (f.feedingCue) {
       minX = Math.min(minX, f.feedingCue.to.x - 32);
       maxX = Math.max(maxX, f.feedingCue.to.x + 32);
@@ -5841,7 +5838,7 @@ export class Renderer {
     });
   }
 
-  private drawFlash(f: { taper?: [number, number]; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
+  private drawFlash(f: { foldCue?: import('../data/foldArt').FoldCue; boroughCue?: import('../data/boroughArt').BoroughCue; taper?: [number, number]; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
     const { ctx } = this;
     if (!Number.isFinite(f.pos.x + f.pos.y + f.radius + f.life + f.maxLife)) return;
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
@@ -6091,9 +6088,15 @@ export class Renderer {
         ctx.save();
         ctx.translate(seg.x, seg.y);
         ctx.rotate(Math.atan2(ahead.y - seg.y, ahead.x - seg.x));
+        if(this.bodyFocus.has(seg)){
+          ctx.save();ctx.scale(k,k);this.drawCombatBodyEdge(seg,look);ctx.restore();
+        }
         ctx.drawImage(img, -half * k, -half * k, half * 2 * k, half * 2 * k);
         ctx.restore();
       } else {
+        if(this.bodyFocus.has(seg)){
+          ctx.save();ctx.translate(seg.x,seg.y);ctx.scale(k,k);this.drawCombatBodyEdge(seg,look);ctx.restore();
+        }
         ctx.drawImage(img, seg.x - half * k, seg.y - half * k, half * 2 * k, half * 2 * k);
       }
       if (anatomyState.segments.length > 0) {
@@ -6203,16 +6206,21 @@ export class Renderer {
    *  the holder; a co-op client reads the host-computed mirror
    *  (ActorW.gb → Actor.grabHud). Draws nothing for free bodies. */
   private drawGrabMeter(a: Actor, world: World): void {
-    let label: string | undefined, frac = 0;
+    let verb: GrabVerb | undefined, frac = 0, age = 1;
     if (a.heldBy !== undefined) {
       const hold = world.actors.find(h => h.id === a.heldBy)?.gripping;
       if (hold && hold.id === a.id) {
-        label = GRAB_VERB_LABEL[hold.verb];
+        verb = hold.verb;
+        age = hold.since === undefined ? 1 : world.time - hold.since;
         frac = hold.struggle;
       }
     }
-    if (!label && a.grabHud) { label = a.grabHud[0]; frac = a.grabHud[1]; }
-    if (!label) return;
+    if (!verb && a.grabHud) {
+      verb = a.grabHud[2] ?? legacyGripVerb(a.grabHud[0]);
+      frac = a.grabHud[1];
+      if (a.grabHud[3] !== undefined) age = world.time - a.grabHud[3];
+    }
+    if (!verb) return;
     const { ctx } = this;
     const bw = 40, bh = 4;
     const gx = a.pos.x - bw / 2, gy = a.pos.y - a.radius - 14;
@@ -6220,10 +6228,7 @@ export class Renderer {
     ctx.fillRect(gx - 1, gy - 1, bw + 2, bh + 2);
     ctx.fillStyle = '#d8a06a';
     ctx.fillRect(gx, gy, bw * Math.min(1, Math.max(0, frac)), bh);
-    ctx.fillStyle = '#e8d8b8';
-    ctx.font = 'bold 9px Verdana';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, a.pos.x, gy - 3);
+    paintRestraint(ctx,a.pos.x,gy,verb,Math.min(1,Math.max(0,frac)),age);
   }
 
   /** An attached summon leaves the keeper visible inside its breakable shell.
@@ -6248,12 +6253,13 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** A quiet silhouette edge for nearby native threats; never an X-ray pass. */
-  private drawCombatBodyEdge(a: Actor, world: World, look: BodyLook): void {
-    const c = VIS_CFG.combatFocus.bodies;
-    const strength = combatTargetStrength(world, a);
-    if (strength <= 0) return;
-    drawBodyContrast(this.ctx, look, c.width, c.color, c.alpha * strength);
+  private drawCombatBodyEdge(point:Vec2,look:BodyLook):void {
+    const hit=this.bodyFocus.get(point);
+    if(!hit)return;
+    const c=VIS_CFG.combatFocus.bodies;
+    if(hit.primary)drawBodyContrast(this.ctx,look,c.focusWidth+1,'#141423',.78*hit.alpha);
+    drawBodyContrast(this.ctx,look,hit.primary?c.focusWidth:c.width,hit.color,
+      hit.alpha*(hit.primary?c.focusAlpha:c.alpha));
   }
 
   private actorFxScratch: { id: string; bodyFx: NonNullable<StatusDef['bodyFx']>; bank: number }[] = [];
@@ -6271,14 +6277,22 @@ export class Renderer {
       ctx.setLineDash([]); ctx.fillStyle = '#e7ffff'; ctx.fillRect(hit.x - 2, hit.y - 2, 4, 4);
     }
     if (g?.partner) {
-      ctx.strokeStyle = '#85a7d6'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+      const rearming = (g.sightReadyAt ?? 0) > world.time;
+      ctx.strokeStyle = rearming ? '#687187' : '#a7cce8'; ctx.lineWidth = 1; ctx.setLineDash(rearming ? [1,8] : [3,5]);
       ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(g.partner.x, g.partner.y); ctx.stroke(); ctx.setLineDash([]);
     }
+    if (g?.marked !== undefined && !a.mirror?.focus) {
+      const target = world.glassSightTarget(a);
+      if (target && this.companionCuePointVisible(target.pos, target.tier, world)) {
+        drawFocusAxis(ctx, a.pos, target.pos, a.radius, 0);
+      }
+    }
     if (g?.ember && g.ember.until > world.time) {
-      const e = g.ember, r = 4 + Math.sin(world.time * 10);
+      const e = g.ember, r = GLASS.emberCatch;
+      const remaining = clamp((e.until - world.time) / GLASS.emberLife, 0, 1);
       ctx.save(); ctx.translate(e.pos.x, e.pos.y); ctx.rotate(e.angle);
       ctx.strokeStyle = '#f09438'; ctx.fillStyle = '#ffde82';
-      ctx.beginPath(); ctx.ellipse(0, 0, r, r + 3, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*remaining); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -2); ctx.lineTo(r, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.restore();
     }
     if (g?.face !== undefined) {
@@ -6287,7 +6301,11 @@ export class Renderer {
       ctx.translate(center.x, center.y); ctx.rotate(g.face);
       ctx.strokeStyle = dull ? '#545e65' : '#d5ffff'; ctx.lineWidth = dull ? 2 : 3;
       ctx.beginPath(); ctx.moveTo(-2,-span); ctx.lineTo(0,-span * .8); ctx.lineTo(0,span * .8); ctx.lineTo(-2,span); ctx.stroke();
-      if (!dull) {
+      if (dull) {
+        const ready = 1 - clamp(((g.dullUntil ?? 0) - world.time) / GLASS.polishRecharge, 0, 1);
+        ctx.strokeStyle = '#a5bdc3'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-2,-span*.8); ctx.lineTo(-2,span*(1.6*ready-.8)); ctx.stroke();
+      } else {
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0,-4); ctx.lineTo(4,0);
         ctx.lineTo(0,4); ctx.lineTo(-2,0); ctx.closePath(); ctx.fill();
       }
@@ -6297,6 +6315,11 @@ export class Renderer {
 
   private drawMirrorPane(a: Actor, world: World): void {
     const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
+    if (m.focus && m.fireAt !== undefined) {
+      const target = world.glassSightTarget(a);
+      const aim = target && this.companionCuePointVisible(target.pos, target.tier, world) ? target.pos : m.focus;
+      drawFocusAxis(ctx, a.pos, aim, d, m.fireAt - world.time);
+    }
     ctx.save();
     ctx.translate(a.pos.x, a.pos.y);
     ctx.rotate(a.facing);
@@ -6333,7 +6356,7 @@ export class Renderer {
       ctx.beginPath(); ctx.ellipse(0, 0, d*.65, w*.3, 0, 0, Math.PI*2); ctx.stroke();
       ctx.fillRect(d * .12, -3, 3, 6);
     } else if (m.kind === 'focus') {
-      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / .95));
+      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / GLASS.focusDelay));
       for (const side of [-1, 1]) {
         ctx.beginPath();
         ctx.moveTo(d * .7, side * w * (.9 - charge * .5));
@@ -6346,8 +6369,16 @@ export class Renderer {
     if (m.prisoner !== undefined) {
       const occupant = world.actorById(m.prisoner);
       if (occupant) {
-        ctx.rotate(-a.facing); ctx.scale(-.82, .82); ctx.translate(-occupant.pos.x, -occupant.pos.y);
+        ctx.save(); ctx.rotate(-a.facing); ctx.scale(-.82, .82); ctx.translate(-occupant.pos.x, -occupant.pos.y);
         this.drawActor(occupant, world, true);
+        ctx.restore();
+        if (m.releaseAt !== undefined) {
+          const held = clamp((m.releaseAt - world.time) / GLASS.captureSeconds, 0, 1);
+          ctx.strokeStyle = '#28293a'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-d*.65,-w*.66); ctx.lineTo(-d*.65,w*.66); ctx.stroke();
+          ctx.strokeStyle = '#ffe2a6'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-d*.65,w*.66); ctx.lineTo(-d*.65,w*(.66 - 1.32*held)); ctx.stroke();
+        }
       }
     }
     ctx.restore();
@@ -6455,12 +6486,7 @@ export class Renderer {
     }
     if (a.throngEgg) {
       if (canCull && !inViewChecked && !actorInView(a, world, this.cam.x, this.cam.y, vw, vh, shakePad)) return;
-      ctx.save();
-      ctx.fillStyle = '#819347'; ctx.strokeStyle = '#dae5a6'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(x, y, a.radius * 0.8, a.radius, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#e8efc8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(String(a.throngEgg), x, y + 3);
-      ctx.restore();
+      broodFind(ctx,x,y,a.radius);
       return;
     }
     let isSeatedActor = a === world.player;
@@ -6523,14 +6549,19 @@ export class Renderer {
     // through its motion's pose — the rise's climb through a clipped ground
     // line, the burst's overshoot, the condense's alpha-in, the drop's fall
     // — its shadow growing with it; the hold's untargetable never ghosts it.
-    const epose = world.emergences.length ? emergePoseOf(world, a) : null;
-    const spawnInBt = !epose && a.spawnedAt >= 0 && a.spawnedAt > world.zoneEnteredAt + 1
+    const entry = world.emergences.length && !a.dead ? emergeRecordOf(world,a) : undefined;
+    const epose = entry ? emergePoseOf(world,a,entry) : null;
+    const arrival = this.inRenderPass && this.attachedArrivals.size && !a.dead ? this.attachedArrivals.get(a.id) : undefined;
+    const descent = !epose && !tpose && arrival?.fx ? arrivalDescents.get(arrival.fx) : undefined;
+    const arrivalAge = descent && arrival ? clamp(1-arrival.life/arrival.maxLife,0,1) : 1;
+    const lift = descent ? descentLift(arrivalAge,descent) : 0;
+    const spawnInBt = !epose && !descent && a.spawnedAt >= 0 && a.spawnedAt > world.zoneEnteredAt + 1
       ? (world.time - a.spawnedAt) / VIS_CFG.body.spawnInSeconds : -1;
     const spawnInActive = spawnInBt >= 0 && spawnInBt < 1;
-    const poseMovedGround = !!(tpose || a.flying || a.leap || epose || spawnInActive);
+    const poseMovedGround = !!(tpose || a.flying || a.leap || epose || descent || spawnInActive);
     const groundXf = needGroundXf && poseMovedGround ? ctx.getTransform() : undefined;
     if (a.mountId === undefined) {
-      drawShadow(ctx, 0, 0, a.radius, (a.untargetable && !epose ? 0.4 : 1) * (tpose ? Math.max(0.05, tpose.shadow) : 1) * (epose ? epose.shadow : 1));
+      drawShadow(ctx, 0, 0, a.radius, (a.untargetable && !epose ? 0.4 : 1) * (tpose ? Math.max(0.05, tpose.shadow) : 1) * (epose ? epose.shadow : 1) * (descent ? 1-.58*lift/descent.lift : 1));
     }
     // The hero wears a soft class-colored ground halo — you find yourself in a
     // brawl by presence, not by hunting the cursor.
@@ -6616,8 +6647,29 @@ export class Renderer {
     // so overlays ride the same fade (a fading body fades whole).
     const tdress = a.tellSpecs?.length ? tellDressOf(a) : undefined;
     if (tdress && tdress.alpha < 1) ctx.globalAlpha *= tdress.alpha;
+    // Paint the shaft upright after visibility is established, then lower the actual wisp and its pinions together.
+    if(descent){
+      drawArrivalLight(ctx,a.radius,arrivalAge,descent);
+      ctx.translate(0,-a.radius*lift);
+      ctx.globalAlpha*=.14+.86*(1-(1-Math.min(1,arrivalAge/.20))**2);
+    }
+    const reveal = arrival?.fx && arrivalBodyReveals.get(arrival.fx);
+    if (reveal && arrival) {
+      const u=clamp((1-arrival.life/arrival.maxLife)/reveal.fullAt,0,1);
+      ctx.globalAlpha*=reveal.floor+(1-reveal.floor)*u*u*(3-2*u);
+    }
     // Every overlay from here rides the same fade as the body itself.
+    if (entry?.spec.art === 'broodFlight' && entry.actorId === a.id) {
+      drawEntryWings(ctx,a.radius,1-entry.life/entry.maxLife,a.facing);
+    }
     const baseAlpha = ctx.globalAlpha;
+    // Body-local drawing shares the native flight height, emergence, clipping and sight fade.
+    const wornArrival = arrival?.fx && wornArrivals.has(arrival.fx) ? arrival : undefined;
+    if (arrival && !wornArrival) {
+      ctx.save();
+      this.drawFlash({ ...arrival, pos: { x: 0, y: 0 }, facing: a.facing }, true);
+      ctx.restore();
+    }
     if (guardWarning) {
       if (groundXf) { ctx.save(); ctx.setTransform(groundXf); drawGuardReleaseGround(ctx, guardWarning); ctx.restore(); }
       else drawGuardReleaseGround(ctx, guardWarning);
@@ -6670,8 +6722,7 @@ export class Renderer {
     // TELL TINT rides the same pre-bake color swap (quantized upstream + 1/12
     // step guard so monster windup pulses reuse 13 cached bodySprite steps).
     if (tdress?.tint) look.color = mixHex(look.color, tdress.tint.color, Math.round(tdress.tint.f * 12) / 12);
-    // Part-grammar portraits are whole-body poses: they ALWAYS track facing.
-    const rot = lookDef || shapeIsOriented(a.shape) ? a.facing : 0;
+    const rot = bodyTracksFacing(a.shape,lookDef) ? a.facing : 0;
     // SURFACE MIRROR (RegionKind.surfaceMirror — ice today): a faded, flipped
     // ghost of the body beneath it — the frozen sheet reflects its crossers.
     // (The mirror reflects the CALM base look even mid-flash — the overlay
@@ -6767,7 +6818,8 @@ export class Renderer {
         ctx.scale(1, 1 - k * TELL_CFG.lean.squash);
       }
     }
-    const bodyCues = collectStatusBodyCues(a, !hudBuffBearer, (this.actorBodyCuesBuf ??= []));
+    const inkAlpha = a===world.player ? this.localInk.opacity : 1;
+    const bodyCues = collectStatusBodyCues(a, !hudBuffBearer, (this.actorBodyCuesBuf ??= []), inkAlpha);
     const bodyCueLean = statusBodyLean(a, bodyCues) + warningCueLean(guardWarning, a.casting ? undefined : encounterWarning);
     if (bodyCueLean !== 0) {
       ctx.translate(Math.cos(a.facing) * bodyCueLean * TELL_CFG.lean.shift * a.radius,
@@ -6803,8 +6855,21 @@ export class Renderer {
       ? cosmeticSkillPaint(world, a, ownCastPreparation.profile.skillId).color ?? a.casting!.inst.def.color ?? a.color : a.color;
     if (ownCastPreparation) drawCastPreparation(ctx, ownCastPreparation, castPreparationColor, 'behind');
     if (rot !== 0) ctx.rotate(rot);
-    this.drawCombatBodyEdge(a, world, look);
+    if(!reflection)this.drawCombatBodyEdge(a.pos,look);
     ctx.drawImage(bodySprite(look), -half, -half);
+    const raised = wornArrival?.fx && raisedWorldMoments.has(wornArrival.fx);
+    if ((a.questBinding || a.writToken || a.quarryCut || a.boneGrafts?.length || raised) && !reflection && !a.dead && this.anatomyCueVisible(a, world)) this.raisedBearers.push(a);
+    if(a.tag==='long_night_coach')paintCoachWard(ctx,a.radius,world.time);
+    if(lookDef?.griefWound)drawGriefWound(ctx,a.radius,1-a.life/Math.max(1,a.maxLife()),lookDef.griefWound,world.time);
+    if (wornArrival && !raised) {
+      // The torso has already turned; the attachment shares its walk and cast pose.
+      // Coatings, wounds and hit feedback still have the foreground.
+      ctx.save();
+      const upright = wornArrival.fx !== undefined && uprightWornArrivals.has(wornArrival.fx);
+      if (upright) ctx.rotate(-rot);
+      this.drawFlash({ ...wornArrival, pos: { x: 0, y: 0 }, facing: upright ? a.facing : a.facing - rot }, true);
+      ctx.restore();
+    }
     if (bodyCues.length > 0) {
       const prevCoatAlpha = ctx.globalAlpha;
       for (let ci = 0; ci < bodyCues.length; ci++) {
@@ -6836,12 +6901,18 @@ export class Renderer {
     if (lookDef?.live) drawLiveParts(ctx, look, lookDef,
       world.time + (lookDef.staggerLive ? hash01(a.id, 47) * 13 : 0));
     if (rot !== 0) ctx.rotate(-rot);
+    // Independent of the spawn attachment. Both may be active during a
+    // threshold strike. Life bars and live gauges always have priority.
+    const change = this.inRenderPass && this.bodyMoments.size && !a.dead ? this.bodyMoments.get(a.id) : undefined;
+    if (change && this.anatomyCueVisible(a, world)) {
+      this.drawFlash({ ...change, pos: { x: 0, y: 0 }, radius: a.radius, facing: a.facing + (change.facing ?? 0) }, true);
+    }
     // THE WORN GAUGES (tell dress parts): live meters in facing space —
     // the adorn law (a gauge tracks the snout on every body, look or
     // legacy). Values already live in each instance's params (`fill`).
     if (tdress?.parts) {
       if (a.facing !== 0) ctx.rotate(a.facing);
-      drawPartSpecs(ctx, look, tdress.parts, world.time);
+      drawPartSpecs(ctx, look, tdress.parts, world.time, a.tellMotion, a.facing);
       if (a.facing !== 0) ctx.rotate(-a.facing);
     }
     if (bodyCues.length > 0) {
@@ -6980,62 +7051,32 @@ export class Renderer {
       }
     }
 
-    // Elite rarity: a glowing outline ring (colour by tier) + a crown for the
-    // apex Crowned champions — both baked via sprites.ts so live frames pay a
-    // single drawImage instead of per-actor Skia Gaussian blur shaders.
-    if (a.rarity) {
+    // The insignia sits below the actor. Leave bearer warnings outside
+    // the rails, with active power set into the jewellery itself.
+    const rankMode=a.rarity&&a.rarity!=='normal' ? this.getSettings?.().enemyRankStyle??DEFAULT_ENEMY_RANK : 'off';
+    if(rankMode!=='off')drawEnemyRank(ctx,a,world.time,!!this.quietHud?.matches,rankMode);
+    if (a.magicPack && a.rarity) {
       const ring = RARITY_DEFS[a.rarity].ring;
-      if (ring) {
-        if (typeof document !== 'undefined') {
-          const ringSpr = rarityRingSprite(a.radius, ring);
-          ctx.drawImage(ringSpr, -ringSpr.width / 2, -ringSpr.height / 2);
-          if (a.magicPack) {
-            drawMagicPackRole(ctx, a, world.time);
-            // The magicPack combat fold owns these pips, including co-op snapshots.
-            // A broken bond loses its pip; a Vendetta survivor gains up to three.
-            if (a.magicPackPower > 0) {
-              const tell = MAGIC_PACK_CFG.tell;
-              const pipCol = MAGIC_PACKS[a.magicPack.mechanic]?.color ?? ring;
-              const pipSpr = rarityPipSprite(tell.pipRadius, pipCol, ring);
-              const pw = pipSpr.width / 2, ph = pipSpr.height / 2;
-              const distR = a.radius + tell.rimOffset;
-              for (let i = 0; i < a.magicPackPower; i++) {
-                const angle = -Math.PI / 2 + (i - (a.magicPackPower - 1) / 2) * tell.angleStep;
-                ctx.drawImage(pipSpr, Math.cos(angle) * distR - pw, Math.sin(angle) * distR - ph);
-              }
-            }
+      drawMagicPackRole(ctx,a,world.time);
+      if (a.magicPackPower > 0) {
+        const tell = MAGIC_PACK_CFG.tell;
+        const pipCol = MAGIC_PACKS[a.magicPack.mechanic]?.color ?? ring;
+        const pip = typeof document !== 'undefined' ? rarityPipSprite(tell.pipRadius,pipCol,ring) : undefined;
+        const distR = a.radius + tell.rimOffset;
+        ctx.save();
+        ctx.fillStyle = pipCol;
+        for(let i=0;i<a.magicPackPower;i++){
+          // Alternate shoulders, leaving the central clasp and life bar clear.
+          const angle = Math.PI/2 + (i%2 ? 1 : -1)*(tell.firstAngle + Math.floor(i/2)*tell.angleStep);
+          const px = Math.cos(angle)*distR, py = Math.sin(angle)*distR;
+          if(pip) ctx.drawImage(pip,px-pip.width/2,py-pip.height/2);
+          else {
+            ctx.beginPath();
+            ctx.arc(px,py,tell.pipRadius,0,Math.PI*2);
+            ctx.fill();
           }
-          if (a.rarity === 'crowned') {
-            const fontPx = Math.round(a.radius * 1.15);
-            const cSpr = crownedGlyphSprite(fontPx, ring);
-            ctx.drawImage(cSpr, -cSpr.width / 2, -a.radius - 6 - cSpr.height / 2);
-          }
-        } else {
-          ctx.save();
-          ctx.strokeStyle = ring;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(0, 0, a.radius + 4, 0, Math.PI * 2);
-          ctx.stroke();
-          if (a.magicPack) drawMagicPackRole(ctx, a, world.time);
-          if (a.magicPack && a.magicPackPower > 0) {
-            const tell = MAGIC_PACK_CFG.tell;
-            ctx.fillStyle = MAGIC_PACKS[a.magicPack.mechanic]?.color ?? ring;
-            for (let i = 0; i < a.magicPackPower; i++) {
-              const angle = -Math.PI / 2 + (i - (a.magicPackPower - 1) / 2) * tell.angleStep;
-              ctx.beginPath();
-              ctx.arc(Math.cos(angle) * (a.radius + tell.rimOffset), Math.sin(angle) * (a.radius + tell.rimOffset), tell.pipRadius, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          if (a.rarity === 'crowned') {
-            ctx.fillStyle = ring;
-            ctx.font = `bold ${Math.round(a.radius * 1.15)}px Verdana`;
-            ctx.textAlign = 'center';
-            ctx.fillText('♛', 0, -a.radius - 6);
-          }
-          ctx.restore();
         }
+        ctx.restore();
       }
     }
 
@@ -7316,34 +7357,61 @@ export class Renderer {
     // or hidden AI target. Native visibility/tier admission still owns this pass.
     const tc = VIS_CFG.combatFocus.threats;
     const useMeterLayout = !!this.inRenderPass;
+    const meterY = y + (entry?.spec.art && epose ? Math.min(0,epose.dy) : 0) - (descent ? a.radius * (lift + 1.25 * (1 - arrivalAge)) : 0);
     if (a !== world.player && !this.directorClean) {
+      const mark=rankMode==='marks'&&a.rarity&&a.rarity!=='normal'&&!reflection&&
+        canIdentify(a)&&this.anatomyCueVisible(a,world)?a.rarity:undefined;
+      const originalMend = a.dead || a.downed ? undefined : (a.feedingCues !== undefined ? a.feedingCues.mend : a.mendCue);
+      const mend = originalMend && dressedMend(originalMend,world.account.cosmetics.symbolPrefs);
       const hurtOrAnatomy = a.life < a.maxLife() - 0.5 || anatomyState.weakpoints.length > 0 || anatomyState.parts.length > 0 || !!anatomyState.part;
       const nearbyThreat = tc.enabled && world.isPressingFoe(a, world.player.pos, world.player.tier, tc.radius);
-      if ((nearbyThreat || hurtOrAnatomy) && getReveal() > .05) {
+      if ((nearbyThreat || hurtOrAnatomy || mend) && getReveal() > .05) {
         const bw = Math.max(a.radius * 2.2, nearbyThreat ? tc.minWidth : 0,
           anatomyState.weakpoints.length ? ANATOMY_CUE_CFG.overheadWidth : 0);
         const frac = clamp(a.life / a.maxLife(), 0, 1);
         const parts = anatomyState.parts.length > 0 || anatomyState.segments.some(s => s.frac < 1);
         const meterWidth = parts ? Math.max(bw, 90) : bw;
-        const meterTop = parts ? y - anatomyOverheadRise(anatomyState, a.radius, a.facing) - 31 : y - a.radius - 11;
-        if (useMeterLayout) {
-          this.combatMeters.add(a, { x: x - meterWidth / 2 - 2, y: meterTop, w: meterWidth + 4, h: y - a.radius - 3 - meterTop }, () => {
-            ctx.fillStyle = 'rgba(0,0,0,0.6)';
-            ctx.fillRect(x - bw / 2, y - a.radius - 9, bw, 4);
-            ctx.fillStyle = a.team === 'enemy' ? '#c03030' : '#40b050';
-            ctx.fillRect(x - bw / 2, y - a.radius - 9, bw * frac, 4);
-            drawWeakPointBar(ctx, anatomyState.weakpoints, x - bw / 2, y - a.radius - 9, bw, 4, frac);
-            drawAnatomyMeters(ctx, anatomyState, x, y - anatomyOverheadRise(anatomyState, a.radius, a.facing) - 29, Math.max(bw, 90));
-          });
-        } else {
+        const meterTop = parts ? meterY - anatomyOverheadRise(anatomyState, a.radius, a.facing) - 31 : meterY - a.radius - 11;
+        // Reserve the rank cut in the same displacement group as the life
+        // meter. A displaced bar keeps its mark and its exact health scale.
+        const tag=mark?12:0;
+        // Numbers rise through the space above the bar. Keep the crest
+        // beside the meter in that mode, opposite the rank and clear of pips.
+        const beside = mend && !mend.quiet && hasNumbers(symbolsFor(world.account.cosmetics.symbolPrefs,'healing',mend.symbolSource)) && floatKindOn(this.getSettings?.().floatKinds,'healing');
+        const stacked = mend && !beside && (a.absorbTotal>0 || a.es>0 || a.poise<a.maxPoise()-.5);
+        const crestY = beside ? meterY-a.radius-8 : meterTop-(stacked ? 19 : 10);
+        const top = mend ? Math.min(meterTop,crestY-12) : meterTop;
+        const paint=()=>{
+          const alpha=ctx.globalAlpha;
+          if (mend && !nearbyThreat && !hurtOrAnatomy) ctx.globalAlpha *= mendFade(mend);
           ctx.fillStyle = 'rgba(0,0,0,0.6)';
-          ctx.fillRect(x - bw / 2, y - a.radius - 9, bw, 4);
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 9, bw, 4);
           ctx.fillStyle = a.team === 'enemy' ? '#c03030' : '#40b050';
-          ctx.fillRect(x - bw / 2, y - a.radius - 9, bw * frac, 4);
-          drawWeakPointBar(ctx, anatomyState.weakpoints, x - bw / 2, y - a.radius - 9, bw, 4, frac);
-          drawAnatomyMeters(ctx, anatomyState, x, y - anatomyOverheadRise(anatomyState, a.radius, a.facing) - 29, Math.max(bw, 90));
-        }
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 9, bw * frac, 4);
+          ctx.globalAlpha=alpha;
+          if (mend) mendMeter(ctx,mend,x-bw/2,meterY-a.radius-9,bw,frac,beside ? x+meterWidth/2+13 : x,crestY,!!this.quietHud?.matches);
+          if(mark)rankMark(ctx,mark,x-bw/2-6,meterY-a.radius-7,.86);
+          drawWeakPointBar(ctx, anatomyState.weakpoints, x - bw / 2, meterY - a.radius - 9, bw, 4, frac);
+          drawAnatomyMeters(ctx, anatomyState, x, meterY - anatomyOverheadRise(anatomyState, a.radius, a.facing) - 29, Math.max(bw, 90));
+        };
+        if (useMeterLayout) {
+          this.combatMeters.add(a, { x:x-meterWidth/2-2-tag, y:top, w:meterWidth+4+tag+(beside?25:0), h:meterY-a.radius-3-top+(beside?7:0) },paint);
+        } else paint();
+      } else if (mark && getReveal()>.05) {
+        const my=meterY-a.radius-7;
+        const paint=()=>rankMark(ctx,mark,x,my,.86);
+        if(useMeterLayout)this.combatMeters.add(a,{x:x-6,y:my-5,w:12,h:10},paint);
+        else paint();
       }
+    }
+    if (!a.dead && a.construct?.cultivarStage) {
+      drawPlantCues(ctx, x, y, a.radius, a.construct.cultivarStrain ?? 'untamed',
+        a.construct.cultivarHarvestAt !== undefined, a.reverseStages);
+    }
+    if (!a.dead && (a.leydenRiposte || a.remoteRiposte)) {
+      const remaining = a.leydenRiposte?.remaining ?? (a.remoteRiposte!.until - world.time);
+      const duration = a.leydenRiposte?.duration ?? a.remoteRiposte!.duration;
+      drawRiposteBrace(ctx, a.pos, a.radius, a.facing, remaining / Math.max(.001, duration));
     }
     if (a.assaultAura) {
       ctx.save(); ctx.strokeStyle = 'rgba(216,198,124,0.28)'; ctx.fillStyle = 'rgba(216,198,124,0.025)';
@@ -7365,11 +7433,11 @@ export class Renderer {
       const pip = PLY_CFG.pip;
       const w = (a.pliesMax - 1) * pip.gap;
       if (useMeterLayout) {
-        this.combatMeters.add(a, { x: x - w / 2 - pip.r, y: y - a.radius - 8 - pip.r, w: w + pip.r * 2, h: pip.r * 2 }, () => {
+        this.combatMeters.add(a, { x: x - w / 2 - pip.r, y: meterY - a.radius - 8 - pip.r, w: w + pip.r * 2, h: pip.r * 2 }, () => {
           for (let i = 0; i < a.pliesMax; i++) {
             ctx.fillStyle = i < a.plies ? pip.color : pip.spentColor;
             ctx.beginPath();
-            ctx.arc(x - w / 2 + i * pip.gap, y - a.radius - 8, pip.r, 0, Math.PI * 2);
+            ctx.arc(x - w / 2 + i * pip.gap, meterY - a.radius - 8, pip.r, 0, Math.PI * 2);
             ctx.fill();
           }
         });
@@ -7377,7 +7445,7 @@ export class Renderer {
         for (let i = 0; i < a.pliesMax; i++) {
           ctx.fillStyle = i < a.plies ? pip.color : pip.spentColor;
           ctx.beginPath();
-          ctx.arc(x - w / 2 + i * pip.gap, y - a.radius - 8, pip.r, 0, Math.PI * 2);
+          ctx.arc(x - w / 2 + i * pip.gap, meterY - a.radius - 8, pip.r, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -7388,13 +7456,13 @@ export class Renderer {
       const bw = isCultivar ? 30 : a.radius * 2.2;
       const fill = bw * clamp(a.remainingLifespan(world.time) / a.lifespanTotal, 0, 1);
       if (useMeterLayout) {
-        this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 5.5, w: bw, h: 2.5 }, () => {
+        this.combatMeters.add(a, { x: x - bw / 2, y: meterY - a.radius - 5.5, w: bw, h: 2.5 }, () => {
           ctx.fillStyle = '#b8a0e0';
-          ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 5.5, fill, 2.5);
         });
       } else {
         ctx.fillStyle = '#b8a0e0';
-        ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
+        ctx.fillRect(x - bw / 2, meterY - a.radius - 5.5, fill, 2.5);
       }
     }
 
@@ -7403,25 +7471,25 @@ export class Renderer {
     if (!this.directorClean && a.es > 0 && a.maxEs() > 0 && a.es < a.maxEs() - 0.5 && getReveal() > .05) {
       const bw = a.radius * 2.2;
       if (useMeterLayout) {
-        this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 13, w: bw, h: 3 }, () => {
+        this.combatMeters.add(a, { x: x - bw / 2, y: meterY - a.radius - 13, w: bw, h: 3 }, () => {
           ctx.fillStyle = '#5ad8d8';
-          ctx.fillRect(x - bw / 2, y - a.radius - 13, bw * clamp(a.es / a.maxEs(), 0, 1), 3);
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 13, bw * clamp(a.es / a.maxEs(), 0, 1), 3);
         });
       } else {
         ctx.fillStyle = '#5ad8d8';
-        ctx.fillRect(x - bw / 2, y - a.radius - 13, bw * clamp(a.es / a.maxEs(), 0, 1), 3);
+        ctx.fillRect(x - bw / 2, meterY - a.radius - 13, bw * clamp(a.es / a.maxEs(), 0, 1), 3);
       }
     }
     if (!this.directorClean && a.absorbTotal > 0 && getReveal() > .05) {
       const bw = a.radius * 2.2;
       if (useMeterLayout) {
-        this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 16, w: bw, h: 2.5 }, () => {
+        this.combatMeters.add(a, { x: x - bw / 2, y: meterY - a.radius - 16, w: bw, h: 2.5 }, () => {
           ctx.fillStyle = '#e8f0f8';
-          ctx.fillRect(x - bw / 2, y - a.radius - 16, bw * Math.min(1, a.absorbTotal / 60), 2.5);
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 16, bw * Math.min(1, a.absorbTotal / 60), 2.5);
         });
       } else {
         ctx.fillStyle = '#e8f0f8';
-        ctx.fillRect(x - bw / 2, y - a.radius - 16, bw * Math.min(1, a.absorbTotal / 60), 2.5);
+        ctx.fillRect(x - bw / 2, meterY - a.radius - 16, bw * Math.min(1, a.absorbTotal / 60), 2.5);
       }
     }
     // POISE sliver (bronze): shown once the break-bar is DENTED — full bars
@@ -7432,13 +7500,13 @@ export class Renderer {
       if (mp > 0 && a.poise < mp - 0.5 && getReveal() > .05) {
         const bw = a.radius * 2.2;
         if (useMeterLayout) {
-          this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 19, w: bw, h: 2.5 }, () => {
+          this.combatMeters.add(a, { x: x - bw / 2, y: meterY - a.radius - 19, w: bw, h: 2.5 }, () => {
             ctx.fillStyle = a.poiseBroken ? '#7a6438' : '#d8b06a';
-            ctx.fillRect(x - bw / 2, y - a.radius - 19, bw * clamp(a.poise / mp, 0, 1), 2.5);
+            ctx.fillRect(x - bw / 2, meterY - a.radius - 19, bw * clamp(a.poise / mp, 0, 1), 2.5);
           });
         } else {
           ctx.fillStyle = a.poiseBroken ? '#7a6438' : '#d8b06a';
-          ctx.fillRect(x - bw / 2, y - a.radius - 19, bw * clamp(a.poise / mp, 0, 1), 2.5);
+          ctx.fillRect(x - bw / 2, meterY - a.radius - 19, bw * clamp(a.poise / mp, 0, 1), 2.5);
         }
       }
     }
@@ -7458,7 +7526,10 @@ export class Renderer {
       let ink = '#e8c87a';
       if (MONSTERS[a.defId].npcRole === APPARITION_ROLE) {
         dy = 10 + Math.sin(world.time * MU_CFG.bob.hz * Math.PI * 2 + a.id * 1.7) * MU_CFG.bob.px;
-        if (a.statuses.some(s => s.id === 'mu_veiled')) ink = MU_CFG.veiledInk;
+        if (a.statuses.some(s => s.id === 'mu_veiled')) {
+          ink = MU_CFG.veiledInk;
+          if (a.vesselAnswer) drawVesselAnswer(ctx, x, y, a.radius, world.time - a.vesselAnswer.at, a.vesselAnswer.pending);
+        }
       }
       this.queueLabel(a, a.name, ink, dy, { font: '10px Verdana', stroke: false });
     }
@@ -7471,7 +7542,9 @@ export class Renderer {
     }
 
     // Status pips
-    if (!a.dead && !a.downed && statuses.length > 0) {
+    if (inkAlpha > 0 && !a.dead && !a.downed && statuses.length > 0) {
+      const previousAlpha=ctx.globalAlpha;
+      ctx.globalAlpha*=inkAlpha;
       let px = x - a.radius;
       const py = y + a.radius + 4;
       for (let si = 0; si < statuses.length; si++) {
@@ -7479,10 +7552,13 @@ export class Renderer {
         if (s.remaining <= 0 || s.stacks <= 0) continue;
         const def = STATUS_DEFS[s.id];
         if (!def || def.beneficial) continue;
+        // The still pearl already identifies the entranced world body.
+        if (s.id === 'entranced') continue;
         ctx.fillStyle = def.color;
         ctx.fillRect(px, py, 6, 6);
         px += 8;
       }
+      ctx.globalAlpha=previousAlpha;
     }
 
     // Local direct-melee preparation shares native footprint geometry. Host
@@ -7516,7 +7592,7 @@ export class Renderer {
     // Cast bars keep their native anchor, independently of optional meter
     // relocation. The later pass changes visibility and stacking only.
     if (!this.directorClean && a.casting && getReveal() > .05) {
-      const bar = prepareCastBar(a, world, this.getSettings?.());
+      const bar = prepareCastBar(a, world, this.getSettings?.(), inspectionGestureHeld(), !!this.quietHud?.matches);
       if (bar) this.castBars.add(bar);
     }
   }
@@ -7672,8 +7748,9 @@ export class Renderer {
             const cExtra = instanceMods(a.summonInst);
             const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));
             const canopyRad = Math.max(0.35, a.owner.sheet.get('canopyRadius', cTags, cExtra));
-            const shape = a.owner.sheet.get('aoeShape', cTags, cExtra);
-            const r = (cSpec.canopyBaseRadius ?? 136) * cultivarRadiusMult(stage, canopyRad) * aoeScale;
+            // The Ward shelter always uses radial distance. Its offensive pulse owns the converted shape.
+            const shape = AOE_SHAPE.circle;
+            const r = cultivarPulseRadius(cSpec,stage,canopyRad,aoeScale);
             ctx.globalAlpha = 0.045 + 0.015 * stageCode + 0.015 * Math.sin(t * 2.8);
             ctx.fillStyle = strainCol;
             ctx.beginPath();
@@ -7684,6 +7761,9 @@ export class Renderer {
             ctx.lineWidth = 1.3;
             ctx.stroke();
             ctx.globalAlpha = 1;
+            drawSkillField(ctx, { skillId:a.summonInst.def.id, layoutSeed:a.id, pos:a.pos, radius:r,
+              color:strainCol, shape, facing:shape === AOE_SHAPE.circle ? 0 : a.facing,
+              delay:0, exploded:true, linger:1, tier:a.tier ?? 0, telegraph:0 },t);
           }
         }
       }
@@ -7712,20 +7792,6 @@ export class Renderer {
           ctx.arc(a.pos.x + Math.cos(bang) * beadR, a.pos.y + Math.sin(bang) * beadR, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
-      }
-      const form = a.casting?.leydenSequence;
-      if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
-        const keys = this.slotKeys(a !== world.player);
-        const sequence = form.slots.map((slot, i) => i < form.matched ? '✓' : keys[slot] || '—').join('  ');
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#192129';
-        ctx.fillStyle = form.closed ? '#e49986' : '#a8f4ef';
-        ctx.strokeText(sequence, a.pos.x, a.pos.y - a.radius - 29);
-        ctx.fillText(sequence, a.pos.x, a.pos.y - a.radius - 29);
         ctx.restore();
       }
       if (a.leydenWardCatchRadius > 0 || a.leydenCharges > 0) {
@@ -7865,14 +7931,8 @@ export class Renderer {
         }
         // Syzygy Totality Corona / Umbra eclipse halo:
         if (inTot) {
-          const totCol = a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
-          const haloR = (a.radius ?? 14) + 15 + 1.5 * Math.sin(t * 7);
-          ctx.globalAlpha = 0.34 + 0.1 * Math.sin(t * 7);
-          ctx.strokeStyle = totCol;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, haloR, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.globalAlpha=1;
+          drawTotality(ctx,a.pos,a.radius ?? 14,a.syzygyTotalityPole,t);
         }
         ctx.restore();
       }
@@ -8051,29 +8111,28 @@ export class Renderer {
     }
   }
 
-  /** Prior-run death spots: a fallen mound + skull to dwell beside and reclaim
-   *  the gems lost to death. Fades once reclaimed. */
+  /** Prior-run memorials stay on their own storey. Use the clock from
+   * drawExits on the raised frame so the portrait never occludes it. */
+  private readonly liminal = new LiminalCrossing();
+  private readonly memorialRings:{pos:Vec2;frac:number}[]=[];
   private drawPlayerCorpses(world: World): void {
-    const { ctx } = this;
-    for (const c of world.playerCorpses) {
-      if (!this.companionCuePointVisible(c.pos, c.tier ?? world.spoilStoryAt(c.pos), world)) continue;
-      ctx.globalAlpha = c.reclaimed ? 0.25 : 1;
-      if (!c.reclaimed) {
-        // The wash at the 'corpse_reclaim' transit row's radius, so the
-        // reclaim's fill (dwellRingsView → corpseTargetsView) rims it exactly.
-        ctx.fillStyle = 'rgba(216,176,72,0.10)';
-        ctx.beginPath(); ctx.arc(c.pos.x, c.pos.y, transitRing('corpse_reclaim').radius, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = '#3a3340';
-      ctx.beginPath(); ctx.ellipse(c.pos.x, c.pos.y + 4, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#6a5a72'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#d8cfe0'; ctx.font = 'bold 15px Verdana'; ctx.textAlign = 'center';
-      ctx.fillText('☠', c.pos.x, c.pos.y + 2);
-      if (!c.reclaimed) {
-        ctx.font = '10px Verdana'; ctx.fillStyle = '#d8b048';
-        ctx.fillText(`Fallen ${c.who.classId}`, c.pos.x, c.pos.y - 22);
-      }
-      ctx.globalAlpha = 1;
+    if(!world.playerCorpses.length)return;
+    const aim=this.padAim??(this.hudMouse.x>=0?this.toWorld(this.hudMouse):null);
+    const names:MemorialLabel[]=[];
+    for(const c of world.playerCorpses){
+      if(!this.companionCuePointVisible(c.pos,c.tier??world.spoilStoryAt(c.pos),world))continue;
+      const progress=this.memorialRings.find(r=>r.pos.x===c.pos.x&&r.pos.y===c.pos.y)?.frac??0;
+      const {alpha,roof}=drawMemorial(this.ctx,c,world.time,!!this.quietHud?.matches,progress);
+      if(!alpha)continue;
+      const near=(p:Vec2)=>Math.hypot(p.x-c.pos.x,p.y-c.pos.y+14)<VIS_CFG.memorial.inspect;
+      const inspect=!!(aim&&near(aim))||this.couchAims.some(near)||inspectionGestureHeld();
+      const text=inspect?memorialName(c):c.who.charName;
+      if(text)names.push({c,text,alpha,roof,inspect,width:this.measureHudText('bold 11px Verdana',text)});
+    }
+    // Names are literal player input. Never expand authored binding or hero tokens here.
+    for(const {c,text,alpha,inspect,y} of memorialLabels(names)){
+      this.labels.push({key:c,probe:c.pos,x:c.pos.x,y,text,opacity:alpha,
+        color:inspect?'#fff2cf':'#ecd6a6',font:'bold 11px Verdana',stroke:true});
     }
   }
 
@@ -8128,6 +8187,7 @@ export class Renderer {
     const keys = (this.dropLabelKeysScratch ??= []);
     let pendingCount = 0;
     const pushLabel = (key: number | object, x: number, y: number, label: string, color: string, alpha: number): void => {
+      if (this.worldOnly) return;
       const slot = scratch[pendingCount];
       if (slot) {
         slot.key = key; slot.x = x; slot.y = y; slot.label = label; slot.color = color; slot.alpha = alpha;
@@ -8285,7 +8345,13 @@ export class Renderer {
       ctx.save();
       ctx.translate(p.pos.x, p.pos.y);
       const cosmeticColor = cosmeticPortalColor(p.cosmeticLoadout);
+      ctx.save();
+      if(p.opening !== undefined){
+        const pose=passageOpenPose(p.opening);
+        ctx.scale(pose.width,pose.height);ctx.globalAlpha*=pose.alpha;
+      }
       drawCosmeticPortal(ctx, p.cosmeticLoadout, world.time);
+      ctx.restore();
       ctx.strokeStyle = cosmeticColor; ctx.lineWidth = v.lineWidth;
       this.queueDestinationLabel(p, p.pos, p.pos.x, p.pos.y - v.height / 2 - v.labelLift,
         p.label, cosmeticColor, v.radius, 'bold 11px Verdana');
@@ -8639,12 +8705,7 @@ export class Renderer {
         drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
           skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
       }
-      if (garden.tip) {
-        const { x, y } = garden.tip;
-        ctx.save(); ctx.strokeStyle = '#bb9c67'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(x, y, 6 + Math.sin(world.time * 17), 3, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      }
+      if (garden.tip && this.companionCuePointVisible(garden.tip,body.tier,world)) drawTrackingRoot(ctx,garden.tip,world.time);
     }
     const rows = world.remoteSkillTethers ?? (world.tethers ?? []).map(skillTetherVisual);
     for (const sampled of rows) {
@@ -8655,21 +8716,7 @@ export class Renderer {
     }
     for (const gb of world.gestaltBeams ?? []) {
       if (!this.companionCuePointVisible(gb.a, gb.tier, world) && !this.companionCuePointVisible(gb.b, gb.tier, world)) continue;
-      const alpha = Math.max(0, Math.min(1, gb.life / Math.max(0.05, gb.maxLife)));
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = gb.color;
-      ctx.globalAlpha = 0.42 * alpha;
-      ctx.lineWidth = Math.max(4, gb.width * 1.5 * alpha);
-      ctx.beginPath();
-      ctx.moveTo(gb.a.x, gb.a.y);
-      ctx.lineTo(gb.b.x, gb.b.y);
-      ctx.stroke();
-      ctx.strokeStyle = shade(gb.color, 0.65);
-      ctx.globalAlpha = 0.9 * alpha;
-      ctx.lineWidth = Math.max(1.8, gb.width * 0.42 * alpha);
-      ctx.stroke();
-      ctx.restore();
+      drawConductor(ctx,gb);
     }
   }
 
@@ -8687,11 +8734,14 @@ export class Renderer {
       if (!this.companionCuePointVisible(p.pos, p.tier ?? 0, world)) continue;
       const reflectedCue = !!p.parryDamage || !!p.reflectedCue;
       const bodyReach = Math.max(p.radius, reflectedCue ? 3 : 0) * Math.max(reachScale, cosmeticProjectileExtent(p.cosmeticProjectile), reflectedCue ? COMBAT_CUE_CFG.reflectedScale : 0);
-      const reach = Math.max(bodyReach, p.auraRadius ?? 0) + edgePad;
+      const rimSoftened = !!p.inst?.guardRimReduction || !!p.rimSoftenedCue;
+      const weakened = rimSoftened || p.palmSoftened;
+      const reach = Math.max(bodyReach, p.auraRadius ?? 0, weakened ? Math.max(3,p.radius)*2.3 : 0) + edgePad;
       if (p.pos.x + reach < x0 || p.pos.x - reach > x1
         || p.pos.y + reach < y0 || p.pos.y - reach > y1) continue;
       if (p.auraRadius) drawFlightAura(ctx, p, p.auraRadius);
       if (reflectedCue) drawReflectedCue(ctx, p);
+      if (weakened) drawWeakenedFlight(ctx,p.pos,p.dir,p.radius,!!p.palmSoftened,rimSoftened);
       if (p.orbPaint && !p.cosmeticProjectile) {
         drawOrbMote(ctx, p.pos.x, p.pos.y, p.radius, p.color, p.orbPaint, p.age);
         continue;
@@ -8875,7 +8925,11 @@ export class Renderer {
       const vw = canCull ? this.canvas.width / z : 0;
       const vh = canCull ? this.canvas.height / z : 0;
       const x0 = this.cam.x, y0 = this.cam.y, x1 = x0 + vw, y1 = y0 + vh;
-      if (avoidNumbers || labels) {
+      // Stacking two independent +N amounts can read as a single, much
+      // larger heal. Use the existing stable layout for those amounts even
+      // when the player has elected to leave damage at its impact position.
+      let placed = avoidNumbers || labels;
+      if (placed) {
         if (avoidNumbers) {
           const bodies = this.visibleCombatBodies(world);
           const cNum = VIS_CFG.combatFocus.numbers;
@@ -8911,19 +8965,28 @@ export class Renderer {
       ctx.miterLimit = 2;
       let lastFont = '';
       const summed = settings?.summedDamageText === true;
+      const symbolPrefs=world.account.cosmetics.symbolPrefs;
       const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100, viewer);
       for (let i = 0; i < rows.length; i++) {
         const t = rows[i];
         const kind = t.damage ? 'dmg' : t.kind;
-        if (kind && !floatKindOn(kindPrefs, kind)) continue;
-        const needsPlace = (labels && !!t.damage?.source)
+        // Settings own numerical visibility. Only an explicitly requested
+        // damage symbol can survive the number switch. Scope filtering and
+        // aggregation have already happened, exactly once, in damageTextRows.
+        const identity=kind==='dmg' && symbolPrefs ? damageIdentity(t,summed,labels) : undefined;
+        const pick=identity ? symbolsFor(symbolPrefs,'damage',identity.source,identity.type)
+          : kind==='healing' ? symbolsFor(symbolPrefs,'healing',t.symbolSource) : undefined;
+        const number=(!kind || floatKindOn(kindPrefs,kind)) && (!pick || hasNumbers(pick));
+        const mark=identity && pick && hasSymbol(pick) ? damageMark(pick,identity.type) : undefined;
+        if (!number && !mark) continue;
+        const needsPlace = !!mark || kind === 'healing' || (labels && !!t.damage?.source)
           || (avoidNumbers && (!kind || VIS_CFG.combatFocus.numbers.kinds.includes(kind)));
         if (canCull && !needsPlace) {
           if (t.pos.x < x0 - 160 || t.pos.x > x1 + 160 || t.pos.y < y0 - 60 || t.pos.y > y1 + 80) continue;
         } else if (canCull) {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
-        const txt = this.resolveText(t.text);
+        const txt = number ? this.resolveText(t.text) : '';
         const fontSize = t.size * (t.popScale ?? 1);
         const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
         if (font !== lastFont) {
@@ -8931,6 +8994,8 @@ export class Renderer {
           lastFont = font;
         }
         let at = t.pos;
+        const markSize=mark ? Math.max(number?19:23,Math.min(34,t.size*(number?1.65:2))) : 0;
+        let markX=0;
         if (needsPlace) {
           const wKey = `${t.italic ? 'i' : 'n'}|${t.size}|${txt}`;
           const widths = (this.floatTextWidths ??= new Map());
@@ -8940,11 +9005,24 @@ export class Renderer {
             if (widths.size >= 512) widths.delete(widths.keys().next().value!);
             widths.set(wKey, tw);
           }
+          if (!placed) {
+            this.floatingTextLayout.begin([]);
+            placed = true;
+          }
           const key = summed ? t.damage : t.damage?.at;
-          at = this.floatingTextLayout.place(key ?? t, t.pos, tw, t.size);
+          const span=mark ? markSize+(number?4:0) : 0;
+          at = this.floatingTextLayout.place(key ?? t,t.pos,tw+span,Math.max(t.size,markSize));
+          if(mark){
+            markX=at.x-(tw+span-markSize)/2;
+            if(number)at={x:at.x+span/2,y:at.y};
+          }
           if (canCull && (at.x < x0 - 160 || at.x > x1 + 160 || at.y < y0 - 60 || at.y > y1 + 80)) continue;
         }
         ctx.globalAlpha = kind === 'dmg' ? damageTextAlpha(t) : clamp(t.life / t.maxLife, 0, 1);
+        if(mark){
+          impactSymbol(ctx,mark,t,markX,at.y-t.size*.43,markSize,!!this.quietHud?.matches);
+          if(!number)continue;
+        }
         if (kind === 'dmg') {
           if (t.incoming) {
             ctx.strokeStyle = DAMAGE_TEXT_CFG.incoming.rimColor;
@@ -9068,33 +9146,9 @@ export class Renderer {
     const s = this.getSettings?.();
     if (s && !s.pickupFeed) return;
     const sec = s?.pickupFeedSec ?? PICKUP_FEED_CFG.defaultSec;
-    const v = VIS_CFG.infoFeeds.pickup;
-    const hold = sec * PICKUP_FEED_CFG.holdFrac;
-    const now = world.time;
-    const { ctx } = this;
-    ctx.save();
-    ctx.textAlign = 'right';
-    ctx.font = `bold ${v.font}px Verdana`;
-    const x = this.uiW - v.rightPad;
-    let y = this.uiH * v.topFrac;
-    let drawn = 0;
-    for (const e of world.pickupFeed) {
-      if (e.seatId !== world.localSeat.id) continue; // my flank lists my haul
-      const age = now - e.bornAt;
-      if (age < 0 || age >= sec) continue;
-      if (drawn >= v.maxRows) break;
-      ctx.globalAlpha = age <= hold ? 1
-        : Math.max(0, 1 - (age - hold) / Math.max(0.001, sec - hold));
-      ctx.fillStyle = e.color;
-      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-      ctx.lineWidth = 3;
-      const line = `${e.label} x${e.count}`;
-      ctx.strokeText(line, x, y);
-      ctx.fillText(line, x, y);
-      y += v.rowH;
-      drawn++;
-    }
-    ctx.restore();
+    drawPickupRows(this.ctx,world.pickupFeed,world.localSeat.id,world.time,sec,
+      this.uiW,this.uiH,VIS_CFG.infoFeeds.pickup,this.uiMouse,s?.interfaceStyle,
+      !!s?.pickupSymbolsOnly,!!this.quietHud?.matches);
   }
 
   // -------------------------------------------------------------------- HUD
@@ -9209,21 +9263,34 @@ export class Renderer {
       : anchor === 'left' ? inset + orbR * 2 + orbGap
         : w - inset - totalW - orbGap - orbR * 2;
     const procCues = p.downed ? [] : procCueRows(p);
-    const allBuffs = buffRows(p);
+    const allBuffs = buffRows(p,{sharedBuff:studyBuff(world.mireilleXpBuff)});
     const supports = skillBarSupportMarks(world, p);
     const counterRows=slot>=VIS_CFG.buffMagazine.minFaceWidth ? supports : supports.map((marks,i)=>compactChargeCounters(marks,slot,()=>{
       const inst=p.skills[i]!;
       const payload=payloadCues.find(row=>row.kind==='ammo' && row.skillId===inst.def.id);
       return payload ?? {count:p.skillChargeBank(inst).count,cap:p.skillChargeCap(inst)};
     }));
-    const addendum = buffAddendum(allBuffs, procCues, p.skills, bx, by, slot, gap,counterRows);
-    const buffBottom = by - addendum.clearance;
-    const tileCount = addendum.strip.length + addendum.legacyBanks.length;
-
+    const sequence = p.casting?.leydenSequence;
+    const answer = leydenAnswer(p,world.time);
+    const comboSlot = sequence?.slots.length ? activeCastSlotIndex(p) : answer?.slot ?? -1;
+    const addendum = buffAddendum(allBuffs, procCues, p.skills, bx, by, slot, gap,counterRows,comboSlot);
+    const quietMantle = !!this.quietHud?.matches;
+    const bindings = this.slotLocks.sample(p, world.time, p.dead || p.downed ? 'off' :
+      this.getSettings?.().afflictionOverlays ?? 'gentle', quietMantle);
+    const mantle = mantleView(seat,world.time,bx,by,totalW,slot,gap,addendum.clearance,
+      p.skills.some(g=>!!g&&!!instanceMeta(g)),quietMantle);
+    const buffBottom = Math.min(by-addendum.clearance,mantle?mantle.y-mantle.h/2-2:by);
     const cosmeticLoadout = cosmeticLoadoutFor(world, seat.home ?? p);
     const cosmeticHotbarStyle = cosmeticHotbar(cosmeticLoadout);
     const timers = cosmeticLoadout?.hotbarTimers === true;
-    const buffAuxY = buffBottom + VIS_CFG.buffIcons.barClearance - buffAuxiliaryLift(tileCount,totalW,timers);
+    const flowing = buffFlow(seat,world.time,addendum,bx,buffBottom,totalW,timers,quietMantle);
+    const tileCount = flowing.count;
+    const signalBottom = tileCount?buffIconRect(tileCount-1,bx,buffBottom,totalW,timers).y-2:buffBottom;
+    const retinue = retinueView(seat,world.time,bx,totalW,slot,gap,signalBottom,quietMantle,false);
+    const clutch = p.skills.some(g=>g?.def.throng)?clutchViews(world,seat,bx,signalBottom,slot,gap,quietMantle):[];
+    const retinueTop = retinue.reduce((top,m)=>Math.min(top,m.y-m.height/2),clutch.length?signalBottom-38:buffBottom);
+    const buffAuxY = Math.min(buffBottom + VIS_CFG.buffIcons.barClearance - buffAuxiliaryLift(tileCount,totalW,timers),
+      retinue.length||clutch.length||mantle ? retinueTop + 34 : Infinity);
     drawCosmeticHotbar(ctx, cosmeticLoadout, bx, by, totalW, slot);
 
     // Resource orbs FLANK the centered bar (life just-left, mana just-right) so
@@ -9260,7 +9327,8 @@ export class Renderer {
       this.hudClusterRects.push({ seatId: seat.id, x: x0 * k, y: y0 * k, w: (x1 - x0) * k, h: (y1 - y0) * k });
     }
     const time = this.quietHud?.matches ? undefined : world.time;
-    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt, undefined, p.sheet.get('wardThreshold'));
+    if(this.controlShade)shadeControlReadout(ctx,this.controlShade,bx+totalW/2,by+slot+10,totalW*.68,28);
+    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt, undefined, p.sheet.get('wardThreshold'), lifeClasp(p,time));
     drawWeakPointOrb(ctx, anatomyCueState(p).weakpoints, lifeX, orbY, orbR * VITAL_DIAL.glassRatio);
     for (const sector of sectors) {
       const state = sector.id === 'poise' && p.poiseBroken ? 'broken'
@@ -9273,15 +9341,18 @@ export class Renderer {
       orbY + orbR * REACTIVE_CUE_CFG.gasp.hudDepth, REACTIVE_CUE_CFG.gasp.hudSize, gaspCue);
     drawVitalOrb(ctx, 'mana', manaX, orbY, orbR, p.mana, p.maxMana(), p.reservedMana, time);
     const feedingCues = feedingCueState(p);
+    const orbMend=dressedMend(feedingCues.mend,world.account.cosmetics.symbolPrefs);
+    if (orbMend) mendVessel(ctx,orbMend,lifeX,orbY,orbR,p.life/p.maxLife(),quietMantle);
+    const pours=feedingCues.pours;
+    if(pours)for(const row of pours){
+      if(row.lane==='pool')drawOrbPour(ctx,row,row.target==='mana'?manaX:lifeX,orbY,orbR,sectors,quietMantle);
+    }
     drawRestoreHud(ctx, feedingCues.gains, 'life', lifeX, orbY, orbR, world.time);
     drawRestoreHud(ctx, feedingCues.gains, 'mana', manaX, orbY, orbR, world.time);
     drawOrbRefusalPulse(ctx, p.skillRefusal, 'life', lifeX, orbY, orbR, time);
     drawOrbRefusalPulse(ctx, p.skillRefusal, 'mana', manaX, orbY, orbR, time);
 
-    // Environmental-survival meters (breath underwater; future heat/cold) — tucked
-    // under the mana orb, shown only while a resource is below max (i.e. active)
-    // AND not HELD (the gloaming's daylock parks the light bar out of sight).
-    this.drawSurvival(world, p, manaX, orbY, orbR);
+    const environment = this.drawSurvival(world,seat,manaX,orbY,orbR,quietMantle);
 
     // Skill bar
     ctx.textAlign = 'center';
@@ -9770,26 +9841,6 @@ export class Renderer {
           ctx.font = `bold ${fitted.px}px Verdana`;
           ctx.fillText(fitted.text, x + slot / 2, my + mh - 4);
         }
-        if (def.id === 'command_assault' && p.assaultHud) {
-          const h = p.assaultHud;
-          ctx.fillStyle = '#292516'; ctx.fillRect(x, buffAuxY - 46, slot, 5);
-          ctx.fillStyle = '#efcc73'; ctx.fillRect(x, buffAuxY - 46, slot * h.progress, 5);
-          ctx.font = 'bold 9px Verdana'; ctx.textAlign = 'center'; ctx.fillStyle = '#f2dda3';
-          ctx.fillText('Next: ' + h.hits + (h.hits === 1 ? ' hit' : ' hits'), x + slot / 2, buffAuxY - 50);
-        }
-        if (def.hivecall && p.hivecallHud) {
-          const h = p.hivecallHud;
-          const transformed = h.remaining !== undefined;
-          const fraction = transformed ? h.remaining! / HIVECALL.duration : h.meter / HIVECALL.meterMax;
-          ctx.fillStyle = '#182117'; ctx.fillRect(x, buffAuxY - 46, slot, 5);
-          ctx.fillStyle = '#b8d060'; ctx.fillRect(x, buffAuxY - 46, slot * clamp(fraction, 0, 1), 5);
-          ctx.font = 'bold 9px Verdana'; ctx.textAlign = 'center';
-          ctx.fillStyle = '#d8ec9a';
-          const label = transformed ? h.remaining!.toFixed(1) + 's form'
-            : inst.treeNodes?.includes('royal_guard') ? Math.floor(h.meter) + ' / 100'
-            : h.rebirth !== undefined ? h.rebirth.toFixed(1) + 's hatch' : 'Hive ready';
-          ctx.fillText(label, x + slot / 2, buffAuxY - 50);
-        }
         const fermStacks = fermActive ? p.fermentStacks(inst) : 0;
         const fermRaw = fermActive && p.fermentInterval(inst) > 0 ? Math.min(5, Math.max(0, inst.state?.fermentT ?? 0)) : 0;
         if (fermRaw > 0.05) {
@@ -9815,7 +9866,17 @@ export class Renderer {
         }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
-        drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, time);
+        if(pours){
+          const bank=instanceChargeCost(inst)?.charge;
+          for(const row of pours){
+            if(row.lane==='charge'?bank===row.target&&CHARGE_DEFS[bank]?.hud==='slot'
+                :(row.lane==='clock'||row.lane==='gauge')&&row.target===inst.def.id){
+              drawOrbSlot(ctx,row,x,by,slot,quietMantle,(p.cooldowns.get(inst.def.id)??0)>0,!!instanceUseCharges(inst));
+            }
+          }
+        }
+        if (bindings) drawSlotBindings(ctx,bindings,inst,x,by,slot);
+        drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, p.skillRefusal?.missing?.length || p.skillRefusal?.doctrine ? world.time : time);
       }
       if (this.getSettings?.().castSlotHint === true) drawCastSlot(ctx, p, inst, x, by, slot);
       ctx.fillStyle = '#8a8678';
@@ -9860,8 +9921,7 @@ export class Renderer {
     }
 
     // Skill-attributed buffs wrap above the meta row, keeping native hover text.
-    let buffIndex = 0;
-    let hoverLabel: { x: number; y: number; lines: string[] } | null = null;
+    let hoverLabel: { x: number; y: number; lines: string[] } | null = environment;
     const hoveredBuff = (buff: (typeof allBuffs)[number], rect: ReturnType<typeof buffIconRect>, fill?: number) => {
       const mx = this.uiMouse.x, myv = this.uiMouse.y;
       if (mx >= rect.x && mx < rect.x + rect.w && myv >= rect.y && myv < rect.y + rect.h) {
@@ -9870,6 +9930,8 @@ export class Renderer {
         return { x:rect.x+rect.w/2, y:rect.y, lines };
       }
     };
+    if (addendum.combo && p.casting && sequence) drawComboPrompt(ctx, addendum.combo, p.casting, sequence, keyLabels, cosmeticHotbarStyle);
+    else if (addendum.combo && answer) drawLeydenAnswer(ctx,addendum.combo,answer,world.time,quietMantle);
     drawCounterLinks(ctx,addendum.links,cosmeticHotbarStyle.trim);
     for (const {mark,rect} of addendum.meters) {
       drawSupportMeter(ctx,mark,rect,cosmeticHotbarStyle);
@@ -9884,20 +9946,54 @@ export class Renderer {
       drawBuffMagazine(ctx,magazine,cosmeticHotbarStyle);
       hoverLabel = hoveredBuff(magazine.buff,magazine.rect) ?? hoverLabel;
     }
-    for (const buff of addendum.strip) {
-      const rect = buffIconRect(buffIndex++, bx, buffBottom, totalW,timers);
-      const power = buff.kind === 'buff' ? selfBanks.find(bank => bank.buffId === buff.id) : undefined;
-      drawBuffTile(ctx, buff, rect, buff.kind === 'buff' ? addendum.stored.get(buff.id) : undefined, power, cosmeticHotbarStyle, timers, us);
-      hoverLabel = hoveredBuff(buff,timers && buff.remaining !== undefined && buff.remaining<900 ? {...rect,w:rect.w+26} : rect,power?.fill) ?? hoverLabel;
+    if(flowing.tiles.length){
+      ctx.save();
+      // Keep the moving icons and timers inside the owning seat.
+      ctx.beginPath();ctx.rect(bx-1,0,flowing.edge-bx+2,buffBottom+2);ctx.clip();
+      for(const tile of flowing.tiles){
+        const {buff,rect}=tile;
+        const power=buff?.kind==='buff'&&!tile.leaving?selfBanks.find(bank=>bank.buffId===buff.id):undefined;
+        drawFlowTile(ctx,tile,power,cosmeticHotbarStyle,timers,us,quietMantle?0:world.time,quietMantle);
+        if(pours&&buff?.kind==='charge'&&!tile.leaving&&tile.alpha>0){
+          const pour=pours.find(row=>row.lane==='charge'&&row.target===buff.id);
+          if(pour){
+            ctx.save();ctx.globalAlpha*=tile.alpha;
+            drawOrbKindling(ctx,pour,rect.x,rect.y,rect.w,quietMantle);
+            ctx.restore();
+          }
+        }
+        if(buff&&tile.inspect&&this.uiMouse.x>=bx&&this.uiMouse.x<flowing.edge){
+          const hit=timers&&buff.remaining!==undefined&&buff.remaining<900?{...rect,w:rect.w+26*tile.scale}:rect;
+          hoverLabel=hoveredBuff(buff,hit,power?.fill)??hoverLabel;
+        }
+      }
+      ctx.restore();
     }
-    // Host-resolved procCues also populate the bank row on a co-op mirror,
-    // whose stripped-down actor does not reconstruct the host's buff definitions.
-    for (const procCue of addendum.legacyBanks) {
-      const rect = buffIconRect(buffIndex++, bx, buffBottom, totalW,timers);
-      drawProcBuff(ctx, procCue, rect.x + rect.w / 2, rect.y + rect.h / 2);
-      if (procCue.count > 1) {
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 9px Verdana';
-        ctx.fillText(String(procCue.count), rect.x + rect.w / 2, rect.y - 2);
+    const oath = world.lastOath?.get(seat);
+    if (oath?.kind === 'tree' && oath.hotbarAt !== undefined) {
+      const age = (world.time - oath.hotbarAt)*1000;
+      if (age >= 0 && age < oathMs(oath)) {
+        const at = p.skills.findIndex(g => g?.def.id === oath.skill);
+        if (at >= 0) {
+          const scale = Math.min(1, slot/48);
+          ctx.save();
+          ctx.translate(bx + at*(slot+gap) + slot/2, by - 3);
+          ctx.scale(scale,scale);
+          paintOath(ctx,oath,age,!!this.quietHud?.matches);
+          ctx.restore();
+        }
+      }
+    }
+    const graft = world.lastGraft?.get(seat);
+    if (graft) {
+      const age = (world.time-graft.at)*1000;
+      if (age >= 0 && age < graftMs && graft.dest !== 'spill') {
+        const at = p.skills.findIndex(g => g?.def.id === graft.skill);
+        const seated = graft.dest === 'bar';
+        if (!seated || at >= 0) {
+          const cx = seated ? bx + at*(slot+gap) + slot/2 : bx + totalW/2;
+          paintGraft(ctx,graft,cx,by,slot,age,!!this.quietHud?.matches);
+        }
       }
     }
     // INVOCATION RUNES: the woven SEQUENCE as ordered diamonds above the
@@ -9923,52 +10019,43 @@ export class Renderer {
 
     // comboCueRows shares consumed progress with body tells and the host wire;
     // completion closes the pattern into its body-matched signature.
-    drawComboHud(ctx, bx + 8, buffAuxY - 54, comboCueRows(p, world.time));
+    const combos = comboCueRows(p, world.time);
+    drawComboHud(ctx, bx + 8, buffAuxY - 54, combos);
     drawProcHud(ctx, procCues, bx + totalW / 2, buffAuxY - (seat.home && p.possession ? 108 : 78));
 
-    // THE POSSESSION STRIP (the possession seam, engine/possess.ts): while
-    // the local seat rides a foreign body, one centered chip above the bar
-    // carries the whole contract — WHOSE flesh you wear, how long it holds,
-    // and (for a standing husk) the life of the body you left behind. The
-    // bars/slots/orbs above already show the BORROWED body (world.player
-    // follows the pointer); this chip is the tether home. Host/single only
-    // by construction: a co-op client's localSeat never sets `home`.
-    {
-      const home = seat.home;
-      const ride = home ? p.possession : undefined;
-      if (home && ride) {
-        const cy = buffAuxY - 74;
-        const remain = ride.until !== undefined ? Math.max(0, ride.until - world.time) : null;
-        const title = ride.kind === 'shift'
-          ? `${p.name}` : `riding ${p.name}`;
-        const label = remain !== null ? `${title} — ${Math.ceil(remain)}s` : title;
-        const lw = this.measureHudText('bold 11px Verdana', label);
-        const huskW = ride.huskMode === 'stands' ? 96 : 0;
-        const chipW = lw + 16 + (huskW ? huskW + 10 : 0);
-        // Centered over THIS cluster's bar (solo bar is screen-centered, so
-        // the classic w/2 placement falls out exactly).
-        const cx0 = bx + totalW / 2 - chipW / 2;
-        ctx.fillStyle = 'rgba(10,8,16,0.85)';
-        ctx.fillRect(cx0, cy - 11, chipW, 20);
-        ctx.strokeStyle = '#b8a8e8';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(cx0, cy - 11, chipW, 20);
-        ctx.fillStyle = '#b8a8e8';
-        ctx.textAlign = 'left';
-        ctx.fillText(label, cx0 + 8, cy + 4);
-        if (huskW) {
-          // The husk sliver: the flesh you answer for, wherever it stands.
-          const hx = cx0 + lw + 18;
-          const frac = home.maxLife() > 0 ? clamp(home.life / home.maxLife(), 0, 1) : 0;
-          ctx.font = '9px Verdana';
-          ctx.fillStyle = '#8a82a8';
-          ctx.fillText('YOUR FLESH', hx, cy - 1);
-          ctx.fillStyle = 'rgba(0,0,0,0.6)';
-          ctx.fillRect(hx, cy + 1, huskW, 5);
-          ctx.fillStyle = frac > 0.5 ? '#7ec87e' : frac > 0.25 ? '#d8b060' : '#d86060';
-          ctx.fillRect(hx, cy + 1, huskW * frac, 5);
+    // Retinue lane follows the actual bar and its addendum, including
+    // temporary guest slots and the compact couch layout.
+    const inspected = drawRetinue(ctx,retinue,world.time,this.uiMouse,!!this.quietHud?.matches);
+    if(inspected)hoverLabel=inspected;
+    const mantleTime=quietMantle?0:world.time;
+    for(const mark of clutch){
+      drawClutch(ctx,mark,mantleTime);
+      hoverLabel=plateHover(mark,this.uiMouse)??hoverLabel;
+    }
+    if(mantle){
+      drawMantle(ctx,mantle,mantleTime);
+      hoverLabel=plateHover(mantle,this.uiMouse)??hoverLabel;
+    }
+
+    // One sentence per seat, anchored on the actual blocked slot. A fully
+    // occupied bar pushes it above the counter and buff lanes.
+    const refusal = p.skillRefusal;
+    if (refusal?.missing?.length) {
+      const age = (world.time - refusal.at) / refusalDuration(refusal.missing);
+      if (age >= 0 && age < 1 && floatKindOn(this.getSettings?.().floatKinds, 'artRequirements')) {
+        const i = p.skills.findIndex(g => g && (g.def.id === refusal.skillId || g.hostSkillId === refusal.skillId));
+        const inst = p.skills[i];
+        if (inst) {
+          let bottom = by - 5;
+          if (addendum.meters.length || addendum.magazines.length || addendum.combo || tileCount) bottom = stripTop - 5;
+          if (retinue.length||clutch.length||mantle) bottom = Math.min(bottom, retinueTop - 4);
+          if (combos.length || p.runes.length || hudPoolRows?.length) bottom = Math.min(bottom, buffAuxY - 70);
+          if (seat.home && p.possession) bottom = Math.min(bottom, buffAuxY - 91);
+          if (procCues.length) bottom = Math.min(bottom, buffAuxY - (seat.home && p.possession ? 128 : 98));
+          if (stacked) bottom = Math.min(bottom, orbY - orbR - VITAL_DIAL.clearance);
+          drawAttributeMessage(ctx, inst.def.requirements, refusal.missing, bx + i*(slot+gap) + slot/2,
+            bottom, bx, totalW, age, !!this.quietHud?.matches);
         }
-        ctx.textAlign = 'center';
       }
     }
 
@@ -9977,10 +10064,8 @@ export class Renderer {
 
     // XP bar — tucked between the key-label row above and the DOM hint bar
     // below (its box top sits at ~h-17; +16 keeps the bar fully clear of it).
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(bx, by + slot + 16, totalW, 5);
-    ctx.fillStyle = '#b8a0e0';
-    ctx.fillRect(bx, by + slot + 16, totalW * clamp(m.xp / m.xpNeeded, 0, 1), 5);
+    drawProgressRail(ctx,bx,by+slot+16,totalW,clamp(m.xp/m.xpNeeded,0,1),
+      seat===world.localSeat ? rumorFraction(world) : undefined);
   }
 
   /** ONE seat's top-edge status block: the identity line + mode badge +
@@ -10004,6 +10089,10 @@ export class Renderer {
     const titleLine = m.name !== m.classDef.name
       ? `${m.name}  —  Level ${p.level} ${m.classDef.name}`
       : `${m.classDef.name}  —  Level ${p.level}`;
+    if(this.controlShade){
+      const span=this.measureHudText('bold 14px Verdana',titleLine)+132;
+      shadeControlReadout(ctx,this.controlShade,x+(align==='left'?1:-1)*span*.35,26,span*.82,82);
+    }
     ctx.fillText(titleLine, x, 26);
     // CHARACTER-MODE chip (data-driven — any stage that declares a badge shows
     // one): the Immortal's SWORN → UNDYING standing, at a glance, in mode color.
@@ -10063,7 +10152,7 @@ export class Renderer {
         : world.sim.hudLine(world.zone, world.time), x, 64);
       ctx.font = '12px Verdana';
       ctx.fillStyle = world.objectiveDone ? '#ffd700' : '#9a96b8';
-      ctx.fillText(world.objectiveText(), x, 82);
+      this.drawHoldStatus(world, x, align);
     }
     // The kill counter is RUN-END information (credits math, the death
     // screen) — mid-run it's clutter, so the HUD no longer carries it.
@@ -10082,18 +10171,14 @@ export class Renderer {
     }
     // (The skill-point nudge retired with the point lane — skill levels are
     // Ability-Essence-fed; the Skills drawer's wallet readout owns that story.)
-    if (worldInfo && world.mireilleXpBuff > 0) {
-      const t = Math.ceil(world.mireilleXpBuff);
-      ctx.fillStyle = '#a0d8a0';
-      ctx.fillText(`✦ +5% XP blessing — ${Math.floor(t / 60)}:${(t % 60).toString().padStart(2, '0')}`, x, hintY);
-      hintY += 18;
-    }
     if (worldInfo) {
-      const rep = world.sim.reputation.hud();
-      if (rep) {
-        ctx.fillStyle = '#e8c87a';
-        ctx.fillText(rep, x, hintY);
-        hintY += 18;
+      const quiet=!!this.quietHud?.matches;
+      const flag=standingView(world,x,hintY,quiet);
+      if(flag){
+        drawStanding(ctx,flag,quiet?0:world.time);
+        const card=plateHover(flag,this.uiMouse);
+        if(card)drawBuffReadout(ctx,flag.lines,flag.x,flag.y-17,this.uiW);
+        hintY+=34;
       }
     }
     const statusReadout = this.getSettings?.().statusReadout ?? 'hover';
@@ -10112,18 +10197,26 @@ export class Renderer {
     }
   }
 
+  /** The corner keeps precise progress. A small gesture is reserved for
+   *  stalled work, lost ground and an actual accelerated build. */
+  private drawHoldStatus(world: World, x:number, align:'left'|'right'): void {
+    const c=this.ctx, site=world.holdFocus();
+    const replica=world.appliedZoneId || world.clientActionHook;
+    const line=replica && site ? holdCount(site)
+      : replica && world.netHoldsComplete ? 'Cleared' : world.objectiveText(false);
+    c.fillText(line,x,82);
+    if(!site)return;
+    const offset=(c.measureText(line).width+14)*(align==='left'?1:-1);
+    c.save();c.translate(x+offset,77);
+    drawHoldBadge(c,site,world.time);c.restore();
+  }
+
   /** The world-level HUD tail — the wave banner + the boss-bar stack. Drawn
    *  ONCE regardless of how many local clusters are up. */
   private drawHudTail(world: World): void {
     const { ctx } = this;
     const w = this.uiW;
-    if (world.zone.objective.kind === 'waves' && !world.objectiveDone
-      && !world.waveActive && !world.gameOver) {
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 22px Verdana';
-      ctx.fillStyle = '#c8a84b';
-      ctx.fillText(`Wave ${world.wave + 1} in ${Math.ceil(world.waveTimer)}...`, w / 2, 110);
-    }
+    drawAssaultStandard(ctx, w / 2, world, world.party.strip.length > 1);
 
     // Boss bar — pushed down below the co-op party strip when it's showing, so the
     // two top-center stacks never collide (gated on party size = SP pixel-parity).
@@ -10166,7 +10259,8 @@ export class Renderer {
             this.bossCandHasStub = true;
             break;
           }
-          if (cand.netBossBar !== undefined || (cand.team === 'enemy' && cand.defId !== undefined && MONSTERS[cand.defId]?.boss)) {
+          const def=cand.defId?MONSTERS[cand.defId]:undefined;
+          if (cand.netBossBar !== undefined || (cand.team==='enemy' && (def?.bossBar??def?.boss))) {
             this.bossCandidates.push(cand);
           }
         }
@@ -10197,23 +10291,34 @@ export class Renderer {
         }
       }
     }
+    let bossRows=0,bossRise=0;
     if (boss && bar) {
       const info: { pips: number; lit: number; hl: boolean } = bar;
       const oy = world.party.strip.length > 1 ? 20 : 0;
-      const bw2 = Math.min(520, w - 200);
+      // Use the same side clearance as the target readout, including the
+      // portrait and its border. The phase ladder uses the resulting width.
+      const portraitSpace=VIS_CFG.portrait.seats.marquee+24;
+      const side=Math.min(224+portraitSpace,Math.max(portraitSpace,(w-256)/2));
+      const bw2=Math.max(80,Math.min(520,w-2*side));
       const bx = w / 2 - bw2 / 2;
       // Ward armor agrees with the body/source links; the bar retains real life.
       const warded = boss.untargetable;
-      ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(bx, 24 + oy, bw2, 14);
-      ctx.fillStyle = warded ? '#5a5a66' : '#c03030';
-      ctx.fillRect(bx, 24 + oy, bw2 * clamp(boss.life / boss.maxLife(), 0, 1), 14);
-      ctx.strokeStyle = '#3a3a52';
+      const fraction=clamp(boss.life/Math.max(1,boss.maxLife()),0,1);
+      const metal=targetSkin(this.getSettings?.().interfaceStyle);
+      // Invert just the engraving. Phase pips and part meters retain
+      // their slots above and below the real boss life interval.
+      const margin=bw2>=220?47:6;
+      ctx.save();
+      ctx.font='bold 14px '+metal.heading;
+      const names=fitEnemyTitle(ctx,boss.name,'',bw2-2*margin);
+      bossRise=(names.length-1)*16;
+      ctx.translate(w/2,57+oy+bossRise);ctx.scale(1,-1);
+      targetFrame(ctx,metal,bw2/2+11,undefined,bossRise);
+      ctx.restore();
+      enemyLife(ctx,boss,bx,24+oy,bw2,14,fraction);
+      ctx.strokeStyle = metal.edge;
       ctx.strokeRect(bx, 24 + oy, bw2, 14);
-      const anatomyState = anatomyCueState(boss);
-      drawWeakPointBar(ctx, anatomyState.weakpoints, bx, 24 + oy, bw2, 14, boss.life / boss.maxLife());
-      drawAnatomyMeters(ctx, anatomyState, w / 2, 13 + oy, bw2, true);
-      if (warded) drawWardBar(ctx, bx, 24 + oy, bw2, 14, boss.wardCueProfile);
+      drawAnatomyMeters(ctx, anatomyCueState(boss), w / 2, 13 + oy, bw2, true);
       // Phase pips for a multi-phase boss (info.pips = 0 draws bare). The
       // HP-ladder FILLS pips as phases are entered (one-way); a script FSM
       // HIGHLIGHTS the current phase instead (scripts loop, so "progress"
@@ -10222,16 +10327,19 @@ export class Renderer {
         ctx.fillStyle = (info.hl ? i === info.lit : i < info.lit) ? '#d060e0' : '#2a2a3a';
         ctx.fillRect(bx + bw2 - (info.pips - i) * 12, 40 + oy, 9, 4);
       }
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 12px Verdana';
-      ctx.fillStyle = warded ? '#c0c0cc' : '#ffd0d0';
-      ctx.fillText(boss.name, w / 2, 52 + oy);
-      const bossAffixes = boss.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
-      if (bossAffixes) {
-        ctx.font = '10px Verdana';
-        ctx.fillStyle = '#e8dcc8';
-        ctx.fillText(bossAffixes, w / 2, 65 + oy);
+      ctx.save();
+      ctx.font = 'bold 14px '+metal.heading;
+      ctx.fillStyle = warded ? '#c0c0cc' : metal.title;
+      ctx.textBaseline='middle';
+      ctx.textAlign='center';
+      names.forEach((line,i)=>ctx.fillText(line,w/2,48+oy+16*i));
+      if(bw2>=220){
+        ctx.font='bold 12px '+metal.reading;
+        ctx.textAlign='right';ctx.fillText(lifePercent(fraction),bx+bw2-4,48+oy+bossRise/2);
       }
+      ctx.translate(w/2,oy+21+bossRise);
+      bossRows=tagsBelow(ctx,targetTags(boss),bw2,metal);
+      ctx.restore();
       // THE MARQUEE PORTRAIT — the boss itself beside its bar, through the
       // portrait fabric (the same bakes its body blits from). Subject memoed
       // per boss actor; the tile is the fabric's cached blit. Built from the
@@ -10239,11 +10347,11 @@ export class Renderer {
       // the def's dials/worm/parts layered on when the registry resolves.
       const psize = VIS_CFG.portrait.seats.marquee;
       if (psize > 0) {
-        if (this.marqueeSubject?.actorId !== boss.id) {
+        if (this.marqueeSubject?.actor !== boss) {
           const stamp = (d: { faction?: string }): boolean => !!FACTIONS[d.faction ?? '']?.nubHorns;
           const def = MONSTERS[boss.defId ?? ''];
           this.marqueeSubject = {
-            actorId: boss.id,
+            actor: boss,
             subject: portraitSubjectOf({
               shape: boss.shape, radius: boss.radius, color: boss.color,
               material: boss.material, adorn: boss.adorn, look: boss.look,
@@ -10258,10 +10366,10 @@ export class Renderer {
             }),
           };
         }
-        const px = bx - psize - 12, py = 24 + oy + 7 - psize / 2;
+        const px = bx - psize - 21, py = 24 + oy + 7 - psize / 2;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(px - 3, py - 3, psize + 6, psize + 6);
-        ctx.strokeStyle = '#3a3a52';
+        ctx.strokeStyle = metal.edge;
         ctx.strokeRect(px - 3, py - 3, psize + 6, psize + 6);
         if (warded) ctx.globalAlpha = 0.55;
         ctx.drawImage(portraitTile(this.marqueeSubject.subject, { size: psize }), px, py, psize, psize);
@@ -10270,11 +10378,29 @@ export class Renderer {
     } else if (this.marqueeSubject) {
       this.marqueeSubject = null; // the fight ended — drop the memo
     }
+    // The primary boss never loses its phase and anatomy information.
+    // Only a different target needs space below that row.
+    if(!this.targetReadout.active&&!this.guestTargets.some(t=>t.active))return;
+    const party=world.party.strip.length>1?27:0;
+    const busy=!!(world.timeflow?.visibleHold()?.hud||world.descentView?.());
+    const extra=(boss||busy) && (world.scene?.barAt==='top'||world.fractureView?.()||
+      world.encountersView?.().some(e=>e.phase==='open'||e.phase==='collapsing'));
+    const y=party+Math.max(extra?136:busy?(boss?128:82):7,boss?67+bossRise+bossRows*18:0);
+    const cols=1+this.guestTargets.length;
+    // Keep the outer seat names and the map clear. A narrow shared
+    // screen needs two compact bars in the middle, never over the names.
+    const gutter=Math.max(0,Math.min(224,(w-cols*286)/2));
+    const width=(w-2*gutter)/cols;
+    const skin=this.getSettings?.().interfaceStyle;
+    this.targetReadout.paint(ctx,w/2-width*(cols-1)/2,y,width,boss,undefined,skin);
+    for(let i=0;i<this.guestTargets.length;i++){
+      this.guestTargets[i].paint(ctx,gutter+width*(i+1.5),y,width,boss,this.couchAims[i]?.color,skin);
+    }
   }
 
   /** The boss-marquee portrait memo (subject rebuilt only when the bar's
    *  owner changes — the tile itself lives in the portrait fabric's LRU). */
-  private marqueeSubject: { actorId: number; subject: PortraitSubject } | null = null;
+  private marqueeSubject: { actor: Actor; subject: PortraitSubject } | null = null;
   private lastBossActor: Actor | null = null;
   private lastBossIdx = -1;
   private bossCandWorld: unknown = null;
@@ -10285,37 +10411,23 @@ export class Renderer {
   private bossCandHasStub = false;
   private bossCandidates: Actor[] = [];
 
-  /** Environmental-survival meters under an orb — one slim bar per resource the
-   *  player has BELOW max (hidden when full / never-touched). Registry-driven, so a
-   *  future heat/cold resource renders automatically from its SURVIVAL_RESOURCES row.
-   *  World.survivalRowVisible gates each row: a HELD lamp (the gloaming's daylock)
-   *  is inert AND invisible — the value parks, the bar retires until the biting
-   *  hour re-engages the same debt. */
-  private drawSurvival(world: World, p: Actor, cx: number, orbY: number, orbR: number): void {
-    if (!p.survival) return;
-    const { ctx } = this;
-    // Leave the crown clear and grow the environmental meters upward.
-    let dy = 0;
-    const base = VITAL_DIAL.clearance + 22;
-    for (const def of SURVIVAL_RESOURCE_LIST) {
-      const cur = visibleSurvivalMeter(world, p, def);
-      if (cur === undefined) continue;
-      const fill = def.polarity === 'fill';
-      const frac = clamp(cur / def.max, 0, 1);
-      const peril = fill ? 1 - frac : frac;              // low = danger, both polarities
-      const bw = orbR * 1.4, bh = 8, x = cx - bw / 2, y = orbY - orbR - base - dy;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x, y, bw, bh);
-      ctx.fillStyle = peril < 0.34 ? '#e85050' : def.color; ctx.fillRect(x, y, bw * frac, bh);
-      ctx.strokeStyle = '#3a3a52'; ctx.lineWidth = 1; ctx.strokeRect(x, y, bw, bh);
-      ctx.fillStyle = '#9aa6b8'; ctx.font = '9px Verdana'; ctx.textAlign = 'center';
-      // THE SEVERITY READOUT (SurvivalResourceDef.readout — fill rows): the
-      // caption names the price the bar wears right now ('Scorch · −20% fire
-      // res'), read off the same def the sheet wears; rows without one keep
-      // the bare label.
-      const readout = def.readout?.(cur) ?? '';
-      ctx.fillText(readout ? `${def.label} · ${readout}` : def.label, cx, y - 2);
-      dy += bh + 16;
+  /** A single inspection target per live environmental meter, attached
+   * to this seat's mana orb. The same rectangle moves with the artwork. */
+  private drawSurvival(world: World, seat: Seat, cx: number, orbY: number, orbR: number,quiet:boolean) {
+    const {ctx,uiMouse}=this;
+    let hover=null;
+    for(const dial of survivalDials(world,seat,SURVIVAL_RESOURCE_LIST,cx,orbY,orbR,quiet)){
+      drawSurvivalDial(ctx,dial,quiet?0:world.time);
+      const {x,y,w,h}=dial.rect;
+      if(!dial.leaving&&uiMouse.x>=x&&uiMouse.x<x+w&&uiMouse.y>=y&&uiMouse.y<y+h){
+        // If the uppermost row reaches the screen edge, fold the card
+        // below it. Keep the penalty and the title together.
+        const cfg=VIS_CFG.buffReadout,need=dial.lines.length*cfg.lineHeight+cfg.pad*2;
+        const dock=y-8>=need+cfg.margin?y:Math.min(this.uiH,y+h+need+16);
+        hover={x:cx,y:dock,lines:dial.lines};
+      }
     }
+    return hover;
   }
 
   private hasVisibleCloseHostile(world: World, hero: Actor, reach: number): boolean {

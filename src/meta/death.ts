@@ -97,12 +97,19 @@ export interface DeathRecord {
   loot: LootPayload;
   // Attribution — feeds the map tooltip + a future death-screen line.
   classId: string; charLevel: number; zoneName: string;
+  /** The name at death. Older records have no reliable character identity. */
+  charName?: string;
   /** Optional killer monster/skill id (future). */
   cause?: string;
   /** Multiplayer seat that owns the corpse; 'p0' single-player (gates reclaim). */
   owner: string;
   /** Wall-clock at capture — FIFO ordering + "fell N runs ago" UI. */
   timestamp: number;
+}
+
+/** A missing or malformed old name must never borrow the current hero's name. */
+export function fallenName(name: unknown): string | undefined {
+  return typeof name==='string' ? name.trim().replace(/[\r\n\t]+/g,' ') || undefined : undefined;
 }
 
 /** Pack one learned/inventory skill instance into a SavedLoot 'skill' (the exact

@@ -1,11 +1,20 @@
-import { AFFLICTION_CUE_CFG as C, afflictionMotif, type AfflictionMotif, type AfflictionOverlayMode } from '../../data/afflictionCues';
+import { RimLayout, rimCost, type RimSeat } from './rimLayout';
+import { AFFLICTION_CUE_CFG as C, RIM_TIMING, AMBIENT_WEIGHT, familyRim, afflictionMotif, type AfflictionMotif, type AfflictionOverlayMode } from '../../data/afflictionCues';
 import type { AfflictionPressure } from '../../engine/afflictionPressure';
 import type { ActiveFx } from '../screenFx';
 import { hexToRgb, shade } from './color';
 import { drawEdgeOverlay, qFrac } from './overlays';
 import { drawMetalSpike, metalSpikePalette } from './metalSpikes';
 
+import { drawRimMaterial } from './rimMaterials';
+
 export interface AfflictionLayer {
+  seats?: RimSeat[];
+  ambient?: boolean;
+  previous?: {layer:AfflictionLayer; weight:number};
+  detail?: ActiveFx['detail'];
+  reveal?: number;
+  stackFraction?: number;
   key: string; family: string; color: string; sources: string[];
   profile: AfflictionMotif;
   pressure: number; severity: number; alpha: number; floor: number; reach: number;
@@ -20,49 +29,175 @@ const seedOf = (s: string) => { let n = 0; for (const c of s) n = (Math.imul(n, 
  * Same-family statuses coalesce (burn + scorch); unknown families retain
  * separate colored fallback layers rather than borrowing a dominant hue. */
 export function composeAfflictionEdge(fx: ActiveFx[], pressure: AfflictionPressure,
-  mode: AfflictionOverlayMode, seconds: number): AfflictionEdge | undefined {
+  mode: AfflictionOverlayMode, seconds: number, details=false): AfflictionEdge | undefined {
   if (mode === 'off') return;
-  const rows = fx.filter(f => f.def.kind === 'vignette' && f.k > 0 && (f.def.intensity ?? 0.6) > 0)
+  const rows = fx.filter(f => (f.def.kind === 'vignette' || (details && C.specialDetails)) && f.k > 0 && (f.def.intensity ?? 0.6) > 0)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const families = new Map<string, { family: string; color: string; intensity: number; pressure: number; lead: number; sources: string[] }>();
+  const families = new Map<string, { family: string; color: string; intensity: number; pressure: number; lead: number; detail?: ActiveFx['detail']; stackFraction?: number; sources: string[] }>();
   const seen = new Set<string>();
+  const backgrounds=new Set<string>();
   for (const f of rows) {
     if (seen.has(f.id)) continue;
     seen.add(f.id);
-    const family = f.def.motif ?? 'generic';
+    const vignette = f.def.kind === 'vignette';
+    const family = vignette ? f.def.motif ?? 'generic' : f.def.kind;
     const key = family === 'generic' || family === 'soft' ? `${family}|${f.color}` : family;
     const intensity = clamp01((f.def.intensity ?? 0.6) * f.k);
     const ownPressure = Object.hasOwn(pressure, f.id) ? Math.max(0, pressure[f.id]) : 0;
     const lead = intensity * (0.15 + Math.min(2, ownPressure));
+    const art=details?familyRim(f.id,family):undefined;
+    if(art){
+      const accent='detail:'+f.id;
+      if(vignette)backgrounds.add(key);
+      // The first stack should be legible even when the pall is barely
+      // visible. The shape carries the count and the wash keeps its gain.
+      const gain=!vignette&&f.def.stacksScale ? .76+.24*f.k : f.k;
+      // A second fire contributes to the shared bed of sparks. It must
+      // never increase the first fire's silhouette or change its hue.
+      families.set(accent,{family:accent,color:art.color,pressure:ownPressure,
+        intensity:clamp01(.94*gain),lead,detail:f.detail,stackFraction:f.stackFraction,sources:[f.id]});
+    }
+    if(!vignette)continue; // Frost, stars, reversal and washes have their own renderer.
     const old = families.get(key);
-    if (!old) families.set(key, { family, color: f.color, intensity, pressure: ownPressure, lead, sources: [f.id] });
+    if (!old) families.set(key, { family, color: f.color, intensity, pressure: ownPressure, lead, detail:f.detail, stackFraction:f.stackFraction, sources: [f.id] });
     else {
+      old.stackFraction=Math.max(old.stackFraction??0,f.stackFraction??0);
       old.pressure += ownPressure; old.intensity = Math.max(old.intensity, intensity); old.sources.push(f.id);
-      if (lead > old.lead) { old.color = f.color; old.lead = lead; }
+      if (lead > old.lead) { old.color = f.color; old.lead = lead; old.detail=f.detail; }
     }
   }
   if (!families.size) return;
   const layers: AfflictionLayer[] = [...families].map(([key, f]) => {
+    const ambient=backgrounds.has(key);
+    if(ambient)f.intensity*=AMBIENT_WEIGHT[f.family]??1;
     const profile = afflictionMotif(f.family);
     const linear = clamp01((f.pressure - C.pressureStart) / (C.pressureFull - C.pressureStart));
     const severity = linear * linear * (3 - 2 * linear);
     const floor = profile.alphaFloor * f.intensity;
-    return { key, family: f.family, color: f.color, sources: f.sources, profile, pressure: f.pressure, severity, floor,
+    return { key, ambient, detail:f.detail, stackFraction:f.stackFraction, family: f.family, color: f.color, sources: f.sources, profile, pressure: f.pressure, severity, floor,
       alpha: floor + (profile.alphaCeil * f.intensity - floor) * severity,
       reach: profile.reachQuiet + (profile.reachUrgent - profile.reachQuiet) * severity };
-  }).sort((a, b) => a.profile.order - b.profile.order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const floorSum = layers.reduce((sum, f) => sum + f.floor, 0);
-  const extraSum = layers.reduce((sum, f) => sum + f.alpha - f.floor, 0);
+  }).filter(l=>l.alpha>0).sort((a, b) => a.profile.order - b.profile.order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const floorSum = rimCost(layers,'floor');
+  const extraSum = rimCost(layers,'extra');
   const floorScale = Math.min(1, C.opacityBudget / Math.max(0.001, floorSum));
   const extraScale = Math.min(1, Math.max(0, C.opacityBudget - floorSum) / Math.max(0.001, extraSum));
   for (const f of layers) f.alpha = f.floor * floorScale + (f.alpha - f.floor) * extraScale;
   return { layers, seconds: mode === 'still' ? 0 : seconds };
 }
 
+/** Split the authored side art from the aggregate family read at paint
+ * time, before fitting either the opacity budget or the occupied spaces. */
+export function composeAfflictionPaint(fx:ActiveFx[],pressure:AfflictionPressure,mode:AfflictionOverlayMode,seconds:number){
+  return composeAfflictionEdge(fx,pressure,mode,seconds,C.familyDetails);
+}
+
+/** Renderer-owned so one seat cannot inherit another player's symptoms.
+ * Live weights keep the compositor's pressure calculation. On cleanse, only
+ * the last visible paint retreats. No expired status returns to the HUD. */
+export class AfflictionRim {
+  private readonly layout=new RimLayout();
+  private owner?: object;
+  private at = 0;
+  private readonly tracks = new Map<string,{
+    layer:AfflictionLayer; level:number;
+    previous?: {layer:AfflictionLayer; age:number};
+  }>();
+
+  /** A consumed buildup and its successor may share a home. Allocate it
+   * once throughout the crossfade. Concurrent effects still get two seats. */
+  private transferBuildups(layers:AfflictionLayer[]):void {
+    for(const [key,state] of this.tracks){
+      const from=state.layer, into=from.detail?.buildsInto;
+      if(!into||layers.some(f=>f.key===key))continue;
+      const next=layers.find(f=>f.sources.includes(into));
+      const a=from.profile.material?.seats, b=next?.profile.material?.seats;
+      if(!next||this.tracks.has(next.key)||!a||!b||a.length!==b.length||a.some((y,i)=>y!==b[i]))continue;
+      this.tracks.delete(key);
+      this.layout.transfer(key,next.key);
+      this.tracks.set(next.key,{layer:next,level:state.level,previous:{layer:from,age:0}});
+    }
+  }
+  get active(){ return this.tracks.size>0; }
+
+  sample(owner:object, t:number, edge:AfflictionEdge|undefined, mode:AfflictionOverlayMode):AfflictionEdge|undefined {
+    const dt=t-this.at;
+    if(owner!==this.owner || dt<0 || dt>1 || mode!=='gentle') {this.tracks.clear();this.layout.clear()}
+    this.owner=owner;
+    this.at=t;
+    if(mode==='off')return;
+    if(mode==='still'){
+      if(edge)this.layout.arrange(edge.layers,1);
+      return edge;
+    }
+    if(!edge&&!this.active)return;
+    const layers=edge?.layers??[];
+    this.transferBuildups(layers);
+    for(const f of layers){
+      if(!f.profile.material&&!f.ambient)continue;
+      const old=this.tracks.get(f.key);
+      const level=old?Math.min(1,old.level+dt/RIM_TIMING.enter):.16;
+      // Ease geometry on a stack change. The status icon still shows the
+      // exact count immediately. Never smooth intensity past the budget.
+      if(old){
+        const blend=1-Math.exp(-18*dt);
+        const prev=old.layer;
+        old.level=level;
+        let detail=f.detail;
+        for(const key of ['escape','windowOpen','bank'] as const){
+          const value=detail?.[key];
+          if(value!==undefined)detail={...detail,[key]:value+((prev.detail?.[key]??0)-value)*(1-blend)};
+        }
+        old.layer={...f,detail,
+          reach:prev.reach+(f.reach-prev.reach)*blend,
+          stackFraction:f.stackFraction===undefined?undefined:
+            (prev.stackFraction??0)+(f.stackFraction-(prev.stackFraction??0))*blend};
+      }else this.tracks.set(f.key,{layer:f,level});
+    }
+    if(!this.active)return edge;
+    const drawn=layers.filter(f=>!f.profile.material&&!f.ambient);
+    for(const [key,state] of this.tracks){
+      if(!layers.some(f=>f.key===key)){
+        state.level-=dt/(state.layer.detail?.contact ? RIM_TIMING.contactRelease : RIM_TIMING.release);
+        if(state.level<=0){this.tracks.delete(key);continue;}
+      }
+      const k=state.level*state.level*(3-2*state.level);
+      const draw:AfflictionLayer={...state.layer,reveal:k,alpha:state.layer.alpha*k,reach:state.layer.reach*(state.layer.ambient&&state.layer.profile.gesture==='vignette'?1:.52+.48*k)};
+      if(state.previous){
+        state.previous.age+=dt;
+        const u=clamp01(state.previous.age/RIM_TIMING.enter);
+        if(u>=1)state.previous=undefined;
+        else draw.previous={layer:state.previous.layer,weight:1-u*u*(3-2*u)};
+      }
+      drawn.push(draw);
+    }
+    // Retreating materials still share the live opacity budget.
+    const total=rimCost(drawn);
+    if(total>C.opacityBudget)for(let i=0;i<drawn.length;i++){
+      drawn[i]={...drawn[i],alpha:drawn[i].alpha*C.opacityBudget/total};
+    }
+    // A retiring wash must stay behind new attachments.
+    if(drawn.some(f=>f.ambient))drawn.sort((a,b)=>a.profile.order-b.profile.order);
+    this.layout.arrange(drawn,dt);
+    return drawn.length?{layers:drawn,seconds:t}:undefined;
+  }
+}
+
 /** Full material-specific layers, no tiny representative badges or blended
  * wash. Paint haze first so green poison cannot recolor blood or kindling. */
 export function drawAfflictionLayers(ctx: CanvasRenderingContext2D, w: number, h: number, edge: AfflictionEdge): void {
-  for (const layer of edge.layers) drawAfflictionLayer(ctx, w, h, layer, edge.seconds);
+  // Still mode and isolated previews use a deterministic, settled fit.
+  if(!C.fixedSeats&&edge.layers.some(l=>l.profile.material&&!l.seats)){
+    new RimLayout().arrange(edge.layers,1);
+  }
+  for (const layer of edge.layers) {
+    const prior=layer.previous;
+    if(!prior){drawAfflictionLayer(ctx,w,h,layer,edge.seconds);continue}
+    // Both paints draw against one seat and one opacity allowance.
+    drawAfflictionLayer(ctx,w,h,{...prior.layer,seats:layer.seats,
+      reach:layer.reach,alpha:layer.alpha*prior.weight},edge.seconds);
+    drawAfflictionLayer(ctx,w,h,{...layer,alpha:layer.alpha*(1-prior.weight)},edge.seconds);
+  }
 }
 
 /** Exported for isolated pixel/motion checks of each real painter. */
@@ -120,7 +255,9 @@ export function drawAfflictionLayer(ctx: CanvasRenderingContext2D, w: number, h:
     for (const side of [-1, 1]) {
       ctx.save(); ctx.translate(side < 0 ? 0 : w, 0); ctx.scale(-side, 1);
       ctx.beginPath(); ctx.rect(0, 0, short * C.sideBand, h); ctx.clip();
-      if (P.gesture === 'arc') {
+      if (P.gesture === 'material' && P.material) {
+        drawRimMaterial(ctx,P.material,f.color,f.alpha,reach,h,side,clock,f.stackFraction??0,f.severity,f.detail,f.reveal,f.seats);
+      } else if (P.gesture === 'arc') {
         ctx.lineWidth = 1.7;
         for (let i = 0; i < P.count; i++) {
           const phase = fract(clock + seed + i * .381 + side * .21);

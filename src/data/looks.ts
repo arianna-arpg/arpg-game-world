@@ -11,6 +11,9 @@
 // shape+adorn body. Compose new monsters here — no draw code.
 // ---------------------------------------------------------------------------
 
+import { buildQuayLooks } from './quaySignals';
+import { HOLD_CLASSES } from './harborholds';
+import { CONVOY_LOOKS } from './convoyArt';
 import { SYLVAN_LOOKS } from './sylvanLooks';
 import { BREAKABLE_CLUTTER_LOOKS } from './breakableLooks';
 import type { LookDef } from '../render/vis/parts';
@@ -43,6 +46,8 @@ import { STALKER_LOOKS } from './stalkerLooks';
 import { RUBBLEKIN_LOOKS } from './rubblekin';
 
 export const LOOKS: Record<string, LookDef> = {
+  ...buildQuayLooks(HOLD_CLASSES),
+  ...CONVOY_LOOKS,
   ...SYLVAN_LOOKS,
   ...BREAKABLE_CLUTTER_LOOKS,
   ...GOLEM_LOOKS,
@@ -406,6 +411,10 @@ export const LOOKS: Record<string, LookDef> = {
   /** The fen-light: THE WISPLIGHT's living marsh-lamp — barely a body at
    *  all, a glow-core under a wide halo trailing its own little fires. One
    *  look for every wisp KIND (the def's color carries the kind's hue). */
+  fen_calyx: {worldAligned:true,staggerLive:true,parts:[{kind:'fenLamp',params:{form:'frost'}}],live:[{kind:'fenWick',params:{form:'frost'}}]},
+  fen_cinder: {worldAligned:true,staggerLive:true,parts:[{kind:'fenLamp',params:{form:'flame'}}],live:[{kind:'fenWick',params:{form:'flame'}}]},
+  fen_votive: {worldAligned:true,staggerLive:true,parts:[{kind:'fenLamp',params:{form:'grave'}}],live:[{kind:'fenWick',params:{form:'grave'}}]},
+  fen_lantern: {worldAligned:true,staggerLive:true,parts:[{kind:'fenLamp',params:{form:'gloam'}}],live:[{kind:'fenWick',params:{form:'gloam'}}]},
   fen_light: {
     parts: [
       { kind: 'orb', scale: 0.85 },
@@ -928,10 +937,9 @@ export const LOOKS: Record<string, LookDef> = {
   },
   /** The warren nest: a chewed mound of twigs and worse, eyes in the holes. */
   warren_nest: {
+    worldAligned: true,
     parts: [
-      { kind: 'nestTwigs', params: { n: 16 } },
-      { kind: 'spots', role: 'dark', params: { n: 5 } },
-      { kind: 'eyes', color: '#e88a8a', params: { n: 3, spread: 0.7, dist: 0.45, size: 0.07 } },
+      { kind: 'territoryProp', params: { form: 'nest' } },
     ],
   },
 
@@ -1022,14 +1030,9 @@ export const LOOKS: Record<string, LookDef> = {
   },
   /** The candle-shrine: a pillar of set wax under one patient flame. */
   candle_shrine: {
-    parts: [
-      { kind: 'disc', scale: 0.7, role: 'bone' },
-      { kind: 'halo', scale: 1.1, alpha: 0.5, role: 'glow' },
-    ],
-    live: [
-      { kind: 'flames', scale: 0.8, role: 'glow' },
-      { kind: 'wisps', scale: 0.5, params: { n: 2 } },
-    ],
+    worldAligned: true,
+    parts: [{kind:'territoryProp', params:{form:'votive'}}],
+    live: [{kind:'territoryProp', params:{form:'wick'}}],
   },
   /** The wax pool: what a courtier leaves. Do not bring fire. */
   wax_pool: {
@@ -1109,6 +1112,10 @@ export const LOOKS: Record<string, LookDef> = {
   },
 
   // ============================================================ THE CHATTEL
+  pasture_sheep: { parts:[{kind:'pastureCoat',params:{animal:'wool'}}] },
+  broken_pasture_ewe: { parts:[{kind:'pastureCoat',params:{animal:'wool',changed:true}}] },
+  pasture_hen: { parts:[{kind:'pastureCoat',params:{animal:'feather'}}] },
+  pasture_ox: { parts:[{kind:'pastureCoat',params:{animal:'yoke'}}] },
   /** The feral aurochs: the goad is remembered. */
   feral_aurochs: {
     parts: [
@@ -1388,6 +1395,30 @@ export const LOOKS: Record<string, LookDef> = {
       { kind: 'eyes', params: { n: 4, spread: 0.75, dist: 0.6, size: 0.07 } },
     ],
   },
+  grave_mite_brood: {
+    parts: [
+      { kind:'legs', scale:1.05, params:{pairs:3} },
+      { kind:'carapace', scale:.76, color:'#97897a' },
+      { kind:'segmentRings', scale:.82, color:'#e3d3b0', params:{n:3} },
+      { kind:'mandibles', scale:.82 },
+    ],
+  },
+  engorged_blood_mite: {
+    parts: [
+      { kind:'legs', x:.18, scale:.95, params:{pairs:4} },
+      { kind:'disc', x:-.22, scale:.77, color:'#ad4145' },
+      { kind:'carapace', x:.36, scale:.44, color:'#633e39' },
+      { kind:'mandibles', x:.36, scale:.62 },
+    ],
+  },
+  burrowing_husk: {
+    parts: [
+      { kind:'legs', scale:.91, params:{pairs:3,len:.75} },
+      { kind:'carapace', scale:.88, params:{segs:2} },
+      { kind:'mandibles', scale:.94 },
+      { kind:'antennae', x:.14, scale:.75 },
+    ],
+  },
   swarm_bug: {
     parts: [
       { kind: 'carapace', scale: 0.85, params: { segs: 2 } },
@@ -1494,12 +1525,7 @@ export const LOOKS: Record<string, LookDef> = {
     ],
   },
   heartbloom: {
-    parts: [
-      { kind: 'disc' },
-      { kind: 'caps', scale: 1.2, params: { n: 3 } },
-      { kind: 'fronds', params: { n: 6 } },
-      { kind: 'halo', scale: 1.1, alpha: 0.5 },
-    ],
+    parts: [{kind:'territoryProp', params:{form:'heart'}}],
   },
   sylvan: {
     parts: [
@@ -1532,6 +1558,7 @@ export const LOOKS: Record<string, LookDef> = {
       { kind: 'staff', params: { orb: 'glow' } },
     ],
   },
+  npc_oracle_tethered: { parts: [{ kind: 'robe' }] },
   npc_oracle_bound: { parts: [{ kind: 'robe' }, { kind: 'captiveCage', color: '#858c98', params: { width: 1.7, height: 1.5, bars: 5 } }] },
   npc_trader: {
     parts: [
@@ -3603,8 +3630,10 @@ export const LOOKS: Record<string, LookDef> = {
    *  you infer. The night tide's own pixel. */
   glimmerling: {
     parts: [
-      { kind: 'disc', scale: 0.5, role: 'glow' },
-      { kind: 'halo', scale: 1.0, alpha: 0.6 },
+      { kind: 'featherWings', scale: .86, color: '#c9cfaa', alpha: .62 },
+      { kind: 'carapace', x: .11, scale: .48, color: '#686d48' },
+      { kind: 'disc', x: -.36, scale: .42, role: 'glow' },
+      { kind: 'halo', x: -.36, scale: .68, alpha: .45 },
     ],
     live: [{ kind: 'wisps', scale: 0.5, params: { n: 2 } }],
   },
@@ -4861,19 +4890,14 @@ export const LOOKS: Record<string, LookDef> = {
   },
   /** THE GRIEF-ANCHOR (the Haunting's standing knot of sorrow). */
   grief_anchor: {
-    parts: [
-      { kind: 'tatters', scale: 0.9, params: { n: 5 } },
-      { kind: 'disc', scale: 0.6, role: 'dark' },
-      { kind: 'orb', scale: 0.5, role: 'glow' },
-      { kind: 'halo', scale: 1.1, alpha: 0.6 },
-      { kind: 'runes', params: { n: 5 } },
-    ],
-    live: [{ kind: 'wisps', params: { n: 4 } }],
+    worldAligned:true, griefWound:'stone',
+    parts:[{kind:'griefStone'}],
     shadowScale: 0.7,
   },
   /** THE WAILING ONE (grief, given a body): a crowned hooded wail trailing
    *  to streamers, ringed in restless light. */
   wailing_one: {
+    griefWound:'veil',
     parts: [
       { kind: 'tatters', scale: 1.05, params: { n: 7 } },
       { kind: 'robe', scale: 0.9, alpha: 0.9 },

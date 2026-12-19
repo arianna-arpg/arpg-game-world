@@ -157,7 +157,9 @@ const BOROUGH_ENCOUNTER: EncounterDef = {
       xpBase: 30, xpPerSurvivor: 12,
     },
     site: {
-      center: { kind: 'campfire' },
+      center: { kind: 'campfire', spent: 'borough_embers' },
+      signal: { offset: [24, 8], radius: 19 },
+      bench: { offsets: [[-49, 32], [57, 35], [-58, -15], [60, -24]], radius: 23 },
       dressing: [
         { kind: 'hay_bale', count: [2, 4], ring: [46, 120] },
         { kind: 'broken_cart', count: [1, 2], ring: [80, 160] },
@@ -258,7 +260,16 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   const out: AttentionPoint[] = [];
   for (const e of world.encountersView()) {
     if (!e.def.borough || e.phase === 'closing') continue;
+    const folk=e.bo?.folkIds ?? [];
+    const phase=e.phase==='open' && e.bo ? e.bo.stage : 'dormant';
+    const alive=folk.reduce((n,id)=>{
+      const actor=world.actorById(id);
+      return n+Number(!!actor&&!actor.dead);
+    },0);
     out.push({
+      waymark:{kind:'borough',phase,alive,total:folk.length,title:e.scale.label,
+        clock:phase==='grace' ? ((e.bo?.graceUntil??0)-world.time)/Math.max(.01,e.def.borough.assault.graceSec)
+          : e.timer/Math.max(.01,e.maxTimer)},
       id: `borough-${e.pos.x | 0}-${e.pos.y | 0}`,
       pos: e.pos,
       color: ACCENT,

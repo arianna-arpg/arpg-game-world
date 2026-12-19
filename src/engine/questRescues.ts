@@ -1,5 +1,6 @@
 import type { World } from './world';
-import type { QuestDef } from '../quests/types';
+import { showQuestFieldCue } from './questFieldCue';
+import type { QuestDef, QuestRescue } from '../quests/types';
 import { MONSTERS } from '../data/monsters';
 import { QUESTS } from '../quests/defs';
 
@@ -41,7 +42,14 @@ export class QuestRescues {
       w.accountDirty = true;
     }
     w.markMetaDirty(w.localSeat);
-    w.notice(r.message, '#c7adeb', 17, 'civic');
+    if(q.fieldCue?.kind==='release') {
+      if(w.zone.id===aq.zoneId){
+        const npc=this.body(q,r);
+        npc.questBinding=undefined;
+        showQuestFieldCue(w,q.fieldCue,npc);
+      }
+      w.rememberNews(r.message);
+    } else w.notice(r.message, '#c7adeb', 17, 'civic');
   }
 
   update(): void {
@@ -54,7 +62,14 @@ export class QuestRescues {
     const freed = !!(w.account.ledger[r.ledger] || w.ledger[r.ledger]);
     // A resident is never recaptured in a later life.
     if (freed && !w.ledger[r.ledger]) return;
-    const tag = `quest_rescue:${q.id}`;
+    const npc=this.body(q,r);
+    npc.name = freed ? MONSTERS[r.npc].name : r.captiveName;
+    npc.look = freed ? r.freeLook : r.captiveLook;
+    npc.questBinding = !freed && q.fieldCue?.kind==='release' ? q.fieldCue.device : undefined;
+  }
+
+  private body(q:QuestDef,r:QuestRescue) {
+    const w=this.w, tag = `quest_rescue:${q.id}`;
     let npc = w.actors.find(a => a.tag === tag && !a.dead);
     if (!npc) {
       npc = w.createMonster(r.npc, 1, 'player');
@@ -64,7 +79,6 @@ export class QuestRescues {
       npc.pos = w.findFreeSpot({ x: anchor.x + r.offset.x, y: anchor.y + r.offset.y }, npc.radius);
       npc.tag = tag; npc.fromZoneGen = false; w.actors.push(npc);
     }
-    npc.name = freed ? MONSTERS[r.npc].name : r.captiveName;
-    npc.look = freed ? r.freeLook : r.captiveLook;
+    return npc;
   }
 }

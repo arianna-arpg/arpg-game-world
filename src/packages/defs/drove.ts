@@ -56,6 +56,7 @@ export const DROVE_SURGE: DroveSurge = {
 
   // --- the concrete scene ----------------------------------------------------
   heads: [6, 9],
+  stockSigns: { wool_sheep:'fleece', dooryard_hen:'claw', greylag_goose:'web', plow_ox:'hoof' },
   headTable: [
     { id: 'wool_sheep', weight: 5 },
     { id: 'dooryard_hen', weight: 3 },

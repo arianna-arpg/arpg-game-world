@@ -21,7 +21,6 @@
 // (HARBORHOLD_CFG.writs.chevronAll — a writ is a purchase of names).
 // ---------------------------------------------------------------------------
 
-import { worldMoment } from './worldMoments';
 import { registerKillHandler } from '../engine/killHandlers';
 import type { MonsterRarity } from '../engine/rarity';
 import type { World } from '../engine/world';
@@ -56,8 +55,7 @@ registerKillHandler({
     const xp = Math.round(BOUNTY_CFG.perMarkXp.base + Math.max(1, ctx.actor.level) * BOUNTY_CFG.perMarkXp.perLevel);
     if (xp > 0) ctx.grantXp(xp);
     ctx.bumpLedger('bounty_writs_claimed');
-    ctx.text(ctx.actor.pos, `the writ on ${ctx.actor.name} is claimed`, BOUNTY_CFG.accent, 14);
-    ctx.flash(ctx.actor.pos, 60, BOUNTY_CFG.accent, 0.5, worldMoment('bountyPaid'));
+    ctx.reportStudy('bounty', ctx.actor.defId, `the writ on ${ctx.actor.name} is claimed`, BOUNTY_CFG.accent);
   },
 });
 
@@ -75,8 +73,9 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   if (!v || v.remaining === 0) return [];
   const always = v.board && HARBORHOLD_CFG.writs.chevronAll;
   if (!always && v.remaining > BOUNTY_CFG.chevronWhenRemaining) return [];
-  return v.marks.map((m, i) => ({
-    id: `bounty_mark_${i}`, pos: m.pos, color: BOUNTY_CFG.accent, glyph: '☠',
+  return v.marks.map((m):AttentionPoint => ({
+    waymark:{kind:'writ',actorId:m.actorId,phase:v.board?'posted':'local',remaining:v.remaining},
+    id: `bounty_mark_${m.actorId}`, pos: m.pos, color: BOUNTY_CFG.accent, glyph: '☠',
     label: m.name, z: 1,
   }));
 });

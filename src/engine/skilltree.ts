@@ -397,16 +397,21 @@ export function treeSealName(def: SkillDef, spent: readonly string[], nodeId: st
  *  the node is open (a root child, or any link spent). An unknown link
  *  id names itself. */
 export function treePrereqMissing(def: SkillDef, spent: readonly string[], nodeId: string): string | null {
+  const step = treePrereqPath(def, spent, nodeId).at(-1);
+  return step === undefined ? null : treeGraph(def)?.nodes.get(step)?.node.name ?? step;
+}
+
+/** Walk back towards the first missing parent, in visible edge order.
+ * Any spent link satisfies the prerequisite, including a cross-link. */
+export function treePrereqPath(def: SkillDef, spent: readonly string[], nodeId: string): string[] {
   const g = treeGraph(def);
-  let gn = g?.nodes.get(nodeId);
-  if (!g || !gn) return null;
-  const spentSet = new Set(spent);
-  let missing: string | null = null;
-  while (gn.links.length && !gn.links.some(l => spentSet.has(l))) {
-    const p = g.nodes.get(gn.links[0]);
-    if (!p) return gn.links[0];
-    missing = p.node.name;
-    gn = p;
+  let node = g?.nodes.get(nodeId);
+  const path: string[] = [];
+  while (g && node?.links.length && !node.links.some(link => spent.includes(link))) {
+    if (path.length >= g.nodes.size) break;
+    const parent = node.links[0];
+    path.push(parent);
+    node = g.nodes.get(parent);
   }
-  return missing;
+  return path;
 }

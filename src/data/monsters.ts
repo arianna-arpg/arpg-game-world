@@ -1,4 +1,5 @@
 import { worldMoment } from './worldMoments';
+import { rand as rollSignalJitter } from '../core/math';
 import { HIVECALL_MONSTERS } from './hivecall';
 import type { SpeechAttention } from './speechAttention';
 ﻿// ---------------------------------------------------------------------------
@@ -42,6 +43,12 @@ import type { RampageSpec } from '../engine/rampage';
 import type { SquishSpec } from '../engine/squish';
 import type { MountSlotSpec, MountSpec } from '../engine/mounts';
 import type { TellSpec } from '../engine/tells';
+import { MAW_ASCENT_SECONDS } from '../world/arenaFloor';
+import { regaliaPart } from './bossRegalia';
+import { empowermentPart, type EMPOWERMENT_PARTS } from './empowermentParts';
+import { warlordPhasePart } from './warlordPhaseParts';
+import { fracturePart, FRACTURE_PURSUIT_WINDUP } from './fractureMotion';
+import type { FRACTURE_STANCE_GLYPHS } from './fractureStanceGlyphs';
 import { VENT_GASP } from './exhaustionCues';
 export { WIND_PUFF } from './exhaustionCues';
 import type { BondLinkStyle } from '../engine/pack';
@@ -57,6 +64,19 @@ import type { PortraitTune } from '../render/vis/portrait';
 import type { SpeechStyle } from '../render/vis/speech';
 import type { PackTableEntry } from './zones';
 import type { EssenceSpillSpec } from './essences';
+
+function buffEquipment(buff:string,kind:keyof typeof EMPOWERMENT_PARTS | ReturnType<typeof regaliaPart>):TellSpec {
+  return {source:'buff:'+buff,steps:1,portrait:0,channel:{kind:'part',part:typeof kind==='string'?empowermentPart(kind):kind,alpha:[0,1]}};
+}
+
+function pursuitPart(kind:Parameters<typeof regaliaPart>[0]):TellSpec {
+  return {source:'impulsePose:swarm',steps:2,portrait:0,channel:{kind:'part',part:regaliaPart(kind),alpha:[0,1]}};
+}
+
+function fractureStance(kind: keyof typeof FRACTURE_STANCE_GLYPHS, source: string, duringPhase?: number): TellSpec {
+  return { source, duringPhase, steps: 2, portrait: 0,
+    channel: { kind: 'part', part: fracturePart(kind), alpha: [0, 1] } };
+}
 
 // The Legion's own tier band, shared by its elite defs and roster rows —
 // retune ONE envelope and the whole muster shifts (the named-band pattern;
@@ -528,6 +548,8 @@ export interface WormWoundSpec {
 }
 
 export interface MonsterDef {
+  /** Local defeat cue when this monster is the zone's boss objective. */
+  bossFinish?: import('./lairFinish').LairFinish | import('./keeperFinish').KeeperFinish | import('./odysseyAtlas').FallenSign;
   /** Floor device using the same arming, contact and payload path as skill constructs. */
   groundDevice?: import('../engine/groundDevices').GroundDeviceSpec;
   id: string;
@@ -610,6 +632,8 @@ export interface MonsterDef {
   movementTether?: MovementTetherSpec;
   /** A destructible spawner object — 'spawners' objectives count these. */
   spawner?: boolean;
+  /** Collapse of this body when it is the last standing spawner in an objective. */
+  spawnerFinish?: import('./populationFinish').SpawnerFinish;
   /** Scenery with a health bar: never counts toward zone objectives. */
   passive?: boolean;
   /** aims:false — the facing means nothing (the renderer hides the aim
@@ -1334,6 +1358,7 @@ export interface WildlifeRow {
   count: [number, number];
   presence?: PresenceSpec;
   near?: string;
+  arrivalArt?: import('./arrivalArt').ArrivalForm;
   /** Floated at the heroes when this row spawns — the "something stirs" beat. */
   announce?: string;
   /** THE TIER FABRIC: this fauna lives on an ELEVATED layer (scamps atop
@@ -1380,7 +1405,7 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     // The EVENT cousin: rarer, fatter, and it ANNOUNCES itself — a walking
     // essence purse whose whole budget spills, hit by hit or all at the end.
     { id: 'gilded_hoarder', chance: 0.02, count: [1, 1], presence: { from: 4, fadeIn: 3 },
-      announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
+      arrivalArt: 'hoarder', announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
   ],
   // Keyed by BIOME TAG (the vocabulary zones/tilesets actually speak — the
   // old 'forest' key matched nothing and its rows never spawned). 'grove'
@@ -1405,7 +1430,7 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     { id: 'red_fox', chance: 0.3, count: [1, 1] },
     { id: 'gilded_scamp', chance: 0.05, count: [1, 1] },
     { id: 'gilded_hoarder', chance: 0.02, count: [1, 1], presence: { from: 4, fadeIn: 3 },
-      announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
+      arrivalArt: 'hoarder', announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
   ],
   // THE FARMLAND: the settled belt's living texture — the pasture grazing
   // (posted, flocking, wolf-hunted through the prey lane), the folk about
@@ -1426,7 +1451,7 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     { id: 'red_fox', chance: 0.35, count: [1, 1] },
     { id: 'gilded_scamp', chance: 0.05, count: [1, 1] },
     { id: 'gilded_hoarder', chance: 0.02, count: [1, 1], presence: { from: 4, fadeIn: 3 },
-      announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
+      arrivalArt: 'hoarder', announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
   ],
   // THE GARDEN: the bug-high country's ambience — files of lesser ants on
   // their own errands, a frog at the pond that is, at this scale, a
@@ -1437,11 +1462,11 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     { id: 'glow_moth', chance: 0.35, count: [2, 4] },
     { id: 'squirrel', chance: 0.2, count: [1, 1] },
     { id: 'reed_frog', chance: 0.3, count: [1, 2], near: 'water',
-      announce: 'something vast croaks at the water\'s edge…' },
+      arrivalArt: 'reedChorus', announce: 'something vast croaks at the water\'s edge…' },
     { id: 'sand_scorpion', chance: 0.2, count: [1, 2] },
     { id: 'gilded_scamp', chance: 0.05, count: [1, 1] },
     { id: 'gilded_hoarder', chance: 0.02, count: [1, 1], presence: { from: 4, fadeIn: 3 },
-      announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
+      arrivalArt: 'hoarder', announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
   ],
   // THE METROPOLIS: the city's gutter tier — rats and roaches under the
   // stalls, crows on the rooflines, escaped market birds, and the scamp
@@ -1470,7 +1495,7 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     { id: 'ant_trail', chance: 0.4, count: [1, 2] },
     // Dunes hide riches too — the hoarder ranges further than its flighty kin.
     { id: 'gilded_hoarder', chance: 0.02, count: [1, 1], presence: { from: 4, fadeIn: 3 },
-      announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
+      arrivalArt: 'hoarder', announce: 'a heavy jingling rings out: something gilded lumbers nearby…' },
   ],
   // THE COURTLANDS: the rim of rings — the tenant-read made fauna. Doves
   // roost at the urns INSIDE the quiet courts (the `near` lever): a burst
@@ -1607,7 +1632,7 @@ export const WILDLIFE: Record<string, WildlifeRow[]> = {
     { id: 'dust_pard', chance: 0.3, count: [1, 1], near: 'spear_grass' },
     { id: 'gore_hawk', chance: 0.15, count: [1, 1] },
     { id: 'gilded_scamp', chance: 0.35, count: [1, 1], tier: 1,
-      announce: 'a golden flicker crosses the tabletops above…' },
+      arrivalArt: 'tableScamp', announce: 'a golden flicker crosses the tabletops above…' },
     // The wild chains: the ledge-graze that watches you fail to matter.
     { id: 'salt_ibex', chance: 0.45, count: [2, 3] },
   ],
@@ -2813,6 +2838,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   /** Her words: "a surfacing or awoken Lich". The marquee draw — a summoner
    *  court in one body, wearing the standing lich look. */
   crypt_lich: {
+    bossFinish: 'lichUndertow',
     id: 'crypt_lich', name: 'Surfacing Lich',
     color: '#9a8ad8', shape: 'star', radius: 14, material: 'bone', look: 'lich',
     base: { life: 230, moveSpeed: 105, evasion: 40, energyShield: 80, mana: 220, manaRegen: 14 },
@@ -2828,6 +2854,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  lesson — the phylactery part HEALS him while it stands; crack the jar
    *  first or fight a tide. */
   tomb_regent: {
+    bossFinish: 'shroudReign',
     id: 'tomb_regent', name: 'Tomb Regent',
     color: '#b8ac8a', shape: 'ribcage', radius: 16, material: 'bone', look: 'tomb_regent',
     base: { life: 300, moveSpeed: 95, accuracy: 100, armor: 45, poise: 70, mana: 60, manaRegen: 6 },
@@ -2858,6 +2885,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  and swallows them (the grab fabric's crypt face). Sprung, not met:
    *  the lid shifts before it lunges. */
   casket_maw: {
+    bossFinish: 'coffinClasp',
     id: 'casket_maw', name: 'Casket Maw',
     color: '#8a8274', shape: 'rectangle', radius: 16, material: 'stone', look: 'casket_maw',
     base: { life: 260, moveSpeed: 0, accuracy: 104, armor: 35, poise: 60, mana: 30, manaRegen: 3 },
@@ -2873,6 +2901,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  the living to sleep and buries them in thrown earth. The carried lamp
    *  is the tell — cold light crossing the yard is the sexton on rounds. */
   sexton_shade: {
+    bossFinish: 'sextonLantern',
     id: 'sexton_shade', name: 'Sexton Shade',
     color: '#a8c8b8', shape: 'kite', radius: 13, material: 'ethereal', look: 'sexton_shade',
     base: { life: 140, moveSpeed: 140, evasion: 70, energyShield: 120, mana: 120, manaRegen: 10 },
@@ -3262,6 +3291,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     scaling: { life: { incPerLevel: 0.1 } },
   },
   deep_leviathan: {
+    bossFinish: 'sinkingGyre',
     id: 'deep_leviathan', name: 'Drowned Leviathan',
     color: '#2a7a9a', shape: 'circle', radius: 24, material: 'slime', look: 'deep_horror',
     base: { life: 220, moveSpeed: 110, accuracy: 108, armor: 28, mana: 50, manaRegen: 5 },
@@ -3385,8 +3415,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 560 }, every: [15, 21], hold: [0.4, 0.6],
-        announce: 'The Regent calls the watch below!',
-        actions: [{ do: 'summon', monster: 'drowned_oarsman', count: 2, ring: 68 }],
+        actions: [{ do: 'summon', monster: 'drowned_oarsman', count: 2, ring: 68, fx: worldMoment('sunkenOars'), fxDuration: .86, fxAnchor: 'summon' }],
       }],
       phases: [
         { atLifeFrac: 0.55, mods: [mod('attackSpeed', 'increased', 0.2), mod('castSpeed', 'increased', 0.2)] },
@@ -3459,6 +3488,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // A graveyard miniboss that fights like a summoner: raises skeletons
   // through the SAME summon pipeline the player uses, and curses intruders.
   gravecaller: {
+    bossFinish: 'graveChoir',
     id: 'gravecaller', name: 'The Gravecaller',
     color: '#9a86d8', shape: 'diamond', radius: 20, material: 'cloth', look: 'necromancer',
     base: { life: 240, moveSpeed: 100, accuracy: 110, mana: 240, manaRegen: 14 },
@@ -3479,7 +3509,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   blood_mite: {
     id: 'blood_mite', name: 'Blood Mite',
-    color: '#c84848', shape: 'circle', radius: 7, material: 'chitin', look: 'mite',
+    color: '#c84848', shape: 'circle', radius: 7, material: 'chitin', look: 'engorged_blood_mite',
     base: { life: 12, moveSpeed: 175, accuracy: 70, mana: 0 },
     skills: ['claw'],
     xp: 3,
@@ -3494,7 +3524,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   husk_swarmer: {
     id: 'husk_swarmer', name: 'Husk Swarmer',
-    color: '#b89858', shape: 'pentagon', radius: 10, material: 'chitin', look: 'swarm_bug',
+    color: '#b89858', shape: 'pentagon', radius: 10, material: 'chitin', look: 'burrowing_husk',
     base: { life: 22, moveSpeed: 160, accuracy: 80, mana: 0 },
     skills: ['claw'],
     xp: 5,
@@ -3598,6 +3628,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
 
   warband_chieftain: {
+    bossFinish: 'fallenColours',
     id: 'warband_chieftain', name: 'Warband Chieftain',
     color: '#e8a040', shape: 'cross', radius: 16, material: 'metal', look: 'warchief',
     base: { life: 130, moveSpeed: 115, accuracy: 100, armor: 30, mana: 80, manaRegen: 6, poise: 55 },
@@ -3613,13 +3644,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 700 }, every: [7, 11], hold: [0.1, 0.2],
-        actions: [{ do: 'x_rally_to_target' }],
-        announce: 'the warband answers as one!',
+        actions: [{ do: 'x_rally_to_target', signal: true }],
       }],
     },
   },
 
   lich_marshal: {
+    bossFinish: 'boneRanks',
     id: 'lich_marshal', name: 'Lich Marshal',
     color: '#b89ae8', shape: 'cross', radius: 15, material: 'bone', look: 'lich',
     base: { life: 110, moveSpeed: 105, mana: 220, manaRegen: 14, energyShield: 90 },
@@ -3633,11 +3664,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
       phases: [
         {
           atLifeFrac: 0.6, type: 'artillery',
-          announce: 'the Marshal ascends his cold seat, and the Host closes ranks!',
-          onEnter: [{ do: 'summon', monster: 'skeleton_warrior', count: 3, ring: 70 }],
+          wornPart: warlordPhasePart('marshalColdSeat'),
+          onEnter: [{ do: 'summon', monster: 'skeleton_warrior', count: 3, ring: 70,
+            fx: worldMoment('graveFingers'), fxDuration: .68 }],
         },
         {
-          atLifeFrac: 0.25, announce: 'the grave-wind RISES!',
+          atLifeFrac: 0.25, wornPart: warlordPhasePart('marshalGraveWind'),
           mods: [mod('damage', 'more', 0.35), mod('castSpeed', 'increased', 0.2)],
         },
       ],
@@ -3660,6 +3692,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
 
   cindermaw_toolthief: {
+    bossFinish: 'smithsDue',
     id: 'cindermaw_toolthief', name: 'Cindermaw, the Tool Thief', boss: true,
     color: '#b88658', shape: 'square', radius: 25, material: 'bone', look: 'crypt_warden',
     turnSpeed: 2.0,
@@ -3861,7 +3894,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut',
       phases: [
         { atLifeFrac: 0.45, type: 'flanker', mods: [mod('moveSpeed', 'more', 0.4), mod('attackSpeed', 'more', 0.3)],
-          announce: 'Gravemaw hungers!' },
+          wornPart: warlordPhasePart('gravemawJaw') },
       ],
     },
     faction: 'undead',
@@ -3880,10 +3913,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 120,
     brain: {
       type: 'artillery',
-      impulses: [{ type: 'strafer', every: [6, 9], duration: [2.5, 3.5], announce: 'A dirge rises…' }],
+      impulseWindup: .38,
+      impulses: [{ type: 'strafer', every: [6, 9], duration: [2.5, 3.5] }],
       // A dead marksman has had CENTURIES of practice: 60% Perfect! snipes.
       skillUse: { finesse: { chance: 0.6 } },
     },
+    tells: [{ source: 'impulsePose:strafer', steps: 2, portrait: 0,
+      channel: { kind: 'part', part: { kind: 'dirgeThroats',
+        unfold: { openSec:.23, closeSec:.28, foldedX:.68, foldedY:.16, pivotX:.15 } }, alpha: [0, 1] } }],
     faction: 'undead',
     adorn: 'wings',
     detection: 1.3,
@@ -3902,7 +3939,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         { atLifeFrac: 0.5, type: 'commander', mods: [mod('castSpeed', 'more', 0.45)],
-          announce: 'The Shepherd calls the host!' },
+          wornPart: warlordPhasePart('shepherdCrook') },
       ],
     },
     faction: 'undead',
@@ -3927,9 +3964,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         { atLifeFrac: 0.66, type: 'juggernaut', mods: [mod('moveSpeed', 'more', 0.25)],
-          announce: 'The Bonelord rises from its throne!' },
+          wornPart: warlordPhasePart('bonelordStruts') },
         { atLifeFrac: 0.33, type: 'artillery', mods: [mod('castSpeed', 'more', 0.5)],
-          announce: 'The Necropolis wails, and the dead answer as one!' },
+          wornPart: warlordPhasePart('bonelordPipes') },
       ],
     },
     faction: 'undead',
@@ -3973,7 +4010,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         {
           id: 'onset',
           use: { type: 'caster' },
-          announce: 'Vhal-Serrat turns its gaze upon you.',
+          wornPart:regaliaPart('quarryIris'),
           onEnter: [{ do: 'wash', color: '#3a2a48', intensity: 0.10 }],
           cadences: [{
             every: 5, first: 2.5,
@@ -3987,7 +4024,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         {
           id: 'barrage',
           use: { type: 'artillery', skillUse: { cadence: [0.1, 0.25] } },
-          announce: 'The Convergence unfolds: a hundred mouths open!',
+          wornPart:regaliaPart('feedingPalps'),
           onEnter: [
             { do: 'cast', skill: 'bone_cage', at: 'target', force: true },
             { do: 'teleport', to: 'awayFromTarget', range: 420 },
@@ -4005,10 +4042,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'veil',
           use: { type: 'commander' },
           mods: [mod('damageTaken', 'more', -0.2)],
-          announce: 'Veiled',
+          wornPart:regaliaPart('broodCaul'),
           onEnter: [
             { do: 'teleport', to: 'anchor' },
-            { do: 'summon', monster: 'conclave_blood_demon', count: 4, ring: 190, tag: 'vhal_veil', announce: 'The brood answers!' },
+            { do: 'summon', monster: 'conclave_blood_demon', count: 4, ring: 190, tag:'vhal_veil', fx:worldMoment('bloodChrysalis'), fxDuration:.77 },
             { do: 'ward', tag: 'vhal_veil' },
             { do: 'wash', color: '#7a2347', intensity: 0.16 },
           ],
@@ -4017,7 +4054,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         {
           id: 'apex',
           use: { type: 'flanker', move: { style: 'orbit', ring: 150 }, skillUse: { cadence: [0.1, 0.22] } },
-          announce: 'VHAL-SERRAT CONVERGES.',
+          wornPart:regaliaPart('convergentLens'),
           rewardGems: 2,
           onEnter: [
             {
@@ -4038,8 +4075,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
             {
               every: 7, first: 4,
               actions: [
-                { do: 'teleport', to: 'behindTarget' },
-                { do: 'announce', text: 'It is BEHIND you.', color: '#d060e0', size: 14 },
+                { do:'teleport', to:'behindTarget', cue:{departure:'shutRift',arrival:'peelingRift',seconds:.56} },
               ],
             },
             {
@@ -4059,8 +4095,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         when: { enemiesWithin: { count: 3, radius: 160 } },
         every: [9, 14], hold: [0.1, 0.2],
         actions: [
-          { do: 'push', radius: 200, strength: 220 },
-          { do: 'announce', text: 'BEGONE.', color: '#d060e0', size: 14 },
+          { do:'push', radius:200, strength:220, cue:{moment:'repellingPalms',seconds:.53} },
         ],
       }],
     },
@@ -4212,9 +4247,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         { atLifeFrac: 0.66, type: 'juggernaut', mods: [mod('moveSpeed', 'more', 0.25)],
-          announce: 'Quickening Rot' },
+          wornPart: warlordPhasePart('patientSinews') },
         { atLifeFrac: 0.33, type: 'artillery', mods: [mod('castSpeed', 'more', 0.5)],
-          announce: 'Rupture' },
+          wornPart: warlordPhasePart('patientVents') },
       ],
     },
   },
@@ -4549,6 +4584,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     detection: 0.9,
   },
   barrow_swordsaint: {
+    bossFinish: 'frostPetals',
     id: 'barrow_swordsaint', name: 'Barrow Swordsaint',
     color: '#c8d8e8', shape: 'trapezoid', radius: 13, material: 'bone', look: 'barrow_swordsaint',
     base: { life: 70, moveSpeed: 142, accuracy: 112, evasion: 45, insight: 25, mana: 50, manaRegen: 5 },
@@ -4699,9 +4735,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         { atLifeFrac: 0.66, type: 'artillery', mods: [mod('castSpeed', 'more', 0.4)],
-          announce: 'Sporestorm' },
+          wornPart: warlordPhasePart('heartbloomFlutes') },
         { atLifeFrac: 0.33, type: 'commander', mods: [mod('castSpeed', 'more', 0.5), mod('moveSpeed', 'more', -0.3)],
-          announce: 'Grasping Roots' },
+          wornPart: warlordPhasePart('heartbloomRoots') },
       ],
     },
   },
@@ -4729,6 +4765,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // objectives place them and complete when every one is destroyed.
 
   bone_altar: {
+    spawnerFinish: 'ossuary',
     id: 'bone_altar', name: 'Bone Altar',
     color: '#b8b09a', shape: 'square', radius: 21, material: 'bone', look: 'bone_altar',
     base: { life: 150, moveSpeed: 0, armor: 25, evasion: 0, mana: 999, manaRegen: 50 },
@@ -4739,6 +4776,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
 
   ember_rift: {
+    spawnerFinish: 'cinders',
     id: 'ember_rift', name: 'Ember Rift',
     color: '#ff6a2a', shape: 'diamond', radius: 19, material: 'ember', look: 'elemental_rift',
     base: { life: 120, moveSpeed: 0, armor: 10, evasion: 0, mana: 999, manaRegen: 50 },
@@ -4756,6 +4794,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // cold green, defending itself the Legion's way — it tears the ground
   // under whoever comes to close it.
   breach_scar: {
+    spawnerFinish: 'scar',
     id: 'breach_scar', name: 'Breach Scar',
     color: '#7de84a', shape: 'diamond', radius: 19, material: 'void', look: 'elemental_rift',
     base: { life: 130, moveSpeed: 0, armor: 12, evasion: 0, mana: 999, manaRegen: 50 },
@@ -4774,6 +4813,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // neither breathes nor leaves a corpse (MATERIAL_NATURE) — and its own
   // sky-borne shells spare no banner, its keepers' included.
   hell_trebuchet: {
+    spawnerFinish: 'sling',
     id: 'hell_trebuchet', name: 'Bale Trebuchet',
     color: '#6a5240', shape: 'square', radius: 26, material: 'wood', look: 'hell_trebuchet',
     base: { life: 300, moveSpeed: 0, armor: 55, evasion: 0, mana: 999, manaRegen: 50 },
@@ -4898,6 +4938,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // bombard fed from the shot rack on his back. Break the RACK and the
   // cannonade starves; what remains is a hammer and a grudge.
   ordnance_master: {
+    bossFinish: 'sootyMantle',
     id: 'ordnance_master', name: 'Master of Ordnance',
     color: '#c87a3a', shape: 'square', radius: 17, look: 'ordnance_master',
     base: { life: 520, moveSpeed: 78, accuracy: 105, armor: 60, poise: 90, mana: 160, manaRegen: 10 },
@@ -4912,8 +4953,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'commander',
       phases: [
-        { atLifeFrac: 0.5, announce: 'The Master roars for the reserve line!',
-          onEnter: [{ do: 'summon', monster: 'bombard_demon', count: 3, ring: 110 }] },
+        { atLifeFrac: 0.5, wornPart: regaliaPart('signalLinstock'),
+          onEnter: [{ do: 'summon', monster: 'bombard_demon', count: 3, ring: 110, fx: worldMoment('reserveCarriage'), fxDuration: .88 }] },
       ],
     },
   },
@@ -4962,6 +5003,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
 
   rime_stone: {
+    spawnerFinish: 'rime',
     id: 'rime_stone', name: 'Rime Stone',
     color: '#9accdf', shape: 'square', radius: 20, material: 'ice', look: 'elemental_rift',
     base: { life: 170, moveSpeed: 0, armor: 35, evasion: 0, mana: 999, manaRegen: 50 },
@@ -4975,6 +5017,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // objective no longer borrows the rime stone): the lode calving its
   // living lattice.
   resonant_stone: {
+    spawnerFinish: 'resonance',
     id: 'resonant_stone', name: 'Resonant Stone',
     color: '#9fd8ff', shape: 'square', radius: 20, material: 'crystal', look: 'elemental_rift',
     base: { life: 180, moveSpeed: 0, armor: 30, evasion: 0, mana: 999, manaRegen: 50 },
@@ -5078,11 +5121,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the Chief calls in every debt, and the warband ANSWERS!',
-          onEnter: [{ do: 'summon', monster: 'goblin_brute', count: 2, ring: 64 }],
+          atLifeFrac: 0.5,
+          onEnter: [{ do: 'summon', monster: 'goblin_brute', count: 2, ring: 64, fx: worldMoment('hobnailMuster'), fxDuration: .66 }],
         },
         {
-          atLifeFrac: 0.2, announce: 'the Chief fights like a cornered king!',
+          atLifeFrac: 0.2, wornPart: warlordPhasePart('chiefRivetSpurs'),
           mods: [mod('damage', 'more', 0.3), mod('attackSpeed', 'increased', 0.2)],
         },
       ],
@@ -5131,7 +5174,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.09 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the troll seethes!',
+        wornPart:regaliaPart('knottedSinew'),
         use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.25 },
           behavior: { reaction: [0, 0], recovery: [0.25, 0.4] } },
       }],
@@ -5276,11 +5319,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // The crown ladder: the howl brings the pack, the end brings the dog.
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the howl breaks, and the PACK answers it!',
-          onEnter: [{ do: 'summon', monster: 'gnoll_prowler', count: 3, ring: 70 }],
+          atLifeFrac: 0.5,
+          onEnter: [{ do: 'summon', monster: 'gnoll_prowler', count: 3, ring: 70, fx: worldMoment('prowlerScrapes'), fxDuration: .58 }],
         },
         {
-          atLifeFrac: 0.2, announce: 'the Howler stops commanding and starts BITING!',
+          atLifeFrac: 0.2, wornPart: warlordPhasePart('howlerHackles'),
           mods: [mod('attackSpeed', 'increased', 0.25), mod('moveSpeed', 'more', 0.2)],
         },
       ],
@@ -5539,7 +5582,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // fright holds, before hunger drags it back in
           when: { lifeBelow: 0.5 },
           every: [6, 9], hold: [3.5, 5],
-          announce: 'It takes wing!',
+          wornPart:regaliaPart('vulturePrimaries'),
           actions: [{ do: 'cast', skill: 'take_wing', at: 'awayFromTarget', force: true }],
           use: { move: { style: 'holdRange', hold: 420 } },
         },
@@ -5592,6 +5635,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The dark blade (D2 Oblivion Knight): curse FIRST, then the vicious
   // work — and it smells a kill, quickening on wounded prey.
   oblivion_knight: {
+    bossFinish: 'voidVisor',
     id: 'oblivion_knight', name: 'Oblivion Knight',
     color: '#5a4a6a', shape: 'pentagon', radius: 16, look: 'dread_knight',
     base: { life: 120, moveSpeed: 140, accuracy: 115, armor: 45, mana: 120, manaRegen: 9, poise: 65 },
@@ -5781,7 +5825,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       move: { style: 'skitter', dart: [0.35, 0.6], pause: [0.2, 0.5] },
       rules: [{
         when: {}, every: [10, 16], hold: [0.2, 0.3],
-        actions: [{ do: 'summon', monster: 'spider_nest', count: 1, ring: 90, lifespan: 40, announce: 'The brood takes root!' }],
+        actions: [{ do: 'summon', monster: 'spider_nest', count: 1, ring: 90, lifespan: 40, fx: worldMoment('silkCradle'), fxDuration: .90 }],
       }],
     },
   },
@@ -6211,7 +6255,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // PRESERVED, making a final stand below 33%. Between flees it intermittently
   // CHARGES (an impulse). The engine tags it 'hunt_beast' on spawn.
   wilds_behemoth: {
+    bossFinish: 'goreSubsides',
     id: 'wilds_behemoth', name: 'the Gorehorn Behemoth',
+    tells:[pursuitPart('gorehornBoss')],
     color: '#a0563a', shape: 'rectangle', radius: 34, material: 'fur', look: 'behemoth',
     base: { life: 820, moveSpeed: 100, accuracy: 115, armor: 55, mana: 120, manaRegen: 8 },
     mods: [mod('lifeRegen', 'flat', 5)],
@@ -6223,13 +6269,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut', enrage: 0.15,
       phases: [
-        { atLifeFrac: 0.66, flee: true, rewardGems: 1, announce: 'The Behemoth bolts for cover!',
+        { atLifeFrac: 0.66, flee: true, rewardGems: 1, fleeTrack: 'gorehornHooves',
           mods: [mod('moveSpeed', 'more', 0.8), mod('damageTaken', 'more', -0.7)] },
-        { atLifeFrac: 0.33, flee: true, rewardGems: 2, announce: 'The Behemoth crashes deeper into the wilds!',
+        { atLifeFrac: 0.33, flee: true, rewardGems: 2, fleeTrack: 'gorehornFurrows',
           mods: [mod('moveSpeed', 'more', 0.9), mod('damageTaken', 'more', -0.75)] },
       ],
       impulses: [
-        { type: 'swarm', every: [4.5, 7.5], duration: [1.3, 1.9], announce: 'It CHARGES!' },
+        { type: 'swarm', every: [4.5, 7.5], duration: [1.3, 1.9] },
       ],
     },
   },
@@ -6915,7 +6961,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   // A point of interest: crack it for Memory Essence and a mixed cache reward.
   gem_cache: {
-    id: 'gem_cache', name: 'Gem Cache',
+    id: 'gem_cache', name: 'Memory Cache',
     color: '#89b5cf', shape: 'square', radius: 13, material: 'crystal', look: 'memory_cache',
     base: { life: 50, moveSpeed: 0, armor: 0, evasion: 0, mana: 0 },
     skills: [],
@@ -7143,6 +7189,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: { type: 'juggernaut' },
   },
   vent_priest: {
+    tells: [buffEquipment('vent_litany','ventCenser')],
     id: 'vent_priest', name: 'Vent Priest',
     color: '#e8a86a', shape: 'pentagon', radius: 13, material: 'cloth', look: 'vent_priest',
     base: { life: 60, moveSpeed: 95, accuracy: 95, mana: 120, manaRegen: 8 },
@@ -7157,7 +7204,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
       rules: [{
         // The litany: kin near the priest burn hotter for a few breaths.
         when: { alliesWithin: { count: 2, radius: 300 } }, every: [10, 15], hold: [0.3, 0.5],
-        announce: 'the priest feeds the fire…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'vent_litany', duration: 6, mods: [mod('damage', 'increased', 0.25)] } }],
       }],
     },
@@ -7175,19 +7221,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 520 }, every: [13, 19], hold: [0.4, 0.6],
-        announce: 'the Matriarch calls the vents!',
-        actions: [{ do: 'summon', monster: 'ashling', count: 3, ring: 48 }],
+        actions: [{ do: 'summon', monster: 'ashling', count: 3, ring: 48, fx: worldMoment('ashVents'), fxDuration: .74 }],
       }],
       // The crown ladder: the tribe burns hotter at half; at the end she
       // steps BEHIND the tribe she raised (the vents rule keeps firing).
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the caldera answers HER!',
+          atLifeFrac: 0.5, wornPart: regaliaPart('calderaMantle'),
           mods: [mod('damage', 'more', 0.25), mod('castSpeed', 'increased', 0.2)],
         },
         {
           atLifeFrac: 0.2, type: 'strafer',
-          announce: 'the Matriarch withdraws behind the tribe!',
+          wornPart: empowermentPart('ashStreamers'),
           mods: [mod('moveSpeed', 'more', 0.25)],
         },
       ],
@@ -7230,6 +7275,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: { type: 'caster' },
   },
   spore_caller: {
+    tells: [buffEquipment('spore_ward','sporeFans')],
     id: 'spore_caller', name: 'Spore Caller',
     color: '#a8c86a', shape: 'pentagon', radius: 13, material: 'verdant', look: 'spore_caller',
     base: { life: 55, moveSpeed: 92, accuracy: 95, mana: 130, manaRegen: 8 },
@@ -7245,7 +7291,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
         // spores. distUnder keeps the litany ON-SCREEN — a dense mint's
         // dozen callers chanting from across the zone was a wall of text.
         when: { alliesWithin: { count: 2, radius: 280 }, distUnder: 700 }, every: [11, 18], hold: [0.3, 0.5],
-        announce: 'the caller seeds the air…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'spore_ward', duration: 6, mods: [mod('evasion', 'flat', 25), mod('lifeRegen', 'flat', 3)] } }],
       }],
     },
@@ -7342,8 +7387,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 520 }, every: [14, 20], hold: [0.4, 0.6],
-        announce: 'the Tyrant whistles the treeline!',
-        actions: [{ do: 'summon', monster: 'blowgun_wretch', count: 2, ring: 56 }],
+        actions: [{ do: 'summon', monster: 'blowgun_wretch', count: 2, ring: 56, fx: worldMoment('reedBlind'), fxDuration: .78 }],
       }],
       phases: [
         { atLifeFrac: 0.5, mods: [mod('attackSpeed', 'increased', 0.2)] },
@@ -7693,11 +7737,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.4,
       phases: [
         {
-          atLifeFrac: 0.55, announce: 'Balor spends his court like coin. RISE, whelps!',
-          onEnter: [{ do: 'summon', monster: 'imp', count: 4, ring: 76 }],
+          atLifeFrac: 0.55,
+          onEnter: [{ do: 'summon', monster: 'imp', count: 4, ring: 76, fx: worldMoment('slagFissure'), fxDuration: .74 }],
         },
         {
-          atLifeFrac: 0.22, announce: 'the Rift-Tyrant burns his own blood for fury!',
+          atLifeFrac: 0.22, wornPart: warlordPhasePart('balorBloodfire'),
           mods: [mod('damage', 'more', 0.3), mod('moveSpeed', 'more', 0.2)],
         },
       ],
@@ -7814,7 +7858,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'caster',
       rules: [{
         when: {}, every: [14, 20], hold: [0.3, 0.5],
-        actions: [{ do: 'summon', monster: 'rift_maw', count: 1, ring: 110, lifespan: 45, announce: 'A rift tears open!' }],
+        actions: [{ do: 'summon', monster: 'rift_maw', count: 1, ring: 110, lifespan: 45, fx: worldMoment('riftEnamel'), fxDuration: .89 }],
       }],
     },
   },
@@ -8101,6 +8145,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // AI-PACKAGE SHOWCASE #1 — a strafing caster that INTERMITTENTLY rushes in like
   // a swarmer (a periodic archetype impulse), the user's "strafe, then charge".
   abyssal_seer: {
+    tells: [fractureStance('seerSlipstream', 'impulsePose:swarm')],
     id: 'abyssal_seer', name: 'Abyssal Seer',
     color: '#a86adf', shape: 'diamond', radius: 12, material: 'void', look: 'abyssal_seer',
     base: { life: 52, moveSpeed: 135, mana: 110, manaRegen: 9 },
@@ -8111,8 +8156,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     detection: 1.25,
     brain: {
       type: 'strafer',
+      impulseWindup: FRACTURE_PURSUIT_WINDUP,
       impulses: [
-        { type: 'swarm', every: [5, 8], duration: [1.2, 1.8], announce: 'It lunges from the dark!' },
+        { type: 'swarm', every: [5, 8], duration: [1.2, 1.8] },
       ],
     },
   },
@@ -8120,6 +8166,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // once bloodied, RECOILS to caster range (an HP-phase archetype SWAP to a
   // kiting strafer — not a flee; it keeps fighting, just from afar).
   abyssal_vanguard: {
+    tells: [fractureStance('vanguardVanes', 'always', 0)],
     id: 'abyssal_vanguard', name: 'Abyssal Vanguard',
     color: '#7038b8', shape: 'trapezoid', radius: 18, material: 'void', look: 'abyssal_vanguard',
     base: { life: 178, moveSpeed: 112, accuracy: 112, armor: 64, mana: 70, manaRegen: 7, poise: 65 },
@@ -8129,7 +8176,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut',
       phases: [
-        { atLifeFrac: 0.5, type: 'strafer', announce: 'The Vanguard recoils to range!',
+        { atLifeFrac: 0.5, type: 'strafer',
           mods: [mod('moveSpeed', 'more', 0.25)] },
       ],
     },
@@ -8145,6 +8192,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The faction apex (its "warlord" for registry completeness — Fractures don't
   // crown warlords, but a Crowned promotion can elevate it inside a chasm).
   abyssal_horror: {
+    tells: [fractureStance('horrorGape', 'impulsePose:swarm')],
     id: 'abyssal_horror', name: 'the Abyssal Horror',
     color: '#b06aff', shape: 'star', radius: 26, material: 'void', look: 'deep_horror',
     base: { life: 460, moveSpeed: 120, accuracy: 128, armor: 55, mana: 200, manaRegen: 12 },
@@ -8155,8 +8203,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     scaling: { life: { incPerLevel: 0.1 } },
     brain: {
       type: 'juggernaut', enrage: 0.3,
+      impulseWindup: FRACTURE_PURSUIT_WINDUP,
       impulses: [
-        { type: 'swarm', every: [5, 8], duration: [1.2, 1.7], announce: 'The Horror surges!' },
+        { type: 'swarm', every: [5, 8], duration: [1.2, 1.7] },
       ],
     },
   },
@@ -8171,6 +8220,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   // ABYSSAL — a towering void-horror: juggernaut → kiting frost-caster → frenzy.
   abyssal_tyrant: {
+    tells: [fractureStance('tyrantShears', 'impulsePose:swarm')],
     id: 'abyssal_tyrant', name: 'the Abyssal Tyrant',
     color: '#a040e0', shape: 'star', radius: 31, material: 'void', look: 'demon_lord',
     base: { life: 900, moveSpeed: 116, accuracy: 138, armor: 70, mana: 220, manaRegen: 13 },
@@ -8181,15 +8231,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut', enrage: 0.22,
       phases: [
-        { atLifeFrac: 0.66, rewardGems: 1, announce: 'The Tyrant rends the veil!',
+        { atLifeFrac: 0.66, rewardGems: 1, wornPart: fracturePart('riftMantle'),
           mods: [mod('damage', 'more', 0.25), mod('damageTaken', 'more', -0.12)] },
-        { atLifeFrac: 0.40, type: 'strafer', rewardGems: 1, announce: 'The Abyss recoils, and answers in frost!',
+        { atLifeFrac: 0.40, type: 'strafer', rewardGems: 1, wornPart: fracturePart('rimeSails'),
           mods: [mod('moveSpeed', 'more', 0.4), mod('damage', 'more', 0.3)] },
-        { atLifeFrac: 0.18, type: 'juggernaut', rewardGems: 2, announce: 'The Maw yawns wide: it ALL ENDS!',
+        { atLifeFrac: 0.18, type: 'juggernaut', rewardGems: 2, wornPart: fracturePart('sternumMaw'),
           mods: [mod('damage', 'more', 0.6), mod('moveSpeed', 'more', 0.35)] },
       ],
+      impulseWindup: FRACTURE_PURSUIT_WINDUP,
       impulses: [
-        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0], announce: 'It lunges from the void!' },
+        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0] },
       ],
     },
   },
@@ -8197,6 +8248,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // LEYLINE — an arcane elemental sovereign: a kiting multi-element caster that
   // escalates to extreme-range artillery, then desperately closes to nova you.
   leyline_sovereign: {
+    tells: [fractureStance('sovereignFork', 'impulsePose:swarm')],
     id: 'leyline_sovereign', name: 'the Leyline Sovereign',
     color: '#50c0ff', shape: 'octagon', radius: 28, material: 'crystal', look: 'crystal_sovereign',
     base: { life: 760, moveSpeed: 128, accuracy: 130, armor: 45, mana: 280, manaRegen: 17 },
@@ -8207,15 +8259,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'strafer', enrage: 0.3,
       phases: [
-        { atLifeFrac: 0.66, rewardGems: 1, announce: 'The Sovereign draws on the ley!',
+        { atLifeFrac: 0.66, rewardGems: 1, wornPart: fracturePart('leyHeart'),
           mods: [mod('damage', 'more', 0.3), mod('moveSpeed', 'more', 0.2)] },
-        { atLifeFrac: 0.40, type: 'artillery', rewardGems: 1, announce: 'The Leyline surges: it floods the vault with power!',
+        { atLifeFrac: 0.40, type: 'artillery', rewardGems: 1, wornPart: fracturePart('prismSight'),
           mods: [mod('damage', 'more', 0.4)] },
-        { atLifeFrac: 0.18, type: 'swarm', rewardGems: 2, announce: 'The weave unravels, and it lashes out!',
+        { atLifeFrac: 0.18, type: 'swarm', rewardGems: 2, wornPart: fracturePart('unwovenLattice'),
           mods: [mod('moveSpeed', 'more', 0.5), mod('damage', 'more', 0.4)] },
       ],
+      impulseWindup: FRACTURE_PURSUIT_WINDUP,
       impulses: [
-        { type: 'swarm', every: [6, 9], duration: [1.1, 1.6], announce: 'It surges close to discharge!' },
+        { type: 'swarm', every: [6, 9], duration: [1.1, 1.6] },
       ],
     },
   },
@@ -8223,6 +8276,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // HELLION — a riftborn demon: a brutal juggernaut whose signature is a
   // meteor storm at mid-fight (the Balor's own mechanic), then a frenzied rush.
   hellion_tyrant: {
+    tells: [fractureStance('hellionExhaust', 'impulsePose:swarm')],
     id: 'hellion_tyrant', name: 'the Riftborn Hellion',
     color: '#ff5a2a', shape: 'star', radius: 31, material: 'ember', look: 'demon_lord',
     base: { life: 980, moveSpeed: 122, accuracy: 140, armor: 72, mana: 240, manaRegen: 14 },
@@ -8233,15 +8287,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut', enrage: 0.35,
       phases: [
-        { atLifeFrac: 0.66, rewardGems: 1, announce: 'The Hellion erupts from the rift!',
+        { atLifeFrac: 0.66, rewardGems: 1, wornPart: fracturePart('riftCrust'),
           mods: [mod('damage', 'more', 0.25), mod('moveSpeed', 'more', 0.2)] },
-        { atLifeFrac: 0.40, type: 'artillery', rewardGems: 1, announce: 'Brimstone Rain',
+        { atLifeFrac: 0.40, type: 'artillery', rewardGems: 1, wornPart: fracturePart('brimstoneMortars'),
           mods: [mod('damage', 'more', 0.45)] },
-        { atLifeFrac: 0.18, type: 'swarm', rewardGems: 2, announce: 'The rift collapses inward, and it charges!',
+        { atLifeFrac: 0.18, type: 'swarm', rewardGems: 2, wornPart: fracturePart('forgeBellows'),
           mods: [mod('moveSpeed', 'more', 0.55), mod('damage', 'more', 0.5)] },
       ],
+      impulseWindup: FRACTURE_PURSUIT_WINDUP,
       impulses: [
-        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0], announce: 'It charges through the flames!' },
+        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0] },
       ],
     },
   },
@@ -8261,7 +8316,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   //     Its onDeath rattle RESTORES the floor. pillar_of_flame (its own kit)
   //     remains the closing cage.
   unmade_chronophage: {
+    bossFinish: 'lostHours',
     id: 'unmade_chronophage', name: 'the Unmade',
+    tells:[pursuitPart('timeRatchet')],
     color: '#c050d0', shape: 'star', radius: 34, material: 'void', look: 'chronophage',
     // No longer Crowned by default (that 7.5x is gone) — base trimmed for a leaner
     // ~10-13k HP across the level band; spike it later via objective.promote (stack Crowned).
@@ -8291,18 +8348,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'conjurer',
           use: { type: 'strafer' },
           rewardGems: 1,
-          announce: 'The Crown remembers it is prey, and it BOLTS!',
           mods: [mod('moveSpeed', 'more', 0.35), mod('damageTaken', 'more', -0.30)],
           onEnter: [
             { do: 'teleport', to: 'awayFromTarget', range: 520 },
             { do: 'arenaSink', radius: { frac: 0.60, min: 420 }, mode: 'deep_water', dais: 150, pockets: { count: 6, radius: 140, ringFrac: 0.58 } },
             { do: 'wash', color: '#1f5fa0', intensity: 0.16 },
-            { do: 'announce', text: 'The vault FLOODS: the walls close in!', color: '#5aa8d8', size: 18 },
             // THE DEVOURED HOUR (the castChrono beat, docs/engine/timeflow.md):
             // the flood's reveal is a HELD frame — world-scoped, so the
             // chronophage's own jaws hang with yours; no cheap hits land.
             // Last in the list: the arena re-stages fully, THEN time stops.
-            { do: 'chrono', duration: 0.85, world: true, tint: 'rgba(120,70,190,0.16)', label: 'the hour is devoured' },
+            { do: 'chrono', duration: 0.85, world: true, tint: 'rgba(120,70,190,0.16)' },
           ],
           cadences: [{ every: 3, actions: [{ do: 'shrinkPockets', by: 14, min: 58 }] }],
           goto: [{ to: 'herald', atLifeFrac: 0.40 }],
@@ -8312,17 +8367,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'herald',
           use: { type: 'artillery' },
           rewardGems: 1,
-          announce: 'Brimstone Rain',
+          wornPart:regaliaPart('sulfurChimneys'),
           mods: [mod('damage', 'more', 0.5), mod('attackSpeed', 'increased', 0.2)],
           onEnter: [
             { do: 'arenaSink', radius: { frac: 0.45, min: 340 }, mode: 'ground', dais: 150 },
-            { do: 'voidCrack', count: 3, ring: { frac: 0.28, min: 210 }, radius: 58 },
+            { do: 'voidCrack', count: 3, ring: { frac: 0.28, min: 210 }, radius: 58, lining:'sulfurVent' },
             { do: 'wash', color: '#c0451e', intensity: 0.18 },
           ],
           cadences: [{
             every: 4,
             actions: [
-              { do: 'ring', skill: 'magma_glob', radius: 170, count: 7, waves: 2, waveGap: 0.5, delay: 1.0, at: 'anchor' },
+              { do: 'ring', skill: 'magma_glob', radius: 170, count: 7, waves: 2, waveGap: 0.5, delay: 1.0, at: 'anchor',
+                cue: { warning: 'fallingBrimstone', impact: 'brokenBrimstone', color: '#d29157' } },
               { do: 'shake', amount: 5 },
             ],
           }],
@@ -8333,26 +8389,26 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'apex',
           use: { type: 'swarm' },
           rewardGems: 2,
-          announce: 'ALL THAT IT DEVOURED: RISE!',
+          wornPart:regaliaPart('devouredHour'),
           mods: [mod('moveSpeed', 'more', 0.5), mod('damage', 'more', 0.5)],
           onEnter: [
             { do: 'arenaSink', radius: { frac: 0.34, min: 300 }, mode: 'ground', dais: 150 },
-            { do: 'summon', monster: 'lesser_brute', count: 2, ring: 240, at: 'anchor', tag: 'unmade_add' },
-            { do: 'summon', monster: 'lesser_conjurer', count: 2, ring: 240, at: 'anchor', tag: 'unmade_add' },
-            { do: 'summon', monster: 'lesser_herald', count: 1, ring: 240, at: 'anchor', tag: 'unmade_add' },
+            { do: 'summon', monster:'lesser_brute', count:2, ring:240, at:'anchor', tag:'unmade_add', fx:worldMoment('echoFist'), fxAnchor:'summon', fxDuration:.83 },
+            { do: 'summon', monster:'lesser_conjurer', count:2, ring:240, at:'anchor', tag:'unmade_add', fx:worldMoment('echoSpindle'), fxAnchor:'summon', fxDuration:.83 },
+            { do: 'summon', monster:'lesser_herald', count:1, ring:240, at:'anchor', tag:'unmade_add', fx:worldMoment('echoHerald'), fxAnchor:'summon', fxDuration:.83 },
             { do: 'ward', tag: 'unmade_add' },
             { do: 'wash', color: '#7a2347', intensity: 0.22 },
             // THE DEVOURED HOUR, spent (the castChrono beat): the final
             // stand rises inside stopped time — its echoes seated, its ward
             // lit, and the whole tableau held for one breath before the end.
-            { do: 'chrono', duration: 1.1, world: true, tint: 'rgba(150,60,180,0.20)', label: 'the devoured hour, spent' },
+            { do: 'chrono', duration: 1.1, world: true, tint: 'rgba(150,60,180,0.20)' },
           ],
           cadences: [{ every: 2.2, actions: [{ do: 'push', radius: 250, strength: 150, from: 'anchor' }] }],
           goto: [],
         },
       ],
       impulses: [
-        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0], announce: 'It charges through the unmade!' },
+        { type: 'swarm', every: [5, 8], duration: [1.4, 2.0] },
       ],
       // The victory beat: the caved floor knits back so the victor can leave.
       onDeath: [
@@ -8519,11 +8575,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the Bloom RISES for its sovereign!',
-          onEnter: [{ do: 'summon', monster: 'mushroomling', count: 3, ring: 60 }],
+          atLifeFrac: 0.5,
+          onEnter: [{ do: 'summon', monster: 'mushroomling', count: 3, ring: 60, fx: worldMoment('myceliumBud'), fxDuration: .79 }],
         },
         {
-          atLifeFrac: 0.2, announce: 'the crown SHEDS: spores on every wind!',
+          atLifeFrac: 0.2, wornPart: warlordPhasePart('amanitaOpenGills'),
           mods: [mod('damage', 'more', 0.3), mod('castSpeed', 'increased', 0.2)],
         },
       ],
@@ -8543,6 +8599,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The fruiting nest: mycelia's own spawners-objective destructible AND a
   // pack-table dweller — the sac spews the Bloom until broken.
   spore_sac: {
+    spawnerFinish: 'gills',
     id: 'spore_sac', name: 'Spore Sac',
     color: '#9ab86a', shape: 'oval', radius: 15, material: 'verdant', look: 'spore_sac',
     base: { life: 70, moveSpeed: 0, armor: 15, mana: 999, manaRegen: 50 },
@@ -8610,6 +8667,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   // The clutch: the cavern's own spawners-objective destructible.
   grub_clutch: {
+    spawnerFinish: 'clutch',
     id: 'grub_clutch', name: 'Grub Clutch',
     color: '#b0a880', shape: 'oval', radius: 14, look: 'grub_clutch',
     base: { life: 80, moveSpeed: 0, armor: 20, mana: 999, manaRegen: 50 },
@@ -8805,11 +8863,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // The crown ladder: the muster at half, the red horn at the end.
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the Khan sounds the muster, and the tribes ANSWER!',
-          onEnter: [{ do: 'summon', monster: 'beastkin_gorer', count: 2, ring: 72 }],
+          atLifeFrac: 0.5,
+          onEnter: [{ do: 'summon', monster: 'beastkin_gorer', count: 2, ring: 72, fx: worldMoment('gorerHoof'), fxDuration: .66 }],
         },
         {
-          atLifeFrac: 0.22, announce: 'the Khan reddens: the horn drinks first!',
+          atLifeFrac: 0.22, wornPart: warlordPhasePart('khanRedHorn'),
           mods: [mod('damage', 'more', 0.3), mod('moveSpeed', 'more', 0.2)],
         },
       ],
@@ -8821,6 +8879,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  traverse loud. The great curled WARHORN across the body is the whole
    *  silhouette; kill the horn first — the mountain listens to it. */
   beastkin_horncaller: {
+    tells: [buffEquipment('horn_muster','musterHorn')],
     id: 'beastkin_horncaller', name: 'Beastkin Horncaller',
     color: '#c09858', shape: 'octagon', radius: 12, material: 'fur', look: 'beastkin_horncaller',
     base: { life: 60, moveSpeed: 125, accuracy: 100, mana: 140, manaRegen: 9 },
@@ -8834,7 +8893,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
         // The muster litany (the spore_caller idiom, in brass): nearby kin
         // fight to the horn's cadence. distUnder keeps it on-screen.
         when: { alliesWithin: { count: 2, radius: 300 }, distUnder: 700 }, every: [12, 19], hold: [0.3, 0.5],
-        announce: 'the horn drums the muster…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'horn_muster', duration: 6, mods: [mod('moveSpeed', 'increased', 0.15), mod('damage', 'increased', 0.12)] } }],
       }],
     },
@@ -8984,11 +9042,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.4,
       phases: [
         {
-          atLifeFrac: 0.55, announce: 'the Amalgam SHEDS its excess!',
-          onEnter: [{ do: 'summon', monster: 'lesser_ooze', count: 3, ring: 40 }],
+          atLifeFrac: 0.55,
+          onEnter: [{ do: 'summon', monster: 'lesser_ooze', count: 3, ring: 40,
+            fx: worldMoment('oozeShedding'), fxDuration: .72 }],
         },
         {
-          atLifeFrac: 0.25, announce: 'what remains packs DENSER: the clot hardens!',
+          atLifeFrac: 0.25, wornPart: warlordPhasePart('amalgamClot'),
           mods: [mod('damage', 'more', 0.3), mod('damageTaken', 'more', -0.15)],
         },
       ],
@@ -9006,6 +9065,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   // The flower of meat: the flesh biome's own spawners-objective destructible.
   corpse_bloom: {
+    spawnerFinish: 'wilt',
     id: 'corpse_bloom', name: 'Corpse Bloom',
     color: '#d86a5a', shape: 'oval', radius: 15, material: 'slime', look: 'corpse_bloom',
     base: { life: 90, moveSpeed: 0, armor: 10, mana: 999, manaRegen: 50 },
@@ -9217,7 +9277,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'basic',
       rules: [{
         when: { distUnder: 520 }, every: [7, 11], hold: [0.2, 0.35],
-        actions: [{ do: 'summon', monster: 'caul_tick', count: 2, ring: 40, lifespan: 30, announce: 'the clutch hatches!' }],
+        actions: [{ do: 'summon', monster: 'caul_tick', entryArt: 'clutch', count: 2, ring: 40, lifespan: 30, announce: 'the clutch hatches!' }],
       }],
       onDeath: [{ do: 'summon', monster: 'amnion_creeper', count: 2, ring: 34 }],
     },
@@ -9247,6 +9307,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // that keeps venting mites until burst (the corpse_bloom contract, in the
   // invader's key).
   birthing_pod: {
+    spawnerFinish: 'caul',
     id: 'birthing_pod', name: 'Birthing Pod',
     color: '#6a4a78', shape: 'oval', radius: 15, material: 'flesh', look: 'birthing_pod',
     base: { life: 95, moveSpeed: 0, armor: 15, mana: 0 },
@@ -9256,7 +9317,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'basic',
       rules: [{
         when: {}, every: [6, 9], hold: [0.1, 0.2],
-        actions: [{ do: 'summon', monster: 'caul_tick', count: 2, ring: 40, lifespan: 25 }],
+        actions: [{ do: 'summon', monster: 'caul_tick', entryArt: 'umbilical', count: 2, ring: 40, lifespan: 25 }],
       }],
     },
   },
@@ -9322,7 +9383,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { when: { lifeAbove: 0.5, distUnder: 400 }, every: [6, 9], hold: [0.2, 0.4],
           actions: [{ do: 'cast', skill: 'take_wing', at: 'behindTarget', force: true }] },
         { when: { lifeBelow: 0.5 }, every: [6, 9], hold: [3, 4.5],
-          announce: 'It takes wing!',
+          wornPart:regaliaPart('hawkScythes'),
           actions: [{ do: 'cast', skill: 'take_wing', at: 'awayFromTarget', force: true }],
           use: { move: { style: 'holdRange', hold: 400 } } },
       ],
@@ -9496,6 +9557,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The banshee: the keening made flesh — casts fumble, arms weaken, and
   // the wail carries her court's despair.
   banshee: {
+    bossFinish: 'hushedKeen',
     id: 'banshee', name: 'Banshee',
     color: '#c8b8e8', shape: 'star', radius: 13, material: 'ethereal', look: 'banshee',
     base: { life: 60, moveSpeed: 130, evasion: 60, mana: 160, manaRegen: 11 },
@@ -9552,6 +9614,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // colony law — extinguish the spring and that bank stays quiet), and a
   // call of its own to pour them out when the living come close.
   soul_wellspring: {
+    spawnerFinish: 'well',
     id: 'soul_wellspring', name: 'Soul Wellspring',
     color: '#8ec8e0', shape: 'circle', radius: 14, material: 'ethereal', look: 'soul_wellspring',
     base: { life: 90, moveSpeed: 0, evasion: 0, mana: 999, manaRegen: 50 },
@@ -9618,12 +9681,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
       phases: [
         {
           atLifeFrac: 0.55, type: 'assassin',
-          announce: 'the Countess tires of court manners: she HUNTS!',
+          wornPart: warlordPhasePart('countessHuntTrain'),
           mods: [mod('moveSpeed', 'more', 0.25)],
         },
         {
-          atLifeFrac: 0.25, announce: 'the belfry EMPTIES for her!',
-          onEnter: [{ do: 'summon', monster: 'crimson_bat', count: 3, ring: 60 }],
+          atLifeFrac: 0.25, wornPart: warlordPhasePart('countessBloodGorget'),
+          onEnter: [{ do: 'summon', monster: 'crimson_bat', count: 3, ring: 60,
+            fx: worldMoment('batWingbeats'), fxDuration: .63 }],
           mods: [mod('lifeLeech', 'flat', 0.08)],
         },
       ],
@@ -9880,6 +9944,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // wakes the buried, and drinks whatever despairs. MISTFED in her own
   // grave-mist: pull her out of the murk or share it veiled.
   grave_hag: {
+    bossFinish: 'hagBraid',
     id: 'grave_hag', name: 'Grave Hag',
     color: '#8a9a7a', shape: 'star', radius: 13, material: 'cloth', look: 'grave_hag',
     base: { life: 75, moveSpeed: 120, evasion: 40, mana: 180, manaRegen: 12, energyShield: 50 },
@@ -9910,6 +9975,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // gallop. Locked charges, a scythe the width of the road, and it does not
   // stop where you were. The Gloamwood's elite.
   dusk_rider: {
+    bossFinish: 'duskReins',
     id: 'dusk_rider', name: 'Dusk Rider',
     color: '#3a3444', shape: 'hexagon', radius: 16, material: 'cloth', look: 'dusk_rider',
     base: { life: 200, moveSpeed: 200, accuracy: 120, evasion: 40, armor: 45, mana: 60, manaRegen: 5 },
@@ -10020,7 +10086,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 640, moveSpeed: 110, accuracy: 125, armor: 45, poise: 70, evasion: 30, mana: 200, manaRegen: 14 },
     mods: [mod('fireRes', 'flat', -0.15), mod('chaosRes', 'flat', 0.4)],
     skills: ['harrowing_wail', 'gourd_toss', 'heavy_strike'], xp: 170, faction: 'carven', tags: ['plant'],
-    tells: [...NOCTURNE_UNFURL],
+    tells: [...NOCTURNE_UNFURL, buffEquipment('kings_bonfire',regaliaPart('wickCrown'))],
     nocturne: { phases: ['dusk', 'night'], mods: [mod('damageTaken', 'more', -0.12)] },
     presence: { from: 13, fadeIn: 5 },
     drops: 1, wardPriority: 2,
@@ -10035,13 +10101,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // spectacle instead of a footnote).
       rules: [
         { when: {}, every: [11, 15], hold: [0.4, 0.6],
-          announce: 'The orchard answers him.',
-          actions: [{ do: 'ring', skill: 'gourd_toss', radius: 170, count: 6, waves: 1, delay: 0.9, at: 'self' }] },
+          enemySignal: 'orchard',
+          actions: [{ do: 'ring', skill: 'gourd_toss', radius: 170, count: 6, waves: 1, delay: 0.9, at: 'self',
+            cue: { warning:'call_gourd', impact:'call_splat', color:'#f59939' } }] },
         { when: { lifeBelow: 0.6 }, every: [9, 13], hold: [0.3, 0.5],
-          announce: 'The King calls the harvest up!',
-          actions: [{ do: 'summon', monster: 'gourdling', count: 3, ring: 64 }] },
+          actions: [{ do: 'summon', monster: 'gourdling', count: 3, ring: 64, fx: worldMoment('harvestTendrils'), fxDuration: .83 }] },
         { when: { lifeBelow: 0.35 }, every: [999, 999], hold: [0.4, 0.6],
-          announce: 'The King lights his own crown…',
           actions: [{ do: 'buff', buff: { type: 'buff', id: 'kings_bonfire', duration: 999,
             mods: [
               mod('damage', 'more', 0.3),
@@ -10095,6 +10160,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // DRESSED — a litany of candle-courage on whatever haunts stand near —
   // and despairs at guests personally.
   hollow_butler: {
+    tells: [buffEquipment('households_order','silverService')],
     id: 'hollow_butler', name: 'Hollow Butler',
     color: '#6a6a7a', shape: 'pentagon', radius: 12, material: 'cloth', look: 'hollow_butler',
     base: { life: 40, energyShield: 70, moveSpeed: 115, mana: 150, manaRegen: 10 },
@@ -10106,7 +10172,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [
         { when: {}, every: [7, 11], hold: [0.2, 0.4],
-          announce: 'the house is SERVED.',
           actions: [{ do: 'buff', buff: { type: 'buff', id: 'households_order', duration: 6,
             mods: [mod('damage', 'more', 0.2), mod('moveSpeed', 'more', 0.15)] } }] },
       ],
@@ -10131,8 +10196,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander', perception: { alertShout: 460 },
       rules: [
         { when: { lifeBelow: 0.65 }, every: [10, 14], hold: [0.3, 0.5],
-          announce: 'The house wakes with her…',
-          actions: [{ do: 'summon', monster: 'sheeted_haunt', count: 2, ring: 70 }] },
+          actions: [{ do: 'summon', monster: 'sheeted_haunt', count: 2, ring: 70, fx: worldMoment('linenPleats'), fxDuration: .83, fxAnchor: 'summon' }] },
         { when: { distUnder: 120 }, every: [5, 8], hold: [0.1, 0.2],
           actions: [
             { do: 'buff', buff: { type: 'buff', id: 'gloam_fade', duration: 0.9, mods: [mod('invisible', 'flat', 1)] } },
@@ -10183,7 +10247,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // (a grabbed rat stands up as this body, claw and all).
   vermin_tide: {
     id: 'vermin_tide', name: 'Vermin Tide',
-    color: '#7a6a56', shape: 'oval', radius: 5, material: 'fur', look: 'vermin_rat',
+    color: '#7a6a56', shape: 'oval', radius: 5, material: 'fur', look: 'drain_rat',
     base: { life: 6, moveSpeed: 168, accuracy: 60, evasion: 40, mana: 0 },
     skills: ['claw'],
     xp: 1,
@@ -10213,7 +10277,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // its middens if the exterminator leaves survivors.
   grave_mite: {
     id: 'grave_mite', name: 'Grave Mite',
-    color: '#c8bfa8', shape: 'triangle', radius: 4, material: 'bone', look: 'mite',
+    color: '#c8bfa8', shape: 'triangle', radius: 4, material: 'bone', look: 'grave_mite_brood',
     base: { life: 5, moveSpeed: 150, accuracy: 60, mana: 0 },
     skills: ['claw'], xp: 1,
     faction: 'undead', tags: ['undead'],
@@ -10226,6 +10290,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // when kicked. Spawner-flagged, so it joins any zone's clear-the-spawners
   // objective the ordinary way.
   marrow_midden: {
+    spawnerFinish: 'ribs',
     id: 'marrow_midden', name: 'Marrow Midden',
     color: '#b0a488', shape: 'oval', radius: 14, material: 'bone', look: 'marrow_midden',
     base: { life: 70, moveSpeed: 0, armor: 12, evasion: 0, mana: 999, manaRegen: 50 },
@@ -10282,6 +10347,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // THE TICK RELIQUARY — the strongbox that keeps re-knitting its keepers:
   // an anchored urn whose colony regrows while it stands.
   tick_reliquary: {
+    spawnerFinish: 'jar',
     id: 'tick_reliquary', name: 'Tick Reliquary',
     color: '#6a8a7c', shape: 'square', radius: 15, material: 'metal', look: 'tick_reliquary',
     base: { life: 110, moveSpeed: 0, armor: 30, evasion: 0, mana: 999, manaRegen: 50 },
@@ -10433,8 +10499,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander', perception: { alertShout: 520 },
       rules: [
         { when: { lifeBelow: 0.5 }, every: [8, 12], hold: [0.3, 0.5],
-          announce: 'The King calls the warren!',
-          actions: [{ do: 'summon', monster: 'warren_rat', count: 3, ring: 60 }] },
+          actions: [{ do: 'summon', monster: 'warren_rat', count: 3, ring: 60, fx: worldMoment('warrenBreach'), fxDuration: .78 }] },
       ],
     },
   },
@@ -10551,7 +10616,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     },
     brain: {
       type: 'strafer',
-      onDeath: [{ do: 'summon', monster: 'wax_pool', count: 1 }],
+      onDeath: [{ do: 'summon', monster: 'wax_pool', entryArt: 'pouredWax', count: 1 }],
     },
   },
   // THE CHANDLER-QUEEN: the Court's one flame that must not gutter.
@@ -10573,7 +10638,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     },
     brain: {
       type: 'commander', perception: { alertShout: 520 },
-      onDeath: [{ do: 'summon', monster: 'wax_pool', count: 2, ring: 30 }],
+      onDeath: [{ do: 'summon', monster: 'wax_pool', entryArt: 'crownWax', count: 2, ring: 30 }],
     },
   },
   // THE CANDLE-SHRINE: the vigil's working lamp — an anchored pillar whose
@@ -10743,14 +10808,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander', perception: { alertShout: 500 },
       phases: [
         {
-          atLifeFrac: 0.5, announce: 'the armory EMPTIES for the Unworn!',
+          atLifeFrac: 0.5,
           onEnter: [
-            { do: 'summon', monster: 'blade_swarm', count: 2, ring: 66 },
-            { do: 'summon', monster: 'gauntlet_swarm', count: 1, ring: 66 },
+            { do: 'summon', monster: 'blade_swarm', count: 2, ring: 66, fx: worldMoment('scabbardDraw'), fxDuration: .66 },
+            { do: 'summon', monster: 'gauntlet_swarm', count: 1, ring: 66, fx: worldMoment('gauntletClasp'), fxDuration: .71 },
           ],
         },
         {
-          atLifeFrac: 0.2, announce: 'every empty suit remembers its drill!',
+          atLifeFrac: 0.2, wornPart: warlordPhasePart('unwornDrillBraces'),
           mods: [mod('attackSpeed', 'increased', 0.3)],
         },
       ],
@@ -10849,8 +10914,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander', perception: { alertShout: 520 },
       rules: [
         { when: { lifeBelow: 0.6 }, every: [9, 13], hold: [0.3, 0.5],
-          announce: 'The flock ANSWERS the bell!',
-          actions: [{ do: 'summon', monster: 'feral_hen', count: 3, ring: 70 }] },
+          actions: [{ do: 'summon', monster: 'feral_hen', count: 3, ring: 70, fx: worldMoment('hackleFan'), fxDuration: .75, fxAnchor: 'summon' }] },
       ],
     },
   },
@@ -10861,7 +10925,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   broken_ewe: {
     id: 'broken_ewe', name: 'Broken Ewe',
     // (the affordability net: heavy_strike costs 4 — the ewe now owns them.)
-    color: '#ddd2b8', shape: 'oval', radius: 11, material: 'fur', look: 'the_bellwether',
+    color: '#ddd2b8', shape: 'oval', radius: 11, material: 'fur', look: 'broken_pasture_ewe',
     base: { life: 30, moveSpeed: 150, accuracy: 92, mana: 10, manaRegen: 2 },
     skills: ['heavy_strike'],
     xp: 7,
@@ -10884,7 +10948,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
 
   wool_sheep: {
     id: 'wool_sheep', name: 'Sheep',
-    color: '#e6e0d0', shape: 'oval', radius: 11, material: 'fur', look: 'the_bellwether',
+    color: '#e6e0d0', shape: 'oval', radius: 11, material: 'fur', look: 'pasture_sheep',
     base: { life: 22, moveSpeed: 130, mana: 0 },
     mods: [mod('detectability', 'more', -0.3)],
     skills: [],
@@ -10912,7 +10976,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   plow_ox: {
     id: 'plow_ox', name: 'Plow Ox',
-    color: '#a8845c', shape: 'rhombus', radius: 16, material: 'fur', look: 'feral_aurochs',
+    color: '#a8845c', shape: 'rhombus', radius: 16, material: 'fur', look: 'pasture_ox',
     base: { life: 95, moveSpeed: 105, mana: 0 },
     skills: [],
     xp: 4,
@@ -10934,7 +10998,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   dooryard_hen: {
     id: 'dooryard_hen', name: 'Dooryard Hen',
-    color: '#c89a6a', shape: 'circle', radius: 6, material: 'fur', look: 'feral_hen',
+    color: '#c89a6a', shape: 'circle', radius: 6, material: 'fur', look: 'pasture_hen',
     base: { life: 8, moveSpeed: 175, evasion: 60, mana: 0 },
     mods: [mod('detectability', 'more', -0.4)],
     skills: [],
@@ -12142,6 +12206,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // physogastric abdomen (the worm tail), laying as she fights. The nest's
   // zone boss (the brood_stair mints her arena); never a map warlord.
   formic_matriarch: {
+    bossFinish: 'sealedGaster',
     id: 'formic_matriarch', name: 'the Formic Matriarch',
     color: '#8a5a38', shape: 'star', radius: 19, material: 'chitin', look: 'formic_matriarch',
     boss: true,
@@ -12159,13 +12224,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut',
       phases: [
         {
-          atLifeFrac: 0.66, announce: 'The Matriarch drums the gallery walls!',
-          onEnter: [{ do: 'summon', monster: 'formic_worker', count: 3, ring: 130 }],
+          atLifeFrac: 0.66,
+          onEnter: [{ do: 'summon', monster: 'formic_worker', count: 3, ring: 130, fx: worldMoment('workerGallery'), fxDuration: .72 }],
         },
         {
-          atLifeFrac: 0.33, announce: 'The brood answers her!',
+          atLifeFrac: 0.33, wornPart: warlordPhasePart('formicWarJaws'),
           mods: [mod('attackSpeed', 'increased', 0.2)],
-          onEnter: [{ do: 'summon', monster: 'formic_soldier', count: 2, ring: 140 }],
+          onEnter: [{ do: 'summon', monster: 'formic_soldier', count: 2, ring: 140, fx: worldMoment('soldierSuture'), fxDuration: .68 }],
         },
       ],
     },
@@ -12174,6 +12239,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // (the hive_node contract in garden earth). The 'spawners' objective's
   // destructible across the whole country.
   formic_burrow: {
+    spawnerFinish: 'tunnel',
     id: 'formic_burrow', name: 'Formic Burrow',
     color: '#8a6a46', shape: 'oval', radius: 15, look: 'formic_burrow',
     base: { life: 90, moveSpeed: 0, armor: 25, mana: 0 },
@@ -12425,6 +12491,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // lights that were never her subjects. Her lamp wears no radiance lerp —
   // it never sleeps, because it is BAIT.
   false_sovereign: {
+    bossFinish: 'fadingBait',
     id: 'false_sovereign', name: 'the False Sovereign',
     color: '#e8f8b0', shape: 'diamond', radius: 16, material: 'chitin', look: 'false_sovereign',
     base: { life: 420, energyShield: 120, moveSpeed: 160, evasion: 60, accuracy: 115, mana: 160, manaRegen: 12 },
@@ -12437,11 +12504,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'skirmish', withdraw: 1.15,
       phases: [
-        { atLifeFrac: 0.66, announce: 'She flashes the gathering-sign, and they come.',
-          onEnter: [{ do: 'summon', monster: 'glimmerling', count: 8, ring: 90 }] },
-        { atLifeFrac: 0.33, announce: 'The stolen light burns desperate-bright!',
+        { atLifeFrac: 0.66,
+          onEnter: [{ do: 'summon', monster: 'glimmerling', count: 8, ring: 90, fx: worldMoment('lanternWings'), fxDuration: .63, fxAnchor: 'summon' }] },
+        { atLifeFrac: 0.33, wornPart: warlordPhasePart('sovereignSplitLamp'),
           mods: [mod('castSpeed', 'increased', 0.25), mod('moveSpeed', 'increased', 0.15)],
-          onEnter: [{ do: 'summon', monster: 'glimmerling', count: 10, ring: 110 }] },
+          onEnter: [{ do: 'summon', monster: 'glimmerling', count: 10, ring: 110, fx: worldMoment('lanternWings'), fxDuration: .63, fxAnchor: 'summon' }] },
       ],
     },
   },
@@ -12560,7 +12627,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // ≈ 0.94 effective weight) — and any man-weight horror marching over
     // it crushes it just the same. Physics, not allegiance: only the
     // light (squirrels, hounds, its own kin) still have to fight it.
-    squish: { ratio: 1.6, text: 'crunch!' },
+    squish: { ratio: 1.6, moment: 'shellFracture' },
     brain: { type: 'basic', morale: { skittish: { radius: 90, duration: [0.8, 1.4] } } },
   },
   // THE ANT TRAIL: one marching line as one body — the WORM machinery worn
@@ -12575,7 +12642,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [], xp: 1, tag: 'critter', faction: 'beast', tags: ['beast'],
     detection: 0.1, drops: 0,
     worm: { length: 9, spacing: 7, taper: 0.97 },
-    squish: { text: 'squish!' },
+    squish: { moment: 'amberPress' },
     brain: { type: 'basic' },
   },
   // The reed frog: spawns at the water's edge (WILDLIFE row `near`) and,
@@ -13046,20 +13113,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.35,
       // THE HP LADDER (three-pip bar): the court first, the lake itself second.
       phases: [
-        { atLifeFrac: 0.66, announce: 'the lake glazes over: the King breathes!',
+        { atLifeFrac: 0.66, wornPart: empowermentPart('frostBellows'),
           mods: [mod('castSpeed', 'more', 0.15)] },
-        { atLifeFrac: 0.33, announce: 'the deep answers its King!',
+        { atLifeFrac: 0.33, wornPart: empowermentPart('deepKeels'),
           mods: [mod('moveSpeed', 'more', 0.2), mod('castSpeed', 'more', 0.1)] },
       ],
       rules: [{
         when: { distUnder: 520 }, every: [14, 20], hold: [0.4, 0.6],
-        announce: 'the King calls the hunt!',
-        actions: [{ do: 'summon', monster: 'rime_hound', count: 3, ring: 52 }],
+        actions: [{ do: 'summon', monster: 'rime_hound', count: 3, ring: 52, fx: worldMoment('rimeRuff'), fxDuration: .75, fxAnchor: 'summon' }],
       }, {
         // Past the first breath the court's lake-dancers answer too.
         when: { distUnder: 520, lifeBelow: 0.66 }, every: [18, 26], hold: [0.3, 0.5],
-        announce: 'skate them down!',
-        actions: [{ do: 'summon', monster: 'rime_skater', count: 2, ring: 70 }],
+        actions: [{ do: 'summon', monster: 'rime_skater', count: 2, ring: 70, fx: worldMoment('skateCuts'), fxDuration: .80, fxAnchor: 'summon' }],
       }],
     },
   },
@@ -13499,7 +13564,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'commander',
       phases: [
-        { atLifeFrac: 0.5, rewardGems: 1, announce: 'The wail SPLITS, and its griefs take shape!',
+        { atLifeFrac: 0.5, rewardGems: 1, wornPart: empowermentPart('griefMasks'),
           mods: [mod('damage', 'more', 0.25), mod('castSpeed', 'more', 0.2)] },
       ],
       rules: [{
@@ -13901,6 +13966,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // prologue reckoning (engine/scenes.ts) and waits for the Odyssey road to
   // stand it up for a fight the player is finally owed a fair shot at.
   goblin_colossus: {
+    bossFinish: 'hordeYoke',
     id: 'goblin_colossus', name: 'Ghorvane, the Hordefather',
     noNemesis: true, // Unique tutorial/revenge encounter; never an account hunter.
     color: '#6f8f3e', shape: 'octagon', radius: 46, material: 'flesh', look: 'goblin_colossus',
@@ -14097,16 +14163,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
           ],
           goto: [{ to: 'clangor', atLifeFrac: 0.6 }] },
         { id: 'clangor', rewardGems: 1,
-          announce: 'Quickened Toll',
+          wornPart: regaliaPart('strikeTrain'),
           mods: [mod('moveSpeed', 'more', 0.3)],
-          onEnter: [{ do: 'summon', monster: 'toll_wretch', count: 3, ring: 230, tag: 'bell_procession' }],
+          onEnter: [{ do: 'summon', monster: 'toll_wretch', count: 3, ring: 230, tag: 'bell_procession', fx: worldMoment('debtorChain'), fxDuration: .84 }],
           cadences: [
             { every: 5.2, first: 1.2, actions: [{ do: 'cast', skill: 'ironbell_step', at: 'ahead', ahead: 130 }] },
             { every: 5.2, first: 4.1, actions: [{ do: 'cast', skill: 'ironbell_toll', at: 'self', force: true }] },
           ],
           goto: [{ to: 'lastpeal', atLifeFrac: 0.25 }] },
         { id: 'lastpeal', rewardGems: 2,
-          announce: 'Last Peal',
+          wornPart: regaliaPart('pealHammers'),
           mods: [mod('moveSpeed', 'more', 0.45), mod('damage', 'more', 0.3)],
           cadences: [
             { every: 4.2, first: 0.8, actions: [{ do: 'cast', skill: 'ironbell_step', at: 'ahead', ahead: 140 }] },
@@ -14189,11 +14255,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // falling sky.
           id: 'furnace',
           rewardGems: 1,
-          announce: 'Open Furnace',
+          wornPart: regaliaPart('furnaceGrate'),
           mods: [mod('damage', 'more', 0.35)],
           onEnter: [
-            { do: 'summon', monster: 'primeval_cinder', count: 5, ring: 260, at: 'anchor', tag: 'ashvein_cinder' },
-            { do: 'ward', tag: 'ashvein_cinder' },
+            { do: 'summon', monster: 'primeval_cinder', count: 5, ring: 260, at: 'anchor', tag: 'ashvein_cinder', fx: worldMoment('slagFissure'), fxDuration: .84 },
+            { do: 'ward', tag: 'ashvein_cinder', cue: 'cinderWard' },
           ],
           cadences: [{ every: 9, actions: [{ do: 'cast', skill: 'meteor_storm', at: 'target', force: true }] }],
           goto: [{ to: 'ruin', atLifeFrac: 0.22 }],
@@ -14202,7 +14268,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'ruin',
           use: { type: 'swarm' },
           rewardGems: 2,
-          announce: 'Rupture',
+          wornPart: regaliaPart('rupturedCrust'),
           mods: [mod('moveSpeed', 'more', 0.45), mod('damage', 'more', 0.45)],
           cadences: [{ every: 5, actions: [{ do: 'ring', skill: 'magma_glob', radius: 240, count: 8, waves: 2, waveGap: 0.5, delay: 1.0, at: 'anchor' }] }],
           goto: [],
@@ -14246,18 +14312,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT II — the CLUTCH: its brood swarms out of the husk and WARDS it.
           id: 'clutch',
           rewardGems: 1,
-          announce: 'The throne DISGORGES its clutch!',
+          wornPart: regaliaPart('splitClutch'),
           mods: [mod('damage', 'more', 0.35)],
           onEnter: [
-            { do: 'summon', monster: 'primeval_spawn', count: 4, ring: 240, at: 'anchor', tag: 'velketh_clutch' },
-            { do: 'ward', tag: 'velketh_clutch' },
+            { do: 'summon', monster: 'primeval_spawn', count: 4, ring: 240, at: 'anchor', tag: 'velketh_clutch', fx: worldMoment('clutchHatch'), fxDuration: .84 },
+            { do: 'ward', tag: 'velketh_clutch', cue: 'huskWard' },
           ],
           goto: [{ to: 'paroxysm', atLifeFrac: 0.22 }],
         },
         { // ACT III — PAROXYSM: bile in sheets, the chamber shoved away in beats.
           id: 'paroxysm',
           rewardGems: 2,
-          announce: 'Velketh convulses, and the whole chamber HEAVES!',
+          wornPart: regaliaPart('heavingThroat'),
           mods: [mod('damage', 'more', 0.45), mod('attackSpeed', 'increased', 0.2)],
           cadences: [
             { every: 2.6, actions: [{ do: 'push', radius: 300, strength: 160, from: 'anchor' }] },
@@ -14600,8 +14666,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 560 }, every: [14, 20], hold: [0.4, 0.6],
-        announce: 'The Voice calls the choir down!',
-        actions: [{ do: 'summon', monster: 'cherub_wisp', count: 3, ring: 140 }],
+        actions: [{ do: 'summon', monster: 'cherub_wisp', count: 3, ring: 140, fx: worldMoment('choirPinions'), fxDuration: .87, fxAnchor: 'summon' }],
       }],
       phases: [
         { atLifeFrac: 0.6, mods: [mod('castSpeed', 'increased', 0.2)] },
@@ -14696,6 +14761,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  Downbursts in ranks, a shoving ring when crowded, wisps on call — and
    *  a final discharge when the storm gives out. */
   thunderhead_tyrant: {
+    bossFinish: 'spentSquall',
     id: 'thunderhead_tyrant', name: 'Thunderhead Tyrant',
     color: '#8fa8c8', shape: 'star', radius: 17, material: 'ethereal', look: 'thunderhead_tyrant',
     // ONE signature: the storm's CHARGE (ES) — a thunderhead has no
@@ -14846,7 +14912,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'caster',
       phases: [
-        { atLifeFrac: 0.5, mods: [mod('castSpeed', 'increased', 0.2)], announce: 'The high air shrieks!', onEnter: [{ do: 'summon', monster: 'mistwing_shrike', count: 2, ring: 120 }] },
+        { atLifeFrac: 0.5, mods: [mod('castSpeed', 'increased', 0.2)], wornPart: warlordPhasePart('matronPinions'), onEnter: [{ do: 'summon', monster: 'mistwing_shrike', count: 2, ring: 120, fx: worldMoment('shrikeSlipstream'), fxDuration: .68, fxAnchor: 'summon' }] },
       ],
     },
   },
@@ -14898,8 +14964,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 520 }, every: [12, 18], hold: [0.4, 0.6],
-        announce: 'the rookery empties…',
-        actions: [{ do: 'summon', monster: 'mistwing_shrike', count: 2, ring: 130 }],
+        actions: [{ do: 'summon', monster: 'mistwing_shrike', count: 2, ring: 130, fx: worldMoment('rookeryDown'), fxDuration: .78, fxAnchor: 'summon' }],
       }],
     },
   },
@@ -14994,6 +15059,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  a crown. Strongest exactly when the meadows are (night), thinning to
    *  a rumor by noon; the wane it is named for is yours. */
   noctarch_of_the_wane: {
+    bossFinish: 'fallingSyzygy',
     id: 'noctarch_of_the_wane', name: 'Noctarch of the Wane',
     color: '#9a86dc', shape: 'star', radius: 16, material: 'cosmic', look: 'noctarch',
     base: { life: 260, moveSpeed: 96, mana: 260, manaRegen: 11, energyShield: 70, evasion: 25 },
@@ -15006,7 +15072,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'caster',
       phases: [
-        { atLifeFrac: 0.55, mods: [mod('castSpeed', 'increased', 0.2)], announce: 'The wane calls its hounds!', onEnter: [{ do: 'summon', monster: 'comet_hound', count: 2, ring: 130 }] },
+        { atLifeFrac: 0.55, mods: [mod('castSpeed', 'increased', 0.2)], wornPart: warlordPhasePart('noctarchDiadem'), onEnter: [{ do: 'summon', monster: 'comet_hound', count: 2, ring: 130, fx: worldMoment('cometBrush'), fxDuration: .77, fxAnchor: 'summon' }] },
       ],
     },
   },
@@ -15089,7 +15155,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'flanker',
       move: { style: 'skitter', dart: [0.3, 0.5], pause: [0.12, 0.28] },
-      phases: [{ atLifeFrac: 0.5, announce: 'the dancer steps through the shimmer…' }],
+      phases: [{ atLifeFrac: 0.5, enemySignal: 'mirage' }],
     },
   },
 
@@ -15160,6 +15226,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   /** The court's chaplain: the litany keeps the line burning brighter than
    *  the sun strictly agreed to. Kill the verse first. */
   sun_priest: {
+    tells: [buffEquipment('sun_sworn_kin','sunReliquary')],
     id: 'sun_priest', name: 'Sun Priest',
     color: '#ffd870', shape: 'pentagon', radius: 13, material: 'cloth', look: 'sun_priest',
     base: { life: 70, moveSpeed: 88, accuracy: 95, mana: 140, manaRegen: 8 },
@@ -15173,7 +15240,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
       rules: [{
         // The verse the whole line hears — the spore_caller idiom in fire.
         when: { alliesWithin: { count: 2, radius: 280 } }, every: [10, 15], hold: [0.3, 0.5],
-        announce: 'the priest lifts the litany…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'sun_sworn_kin', duration: 6, mods: [mod('damage', 'increased', 0.16), mod('attackSpeed', 'increased', 0.08)] } }],
       }],
     },
@@ -15210,8 +15276,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'flanker',
       phases: [
-        { atLifeFrac: 0.66, announce: 'The Khagan smiles from somewhere else.', onEnter: [{ do: 'summon', monster: 'heat_double', count: 2, ring: 110 }] },
-        { atLifeFrac: 0.33, mods: [mod('attackSpeed', 'increased', 0.2)], announce: 'The wind takes his side!', onEnter: [{ do: 'summon', monster: 'heat_double', count: 2, ring: 110 }] },
+        { atLifeFrac: 0.66, onEnter: [{ do: 'summon', monster: 'heat_double', count: 2, ring: 110, fx: worldMoment('miragePleats'), fxDuration: .72, fxAnchor: 'summon' }] },
+        { atLifeFrac: 0.33, mods: [mod('attackSpeed', 'increased', 0.2)], wornPart: warlordPhasePart('khaganWindWrap'), onEnter: [{ do: 'summon', monster: 'heat_double', count: 2, ring: 110, fx: worldMoment('miragePleats'), fxDuration: .72, fxAnchor: 'summon' }] },
       ],
     },
   },
@@ -15297,12 +15363,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut',
       phases: [
-        { atLifeFrac: 0.66, announce: 'The sand hums, and the Seethe answers her.', onEnter: [{ do: 'summon', monster: 'chitin_lancer', count: 3, ring: 120 }] },
-        { atLifeFrac: 0.33, mods: [mod('attackSpeed', 'increased', 0.2)], announce: 'The Sovereign rattles, and every egg in the sand rattles back!', onEnter: [{ do: 'summon', monster: 'chitin_burrower', count: 2, ring: 130 }] },
+        { atLifeFrac: 0.66, onEnter: [{ do: 'summon', monster: 'chitin_lancer', count: 3, ring: 120, fx: worldMoment('lancerVanes'), fxDuration: .65, fxAnchor: 'summon' }] },
+        { atLifeFrac: 0.33, mods: [mod('attackSpeed', 'increased', 0.2)], wornPart: warlordPhasePart('broodRattles'), onEnter: [{ do: 'summon', monster: 'chitin_burrower', count: 2, ring: 130, fx: worldMoment('sandFault'), fxDuration: .75 }] },
       ],
     },
   },
   hive_node: {
+    spawnerFinish: 'comb',
     id: 'hive_node', name: 'Hive Node',
     color: '#c8944a', shape: 'square', radius: 21, material: 'chitin', look: 'hive_node',
     base: { life: 150, moveSpeed: 0, armor: 25, evasion: 0, mana: 999, manaRegen: 50 },
@@ -15705,8 +15772,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut', enrage: 0.35,
       phases: [
-        { atLifeFrac: 0.65, onEnter: [{ do: 'summon', monster: 'risen_husk', count: 2, ring: 64, announce: 'the honor guard steps out of the walls!' }] },
-        { atLifeFrac: 0.3, onEnter: [{ do: 'summon', monster: 'risen_husk', count: 3, ring: 64 }] },
+        { atLifeFrac: 0.65, onEnter: [{ do: 'summon', monster: 'risen_husk', entryArt: 'sandGuard', count: 2, ring: 64, announce: 'the honor guard steps out of the walls!' }] },
+        { atLifeFrac: 0.3, onEnter: [{ do: 'summon', monster: 'risen_husk', entryArt: 'lastGuard', count: 3, ring: 64 }] },
       ],
     },
   },
@@ -15774,6 +15841,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The venom-speaker: the chant is the threat — kin around a priest fight
   // quicker and meaner, so the litany names your first target.
   fang_priest: {
+    tells: [buffEquipment('venom_chant','venomFangs')],
     id: 'fang_priest', name: 'Fang Priest',
     color: '#5aa07a', shape: 'pentagon', radius: 13, material: 'scale', look: 'fang_priest',
     base: { life: 70, moveSpeed: 95, accuracy: 100, evasion: 25, mana: 140, manaRegen: 8 },
@@ -15791,7 +15859,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
         // The venom chant: nearby kin quicken (the spore_caller litany
         // pattern — distUnder keeps it on-screen).
         when: { alliesWithin: { count: 2, radius: 280 }, distUnder: 700 }, every: [12, 18], hold: [0.3, 0.5],
-        announce: 'the priest hisses the venom chant…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'venom_chant', duration: 6, mods: [mod('damage', 'increased', 0.15), mod('moveSpeed', 'increased', 0.1)] } }],
       }],
     },
@@ -15864,18 +15931,17 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 520 }, every: [14, 20], hold: [0.4, 0.6],
-        announce: 'the Matriarch\'s hiss carries across the water!',
-        actions: [{ do: 'summon', monster: 'marsh_adder', count: 3, ring: 52 }],
+        actions: [{ do: 'summon', monster: 'marsh_adder', count: 3, ring: 52, fx: worldMoment('reedWake'), fxDuration: .80 }],
       }],
       // The crown ladder: the court closes ranks at half; wounded to the
       // quick, she is ALL coil (the torn-segment wounds keep counting).
       phases: [
         {
-          atLifeFrac: 0.55, announce: 'the court closes ranks around the Matriarch!',
-          onEnter: [{ do: 'summon', monster: 'hooded_spitter', count: 2, ring: 64 }],
+          atLifeFrac: 0.55,
+          onEnter: [{ do: 'summon', monster: 'hooded_spitter', count: 2, ring: 64, fx: worldMoment('spitterSpectacles'), fxDuration: .71, fxAnchor: 'summon' }],
         },
         {
-          atLifeFrac: 0.22, announce: 'she is ALL coil now: nothing left to charm!',
+          atLifeFrac: 0.22, wornPart: warlordPhasePart('matriarchScutes'),
           mods: [mod('moveSpeed', 'more', 0.25), mod('damage', 'more', 0.25)],
         },
       ],
@@ -16050,8 +16116,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.45,
       rules: [{
         when: { distUnder: 620 }, every: [16, 22], hold: [0.4, 0.6],
-        announce: 'EVERYTHING BURNS.',
-        actions: [{ do: 'summon', monster: 'ash_whelp', count: 4, ring: 60 }],
+        actions: [{ do: 'summon', monster: 'ash_whelp', count: 4, ring: 60, fx: worldMoment('kilnScutes'), fxDuration: .75, fxAnchor: 'summon' }],
       }],
     },
   },
@@ -16068,12 +16133,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.3,
       rules: [{
         when: { distUnder: 520 }, every: [15, 21], hold: [0.5, 0.7],
-        announce: 'the Chainfather reels the debtors in…',
-        actions: [{ do: 'summon', monster: 'chained_tormentor', count: 2, ring: 64 }],
+        actions: [{ do: 'summon', monster: 'chained_tormentor', count: 2, ring: 64, fx: worldMoment('debtorChain'), fxDuration: .85 }],
       }],
     },
   },
   lord_morgrath: {
+    tells: [buffEquipment('carrion_gorge','gorgeSutures')],
     id: 'lord_morgrath', name: 'Morgrath, the Carrion Duke',
     color: '#b8405e', shape: 'octagon', radius: 27, material: 'flesh', look: 'lord_morgrath',
     base: { life: 620, moveSpeed: 105, accuracy: 122, lifeRegen: 14, mana: 80, manaRegen: 4 },
@@ -16086,7 +16151,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'juggernaut', enrage: 0.55,
       rules: [{
         when: { lifeBelow: 0.6 }, every: [14, 20], hold: [0.4, 0.6],
-        announce: 'the Duke FEEDS, and the wound closes…',
         actions: [{ do: 'buff', buff: { type: 'buff', id: 'carrion_gorge', duration: 6, mods: [mod('lifeRegen', 'flat', 30), mod('damage', 'increased', 0.15)] } }],
       }],
     },
@@ -16104,8 +16168,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'caster',
       rules: [{
         when: { distUnder: 700 }, every: [13, 18], hold: [0.4, 0.6],
-        announce: 'a door opens where Vethriss pleases…',
-        actions: [{ do: 'summon', monster: 'demonkin_darter', count: 2, ring: 90 }],
+        actions: [{ do: 'summon', monster: 'demonkin_darter', count: 2, ring: 90, fx: worldMoment('foldedDoors'), fxDuration: .90 }],
       }],
     },
   },
@@ -16122,8 +16185,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'caster',
       rules: [{
         when: { distUnder: 640 }, every: [17, 24], hold: [0.6, 0.8],
-        announce: 'Ozrimoth pronounces your ending…',
-        actions: [{ do: 'summon', monster: 'doomherald', count: 1, ring: 70 }],
+        actions: [{ do: 'summon', monster: 'doomherald', count: 1, ring: 70, fx: worldMoment('edictScroll'), fxDuration: .94, fxAnchor: 'summon' }],
       }],
     },
   },
@@ -16140,8 +16202,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'flanker', move: { style: 'lurk' },
       rules: [{
         when: { distUnder: 560 }, every: [15, 21], hold: [0.3, 0.5],
-        announce: 'the Hush deepens… something moves in it…',
-        actions: [{ do: 'summon', monster: 'veil_stalker', count: 2, ring: 84 }],
+        actions: [{ do: 'summon', monster: 'veil_stalker', count: 2, ring: 84, fx: worldMoment('tornHush'), fxDuration: .88 }],
       }],
     },
   },
@@ -16158,8 +16219,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 600 }, every: [18, 26], hold: [0.6, 0.9],
-        announce: 'Bhorog calls up the engines!',
-        actions: [{ do: 'summon', monster: 'siege_hulk', count: 1, ring: 76 }],
+        actions: [{ do: 'summon', monster: 'siege_hulk', count: 1, ring: 76, fx: worldMoment('siegeChocks'), fxDuration: .94 }],
       }],
     },
   },
@@ -16176,8 +16236,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander',
       rules: [{
         when: { distUnder: 600 }, every: [14, 19], hold: [0.4, 0.6],
-        announce: 'the Tithe-King sends his collectors!',
-        actions: [{ do: 'summon', monster: 'imp', count: 4, ring: 70 }],
+        actions: [{ do: 'summon', monster: 'imp', count: 4, ring: 70, fx: worldMoment('titheTallies'), fxDuration: .82, fxAnchor: 'summon' }],
       }],
     },
   },
@@ -17789,8 +17848,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'commander', perception: { alertShout: 520 },
       rules: [{
         when: {}, every: [11, 15], hold: [0.4, 0.6],
-        announce: 'the Warboss bellows, and the ditches empty!',
-        actions: [{ do: 'summon', monster: 'goblin_skirmisher', count: 3, ring: 70, lifespan: 35 }],
+        actions: [{ do: 'summon', monster: 'goblin_skirmisher', count: 3, ring: 70, lifespan: 35,
+          fx: worldMoment('ditchPennants'), fxDuration: .72 }],
       }, {
         // Unhorsed with a free war saddle standing: back UP.
         when: { mounted: false }, every: [8, 12], hold: [0.3, 0.5],
@@ -17820,6 +17879,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // The barrow colossus: a hill's worth of the Host walking under one
   // will — the knell it rings is its own funeral, offered to you first.
   barrow_colossus: {
+    bossFinish: 'knellFall',
     id: 'barrow_colossus', name: 'Barrow Colossus',
     color: '#c8c4ac', shape: 'hexagon', radius: 22, material: 'bone', look: 'barrow_colossus',
     base: { life: 460, moveSpeed: 78, accuracy: 98, armor: 40, poise: 85, mana: 60, manaRegen: 5 },
@@ -17961,8 +18021,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
           cadences: [{
             every: 9, first: 4,
             actions: [
-              { do: 'summon', monster: 'barrow_shambler', count: 3, ring: 120 },
-              { do: 'announce', text: 'the procession lengthens…', color: '#cfc4ac', size: 14 },
+              { do: 'summon', monster: 'barrow_shambler', count: 3, ring: 120,
+                fx: worldMoment('barrowLids'), fxDuration: .82 },
             ],
           }],
           goto: [{ to: 'knell', atLifeFrac: 0.62 }],
@@ -17970,10 +18030,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // Movement II — THE KNELL: every bell in the barrow, rung at once.
           id: 'knell',
           rewardGems: 1,
-          announce: 'the Ossuarch RINGS the barrow-bells!',
+          wornPart: regaliaPart('barrowBell'),
           mods: [mod('castSpeed', 'increased', 0.25)],
           onEnter: [
-            { do: 'summon', monster: 'thurible_bearer', count: 2, ring: 140 },
+            { do: 'summon', monster: 'thurible_bearer', count: 2, ring: 140, fx: worldMoment('censerSmoke'), fxDuration: .84 },
             { do: 'wash', color: '#5a5468', intensity: 0.14 },
           ],
           cadences: [{
@@ -17989,11 +18049,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // singers to end it.
           id: 'choir',
           rewardGems: 1,
-          announce: 'Dirge',
+          wornPart: regaliaPart('dirgePipes'),
           mods: [mod('damage', 'more', 0.35)],
           onEnter: [
-            { do: 'summon', monster: 'banshee', count: 2, ring: 200, tag: 'ossuarch_choir' },
-            { do: 'ward', tag: 'ossuarch_choir' },
+            { do: 'summon', monster: 'banshee', count: 2, ring: 200, tag: 'ossuarch_choir', fx: worldMoment('tornHush'), fxDuration: .84 },
+            { do: 'ward', tag: 'ossuarch_choir', cue: 'choirWard' },
             { do: 'wash', color: '#6a5a8a', intensity: 0.18 },
           ],
           cadences: [{ every: 3.5, actions: [{ do: 'push', radius: 220, strength: 130, from: 'self' }] }],
@@ -18024,8 +18084,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
           cadences: [{
             every: 8, first: 3,
             actions: [
-              { do: 'summon', monster: 'jaw_snare', count: 3, ring: 160 },
-              { do: 'announce', text: 'the road grows TEETH…', color: '#c8a060', size: 14 },
+              { do: 'summon', monster: 'jaw_snare', count: 3, ring: 160, fx: worldMoment('snareHinges') },
             ],
           }],
           goto: [{ to: 'powder', atLifeFrac: 0.6 }],
@@ -18033,9 +18092,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT II — THE POWDER: he spends the wagon.
           id: 'powder',
           rewardGems: 1,
-          announce: 'the Toll-King SPENDS the wagon!',
+          wornPart: regaliaPart('powderKeg'),
           onEnter: [
-            { do: 'summon', monster: 'bandit_grenadier', count: 2, ring: 150 },
+            { do: 'summon', monster: 'bandit_grenadier', count: 2, ring: 150, fx: worldMoment('kegFuse'), fxDuration: .84 },
             { do: 'wash', color: '#7a4a20', intensity: 0.14 },
           ],
           cadences: [{
@@ -18051,11 +18110,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // account; break it to collect.
           id: 'ledger',
           rewardGems: 1,
-          announce: 'the ledger CLOSES, and the banner guard stands to!',
+          wornPart: regaliaPart('sealedLedger'),
           mods: [mod('damage', 'more', 0.3), mod('attackSpeed', 'increased', 0.2)],
           onEnter: [
-            { do: 'summon', monster: 'camp_bannerman', count: 2, ring: 170, tag: 'toll_guard' },
-            { do: 'ward', tag: 'toll_guard' },
+            { do: 'summon', monster: 'camp_bannerman', count: 2, ring: 170, tag: 'toll_guard', fx: worldMoment('ditchPennants'), fxDuration: .84 },
+            { do: 'ward', tag: 'toll_guard', cue: 'bannerWard' },
           ],
           cadences: [{ every: 3.2, actions: [{ do: 'push', radius: 200, strength: 120, from: 'self' }] }],
           goto: [],
@@ -18084,14 +18143,14 @@ export const MONSTERS: Record<string, MonsterDef> = {
           onEnter: [{ do: 'wash', color: '#4a7a3a', intensity: 0.1 }],
           cadences: [{
             every: 8, first: 3,
-            actions: [{ do: 'summon', monster: 'sylvan_sapling', count: 3, ring: 130 }],
+            actions: [{ do: 'summon', monster: 'sylvan_sapling', entryArt: 'seasonBud', count: 3, ring: 130 }],
           }],
           goto: [{ to: 'summer', atLifeFrac: 0.72 }],
         },
         { // SUMMER — the green at full pressure.
           id: 'summer',
           rewardGems: 1,
-          announce: 'Summer',
+          wornPart: regaliaPart('summerBough'),
           mods: [mod('damage', 'more', 0.25), mod('moveSpeed', 'more', 0.2)],
           onEnter: [{ do: 'wash', color: '#7a9a2e', intensity: 0.14 }],
           cadences: [{
@@ -18103,10 +18162,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // AUTUMN — the reaping: casings on every wind.
           id: 'autumn',
           rewardGems: 1,
-          announce: 'Autumn',
+          wornPart: regaliaPart('autumnPods'),
           onEnter: [
             { do: 'wash', color: '#a86a2e', intensity: 0.14 },
-            { do: 'summon', monster: 'twig_snarl', count: 2, ring: 150 },
+            { do: 'summon', monster: 'twig_snarl', count: 2, ring: 150, fx: worldMoment('seedValves'), fxDuration: .84 },
           ],
           cadences: [{
             every: 4.5,
@@ -18117,7 +18176,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // WINTER — the year forgets you.
           id: 'winter',
           rewardGems: 1,
-          announce: 'Winter',
+          wornPart: regaliaPart('winterBough'),
           use: { type: 'artillery' },
           mods: [mod('castSpeed', 'increased', 0.25), mod('damageTaken', 'more', -0.15)],
           onEnter: [
@@ -18163,7 +18222,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT II — THE SWALLOW: the grab fabric as the whole argument.
           id: 'swallow',
           rewardGems: 1,
-          announce: 'Devour',
+          wornPart: regaliaPart('grippingLip'),
           mods: [mod('moveSpeed', 'more', 0.25), mod('damage', 'more', 0.2)],
           onEnter: [{ do: 'wash', color: '#7a3a2e', intensity: 0.14 }],
           goto: [{ to: 'brood', atLifeFrac: 0.42 }],
@@ -18171,18 +18230,18 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT III — THE BROOD: what it kept down, it keeps.
           id: 'brood',
           rewardGems: 1,
-          announce: 'the Glut SHARES what it kept down!',
+          wornPart: regaliaPart('broodPits'),
           onEnter: [
-            { do: 'summon', monster: 'tract_worm', count: 2, ring: 140, tag: 'glut_brood' },
-            { do: 'summon', monster: 'lesser_ooze', count: 3, ring: 120, tag: 'glut_brood' },
-            { do: 'ward', tag: 'glut_brood' },
+            { do: 'summon', monster: 'tract_worm', count: 2, ring: 140, tag: 'glut_brood', fx: worldMoment('burrowDust'), fxDuration: .84 },
+            { do: 'summon', monster: 'lesser_ooze', count: 3, ring: 120, tag: 'glut_brood', fx: worldMoment('oozeShedding'), fxDuration: .84 },
+            { do: 'ward', tag: 'glut_brood', cue: 'glutWard' },
           ],
           goto: [{ to: 'flood', atLifeFrac: 0.2 }],
         },
         { // ACT IV — THE FLOOD: the floor becomes the stomach.
           id: 'flood',
           rewardGems: 1,
-          announce: 'Digest',
+          wornPart: regaliaPart('bileGutters'),
           onEnter: [
             { do: 'arenaSink', radius: { frac: 0.5, min: 380 }, mode: 'deep_water', dais: 140, pockets: { count: 5, radius: 120, ringFrac: 0.55 } },
             { do: 'wash', color: '#8a4030', intensity: 0.2 },
@@ -18225,10 +18284,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE SCALES: the court weighs you — break the lances to be heard.
           id: 'scales',
           rewardGems: 1,
-          announce: 'Tribunal',
+          wornPart: regaliaPart('judgmentScales'),
           onEnter: [
-            { do: 'summon', monster: 'virtue_lance', count: 2, ring: 190, tag: 'tribunal_scales' },
-            { do: 'ward', tag: 'tribunal_scales' },
+            { do: 'summon', monster: 'virtue_lance', count: 2, ring: 190, tag: 'tribunal_scales', fx: worldMoment('lancePrisms'), fxDuration: .84 },
+            { do: 'ward', tag: 'tribunal_scales', cue: 'scalesWard' },
             { do: 'wash', color: '#e8d090', intensity: 0.16 },
           ],
           cadences: [{ every: 4, actions: [{ do: 'nova', skill: 'antiphon', at: 'self', zoneRadius: 170, delay: 0.8 }] }],
@@ -18237,7 +18296,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE VERDICT: delivered in gold, appealed in footwork.
           id: 'verdict',
           rewardGems: 2,
-          announce: 'Verdict',
+          wornPart: regaliaPart('verdictBlade'),
           mods: [mod('damage', 'more', 0.35), mod('castSpeed', 'increased', 0.25)],
           onEnter: [{ do: 'wash', color: '#f0d060', intensity: 0.2 }],
           cadences: [
@@ -18279,7 +18338,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE GALE SESSION: it will not be cornered.
           id: 'gale',
           rewardGems: 1,
-          announce: 'Gale Session',
+          wornPart: regaliaPart('galeVanes'),
           mods: [mod('moveSpeed', 'more', 0.3)],
           onEnter: [
             { do: 'teleport', to: 'awayFromTarget', range: 420 },
@@ -18294,7 +18353,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE FROST SESSION: the floor votes with it.
           id: 'frost',
           rewardGems: 1,
-          announce: 'Frost Session',
+          wornPart: regaliaPart('frostDiapason'),
           onEnter: [{ do: 'wash', color: '#8ab8dc', intensity: 0.16 }],
           cadences: [{
             every: 4,
@@ -18305,11 +18364,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE STONE SESSION: the oldest voice speaks last.
           id: 'stone',
           rewardGems: 1,
-          announce: 'Stone Session',
+          wornPart: regaliaPart('basaltSteps'),
           use: { type: 'juggernaut' },
           mods: [mod('damage', 'more', 0.3), mod('damageTaken', 'more', -0.2)],
           onEnter: [
-            { do: 'summon', monster: 'scree_shambler', count: 2, ring: 150 },
+            { do: 'summon', monster: 'scree_shambler', count: 2, ring: 150, fx: worldMoment('basaltShards'), fxDuration: .84 },
             { do: 'wash', color: '#8a8272', intensity: 0.18 },
           ],
           cadences: [{ every: 4.2, actions: [{ do: 'shake', amount: 4 }, { do: 'nova', skill: 'shatterchord', at: 'self', zoneRadius: 170, delay: 0.9 }] }],
@@ -18386,13 +18445,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // the light goes to gauze.
           id: 'pall',
           rewardGems: 1,
-          announce: 'the PALL falls, and Morthessa walks behind it!',
+          wornPart: regaliaPart('mourningPall'),
           use: { type: 'artillery' },
           mods: [mod('castSpeed', 'increased', 0.25), mod('damageTaken', 'more', -0.2)],
           onEnter: [
             { do: 'teleport', to: 'awayFromTarget', range: 480 },
-            { do: 'summon', monster: 'pallbearer', count: 2, ring: 160 },
-            { do: 'summon', monster: 'thurible_bearer', count: 1, ring: 180 },
+            { do: 'summon', monster: 'pallbearer', count: 2, ring: 160, fx: worldMoment('pallHem'), fxDuration: .88 },
+            { do: 'summon', monster: 'thurible_bearer', count: 1, ring: 180, fx: worldMoment('censerSmoke'), fxDuration: .88 },
             { do: 'wash', color: '#5a5478', intensity: 0.16 },
           ],
           cadences: [{
@@ -18405,11 +18464,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // holds (permanent cracks; the choir wards her).
           id: 'graves',
           rewardGems: 1,
-          announce: 'the graves OPEN, and the choir takes up her name!',
+          wornPart: regaliaPart('choirCollar'),
           onEnter: [
-            { do: 'voidCrack', count: 3, ring: { frac: 0.3, min: 220 }, radius: 54 },
-            { do: 'summon', monster: 'banshee', count: 2, ring: 210, tag: 'morthessa_choir' },
-            { do: 'ward', tag: 'morthessa_choir' },
+            { do: 'voidCrack', count: 3, ring: { frac: 0.3, min: 220 }, radius: 54, lining:'barrow' },
+            { do: 'summon', monster: 'banshee', count: 2, ring: 210, tag: 'morthessa_choir', fx: worldMoment('tornHush'), fxDuration: .88 },
+            { do: 'ward', tag: 'morthessa_choir', cue:'choirWard' },
             { do: 'wash', color: '#6a4a7a', intensity: 0.18 },
           ],
           cadences: [{ every: 4, actions: [{ do: 'shake', amount: 4 }] }],
@@ -18419,15 +18478,15 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // at once, and the ground closing like water over a stone.
           id: 'tide',
           rewardGems: 2,
-          announce: 'ALL WHOM SHE BURIED: RISE AS ONE!',
+          wornPart: regaliaPart('burialTrain'),
           use: { type: 'swarm' },
           mods: [mod('moveSpeed', 'more', 0.4), mod('damage', 'more', 0.4)],
           onEnter: [
-            { do: 'arenaSink', radius: { frac: 0.4, min: 320 }, mode: 'ground', dais: 150 },
+            { do: 'arenaSink', radius: { frac: 0.4, min: 320 }, mode: 'ground', dais: 150, lining:'barrowBank' },
             { do: 'wash', color: '#7a5a9a', intensity: 0.22 },
           ],
           cadences: [
-            { every: 6, actions: [{ do: 'summon', monster: 'zombie', count: 4, ring: 180 }] },
+            { every: 6, actions: [{ do: 'summon', monster: 'zombie', count: 4, ring: 180, fx: worldMoment('unburiedArms'), fxDuration: .88 }] },
             { every: 3, actions: [{ do: 'push', radius: 240, strength: 140, from: 'anchor' }] },
           ],
           goto: [],
@@ -18473,7 +18532,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // pierce; allies SEVER; the struggle meter is the fight.
           id: 'swallow',
           rewardGems: 1,
-          announce: 'Devour',
+          wornPart: regaliaPart('hookedPalate'),
           mods: [mod('moveSpeed', 'more', 0.3), mod('damage', 'more', 0.25)],
           onEnter: [{ do: 'wash', color: '#6a2a20', intensity: 0.14 }],
           cadences: [{ every: 4, actions: [{ do: 'push', radius: 200, strength: -160, from: 'self' }] }],
@@ -18483,11 +18542,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // the brood; the flank sacs feed it if left whole).
           id: 'digest',
           rewardGems: 1,
-          announce: 'what the Maw KEPT, it now spends!',
+          wornPart: regaliaPart('broodDuct'),
           onEnter: [
-            { do: 'summon', monster: 'tract_worm', count: 2, ring: 150, tag: 'maw_brood' },
-            { do: 'summon', monster: 'viscous_ooze', count: 2, ring: 130, tag: 'maw_brood' },
-            { do: 'ward', tag: 'maw_brood' },
+            { do: 'summon', monster: 'tract_worm', count: 2, ring: 150, tag: 'maw_brood', fx: worldMoment('burrowDust'), fxDuration: .84 },
+            { do: 'summon', monster: 'viscous_ooze', count: 2, ring: 130, tag: 'maw_brood', fx: worldMoment('oozeShedding'), fxDuration: .84 },
+            { do: 'ward', tag: 'maw_brood', cue: 'mawWard' },
             { do: 'wash', color: '#7a3428', intensity: 0.18 },
           ],
           goto: [{ to: 'flood', atLifeFrac: 0.2 }],
@@ -18495,14 +18554,17 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT IV — THE FLOOD: the room is swallowed instead.
           id: 'flood',
           rewardGems: 2,
-          announce: 'the ROOM is swallowed instead!',
+          wornPart: regaliaPart('evertedJaws'),
           onEnter: [
-            { do: 'arenaSink', radius: { frac: 0.45, min: 360 }, mode: 'deep_water', dais: 140, pockets: { count: 5, radius: 130, ringFrac: 0.55 } },
+            { do: 'arenaSink', radius: { frac: 0.45, min: 360 }, mode: 'deep_water', dais: 140, lining: 'gullet', riseSeconds:MAW_ASCENT_SECONDS,
+              pockets: { count: 5, radius: 130, seats: [
+                {x:-.43,y:-.57},{x:.41,y:-.43},{x:-.65,y:.02},{x:.62,y:.27},{x:-.18,y:.66},
+              ] } },
             { do: 'wash', color: '#8a3a28', intensity: 0.22 },
           ],
           cadences: [
-            { every: 3, actions: [{ do: 'shrinkPockets', by: 12, min: 58 }] },
-            { every: 4.2, actions: [{ do: 'push', radius: 240, strength: -170, from: 'anchor' }] },
+            { every: 3, first:MAW_ASCENT_SECONDS+3, actions: [{ do: 'shrinkPockets', by: 12, min: 58 }] },
+            { every: 4.2, first:MAW_ASCENT_SECONDS+4.2, actions: [{ do: 'push', radius: 240, strength: -170, from: 'anchor' }] },
           ],
           goto: [],
         },
@@ -18556,7 +18618,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE CRESCENDO: every unbroken facet plays at once.
           id: 'crescendo',
           rewardGems: 1,
-          announce: 'the CRESCENDO: every unbroken facet plays!',
+          wornPart: regaliaPart('prismStrings'),
           mods: [mod('castSpeed', 'increased', 0.3)],
           onEnter: [{ do: 'wash', color: '#9ab0c8', intensity: 0.16 }],
           cadences: [
@@ -18569,7 +18631,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // THE CODA: the chord resolves — onto your position.
           id: 'coda',
           rewardGems: 2,
-          announce: 'the chord RESOLVES: be elsewhere.',
+          wornPart: regaliaPart('struckResonator'),
           mods: [mod('damage', 'more', 0.4)],
           onEnter: [
             { do: 'teleport', to: 'awayFromTarget', range: 440 },
@@ -18639,10 +18701,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT II — THE FREEZE: the world contracts to what stays warm.
           id: 'freeze',
           rewardGems: 1,
-          announce: 'the FREEZE: the world contracts to what stays warm!',
+          wornPart: regaliaPart('iceShelves'),
           mods: [mod('castSpeed', 'increased', 0.2)],
           onEnter: [
-            { do: 'arenaSink', radius: { frac: 0.55, min: 400 }, mode: 'ground', dais: 150 },
+            { do: 'arenaSink', radius: { frac: 0.55, min: 400 }, mode: 'ground', dais: 150, lining:'iceShelf' },
             { do: 'wash', color: '#8ab8dc', intensity: 0.16 },
           ],
           cadences: [{
@@ -18655,12 +18717,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
           // breath behind them.
           id: 'still',
           rewardGems: 1,
-          announce: 'the STILL: winter holds its breath behind the wall.',
+          wornPart: regaliaPart('stillVisor'),
           use: { type: 'artillery' },
           mods: [mod('damageTaken', 'more', -0.25)],
           onEnter: [
             { do: 'teleport', to: 'awayFromTarget', range: 460 },
-            { do: 'summon', monster: 'frost_giant', count: 2, ring: 190, tag: 'winter_wall' },
+            { do: 'summon', monster: 'frost_giant', count: 2, ring: 190, tag: 'winter_wall', fx:worldMoment('giantIceFooting'), fxDuration:.84 },
             { do: 'ward', tag: 'winter_wall' },
             { do: 'wash', color: '#a8ccdf', intensity: 0.18 },
           ],
@@ -18669,10 +18731,10 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT IV — THE THAW THAT NEVER COMES.
           id: 'no_thaw',
           rewardGems: 2,
-          announce: 'spring was a RUMOR.',
+          wornPart: regaliaPart('splitGlacier'),
           mods: [mod('damage', 'more', 0.4), mod('moveSpeed', 'more', 0.25)],
           onEnter: [
-            { do: 'voidCrack', count: 3, ring: { frac: 0.28, min: 200 }, radius: 56 },
+            { do: 'voidCrack', count: 3, ring: { frac: 0.28, min: 200 }, radius: 56, lining:'crevasse' },
             { do: 'wash', color: '#c8e0f0', intensity: 0.22 },
           ],
           cadences: [
@@ -18698,7 +18760,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 410, boss: true, faction: 'sarcophate', noNemesis: true,
     levitates: true, possessable: false,
     heft: 1.9, turnSpeed: 2.4,
-    shellGuard: { side: 'all', max: 220, regenDelay: 7, regenRate: 12, color: '#e8d090' },
+    shellGuard: { side: 'all', max: 220, regenDelay: 7, regenRate: 12, color: '#e8d090', shellVisual:'funeralSeal' },
     scaling: { life: { incPerLevel: 0.15 } },
     detection: 1.4,
     brain: {
@@ -18708,7 +18770,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
           id: 'seal',
           onEnter: [
             { do: 'wash', color: '#8a7448', intensity: 0.1 },
-            { do: 'announce', text: 'the SEAL holds. Crack the funeral shell!', color: '#e8d090', size: 16 },
           ],
           cadences: [{
             every: 8, first: 4,
@@ -18719,13 +18780,13 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT II — THE COURT: the four organs guard the King.
           id: 'court',
           rewardGems: 1,
-          announce: 'the COURT attends: the four organs guard the King!',
+          wornPart: regaliaPart('canopicPectoral'),
           onEnter: [
-            { do: 'summon', monster: 'canopic_jackal', count: 1, ring: 200, tag: 'dynast_organ' },
-            { do: 'summon', monster: 'canopic_falcon', count: 1, ring: 200, tag: 'dynast_organ' },
-            { do: 'summon', monster: 'canopic_ape', count: 1, ring: 200, tag: 'dynast_organ' },
-            { do: 'summon', monster: 'canopic_vizier', count: 1, ring: 200, tag: 'dynast_organ' },
-            { do: 'ward', tag: 'dynast_organ' },
+            { do: 'summon', monster: 'canopic_jackal', count: 1, ring: 200, tag: 'dynast_organ', fx: worldMoment('jarJackal'), fxDuration: .88 },
+            { do: 'summon', monster: 'canopic_falcon', count: 1, ring: 200, tag: 'dynast_organ', fx: worldMoment('jarFalcon'), fxDuration: .88 },
+            { do: 'summon', monster: 'canopic_ape', count: 1, ring: 200, tag: 'dynast_organ', fx: worldMoment('jarApe'), fxDuration: .88 },
+            { do: 'summon', monster: 'canopic_vizier', count: 1, ring: 200, tag: 'dynast_organ', fx: worldMoment('jarVizier'), fxDuration: .88 },
+            { do: 'ward', tag: 'dynast_organ', cue:'canopicCourt' },
             { do: 'wash', color: '#a88a50', intensity: 0.16 },
           ],
           goto: [{ to: 'procession', atLifeFrac: 0.4 }],
@@ -18733,7 +18794,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT III — THE PROCESSION: the dynasty walks its own funeral.
           id: 'procession',
           rewardGems: 1,
-          announce: 'the PROCESSION: the dynasty walks its own funeral!',
+          wornPart: regaliaPart('processionalCrook'),
           mods: [mod('damage', 'more', 0.3)],
           onEnter: [{ do: 'wash', color: '#b89858', intensity: 0.18 }],
           cadences: [
@@ -18745,11 +18806,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
         { // ACT IV — THE DUST: the last word in the oldest tongue.
           id: 'dust',
           rewardGems: 2,
-          announce: 'DUST: the last word, in the oldest tongue.',
+          wornPart: regaliaPart('openedSarcophagus'),
           use: { type: 'swarm' },
           mods: [mod('moveSpeed', 'more', 0.35), mod('damage', 'more', 0.35)],
           onEnter: [
-            { do: 'voidCrack', count: 4, ring: { frac: 0.3, min: 210 }, radius: 52 },
+            { do: 'voidCrack', count: 4, ring: { frac: 0.3, min: 210 }, radius: 52, lining:'sandstone' },
             { do: 'wash', color: '#c8a868', intensity: 0.22 },
           ],
           cadences: [{ every: 3.2, actions: [{ do: 'shake', amount: 5 }, { do: 'push', radius: 240, strength: 150, from: 'self' }] }],
@@ -18923,8 +18984,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
       type: 'skirmish', withdraw: 1.6,
       rules: [{
         when: {}, every: [12, 16], hold: [0.4, 0.6],
-        announce: 'the prodder whistles, and the pen empties!',
-        actions: [{ do: 'summon', monster: 'cave_gnasher', count: 2, ring: 60, lifespan: 45 }],
+        actions: [{ do: 'summon', monster: 'cave_gnasher', count: 2, ring: 60, lifespan: 45,
+          fx: worldMoment('gnasherTracks'), fxDuration: .76 }],
       }],
     },
   },
@@ -20084,6 +20145,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // the reason the bones outside are stacked so neatly. The frostmaw den's
   // boss objective (data/lairs.ts).
   yeti_alpha: {
+    bossFinish: 'beardThaw',
     id: 'yeti_alpha', name: 'Rimefather',
     color: '#f0f5f8', shape: 'rectangle', radius: 30, material: 'fur', look: 'yeti_alpha',
     heft: 1.7, boss: true,
@@ -20098,7 +20160,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.08 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the Rimefather ROARS, and the icicles come down!',
+        wornPart:regaliaPart('rimeBeard'),
         use: { skillUse: { cadence: [0.1, 0.3] }, move: { style: 'direct', pace: 1.2 }, behavior: { reaction: [0, 0.1] } },
       }],
     },
@@ -20124,7 +20186,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.09 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the giant is properly awake now.',
+        wornPart:regaliaPart('giantGrip'),
         use: { skillUse: { cadence: [0.15, 0.3] }, move: { style: 'direct', pace: 1.25 } },
       }],
     },
@@ -20134,6 +20196,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // plague javelin for the doorway, and a will-o-wisp court that lights
   // nothing anybody should follow. The hovel den's boss (data/lairs.ts).
   mire_hag: {
+    bossFinish: 'unhex',
     id: 'mire_hag', name: 'Mire Hag',
     color: '#7a8a5e', shape: 'kite', radius: 13, look: 'mire_hag',
     boss: true,
@@ -20168,7 +20231,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.04, onHurt: 0.07 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.55 } },
-        announce: 'the vault remembers violence.',
+        wornPart:regaliaPart('sphinxCartouche'),
         use: { skillUse: { cadence: [0.12, 0.28] }, move: { style: 'direct', pace: 1.15 } },
       }],
     },
@@ -20266,6 +20329,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
    *  and the taper on its spine are literally the same number. The play
    *  the roster has never once rewarded: disengage. Let it burn. */
   taperwight: {
+    bossFinish: 'spentTapers',
     id: 'taperwight', name: 'Taperwight',
     color: '#8a7a68', shape: 'trapezoid', radius: 16, material: 'cloth', look: 'taperwight',
     base: { life: 132, moveSpeed: 104, accuracy: 112, armor: 14, mana: 80, manaRegen: 7, poise: 20 },
@@ -20491,6 +20555,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // kill and the corner is the counterplay; the standing water is mercy
   // for those who read the fabric.
   maze_bull: {
+    bossFinish: 'mazeHorns',
     id: 'maze_bull', name: 'Bull of the Maze',
     color: '#8a6a4e', shape: 'trapezoid', radius: 24, material: 'fur', look: 'maze_bull',
     heft: 1.7, boss: true,
@@ -20515,7 +20580,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.08 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the maze SHAKES: the bull has the scent!',
+        wornPart:regaliaPart('scentYoke'),
         use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.3 } },
       }],
     },
@@ -20527,6 +20592,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // wake it and its opening minute is the worst minute; survive that and
   // the fire visibly gutters). The barrow's floor caches are the wager.
   emberwyrm: {
+    bossFinish: 'coolCoil',
     id: 'emberwyrm', name: 'Emberwyrm',
     color: '#e0763a', shape: 'circle', radius: 20, material: 'ember', look: 'emberwyrm',
     heft: 1.6, boss: true,
@@ -20580,6 +20646,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // draws and the matron fights harder — CUT THE COURT OUT FROM UNDER HER
   // is the kill order, and it is hanging in the air, literally).
   spinney_matron: {
+    bossFinish: 'looseSilk',
     id: 'spinney_matron', name: 'Spinney Matron',
     color: '#d8d0b8', shape: 'oval', radius: 19, material: 'chitin', look: 'spinney_matron',
     boss: true,
@@ -20668,6 +20735,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // cache; the ibex on the shelf are his larder, hunted through his own
   // hunger like any honest predator.
   roost_dragon: {
+    bossFinish: 'bankedWing',
     id: 'roost_dragon', name: 'Old Scald',
     color: '#c0503a', shape: 'trapezoid', radius: 26, look: 'roost_dragon',
     heft: 2.0, boss: true,
@@ -20699,7 +20767,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       rules: [
         {
           when: { drive: { id: 'wrath', above: 0.6 } },
-          announce: 'OLD SCALD ROARS, and the roost shakes loose!',
+          wornPart:regaliaPart('scaldBellows'),
           use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.25 } },
         },
         {
@@ -20741,6 +20809,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // and the BREACH is a leviathan-sized crushing leap: untouchable airborne,
   // a shockwave where it lands.
   trench_leviathan: {
+    bossFinish: 'sounding',
     id: 'trench_leviathan', name: 'Fathomking',
     color: '#3a5a6e', shape: 'circle', radius: 30, look: 'trench_leviathan',
     heft: 2.2, boss: true,
@@ -20770,7 +20839,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.06 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.55 } },
-        announce: 'the trench HEAVES: the Fathomking rises!',
+        wornPart:regaliaPart('abyssalFan'),
         use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.2 } },
       }],
     },
@@ -20782,6 +20851,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // so, and says WHERE: following the light to the jar is the fight's own
   // exploration. Break the jar, break the king.
   barrow_lich: {
+    bossFinish: 'unquietCrown',
     id: 'barrow_lich', name: 'the Unquiet King',
     color: '#8a88b8', shape: 'kite', radius: 15, material: 'bone', look: 'lich',
     boss: true,
@@ -20840,6 +20910,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // worried to nothing CRACKS permanent, and the breach is a body the size
   // of a hamlet landing on your position.
   urnfather: {
+    bossFinish: 'ashScutes',
     id: 'urnfather', name: 'the Urnfather',
     color: '#c0542a', shape: 'circle', radius: 32, material: 'ember', look: 'urnfather',
     heft: 2.4, boss: true,
@@ -20876,7 +20947,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.06 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.55 } },
-        announce: 'the kiln HEAVES: the Urnfather remembers he is owed!',
+        wornPart:regaliaPart('kilnSeam'),
         use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.2 } },
       }],
     },
@@ -20898,6 +20969,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // in her reach is answered across the gap (the penitent's spring). The
   // stat block is deliberately modest; the reading is the fight.
   mantis_abbess: {
+    bossFinish: 'foldedPrayer',
     id: 'mantis_abbess', name: 'Mantis Abbess',
     color: '#8ed070', shape: 'kite', radius: 17, material: 'chitin', look: 'mantis_abbess',
     boss: true,
@@ -20961,6 +21033,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // direction). Fight him among his own herd and the herd is ammunition;
   // fight him at a wall and the wall is his.
   great_aurochs: {
+    bossFinish: 'hornfall',
     id: 'great_aurochs', name: 'Great Aurochs',
     color: '#7a5c40', shape: 'trapezoid', radius: 26, material: 'fur', look: 'great_aurochs',
     heft: 2.6, boss: true,
@@ -20976,7 +21049,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.08 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the ground SHAKES: the aurochs commits his whole weight!',
+        wornPart:regaliaPart('buriedHorns'),
         use: { skillUse: { cadence: [0.1, 0.25] }, move: { style: 'direct', pace: 1.25 } },
       }],
     },
@@ -20992,6 +21065,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // DORMANT in the ice until the first chip (the sphinx's latch: the
   // glacier, like stone, does not forgive).
   rimeclad_elder: {
+    bossFinish: 'lastRime',
     id: 'rimeclad_elder', name: 'Rimeclad Elder',
     color: '#a8c8d8', shape: 'hexagon', radius: 30, material: 'fur', look: 'rimeclad_elder',
     heft: 2.2, boss: true,
@@ -21030,6 +21104,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // SPARE and he will whistle it under himself (the remount rule); fell
   // him first and the courser keeps its own war (onRiderDeath 'fight').
   hollow_huntsman: {
+    bossFinish: 'vacantCowl',
     id: 'hollow_huntsman', name: 'Hollow Huntsman',
     color: '#3a3444', shape: 'pentagon', radius: 13, material: 'cloth', look: 'hollow_huntsman',
     boss: true,
@@ -21077,6 +21152,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // wading-deep and foam-edged. Skin and waves are BOUND to the body:
   // still the heart and the whole tide recoils with it.
   tideheart_matron: {
+    bossFinish: 'tidalRecoil',
     id: 'tideheart_matron', name: 'Tideheart Matron',
     color: '#3a8a86', shape: 'oval', radius: 24, material: 'chitin', look: 'tideheart_matron',
     heft: 2.0, boss: true,
@@ -21111,6 +21187,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // he ever proves it. The cadenced-kin law at den scale: watching the
   // hall IS the tutorial.
   drumclaw_patriarch: {
+    bossFinish: 'finalRap',
     id: 'drumclaw_patriarch', name: 'Drumclaw Patriarch',
     color: '#c8845a', shape: 'oval', radius: 20, material: 'chitin', look: 'drumclaw_patriarch',
     boss: true,
@@ -21154,6 +21231,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // himself is only the works' anvil-tender — fight him, and the wheel is
   // the second opponent.
   chainwright: {
+    bossFinish: 'slackDrive',
     id: 'chainwright', name: 'Chainwright',
     color: '#8a4a2e', shape: 'octagon', radius: 18, look: 'chainwright',
     heft: 1.8, boss: true,
@@ -21240,6 +21318,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // no blow of yours ever re-tunes her. The court re-tunes freely around
   // her locked note; reading which is which is the den's lesson.
   prismbrock_matriarch: {
+    bossFinish: 'extinction',
     id: 'prismbrock_matriarch', name: 'Prismbrock Matriarch',
     color: '#a8b8d8', shape: 'oval', radius: 19, material: 'fur', look: 'prismbrock_matriarch',
     boss: true,
@@ -21333,6 +21412,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // window the murmuration ever offers. The in-zone alpha law again:
   // bossBar elite, never a boss, pays the hoard.
   stream_shrike: {
+    bossFinish: 'lostPinions',
     id: 'stream_shrike', name: 'Stream Shrike',
     color: '#9fc4dc', shape: 'kite', radius: 15, material: 'fur', look: 'stream_shrike',
     bossBar: true,
@@ -21364,6 +21444,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // formic body near her (engine/sympathy.ts). Kill the wet-nurse first,
   // or fight a hall that drinks as one.
   replete_foldmother: {
+    bossFinish: 'spentCrop',
     id: 'replete_foldmother', name: 'Replete Foldmother',
     color: '#c89848', shape: 'oval', radius: 18, material: 'chitin', look: 'replete_foldmother',
     boss: true,
@@ -21570,6 +21651,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // rent. She herds — the knockback on the pincer, the marching ripples —
   // and the field does the wounding.
   vent_matron: {
+    bossFinish: 'shellVapour',
     id: 'vent_matron', name: 'Vent Matron',
     color: '#d87a48', shape: 'oval', radius: 22, material: 'chitin', look: 'vent_matron',
     boss: true,
@@ -21592,6 +21674,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // dragged-home herd it hasn't finished), wearing the family lean so the
   // stalk reads before it costs you.
   larder_pard: {
+    bossFinish: 'tawnyBlink',
     id: 'larder_pard', name: 'Old Tawny',
     color: '#d8b06a', shape: 'kite', radius: 16, material: 'fur', look: 'larder_pard',
     boss: true,
@@ -21622,6 +21705,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // his troop — the midden is HELD ground, not a hunt (no hunger drives, so
   // no HUNGER_LEAN by the tells census's own law).
   baboon_king: {
+    bossFinish: 'middenCrown',
     id: 'baboon_king', name: 'the Baboon King',
     color: '#7a5e40', shape: 'kite', radius: 17, material: 'fur', look: 'baboon_king',
     boss: true,
@@ -21654,6 +21738,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // lesson, then run down what remains.
   hunt_chimera: {
     id: 'hunt_chimera', name: 'the Chimera',
+    tells:[pursuitPart('lionRuff')],
     color: '#b0703a', shape: 'octagon', radius: 26, material: 'fur', look: 'hunt_chimera',
     boss: true, faction: 'demon', adorn: 'horns',
     base: { life: 860, moveSpeed: 110, accuracy: 115, armor: 45, poise: 60, mana: 150, manaRegen: 9 },
@@ -21667,12 +21752,12 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'juggernaut', enrage: 0.2,
       phases: [
-        { atLifeFrac: 0.66, flee: true, rewardGems: 1, announce: 'The Chimera breaks — three throats howling!',
+        { atLifeFrac: 0.66, flee: true, rewardGems: 1, fleeTrack: 'chimeraSpoor',
           mods: [mod('moveSpeed', 'more', 0.7), mod('damageTaken', 'more', -0.7)] },
-        { atLifeFrac: 0.33, flee: true, rewardGems: 2, announce: 'The Chimera drags its burning flank to new ground!',
+        { atLifeFrac: 0.33, flee: true, rewardGems: 2, fleeTrack: 'chimeraCinders',
           mods: [mod('moveSpeed', 'more', 0.8), mod('damageTaken', 'more', -0.75)] },
       ],
-      impulses: [{ type: 'swarm', every: [5, 8], duration: [1.2, 1.8], announce: 'It CHARGES!' }],
+      impulses: [{ type: 'swarm', every: [5, 8], duration: [1.2, 1.8] }],
     },
   },
   // The goat head: the blessing that rides the lion's shoulder — the thurible
@@ -21721,9 +21806,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     brain: {
       type: 'skirmish',
       phases: [
-        { atLifeFrac: 0.6, flee: true, rewardGems: 1, announce: 'The Knucker unknots and pours away!',
+        { atLifeFrac: 0.6, flee: true, rewardGems: 1, fleeTrack: 'knuckerScales',
           mods: [mod('moveSpeed', 'more', 1.0), mod('damageTaken', 'more', -0.7)] },
-        { atLifeFrac: 0.3, flee: true, rewardGems: 2, announce: 'The Knucker carves for deeper water!',
+        { atLifeFrac: 0.3, flee: true, rewardGems: 2, fleeTrack: 'knuckerWake',
           mods: [mod('moveSpeed', 'more', 1.1), mod('damageTaken', 'more', -0.75)] },
       ],
     },
@@ -21752,11 +21837,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
       move: { style: 'lurk', ring: 280, commitRange: 240, unseenArc: 1.7 },
       perception: { memory: 4 },
       phases: [
-        { atLifeFrac: 0.75, flee: true, announce: 'The Barghest melts into the dark!',
+        { atLifeFrac: 0.75, flee: true, fleeTrack: 'barghestSoot',
           mods: [mod('moveSpeed', 'more', 0.9), mod('damageTaken', 'more', -0.6)] },
-        { atLifeFrac: 0.5, flee: true, rewardGems: 1, announce: 'The Barghest circles wide — it is not done with you!',
+        { atLifeFrac: 0.5, flee: true, rewardGems: 1, fleeTrack: 'barghestRake',
           mods: [mod('moveSpeed', 'more', 1.0), mod('damageTaken', 'more', -0.65)] },
-        { atLifeFrac: 0.25, flee: true, rewardGems: 2, announce: 'The Barghest limps for the barrows!',
+        { atLifeFrac: 0.25, flee: true, rewardGems: 2, fleeTrack: 'barghestDrag',
           mods: [mod('moveSpeed', 'more', 1.0), mod('damageTaken', 'more', -0.7)] },
       ],
     },
@@ -21785,9 +21870,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
         use: { target: { prey: ['critter'], detectMul: 1.3 }, behavior: { seek: { what: 'prey', pace: 0.55 } } },
       }],
       phases: [
-        { atLifeFrac: 0.7, flee: true, rewardGems: 1, announce: 'The Wendigo withdraws — to feed!',
+        { atLifeFrac: 0.7, flee: true, rewardGems: 1, fleeTrack: 'wendigoDigits',
           mods: [mod('moveSpeed', 'more', 0.9), mod('damageTaken', 'more', -0.7)] },
-        { atLifeFrac: 0.35, flee: true, rewardGems: 2, announce: 'The Wendigo flees gaunt and screaming!',
+        { atLifeFrac: 0.35, flee: true, rewardGems: 2, fleeTrack: 'wendigoGouges',
           mods: [mod('moveSpeed', 'more', 1.0), mod('damageTaken', 'more', -0.75)] },
       ],
     },
@@ -21814,9 +21899,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
         ground: { move: { style: 'skitter', dart: [0.3, 0.5], pause: [0.3, 0.5] } },
       }),
       phases: [
-        { atLifeFrac: 0.65, flee: true, rewardGems: 1, announce: 'The Roc takes the high wind!',
+        { atLifeFrac: 0.65, flee: true, rewardGems: 1, fleeTrack: 'rocDownwash',
           mods: [mod('moveSpeed', 'more', 1.0), mod('damageTaken', 'more', -0.7)] },
-        { atLifeFrac: 0.3, flee: true, rewardGems: 2, announce: 'The Roc drags a broken wingbeat over the ridge!',
+        { atLifeFrac: 0.3, flee: true, rewardGems: 2, fleeTrack: 'rocBrokenQuills',
           mods: [mod('moveSpeed', 'more', 0.9), mod('damageTaken', 'more', -0.75)] },
       ],
     },
@@ -21843,7 +21928,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // throw and its blows about once every 2 s (docs/design/npc-ai-direction.md, phase 6).
       intent: null,
       phases: [
-        { atLifeFrac: 0.5, flee: true, rewardGems: 2, announce: 'The Draugr turns for its barrow — unhurried, unbowed!',
+        { atLifeFrac: 0.5, flee: true, rewardGems: 2, fleeTrack: 'draugrHeel',
           mods: [mod('moveSpeed', 'more', 0.5), mod('damageTaken', 'more', -0.75)] },
       ],
     },
@@ -21861,6 +21946,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // real clock is his FIND, and the clean way in is the fabric read the den
   // teaches: creep the hearing rims, thread the beam, open on him first.
   sleepless_warden: {
+    bossFinish: 'blindWatch',
     id: 'sleepless_warden', name: 'the Sleepless',
     color: '#d8dce8', shape: 'trapezoid', radius: 24, look: 'sleepless_warden',
     heft: 1.8, boss: true,
@@ -21887,7 +21973,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.09 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.5 } },
-        announce: 'the Horn of the Watch sounds — the crown is AWAKE!',
+        wornPart:regaliaPart('watchOliphant'),
         use: { skillUse: { cadence: [0.15, 0.35] }, move: { style: 'direct', pace: 1.15 } },
       }],
     },
@@ -22336,7 +22422,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     immuneGround: ['sulphur_pool', 'prism_pool', 'mudpot'],
     worm: { length: 6, spacing: 8, taper: 0.95 },
     packSize: [2, 3],
-    squish: { ratio: 1.6, text: 'splat!' },
+    squish: { ratio: 1.6, moment: 'mudSpatter' },
     brain: { type: 'swarm', move: { style: 'skitter', dart: [0.2, 0.4], pause: [0.15, 0.4] } },
   },
   // --- M3 coda: THE STEAM-WISP TIDE + THE METRONOME LEAN (charter §8/§8b) ---
@@ -22936,6 +23022,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // stamps geysermaw_slain (data/greatgeyser.ts). Every number a DIAL.
   // ==========================================================================
   geysermaw: {
+    bossFinish: 'drainedThroat',
     id: 'geysermaw', name: 'the Geysermaw',
     color: '#9fe0e8', shape: 'circle', radius: 30, material: 'scale', look: 'geysermaw',
     heft: 2.4, boss: true,
@@ -22962,7 +23049,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       drives: { wrath: { rise: -0.05, onHurt: 0.07 } },
       rules: [{
         when: { drive: { id: 'wrath', above: 0.6 } },
-        announce: 'the throat ROARS — the Geysermaw spends the whole basin!',
+        wornPart:regaliaPart('pressureFlues'),
         use: { skillUse: { cadence: [0.1, 0.25] } },
       }],
     },
@@ -24162,8 +24249,11 @@ registerAIAction('x_ride_flux', (world, actor) => {
 // merely widens their eyes. Composable on any brain via rules/phases/cadences;
 // pairs with aggro.fury bodies for packs that answer insult as one. The threat
 // seed rides the chart's ordinary decay, so a rally fades unless it's fed.
-registerAIAction('x_rally_to_target', (world, actor, _act, target) => {
+registerAIAction('x_rally_to_target', (world, actor, act, target) => {
+  const signal = act.do === 'x_rally_to_target' && act.signal;
+  const jitter = signal ? rollSignalJitter(-10,10) : 0;
   if (!target || target.dead) return;
+  let answered = false;
   for (const kin of world.actors) {
     if (kin.dead || kin === actor || kin.team !== actor.team || kin.passive || kin.construct) continue;
     if (kin.faction !== actor.faction) continue;
@@ -24172,6 +24262,11 @@ registerAIAction('x_rally_to_target', (world, actor, _act, target) => {
     kin.aiTargetId = target.id;
     kin.aggroed = true;
     kin.addThreat(target.id, 40);
+    if (signal) {
+      if (!answered) world.showEnemySignal(actor,'muster',target,jitter);
+      world.showEnemySignal(kin,'answer',target);
+      answered = true;
+    }
   }
 });
 

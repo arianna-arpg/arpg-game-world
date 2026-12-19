@@ -67,6 +67,7 @@
 // Pure data leaf: no engine imports. Every number is a knob.
 // ---------------------------------------------------------------------------
 
+import type { ReinforcementMotif, WorldMoment } from './worldMoments';
 import { TUTORIAL_JOURNEYS } from './tutorialObjectives';
 
 /** A full-screen story card: fade to black, read, continue. `{bind:…}`
@@ -88,12 +89,27 @@ export interface SceneDrillGoal {
    *  hero's seat-pressed casts through the one skill pipeline. */
   kind: 'move' | 'cast';
   amount: number;
+  /** Optional coaching for illustrated drills. The same goal drives both views. */
+  coaching?: { line: string; reminder: string; idleSec: number };
   /** HUD prompt while this goal is live ('{bind:…}' tokens ok). */
   prompt: string;
 }
 
 /** One spawn row: `count` bodies of `def`, ringed off the hero. */
+export interface SceneApproach {
+  motif: WorldMoment;
+  range: number;
+  seconds: number;
+  scale: number;
+}
+
+/** A road formation first reads as it enters sight of the party. */
+export function roadApproach(motif: WorldMoment, scale = 1.36, seconds = 1.35, range = 230): SceneApproach {
+  return { motif, scale, seconds, range };
+}
+
 export interface SceneSpawnRow {
+  approach?: SceneApproach;
   def: string;
   count: number;
   /** Spawn level (default: the staging zone's level). */
@@ -105,6 +121,8 @@ export interface SceneWaveRow {
   /** Seconds after the assault begins that this wave pours. */
   at: number;
   spawns: SceneSpawnRow[];
+  /** Set false for a formation whose entrance plays only on its scheduled wave. */
+  repeatApproaches?: boolean;
   /** Center-screen callout when the wave lands. */
   announce?: string;
   announceColor?: string;
@@ -155,7 +173,11 @@ export interface SceneRoadSpec {
 
 /** Narrative goals are interrupted, never completed. Their units and the
  *  director's deadline are separate: standing still cannot finish a road. */
+export type TutorialEmblem = 'lantern' | 'barrows' | 'horns' | 'cinders' | 'harvest' | 'seethe' | 'pack';
+
 export interface SceneObjectiveSpec {
+  /** Optional route or vigil artwork. Unillustrated goals keep their authored HUD. */
+  journeyArt?: TutorialEmblem;
   label: string;
   prompt: string;
   progress: { kind: 'elapsed'; amount: number } | { kind: 'road'; amount: number };
@@ -184,6 +206,7 @@ export type SceneHudSeat = 'hero' | 'top';
 
 export interface SceneDrillStage extends SceneStageBase {
   kind: 'drill';
+  teaching?: boolean;
   goals: SceneDrillGoal[];
   /** Bar label while the drill runs. */
   label: string;
@@ -192,6 +215,7 @@ export interface SceneDrillStage extends SceneStageBase {
 }
 export interface SceneClashStage extends SceneStageBase {
   kind: 'clash';
+  teaching?: boolean;
   spawns: SceneSpawnRow[];
   announce?: string;
   announceColor?: string;
@@ -219,6 +243,8 @@ export interface SceneAssaultStage extends SceneStageBase {
 }
 export interface SceneReckoningStage extends SceneStageBase {
   kind: 'reckoning';
+  /** Actor and edge-pointer art during the grace before the actual cast. */
+  arrival?: { motif: Extract<ReinforcementMotif, WorldMoment>; part?: string; scale?: number };
   /** The executioner's MonsterDef id (spawned rewardless like every scene body). */
   def: string;
   /** The verb it musters — cast through the real pipeline (useSkill), so the
@@ -384,18 +410,20 @@ export const PROLOGUE_SCENE: SceneDef = {
       card: TUTORIAL_JOURNEYS.goblin.intro,
     },
     {
-      kind: 'drill',
+      kind: 'drill', teaching: true,
       label: 'The Last Mile',
       goals: [
-        { kind: 'move', amount: 480, prompt: 'Keep moving: {bind:moveUp}{bind:moveLeft}{bind:moveDown}{bind:moveRight}' },
-        { kind: 'cast', amount: 5, prompt: 'Something in the grass. Strike at it: {bind:skillSlot0}' },
+        { kind: 'move', amount: 480,
+          coaching: { line: 'Move your character.', reminder: 'Keep walking in any direction.', idleSec: 2 },
+          prompt: 'Keep moving: {bind:moveUp}{bind:moveLeft}{bind:moveDown}{bind:moveRight}' },
+        { kind: 'cast', amount: 5,
+          coaching: { line: 'Use an Art {amount} times.', reminder: 'Press the button once for each strike.', idleSec: 2 },
+          prompt: 'Something in the grass. Strike at it: {bind:skillSlot0}' },
       ],
     },
     {
-      kind: 'clash',
-      spawns: [{ def: 'goblin_skirmisher', count: 1 }],
-      announce: 'a goblin skulks out of the grass…',
-      announceColor: '#9fdc6a',
+      kind: 'clash', teaching: true,
+      spawns: [{ def: 'goblin_skirmisher', count: 1, approach: roadApproach('rushKnife') }],
       pauseSec: 2.6,
       label: 'Put it down',
     },
@@ -404,11 +432,11 @@ export const PROLOGUE_SCENE: SceneDef = {
       label: TUTORIAL_JOURNEYS.goblin.objective.label,
       objective: TUTORIAL_JOURNEYS.goblin.objective,
       rows: [
-        { at: 0, spawns: [{ def: 'goblin_skirmisher', count: 4 }], announce: 'more of them, hold the road!', announceColor: '#9fdc6a' },
+        { at: 0, spawns: [{ def: 'goblin_skirmisher', count: 4, approach: roadApproach('raidPennons') }] },
         { at: 13, spawns: [{ def: 'goblin_skirmisher', count: 4 }, { def: 'goblin_brute', count: 1 }] },
-        { at: 26, spawns: [{ def: 'goblin_skirmisher', count: 5 }, { def: 'goblin_shaman', count: 2 }], announce: 'the grass is moving everywhere…', announceColor: '#c8e070' },
+        { at: 26, spawns: [{ def: 'goblin_skirmisher', count: 5 }, { def: 'goblin_shaman', count: 2, approach: roadApproach('reedCrook') }] },
         { at: 40, spawns: [{ def: 'goblin_brute', count: 2 }, { def: 'goblin_skirmisher', count: 6 }] },
-        { at: 54, spawns: [{ def: 'goblin_chief', count: 1 }, { def: 'goblin_skirmisher', count: 6 }, { def: 'goblin_shaman', count: 2 }], announce: 'they just keep coming.', announceColor: '#c8e070' },
+        { at: 54, spawns: [{ def: 'goblin_chief', count: 1, approach: roadApproach('chiefBuckler') }, { def: 'goblin_skirmisher', count: 6 }, { def: 'goblin_shaman', count: 2 }], repeatApproaches: false },
       ],
       repeatLastEvery: 12,
       surviveSec: 78,
@@ -425,7 +453,7 @@ export const PROLOGUE_SCENE: SceneDef = {
       // The funeral beat: the eye dwells on the detonation (~0.9), walks
       // home (~0.6), then rests on the fallen body before the dark rises.
       blastWaitSec: 2.4,
-      announce: 'the Hordefather himself comes to end the road.',
+      arrival: { motif: 'hordeHorn', part: 'hordefather_warhorn' },
       announceColor: '#9fdc6a',
     },
     {

@@ -65,14 +65,14 @@ const FRACTURE_SURGE: FractureSurge = {
     // faction's capstone = one variant entry + a boss def + a tileset, no engine
     // change. The rift only ever opens for a FULL max-span run (see `capstone`).
     { variant: 'abyssal', faction: 'abyssal', weight: 3,
-      capstone: { boss: 'abyssal_tyrant', tileset: 'abyssal_rift', levelBonus: 3, rewardMul: 3.0 } },
+      capstone: { chamberArt: 'cleft', boss: 'abyssal_tyrant', tileset: 'abyssal_rift', levelBonus: 3, rewardMul: 3.0 } },
     { variant: 'leyline', faction: 'elemental', weight: 2,
       // The chamber rolls an ELEMENT FACE per dive (leyline_nexus variants:
       // pyre/gale/rime/stone confluences: re-themed, re-hazarded, one kit).
-      capstone: { boss: 'leyline_sovereign', tileset: 'leyline_nexus', levelBonus: 3, rewardMul: 3.0,
+      capstone: { chamberArt: 'prism', boss: 'leyline_sovereign', tileset: 'leyline_nexus', levelBonus: 3, rewardMul: 3.0,
         arena: { rollVariant: true } } },
     { variant: 'hellion', faction: 'demon', weight: 1,
-      capstone: { boss: 'hellion_tyrant', tileset: 'hellion_rift', levelBonus: 3, rewardMul: 3.2 } },
+      capstone: { chamberArt: 'slag', boss: 'hellion_tyrant', tileset: 'hellion_rift', levelBonus: 3, rewardMul: 3.2 } },
   ],
   // STACKED RNG (PoE-Abyss): only a fracture that runs its FULL span AND reached
   // minSpan (= the zoneSpan max, the longest 4-zone chain) gets portalChance to

@@ -11,6 +11,7 @@ export interface GlassFixture {
   dullUntil?: number;
   arrayLevel?: number;
   partner?: Vec2;
+  sightReadyAt?: number;
   marked?: number;
   markUntil?: number;
   boreLevel?: number;
@@ -19,6 +20,7 @@ export interface GlassFixture {
 }
 
 export const GLASS = {
+  focusDelay: .95, captureSeconds: 1.6,
   polishRecharge: 2, parallelPower: .15, returnPower: .4,
   sightReach: 200, sightRecharge: 1, glintReach: 112, glintRecharge: 1.5,
   emberLife: 2, emberRadius: 25, emberCatch: 8,

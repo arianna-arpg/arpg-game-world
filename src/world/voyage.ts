@@ -203,7 +203,7 @@ export function islandOmensAt(world: World, at: { x: number; y: number }): Omen[
   for (const isle of islandsNear(at, scanR, world.sim.biomeField.fieldSeed)) {
     if (world.zoneMap[isle.id]) continue; // sighted from the water — charted ground
     out.push({
-      id: `isle:${isle.id}`, at: { x: isle.coord.x, y: isle.coord.y }, color: O.color,
+      bearingArt: 'island', id: `isle:${isle.id}`, at: { x: isle.coord.x, y: isle.coord.y }, color: O.color,
       lines: [...O.lines], whisper: O.whisper, widenPerMin: O.widenPerMin, age,
     });
   }
@@ -215,15 +215,9 @@ export function islandOmensAt(world: World, at: { x: number; y: number }): Omen[
  *  zone must carry the sea's identity (seaId: ports, hold anchors, isles),
  *  a quay (port), or open water (aquatic). Plain inland ground hears NO
  *  island whisper; the harbor BOARD still carries isle bearings far inland
- *  (harborHearsay reads the rows off watery stances — a pure read). Besides
- *  the fiction ("sailors speak" needs sailors), this is load-bearing: an
- *  engine whisper costs one Math.random draw (the line pick in updateOmens),
- *  and an ambient island murmur near any coast-adjacent land deterministically
- *  drifted seeded sim streams (probe_straying H8). The sea-spot source keeps
- *  its inland whisper — that breadcrumb IS the coastward pull — and its
- *  sparse spots carry a far smaller drift surface. Follow-up proposed in the
- *  coda: a seeded/keyed line pick in updateOmens (world.ts — closed this
- *  batch) would let island talk go ambient again.
+ *  (harborHearsay reads the rows off watery stances — a pure read).
+ *  The sea-spot source keeps its inland bearing to draw walkers coastward.
+ *  Neither source consumes gameplay randomness (probe_forechart J).
  *  While SAILING the source also stands down: the sighting law owns
  *  discovery at sea, and the pseudo-zone's map coord is the departure port,
  *  not the boat. */

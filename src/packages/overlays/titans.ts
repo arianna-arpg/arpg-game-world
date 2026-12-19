@@ -8,6 +8,8 @@ import { eventTargetable } from '../../world/zonePolicy';
 /** A Titan is a durable journey, not an announced encounter. Local scenery
  * is a projection of this small record; no modified terrain enters a save. */
 export interface TitanDef {
+  wakeSign?: import('../../data/wildSigns').WakeSign;
+  defeatArt?: import('../../data/bossDefeatArt').BossDefeatForm;
   id: string; name: string; monster: string; color: string; glyph: string;
   minLevel: number; levelBonus: number;
   body: { kind: string; radius: number; length: number; spacing: number };

@@ -57,6 +57,7 @@ const cullQuest = (row: TutorialFactionRow): QuestDef => {
   const packs = FACTIONS[row.id]?.table ?? [];
   return {
     id: revengeCullId(row.id),
+    fieldCue: row.fieldDevice && {kind:'trail', device:row.fieldDevice, destination:'quest_'+revengeCommanderId(row.id)},
     giver: 'townsfolk_questgiver',
     offerLabel: `Cull ${row.banner} on the old road`,
     offerAtLevel: 2, // Odyssey's personal lead arrives before the readiness band.
@@ -84,6 +85,7 @@ const commanderQuest = (row: TutorialFactionRow): QuestDef => {
     giver: 'townsfolk_questgiver',
     offerLabel: `Run the legion commander to ground — free the captive Oracle`,
     rescue: ORACLE_RESCUE,
+    fieldCue: row.fieldDevice && {kind:'release', device:row.fieldDevice},
     offerAtLevel: 2, // the revenge trail opens the pursuit
     requiresLedger: revengeTrailKey(row.id), // giver fallback; Odyssey already seats the discoverable camp
     gate: (ctx) => !ctx.accountLedger[ORACLE_RESCUED] && revengeFactionOf(ctx.accountLedger) === row.id,
@@ -111,6 +113,7 @@ export function revengeQuestDefs(): QuestDef[] {
     const rescue = commanderQuest(row);
     const remembrance: QuestDef = {
       ...rescue, id: oracleCommanderId(row.id), giver: 'townsfolk_oracle', rescue: undefined,
+      fieldCue: row.fieldDevice && {kind:'memory', device:row.fieldDevice},
       offerLabel: `Break ${row.banner}'s command — a Memory of your choosing`,
       requiresLedger: ORACLE_RESCUED,
       gate: ctx => !!ctx.accountLedger[ORACLE_RESCUED] && !ctx.runLedger[ORACLE_RESCUED]

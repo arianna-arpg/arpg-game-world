@@ -20,77 +20,83 @@
 //     brawls or holds territory; it is pure event content).
 // ---------------------------------------------------------------------------
 
+import { registerDoodadRule, doodadRuleOf } from '../../engine/levelgen';
+import { HUNT_TIME, sutureKey } from '../../data/sutureHuntArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { mod } from '../../engine/stats';
 import { AmalgamationField, validateAmalgamParts, type AmalgamationSurge, type AmalgamPartSpec } from '../overlays/amalgamation';
 import type { ContentPackage, FactionSpec } from '../types';
+
+registerDoodadRule('bonewright_grave', doodadRuleOf('tombstone'));
+registerDoodadRule('bonewright_grave_spent', doodadRuleOf('gore'));
 
 /** THE PART REGISTRY: the build-your-own-boss menu. Each part bends the boss (stat
  *  mods + a granted skill/support that rides the normal cast pipeline) AND decides a
  *  guaranteed, part-themed DROP. Tuning these IS tuning the feature. */
 export const AMALGAM_PARTS: AmalgamPartSpec[] = [
   {
-    id: 'heart', label: 'Wretched Heart', epithet: 'the Undying', glyph: '♥',
+    id: 'heart', art: 'heart', label: 'Wretched Heart', epithet: 'the Undying', glyph: '♥',
     mods: [mod('life', 'more', 0.7), mod('lifeRegen', 'flat', 8)],
     grantSupport: 'vampiric',
     drop: { support: 'crimson_harvest', gems: 2 },
   },
   {
-    id: 'skull', label: 'Sorcerous Skull', epithet: 'the Cinderbound', glyph: '✶',
+    id: 'skull', art: 'skull', label: 'Sorcerous Skull', epithet: 'the Cinderbound', glyph: '✶',
     mods: [mod('mana', 'flat', 140), mod('damage', 'increased', 0.45)],
     grantSkill: 'flame_wave',
     drop: { skill: 'meteor', gems: 1 },
   },
   {
-    id: 'ribs', label: 'Warden Ribcage', epithet: 'the Unbroken', glyph: '⛨',
+    id: 'ribs', art: 'ribs', label: 'Warden Ribcage', epithet: 'the Unbroken', glyph: '⛨',
     mods: [mod('armor', 'flat', 70), mod('damageTaken', 'more', -0.12)],
     grantSkill: 'war_cry',
     drop: { support: 'colossal', gems: 1 },
   },
   {
-    id: 'claws', label: 'Savage Claws', epithet: 'the Render', glyph: '✦',
+    id: 'claws', art: 'claws', label: 'Savage Claws', epithet: 'the Render', glyph: '✦',
     mods: [mod('damage', 'increased', 0.5), mod('attackSpeed', 'increased', 0.25)],
     grantSkill: 'whirlwind', grantSupport: 'brutality',
     drop: { skill: 'eviscerate', gems: 1 },
   },
   {
-    id: 'maw', label: 'Devouring Maw', epithet: 'the Ravenous', glyph: '◆',
+    id: 'maw', art: 'maw', label: 'Devouring Maw', epithet: 'the Ravenous', glyph: '◆',
     mods: [mod('lifeLeech', 'flat', 0.06), mod('damage', 'increased', 0.3)],
     grantSkill: 'heavy_strike',
     drop: { support: 'vampiric', gems: 2 },
   },
   {
-    id: 'legs', label: 'Loping Legs', epithet: 'the Relentless', glyph: '➤',
+    id: 'legs', art: 'legs', label: 'Loping Legs', epithet: 'the Relentless', glyph: '➤',
     mods: [mod('moveSpeed', 'increased', 0.35), mod('attackSpeed', 'increased', 0.2)],
     grantSkill: 'bone_arrow',
     drop: { support: 'swiftness', gems: 1 },
   },
   {
-    id: 'eyes', label: 'Hunger Eyes', epithet: 'the Unerring', glyph: '◉',
+    id: 'eyes', art: 'eyes', label: 'Hunger Eyes', epithet: 'the Unerring', glyph: '◉',
     mods: [mod('accuracy', 'flat', 70), mod('critChance', 'flat', 0.15), mod('detectionRange', 'more', 0.5)],
     grantSupport: 'precision',
     drop: { support: 'precision', gems: 1 },
   },
   {
-    id: 'spine', label: 'Crooked Spine', epithet: 'the Coiled', glyph: '§',
+    id: 'spine', art: 'spine', label: 'Crooked Spine', epithet: 'the Coiled', glyph: '§',
     mods: [mod('poise', 'flat', 150), mod('poiseDamage', 'increased', 0.4)],
     grantSkill: 'sunder', grantSupport: 'crushing_impact',
     drop: { support: 'crushing_impact', gems: 1 },
   },
   {
-    id: 'gut', label: 'Bilious Gut', epithet: 'the Seething', glyph: '✱',
+    id: 'gut', art: 'gut', label: 'Bilious Gut', epithet: 'the Seething', glyph: '✱',
     mods: [mod('life', 'more', 0.25), mod('statusChance', 'flat', 0.25)],
     grantSkill: 'poison_nova',
     drop: { support: 'putrefaction', gems: 1 },
   },
   {
-    id: 'hide', label: 'Bristled Hide', epithet: 'the Bristling', glyph: '❖',
+    id: 'hide', art: 'hide', label: 'Bristled Hide', epithet: 'the Bristling', glyph: '❖',
     mods: [mod('thorns', 'flat', 30), mod('armor', 'flat', 40)],
     grantSupport: 'bulwark_of_thorns',
     drop: { support: 'bulwark_of_thorns', gems: 1 },
   },
   {
-    id: 'lung', label: 'Rimebound Lung', epithet: 'the Stillbreath', glyph: '❄',
+    id: 'lung', art: 'lung', label: 'Rimebound Lung', epithet: 'the Stillbreath', glyph: '❄',
     mods: [mod('coldRes', 'flat', 0.5), mod('castSpeed', 'increased', 0.2)],
     grantSkill: 'frost_nova',
     drop: { skill: 'frost_nova', gems: 1 },
@@ -99,13 +105,13 @@ export const AMALGAM_PARTS: AmalgamPartSpec[] = [
   // (it fires the bank dry, then stands there RACKING: you build your own
   // reload window into the thing you must then exploit).
   {
-    id: 'trigger_hand', label: 'Trigger Hand', epithet: 'the Fusilier', glyph: '⌖',
+    id: 'trigger_hand', art: 'trigger_hand', label: 'Trigger Hand', epithet: 'the Fusilier', glyph: '⌖',
     mods: [mod('attackSpeed', 'increased', 0.25), mod('accuracy', 'flat', 60)],
     grantSkill: 'bolt_repeater',
     drop: { skill: 'bolt_repeater', gems: 1 },
   },
   {
-    id: 'powder_gut', label: 'Powder Gut', epithet: 'the Shrapnel-Sown', glyph: '✸',
+    id: 'powder_gut', art: 'powder_gut', label: 'Powder Gut', epithet: 'the Shrapnel-Sown', glyph: '✸',
     mods: [mod('fireRes', 'flat', 0.4), mod('damage', 'increased', 0.35)],
     grantSkill: 'grenado',
     drop: { skill: 'grenado', gems: 1 },
@@ -113,7 +119,7 @@ export const AMALGAM_PARTS: AmalgamPartSpec[] = [
   {
     // The chambered graft: the boss's FIRST skill gains three fat rounds and
     // then must stand racking: you build the reload window in yourself.
-    id: 'chambered_eye', label: 'Chambered Eye', epithet: 'the Thrice-Spoken', glyph: '⁂',
+    id: 'chambered_eye', art: 'chambered_eye', label: 'Chambered Eye', epithet: 'the Thrice-Spoken', glyph: '⁂',
     mods: [mod('castSpeed', 'increased', 0.2), mod('mana', 'flat', 120)],
     grantSkill: 'firebolt', grantSupport: 'chambered_casting',
     drop: { support: 'chambered_casting', gems: 1 },
@@ -128,6 +134,7 @@ const AMALGAMATION_SURGE: AmalgamationSurge = {
   chartedChance: 0.12,      // mostly appears in UNCHARTED zones (explore to find it)
   necromancerId: 'amalgam_necromancer',
   bossBaseId: 'amalgam_horror',
+  quarryArt:{amalgam_bonelord:'cage',amalgam_fleshweaver:'loom',amalgam_gravewarden:'latch'},
   minibossIds: ['amalgam_bonelord', 'amalgam_fleshweaver', 'amalgam_gravewarden'],
   minibossChartedChance: 0.3, // adjacent, charted or not: biased toward the uncharted
   minibossLevelBonus: 1,
@@ -215,13 +222,21 @@ registerKillHandler({
   tag: 'amalgam_miniboss',
   run: ctx => {
     const af = ctx.sim.amalgamationField;
-    af?.onMinibossSlain();
+    const active=af?.minibossIn(ctx.zone.id);
+    if(!af||!active||active.defId!==ctx.actor.defId||(ctx.actor.eventKey&&ctx.actor.eventKey!==active.id))return;
+    af.onMinibossSlain();
     ctx.bumpLedger('amalgam_parts_gathered');
     const cfg = af?.surge();
     if (cfg) {
       ctx.grantXp(Math.round(cfg.minibossReward.xpBase + ctx.zone.level * cfg.minibossReward.xpPerLevel));
       for (let i = 0; i < cfg.minibossReward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice('Slain. Return to the Bonewright to choose a part. (M)', '#9ad0b0', 16, 'civic');
+    const chosen=af.peek();
+    if(!chosen)return;
+    const cut=af.surge().quarryArt?.[active.defId]??'stitch';
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,'#d7c5a5',HUNT_TIME.claim,worldMoment(sutureKey(cut,'claim')),ctx.actor.tier,
+      {bonework:{parts:chosen.offered.map(id=>af.partById(id)?.art??'specimen')}});
+    ctx.chartDestination?.(sutureKey(cut,'home'),chosen.zoneId,'#b8ceb4',HUNT_TIME.home,'return:'+chosen.id);
+    ctx.rememberNews?.('Slain. Return to the Bonewright to choose a part. (M)');
   },
 });

@@ -212,7 +212,7 @@ registerOmenSource((world) => {
       if (!far || !far.veiled) continue;
       done.add(w.span);
       out.push({
-        id: `ugspan-${w.span}`,
+        bearingArt: 'rootway', id: `ugspan-${w.span}`,
         at: { x: z.map.x, y: z.map.y },
         zoneId: z.id,
         color: voice.color,

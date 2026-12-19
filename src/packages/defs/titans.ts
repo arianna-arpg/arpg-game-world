@@ -1,6 +1,7 @@
 import { TITAN_TUNING, TITAN_DOODAD_RULES } from '../../data/titans';
 import { LOOT_TABLES } from '../../data/loottables';
 import { registerDoodadRule } from '../../engine/levelgen';
+import { showBossDefeat } from '../../engine/bossDefeat';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { registerMarkerSource } from '../../world/mapMarkers';
 import { TitanField } from '../overlays/titans';
@@ -37,7 +38,7 @@ registerKillHandler({
       for (let n = 0; n < d.reward.gems; n++) ctx.dropGemAt(ctx.actor.pos);
       for (const table of d.reward.tables) ctx.dropLootTable(table, ctx.actor.pos);
     }
-    ctx.notice(`${d.name} falls. Its wake releases the land.`, d.color, 17, 'titans');
+    showBossDefeat(ctx, d.defeatArt ?? 'sunderRest', `${d.name} falls. Its wake releases the land.`, d.color);
   },
 });
 registerMarkerSource(world => {

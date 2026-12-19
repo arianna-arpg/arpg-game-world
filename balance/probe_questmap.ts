@@ -114,3 +114,40 @@ for (const seed of [1, 13, 97, 601]) {
   }
 }
 console.log('PASS four startup seeds keep every leader entrance local');
+
+// Reusing an existing quest zone can put the destination on the opposite
+// side of town from the proposed heading. Zero radians is also meaningful.
+const routeWorld = makeSimWorld('warrior', 113);
+routeWorld.loadZone(START_ZONE);
+routeWorld.waystars.length = 0;
+const news: string[] = [];
+const remember = routeWorld.rememberNews.bind(routeWorld);
+routeWorld.rememberNews = text => { news.push(text); remember(text); };
+for (const mode of ['hidden', 'journal', 'east', 'west'] as const) {
+  const lead = { ...quest, id: 'probe_route_' + mode, offerLabel: 'Lead ' + mode,
+    zone: { ...quest.zone, bandPlacement: false, direction: 'e' as const } };
+  const id = 'quest_' + lead.id, origin = routeWorld.zoneMap[START_ZONE].map;
+  routeWorld.zoneMap[id] = { ...target, id, map: { x: origin.x + (mode === 'east' ? 15 : -15), y: origin.y } };
+  const enroll = () => routeWorld.enrollOdysseyQuest(lead, mode !== 'hidden', mode === 'journal' ? 'journal' : 'notice');
+  enroll();
+  enroll();
+  const signs = routeWorld.waystars.filter(s => s.quest === lead.id);
+  const prefix = 'Quest: ' + lead.offerLabel;
+  const records = news.filter(text => text.startsWith(prefix));
+  assert.equal(records.length, mode === 'hidden' ? 0 : 1);
+  assert(!routeWorld.notices.some(n => n.text.startsWith(prefix)));
+  if (mode === 'hidden' || mode === 'journal') assert.equal(signs.length, 0);
+  else {
+    assert.equal(signs.length, 1);
+    assert.equal(signs[0].bearing, mode === 'east' ? 0 : Math.PI);
+    assert.equal(records[0], prefix + ' — head ' + mode + '.');
+  }
+}
+console.log('PASS reused map bearings, due east, silent leads and repeat enrollment');
+
+// Keep missing quest artwork distinct from a reachable popup.
+const quests = Object.values(QUESTS);
+assert(quests.some(q => q.rescue));
+assert(quests.every(q => !q.rescue || q.fieldCue?.kind === 'release'));
+assert(quests.every(q => !q.turnIn || q.fieldCue || q.collect));
+console.log('PASS authored rescues and returns have field art or a cargo receipt');

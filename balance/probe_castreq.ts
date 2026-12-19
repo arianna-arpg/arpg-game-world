@@ -107,11 +107,21 @@ check('B: at met attributes the learned gem casts', w.useSkill(hero, gs, aim()) 
 settle();
 setAll(0); // the respec: the build no longer carries STR 24
 const manaBefore = hero.mana;
+const textsBefore = w.texts.length, previousRefusal = hero.skillRefusal;
 check('B: below them the SAME gem refuses at the press',
   w.useSkill(hero, gs, aim()) === false && hero.casting === null);
 check('B: the refused press pays nothing', hero.mana === manaBefore);
 check('B: and stays refused — the exploit is dead, not once-warned',
   w.useSkill(hero, gs, aim()) === false);
+
+check('B: automatic casts do not shake a slot or add a popup',
+  w.texts.length === textsBefore && hero.skillRefusal === previousRefusal);
+check('B: the manual press identifies the exact shortfall on that slot',
+  !w.useSkill(hero, gs, aim(), true) && hero.skillRefusal?.skillId === gs.def.id
+  && hero.skillRefusal?.missing?.join(',') === 'strength' && w.texts.length === textsBefore);
+const lockedStamp = hero.skillRefusal;
+check('B: held input cannot restart the cue every frame',
+  !w.useSkill(hero, gs, aim(), true) && hero.skillRefusal === lockedStamp && hero.mana === manaBefore);
 
 // ------------------------------------------------ C. THE REFUSAL SPEAKS
 check('C: castReqRefusal speaks the shortfall', w.castReqRefusal(hero, gs) === gsWhy);

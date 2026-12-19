@@ -58,7 +58,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.5 },
     ],
-    chrono: { scale: 0, duration: 1.5, exempt: 'caster' },
+    chrono: { scale: 0, duration: 1.5, exempt: 'caster', clockMotif: 'partings' },
     // No style named — the fabric's default cut-in ('flank': the world stays
     // in the shot while the stop lands). `style: 'sunder'` opts the full
     // movie back in any time.

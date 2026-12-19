@@ -23,6 +23,8 @@ import { drawSelfMoment } from '../src/render/vis/skillSelfVoice';
 import { drawSkillStrike } from '../src/render/vis/skillStrikeVoice';
 import { drawSkillTarget } from '../src/render/vis/skillTargetVoice';
 import { drawEliteAffixEffects } from '../src/render/vis/eliteAffixLayer';
+import { drawCrucibleRim, drawConductor, drawTotality } from '../src/render/vis/crucibleArts';
+import type { ActiveGestaltBeam, DomainLawKind } from '../src/engine/bespokeUltimates';
 import { drawMechanicLink } from '../src/render/vis/mechanicVisuals';
 import { effectVoiceOf } from '../src/render/vis/effectVoice';
 import { drawSupportCounter } from '../src/render/vis/supportCounters';
@@ -32,6 +34,7 @@ import { makeSimWorld } from '../src/sim/arena';
 import { MONSTERS } from '../src/data/monsters';
 import { LOOKS } from '../src/data/looks';
 import { ULTIMATE_PASS5_FORMS } from '../src/data/ultimatesPass5';
+import { ULTIMATE_PASS7_FORMS } from '../src/data/ultimatesPass7';
 import { lookPalette, paintLook, PART_PAINTERS } from '../src/render/vis/parts';
 
 type Brush = CanvasRenderingContext2D;
@@ -126,6 +129,20 @@ export function visualIdentityStudy(canvas: CanvasFactory) {
     fieldBrush.fillStyle = '#dfdfd2'; fieldBrush.font = '12px Segoe UI';
     fieldBrush.fillText(id.replaceAll('_',' '),x+5,y+81,181);
   }
+  const laws: DomainLawKind[]=['ricochet_cage','gravity_well','overdrive_floor','shared_ledger'];
+  checkSilhouettes(laws,(ctx,kind)=>drawCrucibleRim(ctx,{kind:kind as DomainLawKind,pos:origin,radius:36,tier:0,color:silver},.6));
+  for(const kind of laws) {
+    const pixels=sample(ctx=>drawCrucibleRim(ctx,{kind,pos:origin,radius:36,tier:0,color:silver},.6));
+    if(pixels[(44*112+56)*4+3]) failures.push(kind+' filled the center of its perimeter');
+  }
+  // A converted overdrive floor grants its benefit only in the tested sector.
+  const wedge=sample(ctx=>drawCrucibleRim(ctx,{kind:'overdrive_floor',pos:origin,radius:33,
+    tier:0,color:silver,shape:4,facing:0,arcRad:Math.PI/2},.6));
+  if(wedge[((44*112)+24)*4+3] || !hasInk(wedge)) failures.push('converted forge painted beyond its sector');
+  const conductors: ActiveGestaltBeam['mode'][]=['lattice','converge','detonate','replay'];
+  checkSilhouettes(conductors,(ctx,mode)=>drawConductor(ctx,{a:{x:-45,y:0},b:{x:45,y:0},width:12,
+    color:silver,tier:0,life:.6,maxLife:1,mode:mode as ActiveGestaltBeam['mode']}));
+  checkSilhouettes(['solar','lunar'],(ctx,pole)=>drawTotality(ctx,{x:0,y:-23},12,pole as 'solar'|'lunar',.6));
   const links = Object.entries(MECHANIC_LINKS).filter(([, style]) => 'form' in style).map(([id]) => id);
   checkSilhouettes(links, (ctx, id) => drawMechanicLink(ctx, id as keyof typeof MECHANIC_LINKS,
     {x:-42,y:0}, {x:42,y:0}, silver, .52));
@@ -145,14 +162,15 @@ export function visualIdentityStudy(canvas: CanvasFactory) {
     const def = MONSTERS[id];
     paintLook(ctx, 18, LOOKS[def.look!], lookPalette(color, def.material));
   }
-  for (const def of Object.values(ULTIMATE_PASS5_FORMS)) {
+  const sovereigns = {...ULTIMATE_PASS5_FORMS, ...ULTIMATE_PASS7_FORMS};
+  for (const def of Object.values(sovereigns)) {
     const look = def.look && LOOKS[def.look];
     if (!look) { failures.push(def.id + ' has no sovereign body'); continue; }
     for (const part of [...look.parts, ...(look.live ?? [])]) {
       if (!PART_PAINTERS[part.kind]) failures.push(def.id + ' missing part ' + part.kind);
     }
   }
-  checkSilhouettes(Object.keys(ULTIMATE_PASS5_FORMS), (ctx,id) => body(ctx,id,silver));
+  checkSilhouettes(Object.keys(sovereigns), (ctx,id) => body(ctx,id,silver));
   function changed(a: Uint8ClampedArray, b: Uint8ClampedArray) {
     let n=0;
     for (let i=0;i<a.length;i+=4) {

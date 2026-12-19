@@ -67,6 +67,16 @@ export function traceAoePath(
   }
 }
 
+/** A line-placement is a capsule between its endpoints. All other fields use the registered figure. */
+export function traceGroundFootprint(ctx: CanvasRenderingContext2D, pos: {x:number; y:number},
+  radius: number, shape?: number, facing?: number, arcRad?: number,
+  seg?: {ax:number; ay:number; bx:number; by:number}): void {
+  if (!seg) { traceAoePath(ctx,pos.x,pos.y,radius,shape,facing,arcRad); return; }
+  const angle=Math.atan2(seg.by-seg.ay,seg.bx-seg.ax);
+  ctx.arc(seg.ax,seg.ay,radius,angle+Math.PI/2,angle+Math.PI*1.5);
+  ctx.arc(seg.bx,seg.by,radius,angle-Math.PI/2,angle+Math.PI/2); ctx.closePath();
+}
+
 /** The narrow figure a FLASH carries (world.ts Flash rows satisfy it
  *  structurally): a faced shape, or the classic swing ARC. */
 export interface FlashFigure {

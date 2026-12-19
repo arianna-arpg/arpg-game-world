@@ -26,7 +26,6 @@
 // hard cap, minted at the LIVE zone level (the Quickening anchors it free).
 // ---------------------------------------------------------------------------
 
-import { worldMoment } from './worldMoments';
 import { registerOccurrence, type OccKinRow, type RouseResidentParams } from '../engine/occurrences';
 
 /** The wave/pour roster — the fracture faction's own bodies (boss tier left
@@ -46,7 +45,7 @@ registerOccurrence({
   face: 'cache',
   trigger: { kind: 'dwell', sec: 30, radius: 150 },
   telegraph: {
-    fromFrac: 0.45,
+    fromFrac: 0.45, arrivalArt: 'listeningGround',
     text: 'The ground trembles — something below hears your footsteps…',
     // The floor spider-cracks where the breach will open (standing kind:
     // abyss_crack is pure walkable glow — a warning, never a wall).
@@ -55,7 +54,7 @@ registerOccurrence({
   spring: {
     text: 'The floor breaches — the Abyss answers!',
     shake: 10,
-    flash: { radius: 150, fx: worldMoment('abyssBreach') },
+    arrivalArt: 'abyssMouth',
     dress: [
       // The breach mouth: the standing bottomless tear (blocks movement,
       // swallows solids, fall recovery — the outer steppes' own pit word).
@@ -102,7 +101,7 @@ registerOccurrence({
 // ---------------------------------------------------------------------------
 
 const CALDERA_ROUSE: RouseResidentParams = {
-  tag: 'kiln_sleeper',
+  tag: 'kiln_sleeper', noticeArt: 'kilnDraw', wakeArt: 'wakingCoils',
   // The standing word on every later arrival at the ring — the maw itself
   // confesses the state ("it is awake down there"), so a return visit can
   // choose to walk away from an open door it can no longer rob quietly.
@@ -113,11 +112,13 @@ const CALDERA_ROUSE: RouseResidentParams = {
 
 registerOccurrence({
   id: 'caldera_wake',
+  arrivalAnchorKind: 'kiln_maw',
   // The bait face IS the den: the caldera's ring grows the kilnhoard's own
   // fired throat (the table row's params.den keys it — see the header).
   face: 'lair_mouth',
   trigger: { kind: 'clock', phases: ['night'], chance: 0.08 },
   spring: {
+    arrivalArt: 'calderaSigh',
     text: 'The mountain exhales. Deep below, something vast uncoils.',
     shake: 6,
   },

@@ -1,3 +1,5 @@
+import { paidRecovery } from './mendCue';
+import type { RouseVisual } from '../data/worldMoments';
 import { feedingCueFlash, feedingMaterial, noteRestoreGain } from './feedingCues';
 // ---------------------------------------------------------------------------
 // AI RUNTIME — drives monsters AND player minions through the same skill
@@ -30,7 +32,7 @@ import {
   alertScale, ARCHETYPES, BEHAVIOR_CFG, BEHAVIOR_STATS, castRemaining, evalCondition, FLOCK_CFG, mergeTuning,
   normalizeBrain, POST_CFG, registerAICondition, tuningOf,
   type AICtx, type BehaviorSpec, type BrainDef, type BrainTuning, type CommandState,
-  type MoveSpec, type NormalizedBrain, type PackStrikeSpec, type PhaseCadence, type SkillPolicy,
+  type BrainImpulse, type MoveSpec, type NormalizedBrain, type PackStrikeSpec, type PhaseCadence, type SkillPolicy,
   HAUNT_CFG, type HauntSpec,
 } from './brain';
 import { erraticTurn, weaveVel } from './flight';
@@ -230,7 +232,7 @@ export function registerDormantTag(tag: string, reset?: NeutralResetRule): void 
  *  1 = any landed hit bites, lower = only past that life fraction; radius
  *  0 = only the struck one wakes, else every armed same-tag kin inside it. */
 export interface RouseCfg {
-  woundFrac: number; radius: number; toast: string; color: string; size: number;
+  woundFrac: number; radius: number; visual?: RouseVisual; toast?: string; color: string; size?: number;
 }
 
 /** OPEN rouse registry — registerDormantTag's sibling: static rules a def
@@ -994,7 +996,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       if (dHome < leash.radius * 0.55) {
         actor.aiPhase = '';
       } else {
-        if (leash.heal) actor.healBy(actor.maxLife() * dt * 0.25);
+        if (leash.heal) paidRecovery(actor, actor.healBy(actor.maxLife() * dt * 0.25), 'retreat');
         actor.facing = angleTo(actor.pos, actor.aiAnchor);
         moveToward(actor, world, actor.aiAnchor, dt);
         return;
@@ -1614,7 +1616,7 @@ function resolveEffectiveTuning(
 
 function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain, outLayers: BrainTuning[]): void {
   const t = world.time;
-  const hasPhases = !norm.script && !!norm.phases?.length;
+  const hasPhases = !!norm.phases?.length;
   const hasScript = !!norm.script?.length;
   const hasRules = norm.rules.length > 0;
   const lastTarget = (hasPhases || hasScript || hasRules) && actor.aiTargetId !== undefined
@@ -1640,17 +1642,22 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (hasPhases) {
     const frac = actor.life / Math.max(1, actor.maxLife());
     let deepest = -1;
-    for (let i = 0; i < norm.phases!.length; i++) if (frac <= norm.phases![i].atLifeFrac) deepest = i;
+    for (let i = 0; i < norm.phases!.length; i++) {
+      const phase = norm.phases![i];
+      if ((!hasScript || phase.flee) && frac <= phase.atLifeFrac) deepest = i;
+    }
     if (deepest > actor.aiPhaseIdx) {
       actor.aiPhaseIdx = deepest;
+      actor.aiPhaseSince = t;
+      actor.tellNextAt = t; // A discrete stance change is ready for the next world render.
       const ph = norm.phases![deepest];
-      actor.sheet.setSource('aiPhase', ph.mods ?? []);
+      actor.sheet.setSource(hasScript ? 'aiRetreat' : 'aiPhase', ph.mods ?? []);
       world.onBrainPhaseEnter(actor, ph); // sets aiFleeing for flee phases
       if (ph.onEnter) runAIActions(world, actor, ph.onEnter, lastTarget);
-      resetCadences(actor, ph.cadences, t);
+      if (!hasScript) resetCadences(actor, ph.cadences, t);
     }
     const phase = actor.aiPhaseIdx >= 0 ? norm.phases![actor.aiPhaseIdx] : undefined;
-    if (phase) {
+    if (phase && !hasScript) {
       tickCadences(actor, world, phase.cadences, lastTarget);
       if (phase.use) outLayers.push(cachedTuningOf(phase.use));
       else if (phase.type) outLayers.push(cachedTypeTuningOf(phase.type));
@@ -1658,7 +1665,7 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   }
 
   // --- the SCRIPT FSM: explicit goto transitions, re-entrant phases ---------
-  if (hasScript) {
+  if (hasScript && !(actor.aiFleeing && norm.phases?.[actor.aiPhaseIdx]?.flee)) {
     if (actor.aiScriptIdx < 0) {
       enterScriptPhase(actor, world, norm, 0, lastTarget);
     } else {
@@ -1712,7 +1719,9 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
             st.readyAt = rule.every
               ? st.until + rand(rule.every[0], rule.every[1])
               : t + (rule.cooldown ?? 1);
-            if (rule.announce) {
+            if (rule.enemySignal) {
+              world.showEnemySignal(actor,rule.enemySignal,lastTarget,rand(-10,10));
+            } else if (rule.announce) {
               world.text(vec(actor.pos.x, actor.pos.y - 20), rule.announce, '#e8d44a', 13);
             }
             if (rule.actions) runAIActions(world, actor, rule.actions, lastTarget);
@@ -1722,23 +1731,35 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
           }
         }
       }
+      if (rule.wornPart && !!st.active !== active) {
+        st.active=active;
+        actor.tellNextAt=t;
+      }
       if (active && rule.use) outLayers.push(cachedTuningOf(rule.use));
     }
   }
 
   // --- IMPULSES (v1 sugar): periodic archetype bursts ------------------------
+  const previousImpulse = actor.aiImpulseType;
+  const previousPreparation = actor.aiImpulsePending;
   if (norm.impulses && norm.impulses.length && !actor.aiFleeing) {
     if (actor.aiImpulseType && t >= actor.aiImpulseUntil) actor.aiImpulseType = undefined;
     if (!actor.aiImpulseType && t >= actor.aiImpulseNext) {
-      const imp = norm.impulses[Math.floor(Math.random() * norm.impulses.length)];
-      actor.aiImpulseType = imp.type;
-      actor.aiImpulseUntil = t + rand(imp.duration[0], imp.duration[1]);
-      actor.aiImpulseNext = actor.aiImpulseUntil + rand(imp.every[0], imp.every[1]);
-      if (imp.announce) world.text(vec(actor.pos.x, actor.pos.y - 20), imp.announce, '#e8d44a', 13);
+      const lead = Math.max(0, norm.impulseWindup ?? 0);
+      const imp = nextImpulse(actor, world, norm.impulses, lead);
+      if (imp) {
+        actor.aiImpulseType = imp.type;
+        actor.aiImpulseUntil = t + rand(imp.duration[0], imp.duration[1]);
+        // Start the next preparation inside the usual gap whenever it is long enough.
+        actor.aiImpulseNext = actor.aiImpulseUntil + Math.max(0, rand(imp.every[0], imp.every[1]) - lead);
+        if (imp.announce) world.text(vec(actor.pos.x, actor.pos.y - 20), imp.announce, '#e8d44a', 13);
+      }
     }
-  } else if (actor.aiImpulseType) {
-    actor.aiImpulseType = undefined; // a flee cancels any active impulse
+  } else {
+    actor.aiImpulseType = undefined;
+    actor.aiImpulsePending = undefined;
   }
+  if (previousImpulse !== actor.aiImpulseType || previousPreparation !== actor.aiImpulsePending) actor.tellNextAt = t;
   if (actor.aiImpulseType) outLayers.push(cachedTypeTuningOf(actor.aiImpulseType));
 
   // --- the TUNING GRAFT: the per-BODY layer stamped by events/skills --------
@@ -1747,10 +1768,36 @@ function resolveMachineLayers(actor: Actor, world: World, norm: NormalizedBrain,
   if (actor.aiTuning) outLayers.push(cachedTuningOf(actor.aiTuning));
 }
 
+/** Select once. A warned impulse commits only against the lock that saw the full wind-up. */
+function nextImpulse(actor: Actor, world: World, choices: BrainImpulse[], lead: number): BrainImpulse | undefined {
+  if (!lead) {
+    actor.aiImpulsePending = undefined;
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+  const target = actor.aiTargetId === undefined ? undefined : world.actorById(actor.aiTargetId);
+  if (!target || !isWorldEnemyOf(world, actor, target, actor.tier)) {
+    actor.aiImpulsePending = undefined;
+    return;
+  }
+  const pending = actor.aiImpulsePending;
+  if (pending && (pending.targetId !== target.id || !choices.includes(pending.impulse))) {
+    actor.aiImpulsePending = undefined;
+    return;
+  }
+  if (!pending) {
+    actor.aiImpulsePending = { impulse:choices[Math.floor(Math.random() * choices.length)], targetId:target.id, commitAt:world.time + lead };
+    return;
+  }
+  if (world.time < pending.commitAt) return;
+  actor.aiImpulsePending = undefined;
+  return pending.impulse;
+}
+
 function enterScriptPhase(
   actor: Actor, world: World, norm: NormalizedBrain, idx: number, lastTarget: Actor | null,
 ): void {
   const ph = norm.script![idx];
+  if (ph.wornPart || norm.script![actor.aiScriptIdx]?.wornPart) actor.tellNextAt = world.time;
   actor.aiScriptIdx = idx;
   actor.aiPhaseAt = world.time;
   actor.sheet.setSource('aiPhase', ph.mods ?? []);
@@ -3366,6 +3413,7 @@ function fleeStep(actor: Actor, world: World, dt: number): void {
   if (!goal) return; // the world assigns it when the flee phase opens
   actor.facing = angleTo(actor.pos, goal);
   moveToward(actor, world, goal, dt);
+  if (actor.aiFleeing && actor.aiFleeTrail) world.markFleeStride(actor);
   if (dist(actor.pos, goal) < 70) world.onFleeArrive(actor);
 }
 

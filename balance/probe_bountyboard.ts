@@ -1320,7 +1320,7 @@ seedGlobalRandom(0x5ea7);
 // the moment its ground cleared while the board refused the turn-in.)
 seedGlobalRandom(0x4ead);
 {
-  interface TInt { onQuestZoneFieldCleared(zoneId: string): void }
+  interface TInt { onQuestZoneFieldCleared(zoneId: string): void; newsLog: {text:string}[] }
   const wT = mkWorld();
   const WT = wT as unknown as TInt;
   let cullT: BountyPosting | undefined;
@@ -1338,7 +1338,7 @@ seedGlobalRandom(0x4ead);
   const pins = (): ReturnType<typeof collectMarkers> => collectMarkers(wT).filter(m => m.id.startsWith('quest-turnin'));
   const target = (): ReturnType<typeof collectMarkers>[number] | undefined =>
     collectMarkers(wT).find(m => m.id === `quest-target-${cullT!.id}`);
-  const metNotices = (): number => wT.notices.filter(n => n.text === 'Bounty complete. Return to the board.').length;
+  const metNotices = (): number => WT.newsLog.filter(n => n.text === 'Bounty complete. Return to the board.').length;
   const marks = (): typeof wT.actors => wT.actors.filter(a => !a.dead && a.tag === 'bounty_mark');
   wT.loadZone(cullT.zoneId);
   check('T: the marks stand on arrival', marks().length === cullT.cull!.count, `${marks().length}/${cullT.cull!.count}`);
@@ -1366,7 +1366,9 @@ seedGlobalRandom(0x4ead);
   for (const m of marks()) wT.kill(m, false, wT.player);
   check('T: the claim flips the ONE fold (the row\'s flag is only the announce latch)',
     wT.handState(cullT) === 'ready' && row()?.fieldDone === true);
-  check('T: the withhold notice spoke exactly once', metNotices() === n0 + 1);
+  check('T: the marked print is worn once, with the report only in history', metNotices() === n0 + 1
+    && wT.flashes.some(f => f.fx === 'world:contract_cull' && f.arrivalActorId === wT.player.id)
+    && !wT.notices.some(n => n.text === 'Bounty complete. Return to the board.'));
   WT.onQuestZoneFieldCleared(cullT.zoneId);
   for (let i = 0; i < 25; i++) wT.update(0.1); // the field watch's own sweep
   check('T: repeated asks never re-announce (the announce latch)', metNotices() === n0 + 1);
@@ -1402,11 +1404,13 @@ seedGlobalRandom(0x4ead);
     && jF()?.standing === 'failed' && (jF()?.line ?? '').startsWith('the ask failed')
     && pins().some(m => m.title.startsWith('Hand back the failed posting'))
     && wT.bountyBoardView().hands.find(h => h.id === pF.id)?.state === 'failed');
-  const failN = wT.notices.filter(n => n.text.startsWith('The ask has failed')).length;
+  const failN = WT.newsLog.filter(n => n.text.startsWith('The ask has failed')).length;
   wT.player.pos.x += 900; // off the board's disc — THE RETURN must not turn it in under the sweep
   for (let i = 0; i < 25; i++) wT.update(0.1);
   check('T: the field watch announces the failure once',
-    wT.notices.filter(n => n.text.startsWith('The ask has failed')).length === failN + 1
+    WT.newsLog.filter(n => n.text.startsWith('The ask has failed')).length === failN + 1
+    && !wT.notices.some(n => n.text.startsWith('The ask has failed'))
+    && wT.flashes.some(f => f.fx === 'world:contract_fallen' && f.arrivalActorId === wT.player.id)
     && wT.activeQuests.find(e => e.questId === pF.id)?.fieldDone === true);
   // THE PANEL + THE PINS speak the fold at their source (the folio probe's idiom).
   const panelsT = readFileSync(resolve('src/ui/panels.ts'), 'utf8');

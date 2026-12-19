@@ -276,6 +276,14 @@ export function drawSkillIcon(
     ctx.restore();
     return true;
   }
+  return drawIllustratedSkillIcon(ctx, face, x, y, size, grayscale, pixelScale);
+}
+
+/** Text-free impression of an Art, also used by field effects when the HUD uses initials. */
+export function drawIllustratedSkillIcon(
+  ctx: CanvasRenderingContext2D, face: SkillIconFace, x: number, y: number, size: number,
+  grayscale = false, pixelScale?: number,
+): boolean {
   const url = artworkUrl(face), kind = iconKind(face);
   const c = SKILL_ICON_VIEW;
   // Rasterize at the actual device footprint. Scaling a 96px bake down to a

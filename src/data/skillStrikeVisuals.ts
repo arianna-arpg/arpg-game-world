@@ -161,8 +161,15 @@ export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
   leyden_needle: p('thrust','rays',2,'in','arcs'),
   recoil_piledriver: p('thrust','shields',2,'recoil','arcs'),
 };
+// Follow-throughs share the strike painter and inherit the real swing's clipped geometry.
+export const MARTIAL_STEPS: Readonly<Record<string, SkillStrikeProfile>> = {
+  kata_jab: p('thrust','arcs',2,'out','sparks'),
+  kata_sweep: p('cut','chimes',3,'sweep','arcs'),
+  rising_uppercut: p('rake','shields',3,'out','rays'),
+};
 export const STRIKE_VISUAL_STYLE = { maxMarks: 7, maxStrokes: 7, outline: '#18202a', wash: .065, boundary: .24 };
 export function skillStrikeProfile(id: string): SkillStrikeProfile | undefined {
-  return Object.hasOwn(SKILL_STRIKES, id) ? SKILL_STRIKES[id] : undefined;
+  return Object.hasOwn(SKILL_STRIKES, id) ? SKILL_STRIKES[id]
+    : Object.hasOwn(MARTIAL_STEPS, id) ? MARTIAL_STEPS[id] : undefined;
 }
 export function skillStrikeVoice(id: string): string | undefined { return skillStrikeProfile(id) ? 'skillStrike:' + id : undefined; }

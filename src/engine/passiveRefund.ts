@@ -34,25 +34,30 @@ export function refundDetachedVocationNodes(allocated: Set<string>, vocations: s
 
 /** Preview and authority use this same graph check. Free roots are anchors,
  * never refundable points; a purchased class start is not an extra anchor. */
-export function passiveRefund(meta: RefundMeta, nodeId: string, adjacency = rotatedPassiveAdjacency(meta.ringRotations)): { points: number; currency: string; refusal: string | null } {
-  const no = (refusal: string) => ({ points: 0, currency: 'passive', refusal });
+export type StarBlock = 'root' | 'path' | 'shared' | 'vocation' | 'sealed' | 'font' | 'strand' | 'fallen' | 'combat';
+
+export function passiveRefund(meta: RefundMeta, nodeId: string, adjacency = rotatedPassiveAdjacency(meta.ringRotations)): {
+  points: number; currency: string; refusal: string | null; block?: StarBlock; dependent?: string;
+} {
+  const no = (refusal: string, block: StarBlock = 'sealed', dependent?: string) =>
+    ({ points: 0, currency: 'passive', refusal, block, dependent });
   if (!Object.prototype.hasOwnProperty.call(PASSIVE_NODES, nodeId) || !meta.allocated.has(nodeId)) return no('This node is not allocated.');
   const node = PASSIVE_NODES[nodeId];
   const roots = new Set([classStartNode(meta.classDef.id), ...meta.vocations.map(vocationRootId),
     ...Object.values(PASSIVE_REALMS).flatMap(r => r.roots ?? [])]);
-  if (roots.has(nodeId)) return no('This starting node was granted freely.');
+  if (roots.has(nodeId)) return no('This starting node was granted freely.', 'root');
   const remaining = new Set(meta.allocated); remaining.delete(nodeId);
   // A first-deal shortcut paid for pathing, not a pick. Keep its claimant
   // until those shortcuts are returned, so refunds never invent pick credit.
   if (chosenOf(meta.choices, nodeId).length && choiceGroupOf(node)?.deal === 'first') {
     const shortcut = [...remaining].find(id => PASSIVE_NODES[id]?.choice?.group === node.choice?.group);
-    if (shortcut) return no(`Refund ${PASSIVE_NODES[shortcut].name}'s shared path first.`);
+    if (shortcut) return no(`Refund ${PASSIVE_NODES[shortcut].name}'s shared path first.`, 'shared', shortcut);
   }
   for (const id of remaining) {
     const n = PASSIVE_NODES[id];
     if (!n) return no('An allocated node is no longer available.');
     if (n.vocation && id !== vocationRootId(n.vocation) && !vocationGateOpen(remaining, n.vocation)) {
-      return no('Refund the dependent Vocation nodes before removing their gate.');
+      return no('Refund the dependent Vocation nodes before removing their gate.', 'vocation', id);
     }
   }
   // Walk each constellation from its own roots, without borrowing a crest
@@ -66,7 +71,9 @@ export function passiveRefund(meta: RefundMeta, nodeId: string, adjacency = rota
       reached.add(next); queue.push(next);
     }
   }
-  if ([...remaining].some(id => !reached.has(id))) return no('Keep a connected path to every allocated node. Refund the outer nodes first.');
+  const orphan = [...remaining].find(id => !reached.has(id));
+  if (orphan) return no('Keep a connected path to every allocated node. Refund the outer nodes first.', 'path',
+    adjacency[nodeId]?.find(id => remaining.has(id) && !reached.has(id)) ?? orphan);
   const picks = chosenOf(meta.choices, nodeId).length;
   return { points: picks ? picks * PASSIVE_CHOICE_CFG.pickCost : 1,
     currency: node.vocation ? 'vocation' : realmOf(node)?.currency ?? 'passive', refusal: null };

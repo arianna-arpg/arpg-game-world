@@ -16,6 +16,8 @@
 // invasion TYPE (or a bespoke sub-faction) is one more entry here: pure data.
 // ---------------------------------------------------------------------------
 
+import { RIFTWORK_TIME, riftworkKey } from '../../data/riftworkArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { WEATHER_DEFS } from '../../world/weather';
 import type { DemonSurge, InvasionStage, InvasionType } from '../encounters';
@@ -30,7 +32,7 @@ const INVASION_TYPES: InvasionType[] = [
   // Its realm: the OUTER STEPPES as a screaming parade ground: open scorched
   // plains cut by ruined hellworks, drowned in imps (dense, many-bodied packs).
   {
-    id: 'imp_incursion', label: 'Imp Incursion', weight: 5, ageScale: 0.85, strengthMul: 0.85, meteorMul: 1.3, color: '#ff7a4a',
+    id: 'imp_incursion', breachArt: 'steppe', label: 'Imp Incursion', weight: 5, ageScale: 0.85, strengthMul: 0.85, meteorMul: 1.3, color: '#ff7a4a',
     realm: {
       tileset: 'hell_steppes', name: 'The Screaming Steppes',
       layoutType: 'steppes', layoutParams: { ridges: [2, 4], ridgeGapChance: 0.6 },
@@ -41,7 +43,7 @@ const INVASION_TYPES: InvasionType[] = [
   // Its realm: a VOLCANIC war-foundry: the spiral cauldron recipe winding down
   // over poured lava, heavy packs holding the terraces.
   {
-    id: 'hell_host', label: 'Hell-Host', weight: 3, ageScale: 1.0, strengthMul: 1.2, meteorMul: 0.9, color: '#e8503c',
+    id: 'hell_host', breachArt: 'foundry', label: 'Hell-Host', weight: 3, ageScale: 1.0, strengthMul: 1.2, meteorMul: 0.9, color: '#e8503c',
     realm: {
       tileset: 'volcanic', name: 'The War-Foundry',
       layoutType: 'spiral', layoutParams: { negativeLiquid: 'lava' },
@@ -54,7 +56,7 @@ const INVASION_TYPES: InvasionType[] = [
   // hands its zones), swimmers in the flow and the toll-galleries watching
   // the crossings. The artery biome, reachable through the invasion fabric.
   {
-    id: 'flame_tide', label: 'Flame Tide', weight: 2, ageScale: 1.1, strengthMul: 1.1, meteorMul: 1.1, color: '#ff6a22',
+    id: 'flame_tide', breachArt: 'river', label: 'Flame Tide', weight: 2, ageScale: 1.1, strengthMul: 1.1, meteorMul: 1.1, color: '#ff6a22',
     realm: {
       tileset: 'river_of_flame', name: 'The Flooding Flame',
       layoutType: 'riverland',
@@ -67,12 +69,12 @@ const INVASION_TYPES: InvasionType[] = [
   // seals: break every seal (each unleashes its guard) and ONLY THEN does the
   // Balor manifest. The event's whole theme in one arena.
   {
-    id: 'balor_rite', label: "Balor's Rite", weight: 1, ageScale: 1.5, strengthMul: 1.4, meteorMul: 1.0, color: '#c81e3a',
+    id: 'balor_rite', breachArt: 'sanctum', label: "Balor's Rite", weight: 1, ageScale: 1.5, strengthMul: 1.4, meteorMul: 1.0, color: '#c81e3a',
     realm: {
       tileset: 'hellion_rift', name: 'The Sanctum of the Rite',
       packs: { count: [2, 4], size: [2, 3] },
       wards: {
-        count: [4, 5],
+        binding: 'fetters', count: [4, 5],
         guards: { count: [3, 5] },
         announceBreak: 'A seal shatters. {n} of {total} still bind the Rite!',
         announceAll: 'The last seal breaks, and the Balor manifests!',
@@ -218,12 +220,17 @@ registerKillHandler({
   id: 'balor_epicenter',
   tag: 'balor_epicenter',
   run: ctx => {
-    const mul = ctx.sim.demonField?.resolveInvasion(ctx.zone.id) ?? 1;
+    const field = ctx.sim.demonFieldFor(ctx.zone.dimension);
+    const owner = field?.invasionOn(ctx.zone.id, ctx.actor.eventKey);
+    if (!field || !owner?.isEpicenter) return;
+    const mul = field.resolveInvasionById(owner.id);
     ctx.bumpLedger('demon_invasions_repelled');
     ctx.bumpLedger('balor_slain');
     ctx.grantXp(Math.round((220 + ctx.zone.level * 44) * mul));
     const gems = 2 + Math.floor(mul);
     for (let i = 0; i < gems; i++) ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice(`The invasion is broken! (×${mul.toFixed(1)} spoils)`, '#ffd700', 18, 'events');
+    ctx.flash(ctx.actor.pos, 36 + 5 * owner.stageIdx, owner.color, RIFTWORK_TIME.repel,
+      worldMoment(riftworkKey(owner.type.breachArt ?? 'scar','repel')), ctx.actor.tier);
+    ctx.rememberNews?.(`${owner.type.label} repelled (×${mul.toFixed(1)} spoils).`);
   },
 });

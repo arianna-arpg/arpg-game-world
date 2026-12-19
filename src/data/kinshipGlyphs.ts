@@ -70,6 +70,13 @@ export const KINSHIP_GLYPHS: Record<string, GlyphDef> = {
     { kind:'poly',pts:[[0.65,-0.075],[0.91,-0.06],[0.91,-0.015],[0.66,-0.015]],role:'bone',mirror:true },
     { kind:'path',pts:[[0.46,-0.15],[0.6,-0.46]],role:'bone',alpha:0.6,wR:0.02,mirror:true },
   ] },
+  drainRatCoat: { ops: [
+    {kind:'poly',pts:[[-.78,-.25],[-.55,-.55],[-.05,-.50],[.42,-.27],[.62,0],[.39,.32],[-.15,.47],[-.69,.38],[-.86,.05]],smooth:true,color:'#76685b',outline:true},
+    {kind:'disc',x:-.33,y:-.11,rx:.36,ry:.26,color:'#998775'},
+    {kind:'path',pts:[[-.55,-.28],[-.24,-.31],[.13,-.18]],smooth:true,color:'#ac9883',wR:.07},
+    {kind:'path',pts:[[-.45,.28],[-.55,.53],[-.38,.58]],color:'#b78879',wR:.13,mirror:true},
+    {kind:'path',pts:[[.27,.22],[.43,.40],[.55,.38]],color:'#b78879',wR:.10,mirror:true},
+  ] },
   nakedRatTail: { ops: [
     { kind:'path',pts:[[-0.42,0],[-0.87,0.08],[-1.3,0.44],[-1.69,0.42],[-1.88,0.12]],smooth:true,color:'#a47777',wR:0.105 },
     ...[[-0.91,0.15],[-1.21,0.32],[-1.54,0.43]].map(([x,y]):GlyphOp=>({kind:'path',pts:[[x-0.03,y-0.07],[x+0.03,y+0.07]],color:'#674b52',wR:0.025})),

@@ -26,6 +26,9 @@ import { MONSTERS } from '../src/data/monsters';
 import { makeSkillInstance } from '../src/engine/skills';
 import { updateAI } from '../src/engine/ai';
 import { runAIActions } from '../src/engine/aiActions';
+import { applySnapshot, applyZone, serializeSnapshot, serializeZone } from '../src/net/snapshot';
+import { GridWalkField } from '../src/world/gridWalk';
+import { Q_UNMADE } from '../src/quests/defs';
 import { dist, vec } from '../src/core/math';
 
 let failed = 0;
@@ -139,6 +142,52 @@ const holdCount = (w: ReturnType<typeof makeSimWorld>): number =>
   step(w, 1.2); // the beat is 0.85 s — let it expire
   check('C: the beat let go on schedule and the fight resumed',
     w.timeflow.worldScale() === 1 && w.time > t0);
+}
+
+// The quest's real flood changes terrain after guests have received the zone.
+{
+  const host = makeSimWorld('warrior', 829);
+  host.enrollOdysseyQuest(Q_UNMADE,true);
+  host.loadZone('quest_'+Q_UNMADE.id);
+  const guest = makeSimWorld('warrior', 830);
+  applyZone(guest,serializeZone(host));
+  const boss = host.actors.find(a=>a.defId==='unmade_chronophage')!;
+  host.player.pos=vec(boss.pos.x-95,boss.pos.y);
+  host.player.invulnerable=true;
+  let tick=1;
+  const matchFloor = (why:string) => {
+    const snap=serializeSnapshot(host,tick++);
+    applySnapshot(guest,snap);
+    const hw=host.walk, gw=guest.walk;
+    const mismatch:string[]=[];
+    if(hw instanceof GridWalkField && gw instanceof GridWalkField){
+      for(let y=hw.cell/2;y<hw.rows*hw.cell;y+=hw.cell) for(let x=hw.cell/2;x<hw.cols*hw.cell;x+=hw.cell){
+        const h=hw.regionAt(x,y),g=gw.regionAt(x,y);
+        if(h!==g && mismatch.length<3)mismatch.push(x+','+y+' '+h+' / '+g);
+      }
+    }
+    check(why,hw instanceof GridWalkField && gw instanceof GridWalkField && !mismatch.length &&
+      JSON.stringify(host.airPockets)===JSON.stringify(guest.airPockets),mismatch.join('; '));
+    const ver=gw instanceof GridWalkField ? gw.version : 0;
+    applySnapshot(guest,snap);
+    check(why+' (duplicate is free)',gw instanceof GridWalkField && gw.version===ver);
+  };
+  step(host,.3);
+  boss.life=boss.maxLife()*.64;
+  step(host,.5);
+  check('Vault: the quest painted six breathing pockets',host.airPockets.length===6);
+  matchFloor('Vault: a seated guest sees the initial collapse');
+  const initial=host.airPockets[0].r;
+  step(host,7.6);
+  check('Vault: two pocket contractions occurred',host.airPockets[0].r===initial-28);
+  matchFloor('Vault: a guest that skipped one contraction catches up');
+  const late=makeSimWorld('warrior',831);
+  applyZone(late,serializeZone(host));
+  check('Vault: late arrival already has the smaller air pockets',late.airPockets[0].r===host.airPockets[0].r);
+  boss.life=boss.maxLife()*.38;step(host,.4);
+  matchFloor('Vault: the later dry floor and void cracks agree');
+  host.restoreArena(boss);
+  matchFloor('Vault: the restored floor and cleared pockets agree');
 }
 
 // --- D) The HONESTY CENSUS: authored beats stay brief, forever --------------

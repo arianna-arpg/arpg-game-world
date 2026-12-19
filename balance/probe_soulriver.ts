@@ -28,6 +28,7 @@ import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { Rng } from '../src/core/rng';
 import { vec } from '../src/core/math';
+import { ferryCall, shoreOf } from '../src/data/wakeways';
 import {
   channelFracOf, dockDestCoordsFor, ferryLaneFor, isSoulriverId, ribbonCoordAt,
   riverSeatOf, riverZoneId, soulriverInstanceOf, soulriverKeyOf, soulriverPlan,
@@ -885,8 +886,13 @@ const findInstance = (fieldSeed: number): CourseInstance => {
         ? 'endless' : `Lv ${dest.level}`;
       check('call: the standing dock portal re-speaks the NAME without a reload',
         door.label === `${dest.name} · ${sub}`, door.label);
-      check('call: the cry itself floats at the pier',
-        world.texts.some(t => t.text === `the ship calls at ${dest.name}`));
+      const effect = 'world:' + ferryCall(shoreOf(landing.biome));
+      const crossing = world.flashes.find(f => f.fx === effect);
+      check('call: the crossing starts on the real deck and reaches this landing without a caption',
+        !!crossing && Math.hypot(crossing.pos.x - seatAt.x, crossing.pos.y - seatAt.y) < 3
+        && Math.hypot(crossing.pos.x + Math.cos(crossing.facing!) * crossing.radius - landing.apron.x,
+          crossing.pos.y + Math.sin(crossing.facing!) * crossing.radius - landing.apron.y) < .01
+        && !world.texts.some(t => t.text === `the ship calls at ${dest.name}`));
     }
   }
 }

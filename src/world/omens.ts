@@ -24,6 +24,8 @@ import type { MapCoord } from './coords';
 import type { World } from '../engine/world';
 
 export interface Omen {
+  /** Geographic motif, independent of the translated line or the instance id. */
+  bearingArt?: import('../data/wayfinding').BearingArt;
   /** Stable per event INSTANCE (whisper/reveal memory keys on it). */
   id: string;
   /** Where the thing waits (node space). */
@@ -33,7 +35,7 @@ export interface Omen {
   zoneId?: string;
   /** Whisper accent colour (the owning event's palette). */
   color?: string;
-  /** Whisper line pool — one is rolled per whisper. `{bearing}` expands to
+  /** Harbor hearsay and the reveal history use the first line. `{bearing}` expands to
    *  the compass word toward the seat; `{dist}` to a distance band word. */
   lines: string[];
   /** Node-unit radius the whisper carries at age 0. */
@@ -64,7 +66,7 @@ export const OMEN_CFG = {
     { upTo: 460, word: 'a hard walk out' },
     { upTo: Infinity, word: 'far off' },
   ],
-  /** Whisper toast look (bulletin-adjacent, but hushed). */
+  /** Default bearing color. Size is retained for original caption replays. */
   color: '#b8a8d8',
   size: 14,
 };

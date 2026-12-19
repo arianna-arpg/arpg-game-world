@@ -48,6 +48,8 @@ const SADDLE_TAN = '#c9964b'; // drover's leather — the drove reads as one thi
 
 /** The whole drove mechanic as data — every number a knob. */
 export interface DroveSurge {
+  /** Field marks for the stock this package can seat. Unlisted species leave plain prints. */
+  stockSigns?: Record<string, import('../../data/droveArt').StockForm>;
   /** Per-STEP chance a fresh collapse settles (gated by pressure + the cap). */
   igniteChance: number;
   maxConcurrent: number;
@@ -476,7 +478,7 @@ registerOmenSource((world: World) => {
   const om = df?.surge().omen;
   if (!df || !om) return [];
   return df.peek().filter(d => d.latent).map(d => ({
-    id: `drove-${d.id}`, at: { x: d.x, y: d.y }, zoneId: d.zoneId,
+    bearingArt: 'drove' as const, id: `drove-${d.id}`, at: { x: d.x, y: d.y }, zoneId: d.zoneId,
     color: df.surge().color ?? SADDLE_TAN,
     lines: om.lines, whisper: om.whisper, reveal: om.reveal,
     widenPerMin: om.widenPerMin, age: d.age,

@@ -544,6 +544,14 @@ export function noteSupportStat(actor:Actor, inst:SkillInstance, stat:string, no
   noteSupportFired(inst,ids,now);
   return [...new Set(ids)];
 }
+/** A resolved socket mechanic lights the original skill face, including copied projectiles from that socket set. */
+export function noteSocketEffect(owner: Actor, inst: SkillInstance | undefined, key: keyof SupportDef, now: number): void {
+  if (!inst) return;
+  const gem = hostSockets(inst).find(s => s.def[key]);
+  if (!gem) return;
+  const host = owner.skills.find(s => s?.def.id === inst.def.id && s.sockets === inst.sockets) ?? inst;
+  noteSupportFired(host, [gem.def.id], now);
+}
 export function noteSupportFired(inst:SkillInstance, ids:readonly string[], now:number):void {
   const state=inst.state ??= {};
   // Expire prior pulses so repeated socket swaps cannot grow the history.

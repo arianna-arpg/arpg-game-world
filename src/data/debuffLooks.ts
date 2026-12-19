@@ -5,6 +5,8 @@ import { ICON_SUBJECTS, type IconSubject } from '../render/skillIconArt';
 // The same original 24-unit linework can be worn on a body or read on the HUD.
 // Anatomy, terrain residue and posture still use the ordinary body-part kit.
 const marks = {
+  seedHusk: 'M3 5L9 7Q16 4 18 10Q21 16 14 20L11 23L10 19Q5 18 6 12ZM7 8L14 17M12 8L15 13L18 12',
+  pollen: 'M2 8L4 5L7 6L8 9L5 11L2 10ZM12 3L15 2L17 5L15 8L12 7ZM13 14L17 11L21 14L20 18L16 20L13 18Z',
   borealCompass: 'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9ZM12 7V17M7 12H17',
   australPole: 'M5 4V13Q5 20 12 20Q19 20 19 13V4M5 8H9M15 8H19M8 12H16',
   ironHorseshoe: 'M7 20L5 12Q4 4 12 4Q20 4 19 12L17 20L14 19L15.5 12Q16 7.5 12 7.5Q8 7.5 8.5 12L10 19ZM6 17H8M16 17H18',
@@ -206,8 +208,12 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   austral_pole: seal('australPole','South-seeking copper-amber magnet arch overhead','#ffaa58'),
   hoof_trampled: seal('ironHorseshoe','Iron horseshoe print stamped overhead','#d8a45c',.18),
   penumbra_marked: seal('penumbraEclipse','Eclipsed penumbral crescent ring overhead','#e6b86a'),
-  cultivar_seeded: seal('flower','Barbed seed husk','#abc964'),
-  spore_pollinated: seal('flower','Alchemical golden pollen blossom drifting overhead','#d8ec72'),
+  cultivar_seeded: surface('seedHusk','A hooked seedpod lodged in the flank',ink('seedHusk','#d2d483',.51,.23,1.08)),
+  spore_pollinated: worn('pollen','Golden pollen clings to the shoulders', { upright:true,
+    parts:[ink('pollen','#ead779',-.35,-.3,.82)],
+    stackStage:{ at:2, cue:{ upright:true, parts:[ink('pollen','#ead779',-.35,-.3,.82),
+      {kind:'puffMotes',color:'#eadd83',scale:.85,params:{n:4}}] } },
+  }),
   aegis_sheared: seal('capacitor','Sheared galvanic capacitor arc flickering overhead','#6ce6ff'),
   glassbound: skin('prism','Crystalline prism shell encasing the body','#a8f0ff',.32,ink('prism','#e2fbff',0,-.06,1.08)),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']

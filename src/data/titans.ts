@@ -1,5 +1,6 @@
 import type { TitanTuning } from '../packages/overlays/titans';
 import type { MonsterDef } from './monsters';
+import { colossusPart, type ColossusCycle } from './colossusPhases';
 import type { SkillDef } from '../engine/skills';
 import type { DoodadVisualDef } from '../render/vis/painters';
 import type { DoodadRule } from '../engine/levelgen';
@@ -14,19 +15,19 @@ export const TITAN_TUNING: TitanTuning = {
   combatHoldSeconds: 12, combatRadius: 1000,
   seat: { range: { min: 220, max: 800 }, knownMul: 0.25, unknownMul: 4, veiledMul: 2, prefer: 'far' },
   defs: [
-    { id: 'vhorun', name: 'Vhorun, the Sunder-Wyrm', monster: 'primeval_wyrm_head',
+    { id: 'vhorun', wakeSign: 'fault', defeatArt: 'sunderRest', name: 'Vhorun, the Sunder-Wyrm', monster: 'primeval_wyrm_head',
       color: '#9fbf72', glyph: '🐍', minLevel: 10, levelBonus: 3,
       body: { kind: 'titan_sunder_body', radius: 94, spacing: 64, length: 1.7 },
       wake: [{ kind: 'titan_rift', radius: 82, spacing: 62, gaps: [0.32, 0.7], gapWidth: 250 }],
       reward: { xp: 1500, gems: 6, tables: ['sunderwyrm_hoard'] },
       description: 'A country-long body plows through the land. Follow the torn earth to its head; natural crossings survive between the rifts.' },
-    { id: 'cindergait', name: 'Cindergait, the Walking Caldera', monster: 'titan_cindergait',
+    { id: 'cindergait', wakeSign: 'clinker', defeatArt: 'quenchedCaldera', name: 'Cindergait, the Walking Caldera', monster: 'titan_cindergait',
       color: '#f39a4c', glyph: '☄', minLevel: 12, levelBonus: 3,
       body: { kind: 'titan_cinder_body', radius: 116, spacing: 76, length: 0.18 },
       wake: [{ kind: 'titan_fire', radius: 105, spacing: 76 }],
       reward: { xp: 1500, gems: 6, tables: ['furnace_hoard'] },
       description: 'A walking volcano leaves a continuous river of embers. The wake burns creatures of every allegiance; skirt it or brave the heat.' },
-    { id: 'istral', name: 'Istral, the White Procession', monster: 'titan_istral',
+    { id: 'istral', wakeSign: 'rime', defeatArt: 'whiteThaw', name: 'Istral, the White Procession', monster: 'titan_istral',
       color: '#a9e5ef', glyph: '❄', minLevel: 14, levelBonus: 4,
       body: { kind: 'titan_rime_body', radius: 100, spacing: 65, length: 1.1 },
       wake: [
@@ -91,27 +92,27 @@ export const TITAN_SKILLS: Record<string, SkillDef> = {
   sovereign_stormcrown: titanArt('sovereign_stormcrown', 'Heavenfall', '#d6b9ff', { lightning: [14, 29] }),
 };
 function colossus(id: string, name: string, color: string, look: string, radius: number,
-  skill: string, pattern: typeof P.upheaval | typeof P.fault, at: 'self' | 'target' = 'self'): MonsterDef {
+  skill: string, art: ColossusCycle, pattern: typeof P.upheaval | typeof P.fault, at: 'self' | 'target' = 'self'): MonsterDef {
   return { id, name, color, look, radius, shape: 'octagon', material: 'stone',
     base: { life: 1400, moveSpeed: 35, accuracy: 130, armor: 65, mana: 280, manaRegen: 14, weight: 20 },
     mods: [mod('damage', 'increased', 0.3)], skills: [], xp: 900,
     boss: true, noNemesis: true, faction: 'primeval', tags: ['primeval'], rampage: true,
     detection: 2, vision: { arcDeg: 360, rearMul: 1 }, turnSpeed: 0.7,
     brain: { type: 'juggernaut', script: [
-      { id: 'strike', announce: `${name} gathers its strength — watch the ground!`,
+      { id: 'strike', wornPart: colossusPart(art,'strike'),
         use: { move: { style: 'hold' } }, onEnter: [{ do: 'attackPattern', skill, pattern, at, bearing: 'actor' }],
         goto: [{ to: 'exposed', after: 4 }] },
-      { id: 'exposed', announce: 'Its strength ebbs — strike!', use: { move: { style: 'hold' } },
+      { id: 'exposed', wornPart: colossusPart(art,'open'), use: { move: { style: 'hold' } },
         mods: [mod('damageTaken', 'increased', 0.35)], goto: [{ to: 'stride', after: 4 }] },
       { id: 'stride', goto: [{ to: 'strike', after: 5 }] },
     ] },
   };
 }
 export const TITAN_MONSTERS: Record<string, MonsterDef> = {
-  titan_cindergait: colossus('titan_cindergait', 'Cindergait, the Walking Caldera', '#d9713d', 'titan_caldera', 116, 'titan_caldera', P.upheaval),
-  titan_istral: colossus('titan_istral', 'Istral, the White Procession', '#abdce7', 'titan_glacier', 100, 'titan_whiteout', P.fault),
-  sovereign_rimeheart: colossus('sovereign_rimeheart', 'Thessara, the Rimeheart', '#b7e1f5', 'sovereign_rimeheart', 98, 'sovereign_rimeheart', P.upheaval),
-  sovereign_stormcrown: colossus('sovereign_stormcrown', 'Orun, the Stormcrowned', '#be9fde', 'sovereign_stormcrown', 104, 'sovereign_stormcrown', P.fault),
+  titan_cindergait: colossus('titan_cindergait', 'Cindergait, the Walking Caldera', '#d9713d', 'titan_caldera', 116, 'titan_caldera', 'caldera', P.upheaval),
+  titan_istral: colossus('titan_istral', 'Istral, the White Procession', '#abdce7', 'titan_glacier', 100, 'titan_whiteout', 'procession', P.fault),
+  sovereign_rimeheart: colossus('sovereign_rimeheart', 'Thessara, the Rimeheart', '#b7e1f5', 'sovereign_rimeheart', 98, 'sovereign_rimeheart', 'rimeheart', P.upheaval),
+  sovereign_stormcrown: colossus('sovereign_stormcrown', 'Orun, the Stormcrowned', '#be9fde', 'sovereign_stormcrown', 104, 'sovereign_stormcrown', 'stormcrown', P.fault),
 };
 
 export const TITAN_LOOKS: Record<string, LookDef> = {

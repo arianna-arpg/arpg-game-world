@@ -15,7 +15,7 @@ import { deedKey } from '../src/engine/deeds';
 // vestiges as the Rosetta stone (THE ROSETTA LAW — glyph derives from the
 // taught letter, the letter lives in the name, no two teach the same).
 // LIVE: the corpse reclaim + the boss kill stamp the account directly, the
-// claim sweep yields a class mid-run (notice included), the derivation
+// claim sweep yields a class mid-run (discovery art included), the derivation
 // stamps class milestones beyond the standing list, and the wake seats the
 // resolved kit. THE HATCH FOLLOWS THE STAMPED OPENING (rig G): the wake
 // stamps PlayerMeta.opening from the resolved kit; the re-kindle hatch
@@ -330,15 +330,21 @@ const priv = (w: World): WorldPriv => w as unknown as WorldPriv;
   check('live: an uncredited boss death (a monster\'s blow) stamps nothing', (acc.ledger[LEDGER_BOSS_SLAIN] ?? 0) === 1);
 }
 {
-  // THE CLAIM SWEEP: a deed completed mid-run yields the class mid-run, with a notice.
+  // The claim sweep announces an earned class once, at the controlled body.
   const acc = makeAccount();
   const w = worldOn(acc, 'warrior', 0x2c3);
   acc.ledger[LEDGER_CORPSES_RECLAIMED] = 20;
   check('live: before the sweep the Necromancer is unclaimed', !acc.unlockedClasses.has('necromancer'));
-  for (let i = 0; i < Math.ceil((CLASS_WEB_CFG.sweepSec + 1) * 60); i++) w.update(1 / 60);
+  const discoveries = new Set<World['flashes'][number]>();
+  for (let i = 0; i < Math.ceil((CLASS_WEB_CFG.sweepSec + 1) * 60); i++) {
+    w.update(1 / 60);
+    for (const flash of w.flashes) if (flash.fx === 'world:ascent_discover_necromancer') discoveries.add(flash);
+  }
   check('live: the sweep claims the Necromancer within its cadence and its gems join the pool',
     acc.unlockedClasses.has('necromancer') && acc.unlockedSkills.has('raise_dead'));
-  check('live: the claim speaks on the notice feed', w.notices.some(n => n.text.includes('Necromancer')));
+  check('live: a single Necromancer discovery follows its recipient without a notice',
+    discoveries.size === 1 && [...discoveries][0].arrivalActorId === w.player.id
+    && !w.notices.some(n => n.text.includes('Necromancer')) && acc.pendingClassUnlocks.has('necromancer'));
   check('live: the sweep booked the account save', w.accountDirty);
   // The merged view: a deed supplied in THIS run (run ledger only) claims through the view.
   w.ledger[deedKey('companion_kills')] = classUnlockFor('summoner')!.reqAnyOf![0].n!;

@@ -20,6 +20,8 @@
 // underworld.
 // ---------------------------------------------------------------------------
 
+import { ARENA_BINDINGS, type ArenaBinding } from './arenaBindingArt';
+import type { WorldMoment } from './worldMoments';
 import { registerDoodadRule } from '../engine/levelgen';
 
 /** The seal ritual warding an arena's boss. Dwell feel rides the TRANSIT
@@ -30,6 +32,8 @@ export interface ArenaWardSpec {
   /** The seal DOODAD kind (default 'ward_seal'; its broken face is
    *  '<kind>_broken'). A themed event may register its own kind + visual. */
   doodadKind?: string;
+  /** The fitted seal, threshold tally and transition voices for this ward. */
+  binding?: ArenaBinding;
   /** A guard pack unleashed as each seal breaks (roster = the boss's faction,
    *  boss id filtered out; spread = scatter radius around the seal). */
   guards?: { count: [number, number]; spread?: number };
@@ -48,12 +52,13 @@ export interface ArenaCrowdSpec {
   /** CHAMPION CALLS: at each boss life fraction (descending), the nearest
    *  crowd rows answer — members vault the rail as fighters (the arena's
    *  roster), and the rows that answered empty. The add-phase as data. */
-  championCalls?: { atLifeFrac: number; count: [number, number]; announce?: string }[];
+  championCalls?: { atLifeFrac: number; count: [number, number]; announce?: string; arrival?: WorldMoment }[];
   /** When the boss falls, the stands DISPERSE: rows fade out over a staggered
    *  window this long (seconds). Omit = the crowd keeps its seats. */
   disperseOnBossDeathSec?: number;
   /** The dispersal bulletin. */
   disperseAnnounce?: string;
+  disperseMoment?: WorldMoment;
 }
 
 /** One event realm's build sheet. Every field optional — an empty spec is
@@ -87,3 +92,6 @@ export interface ArenaSpec {
 // off portals and gates).
 registerDoodadRule('ward_seal', { overlap: 'trigger', spacing: 60 });
 registerDoodadRule('ward_seal_broken', { overlap: 'trigger', spacing: 60 });
+for (const { kind } of Object.values(ARENA_BINDINGS)) {
+  for (const suffix of ['', '_broken', '_tally']) registerDoodadRule(kind + suffix, { overlap: 'trigger', spacing: 60 });
+}

@@ -72,11 +72,13 @@ registerTheaterKind({
       if (!a) break;
       a.pos = w.clampNear(vec(camp.x + Math.cos(ang) * p.attackerRing,
         camp.y + Math.sin(ang) * p.attackerRing), p.attackerJitter);
+      w.presentFactionEntrance(a);
     }
     for (let i = 0; i < p.defenders; i++) {
       const d = w.theaterSpawn(run, defRoster.table, level, run.secondary!, 'siege_def');
       if (!d) break;
       d.pos = w.clampNear(camp, p.defenderJitter);
+      w.presentFactionEntrance(d);
     }
   },
   tick: (w: World, run: ActiveTheaterRun) => {
@@ -120,6 +122,7 @@ registerTheaterKind({
     const lead = w.theaterSpawn(run, roster.table, level, run.primary, 'patrol');
     if (!lead) { run.done = true; return; }
     lead.pos = w.clampNear(route[0], p.leadJitter);
+    w.presentFactionEntrance(lead);
     const heading = Math.atan2(route[1].y - lead.pos.y, route[1].x - lead.pos.x);
     lead.facing = heading;
     lead.patrolRoute = route;
@@ -135,6 +138,7 @@ registerTheaterKind({
       f.facing = heading;
       f.patrolFollow = lead.id;
       f.patrolFormation = { ...form };
+      w.presentFactionEntrance(f);
     }
   },
   tick: (w: World, run: ActiveTheaterRun) => {

@@ -34,6 +34,8 @@ export const INTERACT_PLACE_CFG = {
 } as const;
 
 export interface ShrineDef {
+  /** The gift above an unspent shrine. Omit to retain the orb and name. */
+  relic?: 'quill'|'brand'|'granite'|'sheaf'|'sprout';
   buffLook?: import('./buffLooks').BuffLook;
   id: string;
   name: string;
@@ -46,7 +48,7 @@ export interface ShrineDef {
 
 export const SHRINES: ShrineDef[] = [
   {
-    id: 'swiftness', name: 'Shrine of Swiftness', color: '#5ad8d8', duration: 20,
+    id: 'swiftness', relic: 'quill', name: 'Shrine of Swiftness', color: '#5ad8d8', duration: 20,
     mods: [
       mod('moveSpeed', 'increased', 0.3),
       mod('attackSpeed', 'increased', 0.2),
@@ -54,27 +56,29 @@ export const SHRINES: ShrineDef[] = [
     ],
   },
   {
-    id: 'wrath', name: 'Shrine of Wrath', color: '#e05050', duration: 20,
+    id: 'wrath', relic: 'brand', name: 'Shrine of Wrath', color: '#e05050', duration: 20,
     mods: [mod('damage', 'increased', 0.45)],
   },
   {
-    id: 'stoneskin', name: 'Shrine of Stoneskin', color: '#b8a878', duration: 20,
+    id: 'stoneskin', relic: 'granite', name: 'Shrine of Stoneskin', color: '#b8a878', duration: 20,
     mods: [mod('armor', 'flat', 70), mod('damageTaken', 'more', -0.2)],
   },
   {
-    id: 'barrage', name: 'Shrine of the Barrage', color: '#b06bd4', duration: 18,
+    id: 'barrage', relic: 'sheaf', name: 'Shrine of the Barrage', color: '#b06bd4', duration: 18,
     mods: [
       mod('projectileCount', 'flat', 1),
       mod('projectileSpeed', 'increased', 0.25),
     ],
   },
   {
-    id: 'renewal', name: 'Shrine of Renewal', color: '#6fc06f', duration: 25,
+    id: 'renewal', relic: 'sprout', name: 'Shrine of Renewal', color: '#6fc06f', duration: 25,
     mods: [mod('lifeRegen', 'flat', 6), mod('manaRegen', 'flat', 4)],
   },
 ];
 
 export interface AltarDef {
+  /** Slab animation when this altar receives the last offering. */
+  offeringArt?: import('./fieldFinish').FieldFinish;
   id: string;
   name: string;
   color: string;
@@ -107,12 +111,12 @@ export interface AltarDef {
 
 export const ALTARS: AltarDef[] = [
   {
-    id: 'wrath_altar', name: 'Altar of Wrath', color: '#d04848', radius: 170,
+    id: 'wrath_altar', offeringArt: 'wrath', name: 'Altar of Wrath', color: '#d04848', radius: 170,
     mods: [mod('damage', 'more', 0.35), mod('damageTaken', 'more', 0.3)],
     lootPotency: 0.55, lootBounty: 1.2,
   },
   {
-    id: 'haste_altar', name: 'Altar of Haste', color: '#e8c848', radius: 160,
+    id: 'haste_altar', offeringArt: 'haste', name: 'Altar of Haste', color: '#e8c848', radius: 160,
     mods: [
       mod('moveSpeed', 'increased', 0.3),
       mod('attackSpeed', 'increased', 0.3),
@@ -120,11 +124,11 @@ export const ALTARS: AltarDef[] = [
     ],
   },
   {
-    id: 'bulwark_altar', name: 'Altar of the Bulwark', color: '#9aa0b8', radius: 170,
+    id: 'bulwark_altar', offeringArt: 'bulwark', name: 'Altar of the Bulwark', color: '#9aa0b8', radius: 170,
     mods: [mod('armor', 'flat', 80), mod('moveSpeed', 'more', -0.12)],
   },
   {
-    id: 'blood_altar', name: 'Altar of Blood', color: '#b03048', radius: 160,
+    id: 'blood_altar', offeringArt: 'blood', name: 'Altar of Blood', color: '#b03048', radius: 160,
     mods: [mod('lifeLeech', 'flat', 0.06), mod('lifeRegen', 'more', -1)],
     lootPotency: 0.50, lootBounty: 1.15,
   },
@@ -133,7 +137,7 @@ export const ALTARS: AltarDef[] = [
   // damage edge is the wager, the sky is the house. Slower and tighter than
   // true weather (the weather front's own storm_call, re-tuned by data).
   {
-    id: 'storm_altar', name: 'Altar of the Gathering Storm', color: '#8fb8ff', radius: 180,
+    id: 'storm_altar', offeringArt: 'storm', name: 'Altar of the Gathering Storm', color: '#8fb8ff', radius: 180,
     mods: [mod('damage', 'more', 0.12)],
     bolts: { skillId: 'storm_call', radius: 52, telegraph: 0.75, ratePerSec: 0.55 },
     lootPotency: 0.65, lootBounty: 1.25,
@@ -142,7 +146,7 @@ export const ALTARS: AltarDef[] = [
   // GILDED: greed with teeth — kills inside spill bonus gems, but the field
   // sharpens everything's appetite for YOU too.
   {
-    id: 'gilded_altar', name: 'Gilded Altar', color: '#ffd76a', radius: 160,
+    id: 'gilded_altar', offeringArt: 'gilded', name: 'Gilded Altar', color: '#ffd76a', radius: 160,
     mods: [mod('damageTaken', 'more', 0.1)],
     killGems: { chance: 0.45, count: [1, 2] },
     lootPotency: 0.85, lootBounty: 1.35,
@@ -151,7 +155,7 @@ export const ALTARS: AltarDef[] = [
   // MENDING: the light heals EVERYONE it touches. Sustain heaven for you —
   // and for the thing you're trying to kill. Bring burst, or step out.
   {
-    id: 'mending_altar', name: 'Altar of Mending', color: '#7fd0a0', radius: 170,
+    id: 'mending_altar', offeringArt: 'mending', name: 'Altar of Mending', color: '#7fd0a0', radius: 170,
     mods: [],
     mend: { every: 2.2, base: 7, perLevel: 1.6 },
     weight: 0.9,
@@ -159,7 +163,7 @@ export const ALTARS: AltarDef[] = [
   // STILL HOURS: everyone slows under the pale light — melee heaven, kiting
   // hell; the timeflow feel as pure ground.
   {
-    id: 'still_altar', name: 'Altar of Still Hours', color: '#b8c8e8', radius: 170,
+    id: 'still_altar', offeringArt: 'still', name: 'Altar of Still Hours', color: '#b8c8e8', radius: 170,
     mods: [
       mod('moveSpeed', 'more', -0.15),
       mod('attackSpeed', 'more', -0.15),

@@ -43,6 +43,7 @@ const FIELD_SCOUT_FLOOD_BUDGET = 48;
 /** A FLAVOUR a fresh migration rolls — the herd size + how wide a band it pours
  *  through (a "Great Migration" floods more zones with more beasts than a "Small Herd"). */
 export interface MigrationVariant {
+  crossingSign?: import('../../data/wildSigns').HerdSign;
   id: string;
   name: string;
   weight: number;

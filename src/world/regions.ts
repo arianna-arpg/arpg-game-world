@@ -107,7 +107,7 @@ export interface RegionVisualSpec {
    *  the geyser fabric's OWN roil — the same drawn word a vent wears for
    *  two seconds before it bursts, worn here forever — on a seat lattice
    *  read off the SAME regionAt cells movement refuses (drawn == tested). */
-  animate?: 'shimmer' | 'pulse' | 'drift' | 'prism' | 'souls' | 'broil';
+  animate?: 'shimmer' | 'pulse' | 'drift' | 'prism' | 'souls' | 'broil' | 'whitecaps';
   /** BOUNDARY EDGE: painted on every side facing walkable ground so the
    *  region's rim READS at a glance — a flesh wall's pale membrane, the
    *  mycelium's luminous weave. Bakes with the ground chunks; `width` in
@@ -176,11 +176,14 @@ export interface RegionEnterStatus {
  *  bake, read by World's region sweep (shedding) and by the ambient
  *  accrual loops (suppression: doused ground never bakes what it strips). */
 export interface DouseSpec {
+  /** Optional material available for authored recovery events. Combat water stays quiet by default. */
+  showRecoveryArt?: boolean;
+  quenchArt?: import('../data/quenchArt').QuenchForm;
   /** Status ids this ground strips (one stack from each per beat). */
   statuses: string[];
   /** Seconds per shed beat (DOUSE_CFG.every when unset). */
   every?: number;
-  /** Floating text when a listed status fully lifts. */
+  /** Optional text for rows without a visual when a listed status fully lifts. */
   text?: string;
   /** Text tint (DOUSE_CFG.color when unset). */
   color?: string;
@@ -287,6 +290,8 @@ export interface RegionKind {
   /** Pure-graphical region — no gameplay effect at all. */
   visualOnly?: boolean;
   visual?: RegionVisualSpec;
+  /** Material exposed as a collapse field tears through to this region. */
+  collapseMaterial?: 'vapor';
   /** Data-driven crossing exception: which displacements may pass despite !walkable
    *  (a bridge, a teleport). Replaces the hardcoded chasm/bridge branch. */
   crossableBy?: (disp: DisplacementPolicy) => boolean;
@@ -408,9 +413,8 @@ export interface SurvivalResourceDef {
    *  stacks earned OUTSIDE the bar); the douse beat bleeds the METER one
    *  unit per beat on carriers instead of shedding the derived status. */
   bands?: SurvivalBandRow[];
-  /** THE SEVERITY READOUT (fill rows — show-don't-tell's one permitted
-   *  number): the HUD bar's caption beside the label, a pure function of
-   *  the meter value — the scorch bar prints the fire-res erosion its
+  /** Exact severity on inspection of the environmental meter. The
+   *  readout follows the live value. Scorch shows the fire-res erosion its
    *  worn band strips ('−20% fire res'), read off the SAME def the sheet
    *  wears (scorchErosionAt — drawn == tested). Empty string = label only. */
   readout?: (value: number) => string;
@@ -709,7 +713,7 @@ registerRegion({ id: 'swamp', walkable: true, blocks: false, label: 'the swamp',
 // deposits (10), texture and every built surface defer to the wet (a flooded
 // road reads water; ties go to the water).
 registerRegion({ id: 'water', walkable: true, blocks: false, label: 'the water', standStatus: 'wading', standStatusDeep: 'swimming', surfaceWake: 'ripple', pathCost: 1.8, severity: 20,
-  douses: { statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water quenches…' } });
+  douses: { quenchArt: 'pool', statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water quenches…' } });
 registerRegion({ id: 'ice', walkable: true, blocks: false, label: 'the ice', standStatus: 'slippery', surfaceMirror: true, pathCost: 1.25, severity: 30 });
 // SOUL-WATER — the River of Souls' whole GROUND (the inversion:
 // world/soulriver.ts pours it over the entire arena as a GRID region; land
@@ -725,7 +729,7 @@ registerRegion({ id: 'soul_water', walkable: true, blocks: false, label: 'the pa
   standStatus: 'wading', standStatusDeep: 'swimming', surfaceWake: 'ripple', surfaceMirror: true, pathCost: 2.6,
   survival: { resource: 'soul', drain: 1 },
   visual: { fill: '#0e2e40', alpha: 0.86, animate: 'souls' },
-  douses: { statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the pale water quenches…' } });
+  douses: { quenchArt: 'soul', statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the pale water quenches…' } });
 // BOARDWALK — a deck of planks laid OVER whatever the grid held (the River
 // of Souls' dock aprons + pier runs; any future bridge deck or jetty). The
 // pour REPLACES the cell, so the cell IS boards: no stand status, no
@@ -756,7 +760,7 @@ registerRegion({ id: 'bog', walkable: true, blocks: false, label: 'the bog', sta
 // and the mire class speaks over the pool as it does over the water.
 registerRegion({ id: 'tide_pool', walkable: true, blocks: false, label: 'the tide pool',
   standStatus: 'wading', surfaceWake: 'ripple', surfaceMirror: true, pathCost: 1.4, severity: 20,
-  douses: { statuses: ['sunscorched', 'heatstroke'], text: 'the water quenches…' } });
+  douses: { quenchArt: 'tide', statuses: ['sunscorched', 'heatstroke'], text: 'the water quenches…' } });
 // The BRINE SINK is the exposed seabed's caustic heart — a salt-burn on
 // entry (the bog's level-scaled idiom, poison = the caustic lane) — at THE
 // MIRE BAND (30, the bog's own seat, placed by measurement: its sting IS
@@ -912,7 +916,7 @@ registerRegion({ id: 'scree_wake', walkable: true, blocks: false, label: 'the sl
 // edge. (Two earlier drafts both lost: fall-to-edge read as rubberbanding;
 // a blocking lip hard-locked runners on melted-out islands.)
 registerRegion({
-  id: 'cloud_void', walkable: false, blocks: false, label: 'the open sky',
+  id: 'cloud_void', collapseMaterial: 'vapor', walkable: false, blocks: false, label: 'the open sky',
   boundaryPolicy: { kind: 'skyfall' },
   crossableBy: (d) => !!d.ignoreFall || !!d.ignoreConfine,
   conjurable: true,
@@ -1063,8 +1067,8 @@ registerRegion({
   // the seabed, not the heavier 'swimming' wade. Breath still drains down here.
   standStatus: 'seabed', survival: { resource: 'breath', drain: 1 },
   // Fully submerged = fully quenched (the douse lane, water's own row echoed).
-  douses: { statuses: ['sunscorched', 'heatstroke'], text: 'the water quenches…' },
-  visual: { fill: '#0c2740', alpha: 0.55, animate: 'drift' },
+  douses: { quenchArt: 'depth', statuses: ['sunscorched', 'heatstroke'], text: 'the water quenches…' },
+  visual: { fill: '#105268', alpha: 0.76, animate: 'whitecaps' },
 });
 // THE LAKE TYPE's GENERIC WATERS (engine/lake.ts — the recipe's pinned
 // defaults; the sulphur debut pours its own rows from data/scald.ts):
@@ -1081,7 +1085,7 @@ registerRegion({
 //     like a chasm. A cold deep that drifts; the sulphur twin BROILS.
 registerRegion({ id: 'lake_shallows', walkable: true, blocks: false, label: 'the shallows',
   standStatus: 'wading', surfaceWake: 'ripple', pathCost: 1.8, severity: 20,
-  douses: { statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water quenches…' },
+  douses: { quenchArt: 'shelf', statuses: ['sunscorched', 'heatstroke'], every: 0.25, text: 'the water quenches…' },
   visual: { fill: '#2f7e98', alpha: 0.42, blot: true } });
 registerRegion({
   id: 'lake_deep', walkable: false, blocks: false, label: 'the deep',

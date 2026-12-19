@@ -63,12 +63,20 @@ export function drawCastName(ctx: CanvasRenderingContext2D, a: Actor, x: number,
 
 /** Same owner relationship as input feeding: minted meta/converted casts
  * belong to their host slot. A repeated definition in another slot stays quiet. */
-export function activeCastSlot(a: Actor, inst: SkillInstance | null): boolean {
+export function activeCastSlotIndex(a: Actor): number {
   const cs = a.casting;
-  if (!VIS_CFG.castReadout.enabled || !cs || !inst || a.dead || a.downed || a.isStunned()) return false;
-  const owner = a.skills.includes(cs.inst) ? cs.inst : cs.inst.hostSkillId === undefined ? undefined
-    : a.skills.find(s => s?.def.id === cs.inst.hostSkillId);
-  return owner === inst;
+  if (!cs || a.dead || a.downed || a.isStunned()) return -1;
+  const host = cs.inst.hostSkillId;
+  const pressed = cs.inputSlot;
+  if (pressed !== undefined) {
+    const bound = a.skills[pressed];
+    if (bound && (bound === cs.inst || bound.def.id === host || (cs.renderOnly && bound.def.id === cs.inst.def.id))) return pressed;
+  }
+  const exact = a.skills.indexOf(cs.inst);
+  return exact >= 0 || host === undefined ? exact : a.skills.findIndex(s => s?.def.id === host);
+}
+export function activeCastSlot(a: Actor, inst: SkillInstance | null): boolean {
+  return !!inst && VIS_CFG.castReadout.enabled && a.skills[activeCastSlotIndex(a)] === inst;
 }
 export function drawCastSlot(ctx: CanvasRenderingContext2D, a: Actor, inst: SkillInstance | null,
   x: number, y: number, size: number): void {

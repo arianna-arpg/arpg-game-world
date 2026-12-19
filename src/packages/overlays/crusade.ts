@@ -43,6 +43,7 @@ import type { ZoneDef } from '../../data/zones';
 import type { World } from '../../engine/world';
 import { coordDist, DIRS, projectCoord, type MapCoord } from '../../world/coords';
 import { registerMarkerSource, type MapMarker } from '../../world/mapMarkers';
+import { FRONT_PRIORITY, type FrontBeat, type FrontNews } from '../../data/campaignFrontArt';
 import { registerBulletinSource, type WorldBulletin } from '../../world/bulletins';
 import { registerZoneInfoSource, type ZoneInfoEntry } from '../../world/zoneInfo';
 import { scaledCap } from '../frequency';
@@ -50,6 +51,7 @@ import { NO_BIAS, type MapLayer, type OverlayView, type SpawnBias, type WorldOve
 import { pickSeat, type SeatTuning } from '../../world/seats';
 import { eventTargetable } from '../../world/zonePolicy';
 import { FACTION_COLORS } from '../../world/palette';
+import type { CampaignCrest, CampaignWorks } from '../../data/campaignArt';
 import { factionsInContext } from '../../world/traits';
 import { anchorWell, decayingModsMul, driftOffset, fieldNoise01, influenceGrad, latticeWindow, thrustArrowSvg, type FieldMod } from '../../world/warfield';
 import type { OverlayBuildCtx, PackageGate } from '../types';
@@ -62,6 +64,8 @@ const MAX_BULLETINS = 8;
  *  strength. All the per-tier severity (which structure rises, how big the
  *  garrison, the commander's rarity, whether rivals are suppressed) is DATA. */
 export interface CrusadeTier {
+  standard?: CampaignWorks;
+  release?: 'cut' | 'lower';
   /** 1..4 (touched, occupied, entrenched, converted). */
   tier: number;
   label: string;
@@ -216,12 +220,14 @@ export interface CrusadeSurge {
   };
   /** Per-faction ignition weight (default 1); pool = factionsInContext('crusade'). */
   factionWeights?: Record<string, number>;
+  heraldry?: Record<string, CampaignCrest>;
   /** Fallback wash colour if the faction has none. */
   color?: string;
 }
 
 /** What a Crusade does to one zone, resolved for the engine to materialize. */
 export interface CrusadeInfo {
+  standard?: CampaignWorks;
   crusadeId: string;
   faction: string;
   color: string;
@@ -300,7 +306,7 @@ export class CrusadeField implements WorldOverlay {
   /** Last announced owner per VISITED zone — the conquest-bulletin edge. */
   private lastZoneOwner = new Map<string, string>();
   /** War news (drained by the registered bulletin source). */
-  readonly bulletins: WorldBulletin[] = [];
+  readonly bulletins: (WorldBulletin & {front?:FrontNews})[] = [];
 
   constructor(ctx: OverlayBuildCtx, surge: CrusadeSurge) {
     this.rng = new Rng(ctx.seed);
@@ -344,14 +350,14 @@ export class CrusadeField implements WorldOverlay {
       if (!c.anchored && c.power >= P.anchorAt) {
         c.anchored = true;
         if (c.discovered) {
-          this.pushBulletin(`${this.factionName(c)} crusade plants its THRONE: a seat of power rises!`, c.color);
+          this.pushBulletin(`${this.factionName(c)} crusade plants its THRONE: a seat of power rises!`, c.color, c, 'throne');
         }
       }
       if (c.anchored) c.power = Math.max(P.anchoredFloor, c.power);
       else if (c.power < P.snuffBelow) {
         c.dead = true;
         if (c.discovered) {
-          this.pushBulletin(`The ${this.factionName(c)} crusade gutters out; its banner never took root.`, c.color);
+          this.pushBulletin(`The ${this.factionName(c)} crusade gutters out; its banner never took root.`, c.color, c, 'gutter');
         }
       }
     }
@@ -364,7 +370,7 @@ export class CrusadeField implements WorldOverlay {
         read.crusade.discovered = true;
         this.pushBulletin(
           `You have found ${this.factionName(read.crusade)} crusade, and its warfront burns on your map!`,
-          read.crusade.color);
+          read.crusade.color, read.crusade, 'discover', here.id);
       }
       // THE THRONE IS FOUND BY WALKING IT: standing in gate-bearing heart
       // ground binds the ☗ to THAT zone. Until then even an anchored war
@@ -374,7 +380,7 @@ export class CrusadeField implements WorldOverlay {
         const c = this.crusades.find(x => x.id === info.crusadeId);
         if (c && !c.dead && c.throneZoneId !== here.id) {
           if (c.throneZoneId == null) {
-            this.pushBulletin(`The ${this.factionName(c)} crusade's THRONE GATE stands at ${here.name}!`, c.color);
+            this.pushBulletin(`The ${this.factionName(c)} crusade's THRONE GATE stands at ${here.name}!`, c.color, c, 'gate', here.id);
           }
           c.throneZoneId = here.id;
         }
@@ -484,9 +490,9 @@ export class CrusadeField implements WorldOverlay {
       if (now && now.discovered) {
         this.pushBulletin(prev && prev.discovered
           ? `${this.factionName(now)} overrun ${this.factionName(prev)} at ${z.name}!`
-          : `The crusade's front reaches ${z.name}!`, now.color);
+          : `The crusade's front reaches ${z.name}!`, now.color, now, prev?.discovered ? 'overrun' : 'reach', z.id, prev?.discovered ? prev : undefined);
       } else if (!now && prev?.discovered) {
-        this.pushBulletin(`${z.name} is free of the crusade.`, prev.color);
+        this.pushBulletin(`${z.name} is free of the crusade.`, prev.color, prev, 'free', z.id);
       }
     }
   }
@@ -495,9 +501,17 @@ export class CrusadeField implements WorldOverlay {
     return (FACTIONS[c.faction]?.name ?? c.faction).replace(/^the /, '');
   }
 
-  private pushBulletin(text: string, color: string): void {
-    this.bulletins.push({ text, color, channel: 'war' }); // war news, curated as war news
-    if (this.bulletins.length > MAX_BULLETINS) this.bulletins.shift();
+  private pushBulletin(text:string,color:string,c?:ActiveCrusade,beat?:FrontBeat,zoneId?:string,rival?:ActiveCrusade):void {
+    const device=(arc:ActiveCrusade)=>({crest:this.cfg.heraldry?.[arc.faction] ?? 'pike' as const,color:arc.color});
+    const front=c && beat ? {...device(c),campaignId:c.id,beat,zoneId,rival:rival && device(rival)} : undefined;
+    this.bulletins.push({text,color,channel:'war',front});
+    if (this.bulletins.length > MAX_BULLETINS) {
+      // Keep a discovery or change of phase when a sweep updates many visited zones.
+      const priority=(b:WorldBulletin & {front?:FrontNews})=>b.front ? FRONT_PRIORITY[b.front.beat] : Infinity;
+      let lowest=0;
+      for(let i=1;i<this.bulletins.length;i++)if(priority(this.bulletins[i])<priority(this.bulletins[lowest]))lowest=i;
+      this.bulletins.splice(lowest,1);
+    }
   }
 
   // --- overlay surface --------------------------------------------------------
@@ -554,7 +568,7 @@ export class CrusadeField implements WorldOverlay {
       crusadeId: c.id, faction: c.faction, color: c.color,
       tier: t.tier, label: t.label, control: read.control,
       isStronghold: heartGround,
-      structure: t.structure, garrison: t.garrison,
+      standard:t.standard, structure: t.structure, garrison: t.garrison,
       leaderRarity: t.leaderRarity, leaderTag: t.leaderTag,
       suppressNatives: t.suppressNatives, countMul: t.countMul, amp: t.amp,
       rewardMul: t.rewardMul,
@@ -611,7 +625,7 @@ export class CrusadeField implements WorldOverlay {
     c.dead = true;
     const mul = this.cfg.sanctum.rewardMul
       * (1 + this.cfg.sanctum.rewardPerPower * (c.power / Math.max(1, this.cfg.power.anchorAt)));
-    this.pushBulletin(`The ${this.factionName(c)} crusade is BROKEN; its throne stands empty.`, c.color);
+    this.pushBulletin(`The ${this.factionName(c)} crusade is BROKEN; its throne stands empty.`, c.color, c, 'broken');
     this.crusades = this.crusades.filter(x => x.id !== crusadeId);
     return mul;
   }
@@ -940,7 +954,10 @@ export class CrusadeField implements WorldOverlay {
 registerBulletinSource((world: World) => {
   const cf = world.sim.crusadeField;
   if (!cf || !cf.bulletins.length) return [];
-  return cf.bulletins.splice(0);
+  const rows=cf.bulletins.splice(0);
+  const fronts=rows.flatMap(b=>b.front ? [{text:b.text,front:b.front}] : []);
+  if(fronts.length) world.showCampaignFronts(fronts);
+  return rows.filter(b=>!b.front);
 });
 
 // --- map markers (registered on import) ---------------------------------------

@@ -16,6 +16,7 @@ registerLandmark({
   ]},
 });
 registerSidezone({
+  denFinish: 'seedRelease',
   kind:'rootwild_seedbed_gate',dwell:0.7,ledgerOnEnter:'rootwild_seedbed_entered',
   mint:({parent,seed,id})=>{
     const def=mintCave(parent,seed,id,'rootways',{
@@ -55,5 +56,6 @@ registerLandmark({
 });
 registerLair({
   id:'rootwild_feeding_patch',landmark:'rootwild_feeding_patch',
+  huntFinish: 'foldLeaves',
   seat:{biomes:['forest','grove','jungle'],place:'surface',level:{from:8},chance:0.16},
 });

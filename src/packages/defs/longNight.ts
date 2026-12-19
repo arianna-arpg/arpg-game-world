@@ -19,6 +19,7 @@
 // Discovered in play; the Vault unlock gates TUNING, like the Haunting.
 // ---------------------------------------------------------------------------
 
+import { COURT_SECONDS, courtKey } from '../../data/nightCourtArt';
 import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { inPhases } from '../../world/daynight';
@@ -92,13 +93,15 @@ registerKillHandler({
         const gems = info.converted ? 3 : 1 + Math.min(1, info.fedNights);
         for (let i = 0; i < gems; i++) ctx.dropGemAt(ctx.actor.pos);
       }
-      ctx.flash(ctx.actor.pos, 140, cfg.color, 0.7, worldMoment('coachBurns'));
-      ctx.notice(info.converted
+      const beat=info.converted?'release':'burn';
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,cfg.color,COURT_SECONDS[beat],worldMoment(courtKey(beat)),ctx.actor.tier);
+      ctx.rememberNews?.(info.converted
           ? 'The coach burns in the daylight, and the Court\'s hold on this ground breaks!'
-          : 'The coach burns; the Court will not feed here again.', '#e8c8d0', 17, 'events');
+          : 'The coach burns; the Court will not feed here again.');
     } else {
       lnf.onCoachReknits(ctx.zone.id);
-      ctx.notice('The gloom re-knits the carriage. Break it by DAYLIGHT and it stays broken.', cfg.color, 16, 'events');
+      ctx.flash(ctx.actor.pos,ctx.actor.radius,cfg.color,COURT_SECONDS.reknit,worldMoment(courtKey('reknit')),ctx.actor.tier);
+      ctx.rememberNews?.('The gloom re-knits the carriage. Break it by DAYLIGHT and it stays broken.');
     }
   },
 });
@@ -119,8 +122,8 @@ registerKillHandler({
       ctx.grantXp(420 + ctx.zone.level * 60);
       for (let i = 0; i < 4; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.flash(ctx.actor.pos, 190, cfg.color, 0.9, worldMoment('nightBroken'));
-    ctx.notice('The Countess falls, her court breaks, and every feeding ground with it!', '#f0d8e0', 19, 'events');
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,cfg.color,COURT_SECONDS.downfall,worldMoment(courtKey('downfall')),ctx.actor.tier);
+    ctx.rememberNews?.('The Countess falls, her court breaks, and every feeding ground with it!');
   },
 });
 

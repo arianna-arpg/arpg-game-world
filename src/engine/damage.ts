@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import { socketSpec } from './skills';
 import { throngTravelProtected } from './throngEvolution';
 import { spendAbsorbLayers } from './absorb';
@@ -1852,14 +1853,14 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
     // MINION-TO-OWNER LEECH (minionLeechToOwner): minion hit damage mends the summoner.
     if (attacker.isMinion() && attacker.owner && !attacker.owner.dead) {
       const mlo = attacker.owner.sheet.get('minionLeechToOwner');
-      if (mlo > 0) attacker.owner.healBy(total * mlo);
+      if (mlo > 0) paidRecovery(attacker.owner, attacker.owner.healBy(total * mlo), 'minionLeech');
     }
     // HEMATIC TRANSFUSION (bleedTransfusePower): direct hits vs Bleeding foes heal attacker directly (40% of overheal -> Ward).
     if (targetBleeding) {
       const btp = attacker.sheet.get('bleedTransfusePower', packet.tags, packet.extra);
       if (btp > 0) {
         const want = total * 0.12 * btp;
-        const landedHeal = attacker.healBy(want);
+        const landedHeal = paidRecovery(attacker, attacker.healBy(want), 'transfusion');
         const excess = Math.max(0, want - landedHeal);
         if (excess > 0) attacker.gainWard(excess * 0.40);
       }

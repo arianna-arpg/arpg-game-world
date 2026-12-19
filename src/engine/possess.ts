@@ -135,6 +135,8 @@ export type EjectReason =
  *  record carries everything eject needs to restore, so the swap is
  *  lossless by construction. */
 export interface PossessRide {
+  /** Clock origin for timed bodies, including duration modifiers. */
+  embodiedAt?: number;
   seatId: string;
   kind: 'possess' | 'shift';
   /** Restoration ledger: what the body was before the seat moved in. */

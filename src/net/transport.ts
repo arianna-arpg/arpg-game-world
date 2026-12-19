@@ -54,7 +54,7 @@ export interface PeerInfo {
 export type SessionMsg =
   | { t: 'inspectSummon'; seq: number; skill: string; body?: number }
   | { t: 'summonInspection'; seq: number; roster: import('../engine/summonedSkillPreview').SummonedRoster }
-  | { t: 'runEnd'; recap?: import('../engine/deathRecap').DeathRecap }
+  | { t: 'runEnd'; recap?: import('../engine/deathRecap').DeathRecap; impression?: import('../data/sagaArt').SagaImpression }
   | { t: 'rejoin'; classId: string }
   | { t: 'cosmetics'; loadout: import('../engine/cosmetics').CosmeticLoadout }
   | { t: 'newRun'; seat: PlayerId; seed: number }

@@ -108,10 +108,10 @@ export interface MemoryKindDef {
   /** The player-facing name (walk-1: the Memory family grammar). */
   name: string;
   /** The kind's one look color (tile face, drop float, count badge, panel
-   *  header) — units carry no rarity until recalled, so a stone never
+   *  header) — units carry no rarity until recalled, so a Memory never
    *  borrows the rarity palette (§3b). */
   color: string;
-  /** The tile face's glyph (the bag + the counter glass draw it). */
+  /** Small ground and plain-text mark. Inventory tiles use a wisp. */
   glyph: string;
   /** THE FACET choice interposes at the recall (the banner lane): the cut
    *  is SKILLS-ONLY and rolls the chosen triad's requirement partition. */
@@ -130,7 +130,7 @@ export const MEMORY_KINDS: Record<MemoryKind, MemoryKindDef> = {
   },
   preformed: {
     base: 'preformed_memory', name: 'Preformed Memory',
-    color: '#e8c07a', glyph: '❖', facets: true,
+    color: '#e8c07a', glyph: '✵', facets: true,
     rewardLabel: 'Unrevealed art',
     recallDescription: 'Spend one Memory to reveal an Art Memory in your bag. Choose a facet to seek Arts using its attributes.',
   },
@@ -236,7 +236,7 @@ export const MEMORY_CFG = {
   /** THE POUCH CARD's composition depth: dropper groups named before the
    *  tooltip folds to "…and N others" (§12's open dial). */
   tooltipGroups: 4,
-  /** The recall's refusal strings (floated at the seat). */
+  /** Recall descriptions for hover, assistive output and the batch controls. */
   strings: {
     noRoom: 'no room to hold what returns',
     sealed: 'this ground refuses new spoils',
@@ -471,6 +471,8 @@ export interface MemoryRecallViewData {
   total: number;
   /** First-appearance order — the SAME order FIFO consumes. */
   groups: MemoryRecallGroup[];
+  /** Roll-independent reason shared by the mint and the live setting. */
+  gate: 'sealed' | 'noRoom' | null;
   /** Standing refusal (sealed ground / no room), or null while recalls arm. */
   refusal: string | null;
 }

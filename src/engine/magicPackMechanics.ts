@@ -1,3 +1,4 @@
+import { paidRecovery } from './mendCue';
 import type { Actor } from './actor';
 import type { MagicPackDef } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
@@ -567,12 +568,12 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
                 }
               }
             } else if (pod.mode === 'soulTravel' && tgtMember) {
-              tgtMember.healBy(tgtMember.maxLife() * (podSpec.healFrac ?? 0.25));
+              const restored = paidRecovery(tgtMember, tgtMember.healBy(tgtMember.maxLife() * (podSpec.healFrac ?? 0.25)), 'soulPod');
               if (podSpec.pliesGrant) {
                 tgtMember.pliesMax = Math.max(tgtMember.pliesMax, podSpec.pliesGrant);
                 tgtMember.plies = Math.min(tgtMember.pliesMax, tgtMember.plies + podSpec.pliesGrant);
               }
-              ctx.flash?.(tgtMember.pos, tgtMember.radius + 16, def.color, pod.tier, { moment: 'healed' });
+              if (restored > 0) ctx.flash?.(tgtMember.pos, tgtMember.radius + 16, def.color, pod.tier, { moment: 'healed' });
             } else if (pod.mode === 'reviveHusk' && pod.defId && ctx.spawnMonster) {
               const risen = ctx.spawnMonster(pod.defId, pod.level ?? group[0].level, 'enemy', { x: pod.x, y: pod.y }, pod.tier);
               if (risen) {

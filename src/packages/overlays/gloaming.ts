@@ -114,7 +114,8 @@ export interface GloamingSurge {
    *  while the named event is ALSO active in the same zone announces the
    *  pairing once per front (the three-way light war). Detection rides the
    *  generic Sim.overlayFor + activityAt — a future pairing is one row. */
-  pairs: Record<string, { text: string; color: string }>;
+  pairs: Record<string, { text: string; color: string; cue?: import('../../data/depthSignals').DepthSignal;
+    variants?: Record<string, import('../../data/depthSignals').DepthSignal> }>;
   color: string;
 }
 
@@ -283,11 +284,11 @@ export class GloamingField implements WorldOverlay {
   markWitnessed(): void { this.witnessed = true; }
   /** One-shot co-occurrence gate (engine half calls when a surge.pairs
    *  partner is live under this front's gloom): true = fresh, announce. */
-  markPairTold(id: string): boolean {
+  markPairTold(id: string, queueBulletin = true): boolean {
     if (this.pairsTold.has(id)) return false;
     this.pairsTold.add(id);
     const row = this.cfg.pairs[id];
-    if (row) this.news.push({ text: row.text, color: row.color });
+    if (row && queueBulletin) this.news.push({ text: row.text, color: row.color });
     return true;
   }
   /** Drained by the module-scope bulletin source. */

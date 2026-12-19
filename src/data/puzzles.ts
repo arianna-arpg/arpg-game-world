@@ -38,6 +38,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // ring's crystals with matching damage until every voice joins. The
   // parting wash is the heart's own tone, paid generously.
   great_chord: {
+    solveArt: 'harp',
     kind: 'chord',
     label: 'the great chord',
     reward: { table: 'chord_spoils', washFor: 20 },
@@ -46,6 +47,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // and asks for SILENCE. Batter every crystal back to physical — the
   // ground state is a note too, and this riddle is its anthem.
   shatter_chord: {
+    solveArt: 'mute',
     kind: 'chord',
     heart: false,
     tones: ['physical'],
@@ -56,6 +58,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // THE CHARGED LATTICE — lights-out on a 3×3 of crystals: a strike toggles
   // a cell and its orthogonal neighbors. Kindle the whole board.
   charged_lattice: {
+    solveArt: 'rail',
     kind: 'lattice',
     grid: [3, 3],
     label: 'the charged lattice',
@@ -64,6 +67,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // THE SINGING REFRAIN — the ring plays; you answer. Wrong notes falter
   // the song back to its opening bar; the crystals are patient.
   singing_refrain: {
+    solveArt: 'song',
     kind: 'refrain',
     label: 'the singing refrain',
     reward: { table: 'songline_spoils', washFor: 20 },
@@ -72,6 +76,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // the ring flashes a firefly sign; you answer it back. The lampwrights
   // have been running this call-and-answer since before anyone walked here.
   glimmer_refrain: {
+    solveArt: 'flies',
     kind: 'refrain',
     label: 'the glimmer refrain',
     reward: { table: 'songline_spoils', washFor: 20 },
@@ -81,6 +86,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // memorize: the order is read straight off the pulses, and a broken
   // measure only re-syncs the bar for a fresh look.
   rising_tempo: {
+    solveArt: 'tempo',
     kind: 'tempo',
     label: 'the rising tempo',
     reward: { table: 'songline_spoils', washFor: 20 },
@@ -89,6 +95,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // pair inside the linger and the accord binds for good. A wide blow can
   // bind a pair whole (spill 'all' is this kind's law) — or just walk it.
   twin_accord: {
+    solveArt: 'accord',
     kind: 'accord',
     label: 'the twin accord',
     reward: { table: 'songline_spoils', washFor: 20 },
@@ -98,6 +105,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // breadth lights half of it in a swing — no falter, no penalty, only
   // the coals' own cooling.
   ember_ring: {
+    solveArt: 'ember',
     kind: 'ember',
     label: 'the ember ring',
     reward: { table: 'ember_spoils', washFor: 20 },
@@ -110,6 +118,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // THE KINDLED WHEEL — ten voices on a ring; a strike rolls its two
   // neighbors with it. The rectangle's law bent into a circle.
   kindled_wheel: {
+    solveArt: 'wheel',
     kind: 'lattice',
     format: 'wheel',
     grid: latticeFormatGrid('wheel'),
@@ -119,6 +128,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // THE CROSSED LATTICE — nine cells in a plus: the center strike sweeps
   // five voices, an arm's tip barely two. Reads as a waymark on the ground.
   crossed_lattice: {
+    solveArt: 'cross',
     kind: 'lattice',
     format: 'cross',
     grid: latticeFormatGrid('cross'),
@@ -128,6 +138,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // THE DIAMOND LATTICE — twelve cells on the point with a hollow heart,
   // corners pared to lone voices with tiny neighborhoods.
   diamond_lattice: {
+    solveArt: 'facet',
     kind: 'lattice',
     format: 'diamond',
     grid: latticeFormatGrid('diamond'),
@@ -138,6 +149,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // the holes thin the neighborhoods around them, so the same strike does
   // less where the board has gone hollow.
   hollow_lattice: {
+    solveArt: 'stitch',
     kind: 'lattice',
     format: 'gapped',
     grid: latticeFormatGrid('gapped'),
@@ -152,6 +164,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // reachability proof; a dry deal degrades, never wedges).
   ice_slide: {
     kind: 'iceslide',
+    solveArt: 'iceLatch',
     grid: [4, 2],
     label: 'the ice slide',
     reward: { table: 'iceslide_spoils', washFor: 20 },
@@ -160,6 +173,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // rink. The blocks stop each other — the second seat is the riddle.
   glacial_slide: {
     kind: 'iceslide',
+    solveArt: 'iceLattice',
     grid: [5, 2],
     board: [7, 5],
     blocks: [2, 2],
@@ -173,6 +187,7 @@ export const PUZZLES: Record<string, PuzzleSpec> = {
   // stand-and-charge mounds. The reward is deliberately lean; the sealed
   // crypt this ring opens is the real pay.
   grave_exhumation: {
+    solveArt: 'grave',
     kind: 'exhumation',
     // Her ruling 2026-08-05: the adopted objective NAMES the thing — "this
     // zone had a lone crypt at one point, find it and unseal it" reads as
@@ -529,5 +544,6 @@ registerAttentionSource((world: World): AttentionPoint[] => {
     .map(p => ({
       id: `puzzle_${p.id}`, pos: p.pos, color: PUZZLE_ACCENT, glyph: '◈',
       label: p.label, z: 2,
+      waymark:{kind:'court',phase:'unsolved',art:p.art,status:p.line} as const,
     }));
 });

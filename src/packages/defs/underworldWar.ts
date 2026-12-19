@@ -25,7 +25,10 @@
 import { registerKillHandler } from '../../engine/killHandlers';
 import { MONSTER_NAMES } from '../../data/monsterNames';
 import { NEMESIS_NAMES } from '../../data/nemesis';
-import { registerLord, type UnderworldLordDef } from '../lords';
+import { WAR_FALL_TIME, warFallKey, type WarRank } from '../../data/warFallArt';
+import { worldMoment } from '../../data/worldMoments';
+import type { KillCtx } from '../../engine/killHandlers';
+import { registerLord, lordDef, type UnderworldLordDef } from '../lords';
 import { HellWarField } from '../overlays/hellWar';
 import type { ContentPackage, FactionSpec } from '../types';
 import type { PackTableEntry } from '../../data/zones';
@@ -45,7 +48,7 @@ const LORDS: LordRow[] = [
     name: 'Surtash, the Pyre Sovereign', creed: 'Everything burns.',
     color: '#ff8c2e', sigil: '✹', faction: 'host_surtash',
     temper: { push: 0.95, hold: 0.3, opportunism: 0.5, wrath: 0.8, tideAmp: 0.7 },
-    lord: 'lord_surtash', marshal: 'marshal_surtash',
+    lord: 'lord_surtash', marshal: 'marshal_surtash', defeatArt:'pyre', entrances: { front: 'kilnMarch', court: 'pyreDais' },
     strikes: [{ type: 'flame_tide', weight: 3 }, { type: 'hell_host', weight: 1 }],
     throne: { name: 'The Pyre Eternal' },
     deeds: { take: "%z burns under Surtash's banner!", fall: 'The fires gutter, and %z slips from Surtash.' },
@@ -65,7 +68,7 @@ const LORDS: LordRow[] = [
     name: 'Vormaul, the Chainfather', creed: 'Everything serves.',
     color: '#8a94b8', sigil: '‡', faction: 'host_vormaul',
     temper: { push: 0.3, hold: 0.95, opportunism: 0.25, wrath: 0.45 },
-    lord: 'lord_vormaul', marshal: 'marshal_vormaul',
+    lord: 'lord_vormaul', marshal: 'marshal_vormaul', defeatArt:'chain', entrances: { front: 'capstan', court: 'chainYoke' },
     strikes: [{ type: 'hell_host', weight: 3 }, { type: 'balor_rite', weight: 1 }],
     throne: { name: 'The Chainworks' },
     deeds: { take: "%z is dragged into Vormaul's chains!", fall: "The chains break, and %z is out of Vormaul's grip." },
@@ -84,7 +87,7 @@ const LORDS: LordRow[] = [
     name: 'Morgrath, the Carrion Duke', creed: 'Everything feeds.',
     color: '#b8405e', sigil: '⚸', faction: 'host_morgrath',
     temper: { push: 0.65, hold: 0.4, opportunism: 1.0, wrath: 0.6 },
-    lord: 'lord_morgrath', marshal: 'marshal_morgrath',
+    lord: 'lord_morgrath', marshal: 'marshal_morgrath', defeatArt:'carrion', entrances: { front: 'carrionHook', court: 'middenRibs' },
     strikes: [{ type: 'imp_incursion', weight: 2 }, { type: 'hell_host', weight: 2 }],
     throne: { name: 'The Middenthrone' },
     deeds: { take: "Morgrath's carrion host gorges on %z!", fall: 'Picked clean, %z is abandoned by the Carrion Duke.' },
@@ -102,7 +105,7 @@ const LORDS: LordRow[] = [
     name: 'Vethriss, the Regent of Doors', creed: 'Everything opens.',
     color: '#9a5ae8', sigil: '✧', faction: 'host_vethriss',
     temper: { push: 0.55, hold: 0.35, opportunism: 0.6, wrath: 0.7, deepStrike: 1 },
-    lord: 'lord_vethriss', marshal: 'marshal_vethriss',
+    lord: 'lord_vethriss', marshal: 'marshal_vethriss', defeatArt:'door', entrances: { front: 'turnkey', court: 'manyDoors' },
     strikes: [{ type: 'balor_rite', weight: 3 }, { type: 'imp_incursion', weight: 1 }],
     throne: { name: 'The Thousandth Door' },
     deeds: { take: 'A thousand doors open, and %z falls to Vethriss!', fall: 'The doors close on %z; Vethriss looks elsewhere.' },
@@ -120,7 +123,7 @@ const LORDS: LordRow[] = [
     name: 'Ozrimoth, the Last Word', creed: 'Everything ends.',
     color: '#d8b83a', sigil: 'Ω', faction: 'host_ozrimoth',
     temper: { push: 0.5, hold: 0.6, opportunism: 0.35, wrath: 0.5, tideAmp: 1 },
-    lord: 'lord_ozrimoth', marshal: 'marshal_ozrimoth',
+    lord: 'lord_ozrimoth', marshal: 'marshal_ozrimoth', defeatArt:'edict', entrances: { front: 'writSeal', court: 'lastLectern' },
     strikes: [{ type: 'balor_rite', weight: 2 }, { type: 'hell_host', weight: 1 }],
     throne: { name: 'The Last Sermon' },
     deeds: { take: 'Ozrimoth pronounces the end of %z.', fall: 'The sentence lifts, and %z outlives the Last Word, for now.' },
@@ -138,7 +141,7 @@ const LORDS: LordRow[] = [
     name: 'Nyxara, the Hollow Hush', creed: 'Everything goes quiet.',
     color: '#5aa0a0', sigil: '☾', faction: 'host_nyxara',
     temper: { push: 0.45, hold: 0.5, opportunism: 0.8, wrath: 0.35, deepStrike: 0.4 },
-    lord: 'lord_nyxara', marshal: 'marshal_nyxara',
+    lord: 'lord_nyxara', marshal: 'marshal_nyxara', defeatArt:'hush', entrances: { front: 'muteChime', court: 'hushCurtain' },
     strikes: [{ type: 'imp_incursion', weight: 3 }],
     throne: { name: 'The Hushed Court' },
     deeds: { take: '%z goes quiet. Nyxara holds it now.', fall: 'Sound returns to %z; the Hush recedes.' },
@@ -156,7 +159,7 @@ const LORDS: LordRow[] = [
     name: 'Bhorog, the Siegewright', creed: 'Everything kneels.',
     color: '#a8683a', sigil: 'Ξ', faction: 'host_bhorog',
     temper: { push: 0.75, hold: 0.8, opportunism: 0.2, wrath: 0.55, tideAmp: 0.3 },
-    lord: 'lord_bhorog', marshal: 'marshal_bhorog',
+    lord: 'lord_bhorog', marshal: 'marshal_bhorog', defeatArt:'siege', entrances: { front: 'drivenWedge', court: 'siegeGantry' },
     strikes: [{ type: 'hell_host', weight: 4 }],
     throne: { name: 'The Siegecamp Perpetual' },
     deeds: { take: "Bhorog's engines grind %z flat!", fall: 'The engines stall, and %z casts off the Siegewright.' },
@@ -181,7 +184,7 @@ const LORDS: LordRow[] = [
     name: 'Molochai, the Tithe-King', creed: 'Everything is owed.',
     color: '#8ab04a', sigil: '¤', faction: 'host_molochai',
     temper: { push: 0.55, hold: 0.55, opportunism: 0.55, wrath: 0.9 },
-    lord: 'lord_molochai', marshal: 'marshal_molochai',
+    lord: 'lord_molochai', marshal: 'marshal_molochai', defeatArt:'tithe', entrances: { front: 'debtAbacus', court: 'vaultTeeth' },
     strikes: [{ type: 'imp_incursion', weight: 3 }, { type: 'flame_tide', weight: 1 }],
     throne: { name: 'The Counting Vault' },
     deeds: { take: "%z is added to Molochai's ledger!", fall: 'A debt unpaid: %z escapes the Tithe-King.' },
@@ -283,16 +286,24 @@ export const UNDERWORLD_WAR: ContentPackage = {
 // Both bodies carry their lord on Actor.eventKey ('hellwar:<lordId>'), stamped
 // where the war spawns them: the handler never guesses from def ids.
 
+function showDefeat(ctx:KillCtx, lordId:string, rank:WarRank, news:string|undefined):void {
+  const lord=lordDef(lordId);
+  if (!lord || !news) return;
+  ctx.flash(ctx.actor.pos,ctx.actor.radius,lord.color,WAR_FALL_TIME[rank],
+    worldMoment(warFallKey(lord.defeatArt??'banner',rank)),ctx.actor.tier);
+  ctx.rememberNews?.(news);
+}
+
 registerKillHandler({
   id: 'hell_marshal',
   tag: 'hell_marshal',
   run: ctx => {
     const lordId = ctx.actor.eventKey?.split(':')[1] ?? '';
-    ctx.sim.hellWarField?.onMarshalSlain(lordId, { x: ctx.zone.map.x, y: ctx.zone.map.y });
+    const news=ctx.sim.hellWarField?.onMarshalSlain(lordId, ctx.zone.map, false);
     ctx.bumpLedger('hell_marshals_slain');
     ctx.grantXp(Math.round(160 + ctx.zone.level * 30));
     ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice('The push collapses!', '#e8b060', 15, 'events');
+    showDefeat(ctx,lordId,'marshal',news);
   },
 });
 
@@ -301,11 +312,11 @@ registerKillHandler({
   tag: 'hell_lord',
   run: ctx => {
     const lordId = ctx.actor.eventKey?.split(':')[1] ?? '';
-    ctx.sim.hellWarField?.onLordSlain(lordId);
+    const news=ctx.sim.hellWarField?.onLordSlain(lordId,false);
     ctx.bumpLedger('hell_lords_slain');
     ctx.bumpAccountLedger('hell_lords_slain', 1, true);
     ctx.grantXp(Math.round(340 + ctx.zone.level * 56));
     for (let i = 0; i < 4; i++) ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice('CAST DOWN, and the war does not even pause.', '#ffd700', 19, 'events');
+    showDefeat(ctx,lordId,'lord',news);
   },
 });

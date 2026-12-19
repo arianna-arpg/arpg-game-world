@@ -42,6 +42,7 @@
 import { Rng } from '../../core/rng';
 import type { PackTableEntry, ZoneDef } from '../../data/zones';
 import { coordDist, type MapCoord } from '../../world/coords';
+import type { ApparitionForm, ApparitionNews } from '../../data/apparitionArt';
 import type { WorldBulletin } from '../../world/bulletins';
 import { NO_BIAS, type MapLayer, type OverlayView, type SpawnBias, type WorldOverlay } from '../../world/overlay';
 import { eventTargetable } from '../../world/zonePolicy';
@@ -58,6 +59,7 @@ export interface WorldBossDef {
   /** Full display name ("Vhorun, the Sunder-Wyrm"). */
   name: string;
   archetype: WorldBossArchetype;
+  apparitionForm?: ApparitionForm;
   /** Which world-state fields this def (default 'surface'); matched against
    *  the overlay INSTANCE's dimension, so an underworld-only sovereign is one
    *  field on the row. */
@@ -275,7 +277,7 @@ export class WorldBossField implements WorldOverlay {
   private seq = 0;
   private now = 0;
   private nodesById: Record<string, ZoneDef> = {};
-  private pending: WorldBulletin[] = [];
+  private pending: (WorldBulletin & { apparition?: ApparitionNews })[] = [];
 
   constructor(ctx: OverlayBuildCtx, surge: WorldBossSurge) {
     this.rng = new Rng(ctx.seed);
@@ -321,13 +323,13 @@ export class WorldBossField implements WorldOverlay {
         a.heraldLeft -= dt;
         if (a.heraldLeft <= 0) {
           a.state = 'manifest';
-          if (def) this.say(this.cfg.announce.manifest, def, zn);
+          if (def) this.say(this.cfg.announce.manifest, def, zn, this.news(a, def, 'manifest'));
         }
       } else {
         a.stayLeft -= dt;
         if (a.stayLeft <= 0) {
           departed.push(a);
-          if (def) this.say(a.bossLifeFrac < 1 ? this.cfg.announce.departWounded : this.cfg.announce.depart, def, zn);
+          if (def) this.say(a.bossLifeFrac < 1 ? this.cfg.announce.departWounded : this.cfg.announce.depart, def, zn, this.news(a, def, a.bossLifeFrac < 1 ? 'wounded' : 'depart'));
         }
       }
     }
@@ -641,7 +643,7 @@ export class WorldBossField implements WorldOverlay {
       this.apparitions = this.apparitions.filter(x => x !== a);
       this.cool.apparition = this.rng.range(this.cfg.apparition.cooldown[0], this.cfg.apparition.cooldown[1]);
       const def = this.defById(a.defId);
-      if (def) this.say(this.cfg.announce.apparitionSlain, def, this.nodesById[a.zoneId]?.name);
+      if (def) this.say(this.cfg.announce.apparitionSlain, def, this.nodesById[a.zoneId]?.name, this.news(a, def, 'slain'));
       return def;
     }
     const l = this.lairs.find(x => x.id === instanceId);
@@ -685,7 +687,7 @@ export class WorldBossField implements WorldOverlay {
 
   /** World-notice drain (the bulletins registry's contract: return the new,
    *  clear the queue). */
-  drainBulletins(): WorldBulletin[] {
+  drainBulletins(): (WorldBulletin & { apparition?: ApparitionNews })[] {
     return this.pending.splice(0);
   }
 
@@ -722,7 +724,7 @@ export class WorldBossField implements WorldOverlay {
       bossLifeFrac: 1,
     };
     this.apparitions.push(a);
-    this.say(this.cfg.announce.manifest, def, z.name);
+    this.say(this.cfg.announce.manifest, def, z.name, this.news(a, def, 'manifest'));
     return true;
   }
 
@@ -739,10 +741,14 @@ export class WorldBossField implements WorldOverlay {
 
   // --- internals -------------------------------------------------------------------
 
+  private news(a: ActiveApparition, def: WorldBossDef, phase: ApparitionNews['phase']): ApparitionNews | undefined {
+    return def.apparitionForm && { zone:a.zoneId, id:a.id, form:def.apparitionForm, phase };
+  }
+
   /** Announce with {name}/{zone} substitution (drained by the bulletin source). */
-  private say(template: string, def: WorldBossDef, zoneName?: string): void {
+  private say(template: string, def: WorldBossDef, zoneName?: string, apparition?: ApparitionNews): void {
     this.pending.push({
-      text: template.replace('{name}', def.name).replace('{zone}', zoneName ?? 'a far place'),
+      apparition, text: template.replace('{name}', def.name).replace('{zone}', zoneName ?? 'a far place'),
       color: def.color,
       size: 16,
     });
@@ -884,6 +890,7 @@ export class WorldBossField implements WorldOverlay {
     this.apparitions.push(a);
     const mins = Math.max(1, Math.round(a.heraldLeft / 60));
     this.pending.push({
+      apparition: this.news(a, def, 'herald'),
       text: this.cfg.announce.herald
         .replace('{name}', def.name).replace('{zone}', z.name).replace('{mins}', String(mins)),
       color: def.color, size: 16,

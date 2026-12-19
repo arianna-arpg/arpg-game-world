@@ -24,6 +24,8 @@
 // without touching the engine.
 // ---------------------------------------------------------------------------
 
+import { commandKey, WAKE_TIMING } from '../../data/deadwakeArt';
+import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { DeadwakeField, type DeadwakeSurge } from '../overlays/deadwake';
 import type { ContentPackage } from '../types';
@@ -64,6 +66,7 @@ const DEADWAKE_SURGE: DeadwakeSurge = {
     { id: 'deadwake_revenant_knight', weight: 1 },// armored walls
   ],
   // The host-LEADER pool: felling the rolled leader ROUTS the whole tide.
+  commandArt: {deadwake_pale_shepherd:'crook',deadwake_gravemaw:'jaw',deadwake_hollow_choir:'choir'},
   leaderPool: [
     { id: 'deadwake_pale_shepherd', weight: 2 },  // necromancer-commander
     { id: 'deadwake_gravemaw', weight: 2 },        // hulking brute
@@ -78,11 +81,11 @@ const DEADWAKE_SURGE: DeadwakeSurge = {
   // and: for the FLOOD variant: ramps hard while it pours into the player's zone,
   // turning a 9-strong wake into a ~20-strong flood the player must juggle.
   variants: [
-    { id: 'steady', name: 'Risen Host', weight: 4,
+    { id: 'steady', formationArt:'file', name: 'Risen Host', weight: 4,
       startStrength: 11, maxStrength: 16, roamGrowthPerSec: 0.10, engagedGrowthPerSec: 0.18, color: '#7a5aa6' },
-    { id: 'flood', name: 'Swelling Flood', weight: 3,
+    { id: 'flood', formationArt:'surge', name: 'Swelling Flood', weight: 3,
       startStrength: 9, maxStrength: 20, roamGrowthPerSec: 0.10, engagedGrowthPerSec: 0.55, color: '#6a4a86' },
-    { id: 'vanguard', name: 'Grave Vanguard', weight: 2,
+    { id: 'vanguard', formationArt:'pikes', name: 'Grave Vanguard', weight: 2,
       startStrength: 7, maxStrength: 12, roamGrowthPerSec: 0.16, engagedGrowthPerSec: 0.22, color: '#9a86c4' },
   ],
   strengthPerKill: 0.5,      // each casualty it takes swells the next wave (the futility)
@@ -206,6 +209,9 @@ registerKillHandler({
       ctx.grantXp(Math.round(rr.xpBase + ctx.zone.level * rr.xpPerLevel));
       for (let i = 0; i < rr.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice(routed ? 'The Deadwake breaks, and its tide recedes!' : 'The undead host-leader falls!', '#c8a8e8', 18, 'events');
+    const form=ctx.sim.deadwakeField?.surge().commandArt?.[ctx.actor.defId??'']??'standard';
+    const beat=routed?'rout':'fallen';
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,'#c8a8e8',WAKE_TIMING[beat],worldMoment(commandKey(beat,form)),ctx.actor.tier);
+    ctx.rememberNews?.(routed ? 'The Deadwake breaks, and its tide recedes!' : 'The undead host-leader falls!');
   },
 });

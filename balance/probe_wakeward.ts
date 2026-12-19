@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
+import { rollItem } from '../src/engine/itemgen';
+import { NullInput } from '../src/net/intent';
+import { serializeAccount, deserializeAccount } from '../src/meta/account';
+import { fallenName } from '../src/meta/death';
+import { collectMarkers } from '../src/world/mapMarkers';
+import { memorialLabels, memorialName } from '../src/render/vis/memorial';
+import { teachingStage } from '../src/render/vis/sceneGuide';
+import { TUTORIAL_JOURNEYS } from '../src/data/tutorialObjectives';
+
+bootSimEngine();
+const w=makeSimWorld('necromancer',721);
+w.loadZone('crossroads');
+const guest=w.addSeat('c1',w.meta.classDef,new NullInput());
+const names=['Isolde','Rowan','Maud'];
+for(let i=0;i<3;i++){
+  const seat=i===1?guest:w.localSeat;
+  seat.meta.name=' '+names[i]+' ';
+  const gear=rollItem({ilvl:8});
+  assert.ok(gear);
+  seat.meta.equipped.chest=gear;
+  seat.actor.pos={...w.player.pos};
+  if(i===1)w['recordSeatDeath'](guest);
+  else w.recordDeath();
+}
+w.meta.name='Later';
+const save=deserializeAccount(JSON.parse(JSON.stringify(serializeAccount(w.account))));
+assert.ok(save);
+assert.deepEqual(save.deaths.map(d=>d.charName),names);
+// Guest records keep their name, but host worlds may only spawn host loot.
+w.account.deaths=save.deaths;
+w['spawnPlayerCorpses'](w.zone);
+assert.deepEqual(w.playerCorpses.map(d=>d.who.charName),['Isolde','Maud']);
+w.account.deaths[1].owner='p0';
+w['spawnPlayerCorpses'](w.zone);
+assert.deepEqual(w.playerCorpses.map(d=>d.who.charName),names);
+const markers=collectMarkers(w).filter(m=>m.id.startsWith('corpse-'));
+assert.equal(new Set(markers.map(m=>m.id)).size,3);
+for(const name of names)assert.ok(markers.some(m=>m.title?.startsWith(name)));
+const rows=memorialLabels(w.playerCorpses.map(c=>({c,roof:c.pos.y-40,text:memorialName(c),width:150,alpha:1,inspect:true})));
+assert.equal(rows.length,3);
+for(const a of rows)for(const b of rows)if(a!==b)assert.ok(Math.abs(a.y-b.y)>=15);
+for(const d of w.account.deaths)delete d.charName;
+assert.ok(!collectMarkers(w).some(m=>m.title?.includes('Later fell here')));
+assert.equal(fallenName('   '),undefined);
+assert.equal(fallenName(4),undefined);
+assert.equal(fallenName('A\r\nB'),'A B');
+assert.equal(fallenName('{name}'),'{name}');
+assert.equal(teachingStage({kind:'clash',spawns:[],pauseSec:1}),false);
+assert.equal(new Set(Object.values(TUTORIAL_JOURNEYS).map(x=>x.objective.journeyArt)).size,7);
+console.log('Wakeward passed · seat names, save round-trip, map identities, overlapping memorials and seven journeys');

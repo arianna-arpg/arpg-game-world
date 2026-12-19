@@ -160,8 +160,7 @@ registerKillHandler({
     };
     const after = ctx.bumpAccountLedger(key, 1, tierAt(before + 1) > tierAt(before));
     if (after === need) {
-      ctx.text({ x: ctx.actor.pos.x, y: ctx.actor.pos.y - 44 },
-        `BESTIARY MASTERED: ${def.name}`, '#e8c860', 17);
+      ctx.reportStudy('mastery', def.id, `BESTIARY MASTERED: ${def.name}`, '#e8c860');
     }
   },
 });

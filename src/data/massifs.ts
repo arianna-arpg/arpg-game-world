@@ -1179,7 +1179,7 @@ registerDoodadRule('root_hair', {
 registerDormantTag('sap_sleeper'); // no reset row — a woken tapper stays woken
 registerRouseRule('sap_sleeper', () => ({
   woundFrac: 1, radius: 0,
-  toast: 'The sap-drunk thing unseals its eyes.', color: '#c8b078', size: 11,
+  visual: { motif: 'resinLids' }, color: '#c8b078', size: 11,
 }));
 
 // =============================================================================

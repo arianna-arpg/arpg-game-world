@@ -16,6 +16,7 @@
 // by nature, and fire lights them up (waxlight). One vocabulary, two courts.
 // ---------------------------------------------------------------------------
 
+import { claimAftermath } from '../claimAftermath';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { LongCandleField, type LongCandleSurge } from '../overlays/longcandle';
 import type { ContentPackage, FactionSpec } from '../types';
@@ -104,7 +105,7 @@ registerKillHandler({
   tag: 'candle_shrine',
   run: ctx => {
     ctx.bumpLedger('candle_shrines_snuffed');
-    ctx.notice('The candle gutters out. The dark leans in…', WAX_COLOR, 13, 'events');
+    claimAftermath(ctx,'snuff',WAX_COLOR,'The candle gutters out. The dark leans in…');
   },
 });
 

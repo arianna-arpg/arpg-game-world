@@ -65,6 +65,6 @@ export function personalStashHtml(w: World, seat: Seat): string {
   return `<h3>${stashEsc(seat.meta.name)}’s locker</h3><div class="desc">Private to this Immortal. Stored items survive a fall. Drag from your pack to store; drag back or right-click to retrieve.</div>
     ${stashGridHtml(def.board, stashPage(entries, stash.layout, 0), 'personalStashTile', 'personalStashCell')}
     ${stashOverflow(entries, stash.layout).map(({ item }) => `<button data-personal-stash-take="${item.uid}">Recover ${stashEsc(item.name)}</button>`).join('')}
-    <details><summary>Store from pack / retrieve</summary>${seat.meta.items.filter(def.accepts).map(i => `<button data-personal-stash-store="${i.uid}">Store ${stashEsc(i.name)}</button>`).join('')}
+    <details data-relic-details="locker"><summary>Store from pack / retrieve</summary>${seat.meta.items.filter(def.accepts).map(i => `<button data-personal-stash-store="${i.uid}">Store ${stashEsc(i.name)}</button>`).join('')}
     ${stash.items.map(i => `<button data-personal-stash-take="${i.uid}">Retrieve ${stashEsc(i.name)}</button>`).join('')}</details>`;
 }

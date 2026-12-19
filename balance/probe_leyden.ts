@@ -267,8 +267,12 @@ function formStage(id: string, charges = 0, mark = false, boundSlot = 2, extraSu
   w.player.leydenCharges = 5;
   w.player.leydenHoldLeft = 8;
   w.executeSkill(w.player, bell, w.player.pos);
+  const peer = makeArena(); applySnapshot(peer,serializeSnapshot(w,1));
+  assert.ok(peer.player.remoteRiposte && peer.player.remoteRiposte.until > peer.time);
   const attacker = spawnDummy(w, 435, 400);
   w['resolveHit'](attacker, makeSkillInstance(SKILLS.firebolt), w.player);
+  applySnapshot(peer,serializeSnapshot(w,2));
+  assert.equal(peer.player.remoteRiposte, undefined, 'a caught hit immediately drops the remote brace');
   check('Bell-Hand Riposte respects the battery cap and refuses the spender inscription', w.player.leydenCharges === 5);
 }
 for (const distance of [32, 220]) {
@@ -481,6 +485,9 @@ function inscribe(id: string, ...supportIds: string[]) {
     w.update(.01);
     const shot = w.projectiles.find(p => p.inst.def.id === inst.def.id)!;
     assert.equal(shot.inst.leydenPaid,pressed || 1);
+    assert.ok(w.flashes.some(f=>f.fx==='mechanic:'+(pressed?'leydenFinisher':'leydenReserve')));
+    assert.ok(!w.texts.some(t=>['Charged','Reserve charge','Base strike'].includes(t.text)));
+    assert.equal(inst.state?.supportFiredAt?.auxiliary_jar_rack !== undefined, pressed === 0);
     assert.equal((hero.cooldowns.get(inst.def.id) ?? 0) > 7, opening === 0);
     assert.equal(hero.leydenCharges,0);
     assert.equal(cast.leydenSequence!.nativeLength,opening);
@@ -514,6 +521,7 @@ function inscribe(id: string, ...supportIds: string[]) {
   assert.equal(after.bands.physical!.lo,before.bands.physical!.lo);
   assert.ok(Math.abs(after.bands.lightning!.lo / before.bands.lightning!.lo - .65) < .0001);
   w['resolveHit'](hero,fixed,target);
+  assert.ok(fixed.state?.supportFiredAt?.dielectric_lining !== undefined);
   assert.ok(hero.ward > 0 && hero.ward < (target.maxLife()-target.life)*.08);
   hero.ward=0;
   target.life=1;
@@ -536,7 +544,7 @@ function inscribe(id: string, ...supportIds: string[]) {
   assert.ok(mark);
   const peer = makeArena(1002);
   applySnapshot(peer,serializeSnapshot(w,1));
-  assert.ok(peer.martial.marks().some(m => m.x === mark.x && m.y === mark.y));
+  assert.ok(peer.martial.marks().some(m => m.ownerId === peer.player.id && m.x === mark.x && m.y === mark.y));
   const v = {x: (mark.x-target.pos.x)/target.radius, y:(mark.y-target.pos.y)/target.radius};
   const otherSide = {x:target.pos.x-v.x*target.radius, y:target.pos.y-v.y*target.radius};
   const shoot = (skill: typeof art, at: typeof otherSide) => {
@@ -551,6 +559,7 @@ function inscribe(id: string, ...supportIds: string[]) {
   shoot(makeSkillInstance(SKILLS.firebolt),mark);
   assert.ok(w.martial.marks().some(m => m.kind === 'point'),'Wrong Art cannot rupture');
   shoot(art,mark);
+  assert.ok(w.flashes.some(f=>f.fx==='mechanic:chiRupture' && f.pos.x===mark.x && f.pos.y===mark.y));
   assert.ok(!w.martial.marks().some(m => m.kind === 'point'),'Marked hit ruptures');
   step(w,1.8);
   assert.ok(!w.martial.marks().some(m => m.kind === 'point'));
@@ -638,9 +647,12 @@ check('Galvanic Kata adds a repeatable two-beat form to Cleave and two further b
   const clientHero = wClient.actors.find(a => a.kind === 'player')!;
   check('Co-op snapshot carries four visible charges and the captured element', clientHero.leydenCharges === 4 && clientHero.leydenElement === 'chaos');
   const active = formStage('recoil_piledriver');
+  active.hero.casting!.inputSlot = 2;
   active.press(2);
   applySnapshot(wClient, serializeSnapshot(active.w, 2));
-  assert.equal(wClient.actors.find(a => a.kind === 'player')?.casting?.leydenSequence?.matched, 1);
+  const remoteCast = wClient.actors.find(a => a.kind === 'player')?.casting;
+  assert.equal(remoteCast?.leydenSequence?.matched, 1);
+  assert.equal(remoteCast?.inputSlot, 2);
 
   // Skill Preview & Codex mechanicTopic:
   const topic = mechanicTopic('rule/leydenCrucible');

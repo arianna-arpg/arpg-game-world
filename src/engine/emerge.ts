@@ -33,6 +33,7 @@
 // All numbers are DIALS (unblessed — her walk blesses).
 // ---------------------------------------------------------------------------
 
+import type { EntryArt } from '../data/factionEntrances';
 import { hash01 } from './hash';
 
 export type EmergeMotionId = 'rise' | 'burstout' | 'condense' | 'surface' | 'drop' | 'stir' | (string & {});
@@ -48,6 +49,7 @@ export type EmergeGrainShape = 'grit' | 'clod' | 'flake' | 'drop' | 'ember' | 'm
  *  and inherits the rest. Precedence: the row > the ground row > the motion
  *  def > EMERGE_CFG.base. */
 export interface EmergeSpec {
+  art?: EntryArt;
   motion?: EmergeMotionId;
   /** The ground the body comes through — the grain palette + the default
    *  motion (absent = derived from the seat: region kind → biome). */
@@ -73,6 +75,7 @@ export interface EmergeSpec {
 }
 
 export interface ResolvedEmerge {
+  art?: EntryArt;
   motion: EmergeMotionId;
   ground: EmergeGroundId | null;
   life: number;
@@ -121,6 +124,8 @@ export const EMERGE_CFG = {
   /** Concurrency cap on LIVE arrivals; past it the body simply stands (THE
    *  HONEST DEGRADE — the renderer's spawn-in grow still plays). */
   maxLive: 16,
+  /** Commanders and encounter leads can still arrive in a full field of troops. */
+  featuredArrivals: 3,
   base: {
     life: 0.55,
     grains: [6, 10] as [number, number],
@@ -285,6 +290,7 @@ export function resolveEmerge(row: EmergeSpec | undefined | null): ResolvedEmerg
   const pick = <K extends keyof EmergeSpec>(k: K): EmergeSpec[K] | undefined =>
     row[k] !== undefined ? row[k] : g && g[k] !== undefined ? g[k] : undefined;
   return {
+    art: row.art,
     motion: motionId,
     ground: row.ground ?? null,
     life: pick('life') ?? mo.life ?? B.life,
@@ -365,7 +371,25 @@ export function emergeRollBand(seed: number, band: readonly [number, number], sa
 export function emergePose(spec: ResolvedEmerge, seed: number, t: number, r: number): EmergePose {
   const mo = MOTIONS[spec.motion];
   if (!mo) return { dx: 0, dy: 0, sx: 1, sy: 1, alpha: 1, shear: 0, shadow: 1, clipBelow: null };
-  return mo.pose({ seed, t, life: spec.life, r, spec });
+  const pose = mo.pose({ seed, t, life: spec.life, r, spec });
+  if (!spec.art) return pose;
+  const u = clamp01(t / spec.life), rest = 1 - u, side = (seed & 1) ? 1 : -1;
+  // Open the soil lip continuously as the last roots clear it.
+  if (pose.clipBelow !== null) pose.clipBelow += r * 2 * u * u;
+  switch (spec.art) {
+    case 'broodFlight': {
+      const glide = Math.max(0, 1 - u/.85);
+      pose.dx = side * r * 2.7 * glide * glide;
+      pose.dy = -r * (2.6 * glide + .15 * Math.sin(u*25) * glide);
+      pose.shear = side * .25 * glide; pose.shadow = 1 - .78 * glide;
+      break;
+    }
+    case 'perchBound': pose.dx = side * r * 1.8 * Math.max(0,1-u/.8); pose.dy *= .54; break;
+    case 'gourdRoot': pose.shear += .21 * Math.sin(u*17) * rest; pose.dx += r * .15 * Math.sin(u*17)*rest; break;
+    case 'packScramble': pose.dx = -side*r*1.6*rest*rest; pose.dy = -r*.52*Math.sin(Math.PI*u); pose.alpha = Math.min(1,.18+u*2.8); break;
+    case 'grassBlind': pose.alpha = .10+.90*easeOut(u); pose.sy = .65+.35*easeOut(u); break;
+  }
+  return pose;
 }
 
 /** The grain count of one arrival (seeded inside the band). */

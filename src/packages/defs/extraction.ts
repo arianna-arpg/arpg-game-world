@@ -223,7 +223,10 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   for (const e of world.encountersView()) {
     if (!e.def.extract || e.phase === 'closing') continue;
     const look = extractionLookFor(world.zone.biome);
+    const node = e.ex?.nodeId != null ? world.actorById(e.ex.nodeId) : undefined;
     out.push({
+      waymark: {kind:'seam', material:look.material ?? 'crystal', title:look.title,
+        phase:e.phase === 'open'?'defending':'dormant', life:node ? node.life/Math.max(1,node.maxLife()) : 1},
       id: `extraction-${e.pos.x | 0}-${e.pos.y | 0}`,
       pos: e.pos,
       color: look.accent,

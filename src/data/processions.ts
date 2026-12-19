@@ -95,6 +95,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   if (!v || v.done || v.lost) return [];
   return [{
     id: 'procession_cart', pos: v.pos, color: PROCESSION_CFG.accent, glyph: '⚑',
+    waymark: {kind:'cart', cargo:v.cargo, life:v.lifeFrac, phase:v.blocked?'blocked':v.rolling?'moving':v.started?'return':'waiting'},
     label: v.started ? 'the caravan rolls' : 'a caravan waits', z: 2,
   }];
 });

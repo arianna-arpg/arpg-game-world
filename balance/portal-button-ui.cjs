@@ -91,7 +91,7 @@ app.whenReady().then(async () => {
           if (anchor === 'menu') checkPortal('Above the Menu retains its position', portal.getBoundingClientRect().bottom < button.getBoundingClientRect().top);
         }
         // Availability remains the world's shared refusal, independent of visibility.
-        checkPortal('town refusal disables a visible button', shown() && portal.disabled && !!__game.world().townPortalRefusal());
+        checkPortal('town refusal marks the visible button as unavailable', shown() && portal.getAttribute('aria-disabled')==='true' && !!__game.world().townPortalRefusal());
         ui.menuBarSync(0, false);
         checkPortal('no live run hides the portal even in Always Show', !shown());
         sync(); ui.toggleMenu(); sync();

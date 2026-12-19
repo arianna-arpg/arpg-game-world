@@ -385,6 +385,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const [replaced, marked] = cycle.activeCultivarsOf(cycle.player);
   cycle.executeSkill(cycle.player, harvest, cycle.player.pos);
   const harvestTime = marked.construct!.cultivarHarvestAt! - cycle.time;
+  const cropPeer = makeArena(); applySnapshot(cropPeer, serializeSnapshot(cycle, 1));
+  assert.ok(cropPeer.actors.some(a => a.construct?.cultivarHarvestAt === marked.construct!.cultivarHarvestAt));
   check('Harvest clocks show the remaining time to collection',
     harvestTime < marked.lifespan && marked.remainingLifespan(cycle.time) === harvestTime);
   check('Harvest commits live plants and grants a growth-only buff', marked.construct?.cultivarStage === 'radicle'
@@ -469,7 +471,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     epiFoe1.life < epiFoe1.maxLife()
     && epiFoe2.life < epiFoe2.maxLife()
     && epiFoe1.statuses.some(s => s.id === 'spore_pollinated')
-    && wEpi.flashes.some(f => f.fx === 'mechanic:cultivarBloom'));
+    && wEpi.flashes.some(f => f.fx === 'mechanic:epiphyte_untamed'));
 
   // Foliar Feed requires the bolt to cross the bulb.
   const wMulch = makeArena(20261222);
@@ -532,6 +534,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const wounded = reservoir.life;
   pollen.garden!.nextPollen = w.time;
   step(w, .05);
+  assert.ok(w.flashes.some(f => f.fx === 'mechanic:heartwoodPollen'));
   check('Heartwood feeds the tree reservoir, tends the sprout and heals the wounded construct',
     Math.abs(reservoir.construct!.stored! - 142) < .01 && stock.construct!.cultivarGrowth! > .35
     && reservoir.life >= wounded + 4 && !w.activeCultivarsOf(w.player).some(a => a.dead));
@@ -541,6 +544,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   skull.lifespan = .01;
   const before = stock.construct!.cultivarGrowth!;
   step(w, .05);
+  assert.ok(w.flashes.some(f => f.fx === 'mechanic:huskSeedfall'));
   check('A timed summon expires outside pollen reach and releases one wider seedfall',
     skull.dead && stock.construct!.cultivarGrowth! - before > .70 && stock.construct!.cultivarGrowth! - before < .75);
 
@@ -562,6 +566,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const first = shoot(fire);
   check('First crossing draws cold from the vortex and writes the original fire into it',
     first.conductElem === 'cold' && field.foliarElement === 'fire' && field.color !== native);
+  const fieldPeer = makeArena(); applySnapshot(fieldPeer, serializeSnapshot(exchange,1));
+  assert.ok(fieldPeer.remoteSkillFields?.some(f=>f.skillId==='cold_vortex' && f.foliarElement==='fire'));
   const second = shoot(fire);
   check('A second projectile reads the newly imprinted fire', second.conductElem === 'fire');
   const victim = spawnDummy(exchange, 515, 435);
@@ -569,6 +575,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(exchange, .05);
   check('The imprinted vortex actually hits as fire', victim.hitFlashType === 'fire');
   shoot(plain);
+  applySnapshot(fieldPeer, serializeSnapshot(exchange,2));
+  assert.equal(fieldPeer.remoteSkillFields?.find(f=>f.skillId==='cold_vortex')?.foliarElement, undefined);
   check('Physical restores the cast color and underlying damage type', !field.foliarElement && field.color === native);
   field.tickTimer = 0;
   step(exchange, .05);
@@ -870,7 +878,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   let sawPodOnHit = false;
   for (let i = 0; i < 9; i++) {
     wDualBridge.update(0.05);
-    if (wDualBridge.flashes.some(f => f.fx === 'mechanic:cultivarPyre')) sawPodOnHit = true;
+    if (wDualBridge.flashes.some(f => f.fx === 'mechanic:epiphyte_pyre_thorn')) sawPodOnHit = true;
   }
   check('Dual Epiphyte Seed-Coat + Symbiotic Foliar Feed imprints on crossing and fires a Spore-Pod + previews both rows',
     !sawFoliarOnCast && wDualBridge.activeCultivarsOf(wDualBridge.player)[0]?.construct?.cultivarStrain === 'pyre_thorn'
@@ -1001,7 +1009,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Worn slotgraft_1_epiphyte_spores grafts onto Slot 1 Cleave, self-lifts Grafting Wax, & detonates Spore-Pod',
     slotLiftsWax
     && graftFoe.statuses.some(s => s.id === 'spore_pollinated')
-    && wGraft.flashes.some(f => f.fx === 'mechanic:cultivarBloom'));
+    && wGraft.flashes.some(f => f.fx === 'mechanic:epiphyte_untamed'));
 }
 
 console.log(`\nALL ${passed}/${passed} CULTIVAR PILLAR #7 CHECKS PASSED!`);

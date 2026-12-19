@@ -1,5 +1,20 @@
 import type { GlyphDef, GlyphOp } from '../render/vis/parts';
 
+/** A curved, cupped petal in radius units. Painted once per lobe in the glyph's
+ * own space, with a wine-dark fold and a lighter seam back to the seedcase. */
+function heartwoodPetal(angle:number, length:number, width:number, color:string): GlyphOp[] {
+  const c=Math.cos(angle), s=Math.sin(angle);
+  const at=(along:number,across:number):[number,number] =>
+    [c*length*along-s*width*across,s*length*along+c*width*across];
+  return [
+    {kind:'poly',pts:[at(.08,0),at(.39,-.66),at(.82,-.94),at(1,-.34),at(.94,.26),
+      at(.77,.91),at(.42,.72)],smooth:true,color,outline:true},
+    {kind:'poly',pts:[at(.12,0),at(.56,-.43),at(.91,-.4),at(.71,-.08),at(.31,.22)],
+      smooth:true,color:'#ad646d'},
+    {kind:'path',pts:[at(.25,.1),at(.58,.18),at(.86,.02)],smooth:true,color:'#fff0cb',wR:.028},
+  ];
+}
+
 /** Botanic bodies, all facing +X. Leaf veins, jaw cilia and wet throats
  * remain legible on the small baked body; the same parts work in the Forge. */
 export const ROOTWILD_GLYPHS: Record<string, GlyphDef> = {
@@ -84,6 +99,26 @@ export const ROOTWILD_GLYPHS: Record<string, GlyphDef> = {
       ];
     }).flat(),
   ] },
+  heartwoodCorolla: { ops:[
+    ...heartwoodPetal(-2.92,1.48,.35,'#d49e9b'),
+    ...heartwoodPetal(-1.75,1.51,.42,'#f5d5b7'),
+    ...heartwoodPetal(2.15,1.53,.43,'#ebbbb0'),
+    ...heartwoodPetal(-.50,1.20,.38,'#efd0ba'),
+    ...heartwoodPetal(.89,1.29,.42,'#ffe4c8'),
+    {kind:'disc',rx:.32,ry:.28,color:'#663f43',outline:true},
+    {kind:'disc',x:.02,rx:.21,ry:.16,color:'#e4ab51',outline:true},
+    {kind:'disc',x:.055,y:-.035,rx:.085,ry:.064,color:'#fff0ae'},
+  ]},
+  heartwoodAnthers: { ops:[...[-1,0,1].flatMap((i):GlyphOp[]=>{
+    const x = 1.65 - Math.abs(i)*.30, y = i*.68;
+    const filament: [number,number][] = [[.04,i*.07],[.64,i*.22],[x,y]];
+    return [
+      {kind:'path',pts:filament,smooth:true,color:'#58322c',wR:.14},
+      {kind:'path',pts:filament,smooth:true,color:'#efb750',wR:.068},
+      {kind:'disc',x,y,rx:.16,ry:.093,color:'#efb442',outline:true},
+      {kind:'disc',x:x+.025,y:y-.024,rx:.074,ry:.037,color:'#fff2b5'},
+    ];
+  })]},
   splitSeedcase: { ops: [
     {kind:'poly',pts:[[-0.98,0],[-0.8,-0.6],[-0.2,-0.78],[0.7,-0.46],[0.94,-0.11],[-0.03,-0.23]],smooth:true,role:'wood',outline:true,mirror:true},
     {kind:'poly',pts:[[-0.84,0],[-0.2,-0.28],[0.71,0],[-0.2,0.28]],smooth:true,role:'dark'},

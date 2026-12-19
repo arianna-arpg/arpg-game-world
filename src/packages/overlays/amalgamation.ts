@@ -48,6 +48,7 @@ const BONE_PALE = '#e8e0c8';
  *  Unknown skill/support ids are skipped at assembly (defensive), and a boot
  *  validator warns about them. */
 export interface AmalgamPartSpec {
+  art?: import('../../data/boneworkArt').BonePart;
   /** Stable id (keys chosenParts + offered). */
   id: string;
   /** Shown on the dwell spot + boss name fragment. */
@@ -85,6 +86,7 @@ export interface AmalgamationSurge {
   bossBaseId: string;
   /** Rare-undead miniboss bestiary ids (one rolled per hunt). */
   minibossIds: string[];
+  quarryArt?:Record<string,import('../../data/sutureHuntArt').QuarryCut>;
   /** Relative chance a hunt's miniboss lands in an ALREADY-CHARTED neighbour
    *  (else an uncharted one is preferred — "pointing toward the uncharted"). */
   minibossChartedChance: number;

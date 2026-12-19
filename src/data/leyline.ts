@@ -25,6 +25,7 @@ import type { World } from '../engine/world';
 import { registerAttentionSource, type AttentionPoint } from '../world/attention';
 
 export const LEYLINE_CFG = {
+  finishArt: 'ley' as const,
   /** Attunement brush radius (world units) around the waypoint stone — the
    *  historical world.ts constant, hoisted to data. */
   attuneRadius: 70,
@@ -70,6 +71,7 @@ registerAttentionSource((world: World): AttentionPoint[] => {
   if (!v || !v.besieged || !v.siphon) return [];
   return [{
     id: 'ley_siphon', pos: v.siphon, color: LEYLINE_CFG.beam, glyph: LEYLINE_CFG.glyph,
+    waymark: {kind:'siphon', phase:'draining', life:v.lifeFrac},
     label: `${v.name} siphons the waypoint`, z: 2,
   }];
 });

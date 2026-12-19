@@ -325,9 +325,9 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'glimmerling', pockets: [1, 3], size: [8, 16], chance: 0.7,
-          burrowKind: 'colony_gall',
+          burrowKind: 'habitat_brackenLanterns',
           when: { phases: ['dusk', 'night'] },
-          announce: 'the wood kindles: small lights rise from the bracken…',
+          appearance: { motif: 'brackenLanterns' },
           announceColor: '#d8f078',
         }],
       },
@@ -689,7 +689,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // and sparser: catacombs is a perfProbe row, the permanent gate).
       lite: { swarms: [{
         monsterId: 'grave_mite', pockets: [1, 2], size: [12, 22], chance: 0.6,
-        announce: 'the shelf-dust stirs, and it CRAWLS…', announceColor: '#c8bfa8',
+        burrowKind: 'habitat_slateShelf',
+        appearance: { motif: 'slateShelf' }, announceColor: '#c8bfa8',
       }] },
       // Obstacle = CHALK AND BONE: the generic rock stamps reskin pale, the
       // kept walls read as kerbstone (zero painter edits, the ossuary trick).
@@ -1222,7 +1223,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // obliterates. Pocket hearts seat on the leftover-POI stream.
       lite: { swarms: [{
         monsterId: 'vermin_tide', pockets: [2, 4], size: [22, 40], chance: 0.9,
-        announce: 'the drains begin to seethe…', announceColor: '#a89078',
+        burrowKind: 'habitat_drainSlats',
+        appearance: { motif: 'drainSlats' }, announceColor: '#a89078',
       }] },
       floor: '#0e120e', grid: '#161c16', border: '#4a5a4c',
       obstacle: '#26302a', obstacleEdge: '#54745c', accent: '#8ac8a0',
@@ -2414,8 +2416,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // let the crawl press its burn. They rekindle if left to rest.
       lite: { swarms: [{
         monsterId: 'emberling', pockets: [1, 3], size: [12, 22], chance: 0.8,
-        burrowKind: 'colony_ashvent',
-        announce: 'the ash stirs: embers on the move…', announceColor: '#ff8a3a',
+        burrowKind: 'habitat_coalCrust',
+        appearance: { motif: 'coalCrust' }, announceColor: '#ff8a3a',
       }] },
       floor: '#150e0a', grid: '#221510', border: '#5c3824',
       obstacle: '#47291c', obstacleEdge: '#7a452c', accent: '#ff9650',
@@ -2967,8 +2969,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // texture (a heavier step to crush), poured by the pocket.
       lite: { swarms: [{
         monsterId: 'husk_swarmer', pockets: [1, 3], size: [10, 20], chance: 0.8,
-        burrowKind: 'colony_sandthroat',
-        announce: 'the sand itself is crawling…', announceColor: '#b89858',
+        burrowKind: 'habitat_scarabFurrows',
+        appearance: { motif: 'scarabFurrows', radius: 40 }, announceColor: '#b89858',
       }] },
       floor: '#1a140c', grid: '#2a2014', border: '#7a5c34',
       obstacle: '#5c3e22', obstacleEdge: '#8a6238', accent: '#e8a84a',
@@ -3460,7 +3462,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // plies apiece, and a trample gate only the truly heavy meet.
       lite: { swarms: [{
         monsterId: 'vault_tick', pockets: [1, 2], size: [10, 18], chance: 0.75,
-        announce: 'the reliquary seals tick and shift…', announceColor: '#7a9a8a',
+        burrowKind: 'habitat_reliquaryPins',
+        appearance: { motif: 'reliquaryPins' }, announceColor: '#7a9a8a',
       }] },
       floor: '#141008', grid: '#1c160c', border: '#5c4c2c',
       obstacle: '#3a2f1a', obstacleEdge: '#6a5834', accent: '#e8c060',
@@ -4030,8 +4033,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // their size.
       lite: { swarms: [{
         monsterId: 'blood_mite', pockets: [1, 3], size: [12, 24], chance: 0.75,
-        burrowKind: 'colony_blister',
-        announce: 'a red shimmer spreads over the mud…', announceColor: '#c84848',
+        burrowKind: 'habitat_bloodRunlets',
+        appearance: { motif: 'bloodRunlets' }, announceColor: '#c84848',
       }] },
       floor: '#10140e', grid: '#18201a', border: '#3a4a38',
       obstacle: '#2a3a2c', obstacleEdge: '#46603e', accent: '#8ab060',
@@ -4993,7 +4996,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // shimmer of the unferried, poured on pocket hearts near the water.
       lite: { swarms: [{
         monsterId: 'soul_mote', pockets: [2, 4], size: [16, 30], chance: 0.85,
-        announce: 'the pale water stirs…', announceColor: '#9fd8ec',
+        burrowKind: 'habitat_soulWake',
+        appearance: { motif: 'soulWake' }, announceColor: '#9fd8ec',
       }] },
     },
     // The megazone band: a long rectangular run (the ferry wants a voyage,
@@ -5234,7 +5238,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // carpet: crunch it underfoot, and mind the middens it breeds from.
       lite: { swarms: [{
         monsterId: 'grave_mite', pockets: [1, 3], size: [14, 26], chance: 0.8,
-        announce: 'the bone dust begins to crawl…', announceColor: '#c8bfa8',
+        burrowKind: 'habitat_boneSuture',
+        appearance: { motif: 'boneSuture' }, announceColor: '#c8bfa8',
       }] },
       floor: '#0d0d12', grid: '#16161f', border: '#3a3a52',
       obstacle: '#2e2e44', obstacleEdge: '#50506e', accent: '#b090d8',
@@ -5355,7 +5360,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       fog: { banks: [0, 1], kinds: [{ id: 'grave_mist' }] },
       lite: { swarms: [{
         monsterId: 'grave_mite', pockets: [1, 2], size: [10, 18], chance: 0.6,
-        announce: 'the coffin dust stirs, and it CRAWLS…', announceColor: '#c8bfa8',
+        burrowKind: 'habitat_coffinHem',
+        appearance: { motif: 'coffinHem' }, announceColor: '#c8bfa8',
       }] },
       ground: {
         palette: ['#12101a', '#191624', '#211d2e', '#282438', '#302b42'], bias: 0.5, alpha: 0.55,
@@ -5428,7 +5434,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       // perfProbe row: the crawl rides the permanent gate like the sewers').
       lite: { swarms: [{
         monsterId: 'grave_mite', pockets: [2, 3], size: [16, 28], chance: 0.85,
-        announce: 'the niches shed their dust, and it CRAWLS…', announceColor: '#c8bfa8',
+        burrowKind: 'habitat_nicheTeeth',
+        appearance: { motif: 'nicheTeeth' }, announceColor: '#c8bfa8',
       }] },
       floor: '#171310', grid: '#201b16', border: '#5a5142',
       // Obstacle = BONE: the generic rock/cliff stamps reskin into pale
@@ -5634,9 +5641,9 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'glimmerling', pockets: [1, 2], size: [6, 12], chance: 0.5,
-          burrowKind: 'colony_gall',
+          burrowKind: 'habitat_meadowWicks',
           when: { phases: ['dusk', 'night'] },
-          announce: 'fireflies rise over the lea…',
+          appearance: { motif: 'meadowWicks' },
           announceColor: '#d8f078',
         }],
       },
@@ -5803,9 +5810,9 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'glimmerling', pockets: [2, 4], size: [12, 22], chance: 0.95,
-          burrowKind: 'colony_gall',
+          burrowKind: 'habitat_valeCalyx',
           when: { phases: ['dusk', 'night'] },
-          announce: 'the vale kindles: the glimmerkin rise…',
+          appearance: { motif: 'valeCalyx' },
           announceColor: '#d8f078',
         }],
       },
@@ -5904,9 +5911,9 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'glimmerling', pockets: [1, 2], size: [8, 16], chance: 0.7,
-          burrowKind: 'colony_gall',
+          burrowKind: 'habitat_heartwoodBark',
           when: { phases: ['dusk', 'night'] },
-          announce: 'small lights climb through the old boughs…',
+          appearance: { motif: 'heartwoodBark' },
           announceColor: '#d8f078',
         }],
       },
@@ -6023,8 +6030,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'glimmerling', pockets: [2, 3], size: [10, 18], chance: 1,
-          burrowKind: 'colony_gall',
-          announce: 'the hollow is full of small lights…',
+          burrowKind: 'habitat_hollowGills',
+          appearance: { motif: 'hollowGills' },
           announceColor: '#d8f078',
         }],
       },
@@ -6297,8 +6304,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'wool_aphid', pockets: [2, 4], size: [16, 30], chance: 0.85,
-          burrowKind: 'colony_gall',
-          announce: 'the stems are lousy with aphids…', announceColor: '#b8d8a0',
+          burrowKind: 'habitat_aphidCotton',
+          appearance: { motif: 'aphidCotton' }, announceColor: '#b8d8a0',
         }],
       },
       floor: '#0c1207', grid: '#151f0d', border: '#375528',
@@ -6833,8 +6840,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'wool_aphid', pockets: [1, 3], size: [10, 22], chance: 0.8,
-          burrowKind: 'colony_gall',
-          announce: 'the herd shifts in the dark…', announceColor: '#b8d8a0',
+          burrowKind: 'habitat_honeydewCells',
+          appearance: { motif: 'honeydewCells' }, announceColor: '#b8d8a0',
         }],
       },
       floor: '#100a05', grid: '#181008', border: '#54402a',
@@ -6987,8 +6994,8 @@ export const TILESETS: Record<string, TilesetDef> = {
       lite: {
         swarms: [{
           monsterId: 'wool_aphid', pockets: [2, 4], size: [14, 26], chance: 0.85,
-          burrowKind: 'colony_gall',
-          announce: 'the herd stirs among the roots…', announceColor: '#b8d8a0',
+          burrowKind: 'habitat_rootFleece',
+          appearance: { motif: 'rootFleece' }, announceColor: '#b8d8a0',
         }],
       },
       floor: '#0f0b05', grid: '#171208', border: '#4c3e24',
@@ -7190,7 +7197,7 @@ export const TILESETS: Record<string, TilesetDef> = {
       creep: {
         pockets: [0, 0], kinds: [],
         fronts: [
-          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.22, delay: [40, 80], waves: [120, 200], announce: { text: 'the sea rises!', color: '#bfe8ef' } },
+          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.22, delay: [40, 80], waves: [120, 200], arrival: 'shoreBreak', announce: { text: 'the sea rises!', color: '#bfe8ef' } },
           // THE STORM TIDE (appended: the append law): while a storm
           // holds the sky the sea comes OFTEN and comes BIG: a taller
           // wall (lane reach override) on a shorter clock, gated by
@@ -7199,7 +7206,7 @@ export const TILESETS: Record<string, TilesetDef> = {
           // corridor guarantee holds either way.
           { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, reach: [210, 290], chance: 0.65, delay: [25, 50], waves: [80, 140],
             when: { weather: ['storm'] },
-            announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
+            arrival: 'stormSpindrift', announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
         ],
       },
     },
@@ -7312,13 +7319,13 @@ export const TILESETS: Record<string, TilesetDef> = {
         pockets: [0, 0], kinds: [],
         fronts: [
           { id: 'brinesurge', line: [2, 3], delay: [12, 24], waves: [40, 70], chance: 0.75 },
-          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.4, delay: [35, 70], waves: [100, 160], announce: { text: 'the sea returns!', color: '#bfe8ef' } },
+          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.4, delay: [35, 70], waves: [100, 160], arrival: 'brineFans', announce: { text: 'the sea returns!', color: '#bfe8ef' } },
           // THE STORM TIDE (appended: the append law): under a storm the
           // drained seabed remembers HARD: a taller wall, more often,
           // sooner. FrontCond.weather, the snowcrown avalanche lane's law.
           { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, reach: [210, 290], chance: 0.75, delay: [20, 45], waves: [70, 120],
             when: { weather: ['storm'] },
-            announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
+            arrival: 'saltScour', announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
         ],
       },
     },
@@ -7548,13 +7555,13 @@ export const TILESETS: Record<string, TilesetDef> = {
         pockets: [0, 0], kinds: [],
         fronts: [
           { id: 'floodcrest', line: [3, 5], delay: [10, 20], waves: [55, 90] },
-          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.55, delay: [25, 50], waves: [80, 130], announce: { text: 'the sea rises!', color: '#bfe8ef' } },
+          { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, chance: 0.55, delay: [25, 50], waves: [80, 130], arrival: 'kelpRoll', announce: { text: 'the sea rises!', color: '#bfe8ef' } },
           // THE STORM TIDE (appended: the append law): the margin under a
           // storm is nearly the sea's again: the biggest wall of the
           // country's ladder, near-certain, on the shortest clock.
           { id: 'tidalwall', line: 'span', bearing: 'cardinal', spacing: 1.15, reach: [220, 300], chance: 0.85, delay: [15, 35], waves: [60, 100],
             when: { weather: ['storm'] },
-            announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
+            arrival: 'wreckSurge', announce: { text: 'the storm drives the sea ashore!', color: '#9fd8f0' } },
         ],
       },
     },
@@ -9213,7 +9220,7 @@ export const TILESETS: Record<string, TilesetDef> = {
           id: 'landslide', line: 'span', bearing: 'cardinal',
           gap: { width: 170, count: [1, 2] },
           chance: 0.75, delay: [12, 26], waves: [70, 115],
-          announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
+          arrival: 'screeSkip', announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
         }],
       },
     },
@@ -9369,7 +9376,7 @@ export const TILESETS: Record<string, TilesetDef> = {
             id: 'landslide', line: 'span', bearing: 'cardinal',
             gap: { width: 180, count: [1, 2] },
             chance: 0.55, delay: [18, 34], waves: [85, 135],
-            announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
+            arrival: 'rimeSpall', announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
           },
           // Snow weather FEEDS the crown's slides: the avalanche lane waits
           // at the door until the sky says so (FrontCond.weather).
@@ -9378,7 +9385,7 @@ export const TILESETS: Record<string, TilesetDef> = {
             gap: { width: 170, count: [1, 2] },
             chance: 0.65, delay: [10, 24], waves: [60, 100],
             when: { weather: ['snow', 'blizzard'] },
-            announce: { text: 'the crown sheds: avalanche!', color: '#e8f2fa' },
+            arrival: 'powderFold', announce: { text: 'the crown sheds: avalanche!', color: '#e8f2fa' },
           },
         ],
       },
@@ -9512,7 +9519,7 @@ export const TILESETS: Record<string, TilesetDef> = {
           id: 'landslide', line: 'span', bearing: 'cardinal',
           gap: { width: 170, count: [1, 2] },
           chance: 0.65, delay: [14, 28], waves: [80, 130],
-          announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
+          arrival: 'basaltTumble', announce: { text: 'the mountainside lets go!', color: '#b8ab90' },
         }],
       },
     },
@@ -10067,14 +10074,14 @@ export const TILESETS: Record<string, TilesetDef> = {
         fronts: [
           {
             id: 'wildfire', line: [2, 3], delay: [18, 34], waves: [50, 90], bearing: 'roll',
-            announce: { text: 'the scrub catches!', color: '#ffb547' },
+            arrival: 'scrubKindle', announce: { text: 'the scrub catches!', color: '#ffb547' },
             ignition: { power: 220, max: 2, cooldown: 8 },
             heels: true,
           },
           {
             id: 'wildfire', line: [3, 4], delay: [6, 14], waves: [22, 40], bearing: 'roll',
             when: { weather: ['cinderwind'] },
-            announce: { text: 'the cinderwind drives the fire!', color: '#ff9a4a' },
+            arrival: 'cinderStream', announce: { text: 'the cinderwind drives the fire!', color: '#ff9a4a' },
             ignition: { power: 160, max: 3, cooldown: 6 },
           },
         ],
@@ -10474,7 +10481,7 @@ export const TILESETS: Record<string, TilesetDef> = {
           // spear what it carries. Announced: you hear the vessel take a
           // breath before the wave takes you.
           { id: 'sanguine_bore', line: [1, 1], delay: [10, 18], waves: [14, 24], chance: 0.8,
-            announce: { text: 'the vessel surges!', color: '#ff8090' } },
+            arrival: 'arteryPulse', announce: { text: 'the vessel surges!', color: '#ff8090' } },
         ],
       },
     },
@@ -10603,7 +10610,7 @@ export const TILESETS: Record<string, TilesetDef> = {
         pockets: [0, 0], kinds: [],
         fronts: [
           { id: 'chyme_bolus', line: [1, 1], bearing: 0, jitter: 0.35, delay: [8, 16], waves: [16, 28],
-            announce: { text: 'the tract clenches!', color: '#c2cc74' } },
+            arrival: 'gutPleats', announce: { text: 'the tract clenches!', color: '#c2cc74' } },
           // The retrograde lane runs SILENT: on a layout whose far rim is
           // barren its strays strand off-tract and die unseen in seconds —
           // an announce with nothing visible would be a lie; the working

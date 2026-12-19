@@ -3,6 +3,16 @@ import type { GlyphDef } from '../render/vis/parts';
 /** Reusable burial equipment and spirit anatomy. +X faces forward; all
  * geometry is in body-radius units and uses the shared palette/motion grammar. */
 export const UNDEAD_COURT_GLYPHS: Record<string, GlyphDef> = {
+  // The three open throats align with the cowls. The paired ribbons stream laterally on the strafe.
+  dirgeThroats: { ops: [
+    { kind:'poly', pts:[[.14,.50],[-.15,.74],[.12,.93],[-.12,1.18],[-.61,1.49],[-.37,1.08],[-.49,.91],[-.33,.63]], smooth:true,color:'#8971aa',outline:true,mirror:true },
+    { kind:'path', pts:[[.08,.54],[-.20,.77],[-.05,.95],[-.21,1.18],[-.53,1.40]], smooth:true,color:'#e8cff9',wR:.074,mirror:true },
+    { kind:'path', pts:[[-.08,.85],[-.43,1.10],[-.37,1.30],[-.74,1.57]], smooth:true,color:'#c8a7e5',wR:.052,mirror:true,sway:{ax:.08,freq:4} },
+    ...[[.48,0],[.01,.42],[.01,-.42]].flatMap(([x,y])=>[
+      { kind:'disc' as const,x,y,rx:.20,ry:.145,color:'#e8d9cb',outline:true },
+      { kind:'disc' as const,x:x+.026,y,rx:.14,ry:.080,color:'#39273e' },
+    ]),
+  ] },
   ossuaryPavise: { ops: [
     { kind: 'poly', pts: [[.82,-.3],[.98,0],[.82,.3],[-.71,.37],[-1.05,0],[-.71,-.37]], role: 'metal', shade: -.23, outline: true },
     { kind: 'poly', pts: [[.72,-.21],[.84,0],[.72,.21],[-.62,.26],[-.84,0],[-.62,-.26]], role: 'cloth', shade: -.18, outline: true },

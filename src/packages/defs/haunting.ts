@@ -20,6 +20,7 @@
 // Brigands/Migration.
 // ---------------------------------------------------------------------------
 
+import { GRIEF_BEATS, griefKey } from '../../data/spiritArt';
 import { worldMoment } from '../../data/worldMoments';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { HauntField, type HauntSurge } from '../overlays/haunting';
@@ -94,8 +95,8 @@ registerKillHandler({
     const boss = ctx.spawnHostileAt(info.bossId,
       Math.max(1, ctx.zone.level + info.bossLevelBonus), ctx.actor.pos);
     boss.tag = 'wailing_one';
-    ctx.flash(ctx.actor.pos, 120, info.color, 0.6, worldMoment('hauntArrives'));
-    ctx.notice('The anchor shatters, and the WAILING ONE manifests!', '#d8e0f0', 17, 'events');
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,info.color,GRIEF_BEATS.shatter,worldMoment(griefKey('shatter')),ctx.actor.tier);
+    ctx.rememberNews?.('The anchor shatters, and the WAILING ONE manifests!');
     ctx.bumpLedger('haunt_anchors_broken');
   },
 });
@@ -112,7 +113,8 @@ registerKillHandler({
     ctx.dropGemAt(ctx.actor.pos);
     ctx.dropGemAt(ctx.actor.pos);
     ctx.bumpLedger('haunts_lifted');
-    ctx.notice('The wailing stills. The grief releases this ground.', '#d8e0f0', 17, 'events');
+    ctx.flash(ctx.actor.pos,ctx.actor.radius,info?.color??'#d8e0f0',GRIEF_BEATS.release,worldMoment(griefKey('release')),ctx.actor.tier);
+    ctx.rememberNews?.('The wailing stills. The grief releases this ground.');
   },
 });
 

@@ -16,8 +16,9 @@
 // a standing way into that lord's domain, where its VESSEL waits.
 // ---------------------------------------------------------------------------
 
+import { showBossDefeat } from '../../engine/bossDefeat';
 import { registerKillHandler } from '../../engine/killHandlers';
-import { courtLord, registerCourtLord } from '../courts';
+import { allCourtLords, courtLord, registerCourtLord } from '../courts';
 import type { EncounterDef } from '../encounters';
 import { BreachField, type BreachSurge } from '../overlays/breach';
 import type { ContentPackage, FactionSpec } from '../types';
@@ -61,7 +62,8 @@ const BREACH_FACTION: FactionSpec = {
 // seals (the Chaos-Sanctuary move, data/arenas.ts), two field it at once.
 
 registerCourtLord({
-  id: 'ashkarra',
+  id: 'ashkarra', arrivalArt: 'rose', defeatArt: 'roseCinders',
+  veilArt: { threshold: 'roseThreshold', recoil: 'roseRecoil' },
   name: 'Ashkarra, the Rose Pyre',
   short: 'Ashkarra', epithet: 'the Rose Pyre',
   creed: 'What burns on the far side burns hotter.',
@@ -75,7 +77,7 @@ registerCourtLord({
     tileset: 'magma_gallery', name: 'The Rose Furnace',
     packs: { count: [3, 5], size: [3, 5] },
     wards: {
-      count: [3, 4], guards: { count: [3, 5] },
+      binding: 'kiln', count: [3, 4], guards: { count: [3, 5] },
       announceBreak: 'A seal cracks. {n} of {total} still hold the Furnace shut!',
       announceAll: 'The last seal breaks, and the Rose Pyre pours into its vessel!',
     },
@@ -89,7 +91,8 @@ registerCourtLord({
 });
 
 registerCourtLord({
-  id: 'thulvane',
+  id: 'thulvane', arrivalArt: 'rime', defeatArt: 'stillVeil',
+  veilArt: { threshold: 'rimeThreshold', recoil: 'rimeRecoil' },
   name: 'Thulvane, the Stillness Between',
   short: 'Thulvane', epithet: 'the Stillness Between',
   creed: 'Every fire you ever lit was briefly warm.',
@@ -112,7 +115,8 @@ registerCourtLord({
 });
 
 registerCourtLord({
-  id: 'vexira',
+  id: 'vexira', arrivalArt: 'arc', defeatArt: 'brokenCircuit',
+  veilArt: { threshold: 'arcThreshold', recoil: 'arcRecoil' },
   name: 'Vexira, the Arc Across',
   short: 'Vexira', epithet: 'the Arc Across',
   creed: 'Between any two worlds, a spark will find the gap.',
@@ -135,7 +139,8 @@ registerCourtLord({
 });
 
 registerCourtLord({
-  id: 'nulgrave',
+  id: 'nulgrave', arrivalArt: 'hunger', defeatArt: 'emptyMaw',
+  veilArt: { threshold: 'hungerThreshold', recoil: 'hungerRecoil' },
   name: 'Nulgrave, the Hunger Behind the Skin',
   short: 'Nulgrave', epithet: 'the Hunger Behind the Skin',
   creed: 'The world is a rind. Everything under it is soft.',
@@ -149,7 +154,7 @@ registerCourtLord({
     tileset: 'gutworks', name: 'The Gnawing Dark',
     packs: { count: [3, 5], size: [3, 5] },
     wards: {
-      count: [4, 5], guards: { count: [3, 4] },
+      binding: 'palate', count: [4, 5], guards: { count: [3, 4] },
       announceBreak: 'A seal is chewed away. {n} of {total} remain!',
       announceAll: 'The last seal parts, and the Hunger uncoils into its vessel!',
     },
@@ -178,7 +183,7 @@ const BREACH_ENCOUNTER: EncounterDef = {
   radiusPerKill: 1.2,
   // The waning law's tell: the snowball well is FINITE (scale.maxBonusTime) —
   // when it runs dry, the tear says so and nothing holds it open again.
-  waneText: 'The tear is spent; nothing holds it open now.',
+  waneMoment: 'veilSpent',
   scales: [
     { id: 'fracture', label: 'Breach Fracture', weight: 6,
       baseTime: 18, maxBonusTime: 25, startRadius: 90, maxRadius: 260, growthPerSec: 6,
@@ -228,7 +233,8 @@ registerKillHandler({
     ctx.bumpLedger('breach_vessels_slain');
     ctx.grantXp(260 + ctx.zone.level * 46);
     for (let i = 0; i < 3; i++) ctx.dropGemAt(ctx.actor.pos);
-    ctx.notice('The vessel shatters, and its lord recoils behind the veil!', '#d9a3ff', 18, 'events');
+    const lord = allCourtLords().find(owner => owner.vessel === ctx.actor.defId);
+    showBossDefeat(ctx, lord?.defeatArt ?? 'stillVeil', 'The vessel shatters, and its lord recoils behind the veil!', lord?.color ?? '#d9a3ff');
   },
 });
 

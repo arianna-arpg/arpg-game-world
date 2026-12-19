@@ -18,6 +18,7 @@
 // Worldboss/Wisplight/Haunting.
 // ---------------------------------------------------------------------------
 
+import { QUICK_TIME, quickGround, quickKey, quickGroup } from '../../data/quickeningArt';
 import { worldMoment } from '../../data/worldMoments';
 import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { registerKillHandler } from '../../engine/killHandlers';
@@ -32,6 +33,10 @@ import type { ContentPackage } from '../types';
 const SURGE_GILT = '#e8c86a';
 
 export const QUICKENING_SURGE: QuickeningSurge = {
+  landscape: {
+    tilesets: { farmland: 'grain', meadow: 'grain', deepwood: 'wood', crypt: 'stone', tundra: 'ice', rime_gallery: 'ice' },
+    biomes: { forest: 'wood', grassland: 'grain', tundra: 'ice' }, default: 'stone',
+  },
   igniteChance: 0.004,     // per 0.5s step, × pressure: patient, then loud
   maxConcurrent: 2,        // ROLLING COVERAGE: with the long opt-in window, a
                            // second surge may open while the first still runs —
@@ -170,13 +175,18 @@ registerKillHandler({
   run: ctx => {
     ctx.bumpLedger('surge_echoes_slain');
     const f = ctx.sim.overlayFor<QuickeningField>('quickening', ctx.zone.dimension);
-    f?.noteEchoDown(ctx.zone.id);
+    const arc = f?.quickeningOn(ctx.zone.id);
+    const live = arc && (ctx.actor.eventKey === undefined || arc.id === ctx.actor.eventKey);
+    f?.noteEchoDown(ctx.zone.id, ctx.actor.eventKey);
+    if (ctx.actor.eventKey) ctx.retireMoments?.(quickGroup(ctx.zone.id, ctx.actor.eventKey) + ':echo');
     const reward = QUICKENING_SURGE.echo?.reward;
     if (ctx.credit && reward) {
       ctx.grantXp(reward.xp);
       for (let i = 0; i < reward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.flash(ctx.actor.pos, 180, SURGE_GILT, 0.9, worldMoment('surgeEchoBreaks'));
-    ctx.notice('The echo breaks; the surge howls on without it.', SURGE_GILT, 17, 'events');
+    const cfg = f?.surge() ?? QUICKENING_SURGE, beat = live ? 'break' : 'spent';
+    ctx.flash(ctx.actor.pos, ctx.actor.radius, cfg.color, QUICK_TIME[beat],
+      worldMoment(quickKey(quickGround(ctx.zone, cfg.landscape), beat)), ctx.actor.tier);
+    ctx.rememberNews?.(live ? 'The echo breaks; the surge howls on without it.' : 'The last afterimage of the surge breaks.');
   },
 });

@@ -144,4 +144,8 @@ linger(resumed); linger(resumed);
 check('round trip rebuilds the nested cave route', resumed.zone.id === cave && !!resumed.caveReturn);
 resumed.zone.townPortals = false;
 check('authored sealed zones refuse portal casts', !resumed.castTownPortal());
+check('the refusal belongs to the pressing actor', resumed.player.portalRefusal?.form === 'sealed');
+resumed.zone.townPortals = true;
+tick(resumed, TOWN_PORTAL_CFG.cooldown + 0.2);
+check('a successful retry clears the previous refusal', resumed.castTownPortal() && !resumed.player.portalRefusal);
 process.exitCode = failures ? 1 : 0;

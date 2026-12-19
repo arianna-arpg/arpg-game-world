@@ -27,6 +27,7 @@ import { registerMarkerSource, type MapMarker } from '../../world/mapMarkers';
 import { registerZoneInfoSource, type ZoneInfoEntry } from '../../world/zoneInfo';
 import { NO_BIAS, type MapLayer, type OverlayView, type SpawnBias, type WorldOverlay } from '../../world/overlay';
 import { pickSeat, type SeatTuning } from '../../world/seats';
+import type { BrigandKit } from '../../data/roadRaidArt';
 import { eventTargetable } from '../../world/zonePolicy';
 import { FACTION_COLORS } from '../../world/palette';
 import { scaledCap } from '../frequency';
@@ -37,6 +38,7 @@ const BRIGAND_RUST = '#9a6a3a';
 
 /** A flavour a fresh raid rolls — how big the ONE pack it unleashes is. */
 export interface BrigandVariant {
+  kit?: BrigandKit;
   id: string;
   name: string;
   weight: number;
@@ -90,6 +92,7 @@ export interface BrigandSurge {
 
 /** What the engine reads to drop the pack on the zone the band has reached. */
 export interface BrigandInfo {
+  kit?: BrigandKit;
   id: string;
   faction: string;
   color: string;
@@ -102,6 +105,7 @@ export interface BrigandInfo {
 }
 
 interface ActiveBand {
+  kit?: BrigandKit;
   id: string;
   origin: MapCoord;
   target: MapCoord;
@@ -218,7 +222,7 @@ export class BrigandField implements WorldOverlay {
       const len = Math.hypot(dx, dy) || 1;
       return {
         id: b.id, faction: this.cfg.faction, color: b.color, dir: { x: dx / len, y: dy / len },
-        packSize: b.packSize, aggroRadius: this.cfg.aggroRadius, rouseRadius: this.cfg.rouseRadius, variant: b.variant,
+        packSize: b.packSize, aggroRadius: this.cfg.aggroRadius, rouseRadius: this.cfg.rouseRadius, variant: b.variant, kit: b.kit,
       };
     }
     return null;
@@ -283,6 +287,7 @@ export class BrigandField implements WorldOverlay {
       packSize: v.packSize,
       color: v.color ?? this.cfg.color ?? FACTION_COLORS[this.cfg.faction] ?? BRIGAND_RUST,
       variant: v.name,
+      kit: v.kit,
     };
   }
 

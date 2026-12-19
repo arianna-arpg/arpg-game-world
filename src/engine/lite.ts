@@ -177,6 +177,8 @@ export interface LiteSwarmRow {
    *  Render-only dress: the seal, the regrowth and the pocket's whole law
    *  never read it, and an undressed row keeps the flesh maw. */
   burrowKind?: string;
+  /** One visible appearance per row and zone visit, anchored to a living wild swarm. */
+  appearance?: { motif: import('../data/worldMoments').SwarmRise; radius?: number; seconds?: number; sight?: number };
   /** Arrival line on the first pour (the wildlife announce idiom). */
   announce?: string;
   announceColor?: string;
@@ -202,6 +204,8 @@ export interface LitePocket {
   /** THE POUR'S HOUR carried onto the pocket (LiteSwarmRow.when): the
    *  regrowth sweep breeds only while held and recedes while not. */
   when?: LiteCond;
+  /** Links deferred births to the same one-shot appearance as the initial pour. */
+  appearanceRow?: LiteSwarmRow;
   disturbedUntil: number;
   acc: number;
   live: number;
@@ -221,6 +225,7 @@ export interface ZoneLiteSpec { swarms: LiteSwarmRow[] }
 
 /** THE LITE TIER's modular thresholds — tune HERE, never inline. */
 export const LITE_CFG = {
+  appearance: { radius: 32, seconds: 1.35, sight: 245, scanSeconds: .14 },
   /** Pool capacity (rows). Spawns past it refuse gracefully — never
    *  overwrite. Hundreds with headroom; the arrays are ~50 KB total. */
   capacity: 1536,

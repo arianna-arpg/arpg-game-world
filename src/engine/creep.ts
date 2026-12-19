@@ -358,6 +358,7 @@ export interface FrontSpawnRow {
   chance?: number;
   /** One floating line on every seat when a wave of this lane actually
    *  fields (the wildlife arrival-line idiom) — 'the sea rises!'. */
+  arrival?: import('../data/frontArrival').FrontArrival;
   announce?: { text: string; color?: string };
   /** March bearing in radians; absent/'roll' = rolled per wave;
    *  'cardinal' = one of the four compass bearings per wave (spanning
@@ -481,6 +482,7 @@ export interface CreepTerrain {
   /** One floating arrival line on every seat (FrontSpawnRow.announce —
    *  the wildlife arrival-line idiom). Absent = silent waves everywhere. */
   announce?(text: string, color?: string): void;
+  frontArrival?(motif: import('../data/frontArrival').FrontArrival, sections: readonly CreepSource[]): void;
   /** THE CASTER-LESS BASELINE for a granted DoT status (World answers
    *  baselineStatusDps at the zone's level): the dps a skin's grant lands
    *  with, so a terrain burn (flamewreathed, starfire, the scald) actually
@@ -488,6 +490,10 @@ export interface CreepTerrain {
    *  own law, finally reaching the membrane. Absent (a bare harness) = 0,
    *  the classic label-only dress. */
   statusDps?(id: string): number;
+  /** Continuous footing follows the membrane boundary on every simulation
+   * step. All other gifts keep their normal application cadence. */
+  isFooting?(id:string): boolean;
+  touchFooting?(a:CreepActorLike,id:string,source:string): void;
 }
 
 /** The registry of record. A new creep kind is one registerCreep row —
@@ -774,6 +780,7 @@ export const CREEP_CFG = {
     line: [3, 4] as [number, number],
     lineSpacing: 1.5,
     lineBorn: 0.45,
+    arrival: { crestFraction: .91, radius: 32, seconds: 1.4, distantFrom: 300, distantOffset: 72, distantRadius: 13 },
     bearingJitter: 0.07,
     delay: [6, 14] as [number, number],
     /** A marching source this far past the bounds (× its rim ceiling) has
@@ -953,6 +960,7 @@ export type CreepSourceState = 'grow' | 'hold' | 'recede';
  *  def carries `front`). All of it is derived pace bookkeeping — the
  *  personality stays in the source fields beside it. */
 export interface FrontRun {
+  arrival?: import('../data/frontArrival').FrontArrival;
   bearing: number;
   /** cos/sin of the bearing, folded once. */
   dx: number;
@@ -1191,6 +1199,7 @@ export class CreepField {
   private attachFront(src: CreepSource, bearing: number, rowIdx: number): void {
     const fd = CREEP_CFG.front;
     src.front = {
+      arrival: this.lanes[rowIdx]?.row.arrival,
       bearing,
       dx: Math.cos(bearing),
       dy: Math.sin(bearing),
@@ -1381,7 +1390,7 @@ export class CreepField {
       lane.live++;
       fielded++;
     }
-    if (fielded > 0 && row.announce) this.terrain?.announce?.(row.announce.text, row.announce.color);
+    if (fielded > 0) this.reportFrontArrival(lane, fielded);
     // A wave the saturation cap refused entirely still owes its return —
     // a lane must never die of a crowded moment.
     if (lane.live === 0 && lane.row.waves) {
@@ -1497,6 +1506,12 @@ export class CreepField {
     return born;
   }
 
+  private reportFrontArrival(lane: FrontLane, count: number): void {
+    const {arrival, announce} = lane.row;
+    if (arrival && this.terrain?.frontArrival) this.terrain.frontArrival(arrival, this.sources.slice(-count));
+    else if (announce) this.terrain?.announce?.(announce.text, announce.color);
+  }
+
   /** THE ESCAPE SEAM (FrontSpawnRow.heels): field every PENDING heels
    *  lane's first wave NOW — a picket line CENTRED on (x, y) (behind the
    *  party's landing), every section marching `bearing` (the way in) —
@@ -1536,7 +1551,7 @@ export class CreepField {
         lane.live++;
         got++;
       }
-      if (got > 0 && row.announce) this.terrain?.announce?.(row.announce.text, row.announce.color);
+      if (got > 0) this.reportFrontArrival(lane, got);
       if (lane.live === 0 && row.waves) { lane.pending = true; lane.timer = this.rng.range(...row.waves); }
       fielded += got;
     }
@@ -1740,6 +1755,8 @@ export class CreepField {
     opts?: {
       reach?: number; bornFrac?: number; boundTo?: { dead: boolean } | null;
       announce?: { text: string; color?: string };
+      /** Presentation fires only after a new patch of this kind takes hold. */
+      onFirstPlant?: () => void;
       /** The story the growth lies on (CreepSource.tier). */
       tier?: number;
     },
@@ -1749,6 +1766,7 @@ export class CreepField {
     let first = true;
     for (const s of this.sources) {
       if (s.def.id !== def.id) continue;
+      if (opts?.tier !== undefined && (s.tier ?? 0) !== opts.tier) continue;
       first = false;
       // The irrevocable recoils hold no claim either: the pox may jump to
       // a fresh corpse right beside a dying heart's letting-go skin.
@@ -1768,7 +1786,10 @@ export class CreepField {
       });
       if (planted) {
         grew++;
-        if (first && opts?.announce) this.terrain?.announce?.(opts.announce.text, opts.announce.color);
+        if (first) {
+          opts?.onFirstPlant?.();
+          if (opts?.announce) this.terrain?.announce?.(opts.announce.text, opts.announce.color);
+        }
       }
     }
     return grew;
@@ -1816,10 +1837,9 @@ export class CreepField {
     // statuses stay on the apply cadence below.
     if (this.terrain) this.carryOccupants(actors, dt);
     this.applyAcc += dt;
-    if (this.applyAcc >= CREEP_CFG.applyEvery) {
-      this.applyAcc = 0;
-      this.dressOccupants(actors);
-    }
+    const cadence = this.applyAcc >= CREEP_CFG.applyEvery;
+    if (cadence) this.applyAcc = 0;
+    this.dressOccupants(actors, cadence);
   }
 
   /** Remove a source, settling its lane ledger (a lane whose last section
@@ -2026,7 +2046,7 @@ export class CreepField {
    *  current holds to its water between open banks), everything else
    *  follows the walls (openAt). Null = no window at all — bare harnesses
    *  keep every legacy behavior. */
-  private flowOpen(src: CreepSource): ((x: number, y: number) => boolean) | null {
+  flowOpen(src: CreepSource): ((x: number, y: number) => boolean) | null {
     const ch = src.def.front?.flow?.channel;
     if (ch && this.terrain?.groundKindAt) {
       const t = this.terrain;
@@ -2119,12 +2139,19 @@ export class CreepField {
    *  clock — the fog fabric's grantAt idiom, grounded. WeakMap: gone when
    *  the actor is. */
   private grantAt = new WeakMap<CreepActorLike, Map<string, number>>();
-  private dressOccupants(actors: readonly CreepActorLike[]): void {
+  private dressOccupants(actors: readonly CreepActorLike[], cadence: boolean): void {
     if (!this.sources.length) return;
+    // Most fields have no continuous footing. Skip their coverage tests
+    // between the regular quarter-second grant sweeps.
+    const terrain=this.terrain;
+    const continuous=terrain?.isFooting && terrain.touchFooting
+      ? (g:CreepGrant)=>!g.every && terrain.isFooting!(g.status) : undefined;
+    if (!cadence && (!continuous || !this.sources.some(s=>s.def.grants?.some(continuous)))) return;
     for (const a of actors) {
       if (a.dead || a.untargetable || a.construct || a.flying) continue;
       for (const s of this.sources) {
         const grants = s.def.grants;
+        if (!cadence && !grants?.some(continuous!)) continue;
         if (!grants?.length) continue;
         if ((a.tier ?? 0) !== (s.tier ?? 0)) continue; // its own story's occupants (the sovereignty gate)
         const floor = s.def.hitFloor ?? CREEP_CFG.hitFloor;
@@ -2133,6 +2160,11 @@ export class CreepField {
           if (g.teams && !g.teams.includes(a.team)) continue;
           if (g.factions && (!a.faction || !g.factions.includes(a.faction))) continue;
           if (g.notFactions && a.faction && g.notFactions.includes(a.faction)) continue;
+          if (continuous?.(g)) {
+            terrain!.touchFooting!(a, g.status, CREEP_CFG.sourceLabel);
+            continue;
+          }
+          if (!cadence) continue;
           if (g.every) {
             let m = this.grantAt.get(a);
             if (!m) { m = new Map(); this.grantAt.set(a, m); }

@@ -319,8 +319,22 @@ export function kitKeepChoice(def: Pick<MonsterDef, 'skills'> | undefined): numb
  *  distance choice to make (STANCE_TELLS read zero until it holds a stance and a prey). */
 export function bodyTellSpecs(def: MonsterDef | undefined, variant?: number): TellSpec[] | undefined {
   const own = tellSpecsOf(def, variant);
-  if (!kitKeepChoice(def)) return own;
-  return own?.length ? [...own, ...STANCE_TELLS] : STANCE_TELLS;
+  const base = kitKeepChoice(def) ? (own?.length ? [...own, ...STANCE_TELLS] : STANCE_TELLS) : own;
+  const brain = (variant === undefined ? undefined : def?.brainVariants?.[variant]?.brain) ?? def?.brain;
+  const script = brain?.script?.length ? brain.script : undefined;
+  const phases = script ?? brain?.phases;
+  // Append to keep existing tell slots stable on the wire. Only allocate for an authored part.
+  let parts: TellSpec[] | undefined;
+  phases?.forEach((phase, index) => {
+    if (!phase.wornPart) return;
+    (parts ??= []).push({ source: script ? `scriptAct:${index}` : 'always', duringPhase: script ? undefined : index, steps: 1, portrait: 0,
+      channel: { kind: 'part', part: phase.wornPart, alpha: [0, phase.wornPart.alpha ?? 1] } });
+  });
+  brain?.rules?.forEach((rule,index)=>{
+    if(rule.wornPart)(parts??=[]).push({source:`ruleActive:${index}`,steps:1,portrait:0,
+      channel:{kind:'part',part:rule.wornPart,alpha:[0,rule.wornPart.alpha??1]}});
+  });
+  return parts ? [...(base ?? []), ...parts] : base;
 }
 
 /** THE STANCE: how this body prefers to fight right now. Rolled on its own die from its mix

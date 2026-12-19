@@ -2,14 +2,15 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { startGameServer } = require('../launcher/server.cjs');
-const dir = path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
+const scratch = require('../scripts/temp-dir.cjs').makeTempDir('hollow-oracle-rescue-ui-');
+const dir = process.env.ORACLE_RESCUE_REPORT_ROOT || path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
 const logfile = path.join(dir, 'oracle-rescue-ui.log'); fs.writeFileSync(logfile, 'START\n');
 const log = v => fs.appendFileSync(logfile, JSON.stringify(v) + '\n');
-app.setPath('userData', path.join(dir, 'oracle-rescue-profile-' + process.pid));
+app.setPath('userData', path.join(scratch, 'profile'));
 app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu');
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 150000);
-  const server = await startGameServer({ root: path.resolve(__dirname, '../dist'), savesDir: path.join(dir, 'oracle-rescue-saves-' + process.pid) });
+  const server = await startGameServer({ root: process.env.HOLLOW_WAKE_QA_DIST || path.resolve(__dirname, '../dist'), savesDir: path.join(scratch, 'saves') });
   const win = new BrowserWindow({ show: false, width: 1920, height: 1080, webPreferences: { offscreen: true, backgroundThrottling: false } });
   const js = async code => {
     const r = await win.webContents.executeJavaScript(`(async()=>{try{return await (0,eval)(${JSON.stringify(code)});}catch(e){return {qaError:String(e.stack??e)};}})()`);

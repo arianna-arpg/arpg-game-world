@@ -5727,7 +5727,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: { type: 'self' },
     chrono: {
       scale: 0, duration: 2.6, exempt: 'pack',
-      hud: { tint: 'rgba(140,200,225,0.15)', label: 'Time Stop' },
+      hud: { tint: 'rgba(140,200,225,0.15)', label: 'Time Stop', clockMotif: 'dial' },
     },
     effects: [], // the cast IS the effect — chrono carries the whole payload
     requirements: { intelligence: 30, willpower: 22 },

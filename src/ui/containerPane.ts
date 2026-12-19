@@ -23,6 +23,9 @@ import { RELIC_COPY } from './reliquaryPresentation';
 import { ReliquaryInscription, retainReliquaryRingAngles } from './reliquaryInscription';
 import { iconSvg } from './icons';
 import { isVaultAvailable } from '../meta/account';
+import { gridBlock } from '../engine/storageBlock';
+import { uniqueContainerRefusal } from '../engine/itemLimits';
+import type { StorageMotion } from './storageMotion';
 import { planRelicStorage } from '../engine/accountReliquary';
 import { BUILD_PANEL_CFG } from './buildPanels';
 import { currentInterfaceStyle, decorateInventoryPanel, onRuneActivityChange } from './interfaceStyle';
@@ -36,6 +39,7 @@ export interface ContainerPaneHost {
   /** The inventory panel's owning seat (the couch lens). */
   seat(): Seat;
   pages: InventoryPages;
+  storage: StorageMotion;
   /** Re-render the inventory (which re-renders every open drawer) + the sheet. */
   refresh(): void;
   /** The bag's cell size in CSS px (the tiles share it). */
@@ -337,14 +341,20 @@ export class ContainerPane {
   }
 
   private wireReliquaryUpper(root: ParentNode, id: string): void {
-    root.querySelector('[data-reliquary-toggle]')?.addEventListener('click', () => {
-      this.host.world().requestMeta({ t: 'reliquaryToggle', enabled: this.host.seat().meta.relicEnabled === false });
-      this.host.refresh();
+    const toggle = root.querySelector<HTMLButtonElement>('[data-reliquary-toggle]');
+    const panel = this.panels.get(id);
+    toggle?.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0 || !toggle.disabled) return;
+      const kind = this.host.world().reliquaryBlock(this.host.seat());
+      if (kind) this.host.storage.show(panel, '[data-reliquary-toggle]', { kind });
+    });
+    toggle?.addEventListener('click', () => {
+      this.host.storage.request(panel, '[data-reliquary-toggle]',
+        { t: 'reliquaryToggle', enabled: this.host.seat().meta.relicEnabled === false }, () => this.host.refresh());
     });
     root.querySelector<HTMLButtonElement>('[data-reliquary-lesson-seat]')?.addEventListener('click', ev => {
       const uid = Number((ev.currentTarget as HTMLButtonElement).dataset.reliquaryLessonSeat);
-      this.host.world().requestMeta({ t: 'containerPlace', container: id, uid });
-      this.host.refresh();
+      this.host.storage.request(panel, '[data-reliquary-lesson-seat]', { t: 'containerPlace', container: id, uid }, () => this.host.refresh());
     });
   }
 
@@ -394,8 +404,10 @@ export class ContainerPane {
     const request = (action: Parameters<World['requestMeta']>[0]): void => {
       const previous = world.uiActionSeatId;
       world.uiActionSeatId = seatId ?? null;
-      try { world.requestMeta(action); } finally { world.uiActionSeatId = previous; }
-      this.host.refresh();
+      try {
+        const root = found.where.kind === 'container' ? this.panels.get(found.where.container) : undefined;
+        this.host.storage.request(root, `[data-lock-uid="${item.uid}"]`, action, () => this.host.refresh());
+      } finally { world.uiActionSeatId = previous; }
     };
     if (found.where.kind === 'container') {
       const cid = found.where.container;
@@ -482,9 +494,26 @@ export class ContainerPane {
     // A container CELL: seat from the bag, or re-place inside the board.
     registerDropTarget({
       kind: 'containerCell',
-      accepts: (p, arg) => {
+      accepts: (p, arg, committing) => {
         const [cid, cx, cy] = arg.split(':');
-        return ['gearItem', 'relicTile'].includes(p.kind) && this.landing(p, cid, `${cx}:${cy}`).verdict !== 'blocked';
+        return ['gearItem', 'relicTile'].includes(p.kind) && this.landing(p, cid, `${cx}:${cy}`, committing).verdict !== 'blocked';
+      },
+      refused: (p, arg) => {
+        const [cid, cx, cy] = arg.split(':');
+        const def = CONTAINERS[cid], seat = this.host.seat();
+        if (!def?.accountStorage || !['gearItem', 'relicTile'].includes(p.kind)) return false;
+        const item = findCarried(seat.meta, Number(p.arg))?.item ??
+          world().account.reliquary.items.find(i => i.uid === Number(p.arg));
+        const board = containerBoard(def);
+        if (!item || !board) return false;
+        const landing = this.landing(p, cid, `${cx}:${cy}`, true);
+        const gate = !(landing.from === 'bag' && world().reliquaryLesson()) && world().reliquaryBlock(seat);
+        const blocked = gate || (landing.with ? 'exchange' :
+          uniqueContainerRefusal(seat.meta.containers[cid] ?? [], item) ? 'duplicate' : undefined);
+        const size = itemGridSize(item);
+        this.host.storage.show(this.panels.get(cid), `[data-drop="containerCell:${arg}"]`,
+          blocked ? { kind: blocked, size } : gridBlock(size, landing.x, landing.y, board));
+        return true;
       },
       drop: (p, arg) => {
         const [cid, cx, cy] = arg.split(':');
@@ -506,6 +535,14 @@ export class ContainerPane {
         if (cid === 'reliquary' && found && (world().reliquaryRefusal(this.host.seat())
           || !autoPlace(this.host.seat().meta.items.map(i => ({ ...i })), { ...found.item }))) return false;
         return found?.where.kind === 'container' && found.where.container === cid;
+      },
+      refused: (p, cid) => {
+        if (p.kind !== 'gearItem' || !CONTAINERS[cid]?.accountStorage) return false;
+        const seat = this.host.seat(), found = findCarried(seat.meta, Number(p.arg));
+        if (found?.where.kind !== 'container' || found.where.container !== cid) return false;
+        this.host.storage.show(this.panels.get(cid), `[data-drop="containerUnseat:${cid}"]`,
+          { kind: world().reliquaryBlock(seat) ?? 'pack', size: itemGridSize(found.item) });
+        return true;
       },
       drop: (p, cid) => {
         world().requestMeta({ t: 'containerTake', container: cid, uid: Number(p.arg) });

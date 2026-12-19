@@ -13,7 +13,7 @@ const paletteCache = new WeakMap<object, Uint32Array>();
 let swatchCtx: CanvasRenderingContext2D | null = null;
 
 /** The veil uses the same surface and edge colors as the tree frame. */
-function veilPalette(tokens: ReturnType<typeof currentInterfaceTokens>): Uint32Array {
+export function veilPalette(tokens: ReturnType<typeof currentInterfaceTokens>): Uint32Array {
   const cached = paletteCache.get(tokens);
   if (cached) return cached;
   if (!swatchCtx) {
@@ -35,7 +35,7 @@ function veilPalette(tokens: ReturnType<typeof currentInterfaceTokens>): Uint32A
 
 /** Each texel has a fixed shade and time of loss. The live tree shows through
  * the openings as the overlay erodes. */
-function makeVeilRenderer(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, art: Aperture) {
+export function makeVeilRenderer(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, art: Aperture) {
   const w = canvas.width, h = canvas.height, total = w * h, pixels = ctx.createImageData(w, h);
   const rgba = new Uint32Array(pixels.data.buffer);
   const shading = new Uint8Array(total), arrival = new Uint8Array(total);

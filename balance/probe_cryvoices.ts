@@ -77,7 +77,7 @@ const w = makeSimWorld('warrior', 0xc47);
   check('C2 migrated defensive/outcome captions cannot return', !retired.test(src));
   check('C3 current cue families register through the renderer',
     rend.includes("from './vis/defenseCueLayer'") && rend.includes("from './vis/combatCueLayer'"));
-  check('C4 the ART ledger notes ride the notice feed (off the head)', has('ART WITNESSED', 'this.notice(') && has('ART CAPTURED', 'this.notice(') && !has('ART WITNESSED', 'this.text('));
+  check('C4 the two ART ledger entries ride their distinct visual reports', has('ART WITNESSED', "this.studyReport('witnessed'") && has('ART CAPTURED', "this.studyReport('captured'"));
   check('C5 the renderer imports the cry voices', rend.includes("import './vis/cryVoices'"));
 }
 

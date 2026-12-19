@@ -483,6 +483,8 @@ export interface Account {
   unlockedClasses: Set<string>;
   /** Discovered classes whose selection awaits the Vault's free Unlock click. */
   pendingClassUnlocks: Set<string>;
+  /** A single Journal rumor to follow across runs. Presentation only. */
+  trackedClass?: string;
   /** THE MASTERY LADDER (data/classTiers.ts): owned rung ids (classTierId)
    *  — each opens an alternate opening for its class at the wake. */
   unlockedClassTiers: Set<string>;
@@ -564,6 +566,7 @@ export interface AccountSave {
   skillGraft?: boolean;
   unlockedClasses: string[];
   pendingClassUnlocks?: string[];
+  trackedClass?: string;
   unlockedSkills: string[];
   explicitSkillUnlocks?: string[];
   unlockedSupports: string[];
@@ -642,6 +645,7 @@ export function serializeAccount(a: Account): AccountSave {
     skillGraft: a.skillGraft,
     unlockedClasses: [...a.unlockedClasses],
     pendingClassUnlocks: [...a.pendingClassUnlocks],
+    ...(a.trackedClass ? {trackedClass:a.trackedClass} : {}),
     unlockedClassTiers: [...a.unlockedClassTiers],
     kitPicks: a.kitPicks,
     skillSlotMemory: { ...a.skillSlotMemory },
@@ -698,6 +702,9 @@ export function deserializeAccount(s: AccountSave): Account | null {
       .slice(-MAX_RUN_RECORDS),
     skillGraft: s.skillGraft === true,
     unlockedClasses: new Set([...STARTER_CLASSES, ...(s.unlockedClasses ?? [])]),
+    ...(typeof s.trackedClass==='string' && !STARTER_CLASSES.includes(s.trackedClass)
+      && CLASSES.some(c=>c.id===s.trackedClass) && !(s.unlockedClasses??[]).includes(s.trackedClass)
+      ? {trackedClass:s.trackedClass} : {}),
     pendingClassUnlocks: new Set((s.pendingClassUnlocks ?? []).filter(id =>
       typeof id === 'string' && !STARTER_CLASSES.includes(id)
       && CLASSES.some(c => c.id === id) && (s.unlockedClasses ?? []).includes(id))),

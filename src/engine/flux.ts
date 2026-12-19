@@ -123,6 +123,8 @@ export interface FluxGustSpec {
 
 /** Render tinting for this zone's cloud-stuff (VIS_CFG.flux defaults). */
 export interface FluxLookSpec {
+  /** Cool shaded edge of a moving, standable cloud. */
+  bank?: string;
   body?: string;
   crest?: string;
   fray?: string;

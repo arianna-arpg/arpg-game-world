@@ -71,6 +71,7 @@ export interface CorpseAccrual {
 /** A FLAVOUR a fresh Deadwake rolls — the carried-horde strength model + colour.
  *  The "swelling flood" is just a variant with a big engagedGrowth + a 9→20 band. */
 export interface DeadwakeVariant {
+  formationArt?: import('../../data/deadwakeArt').TideForm;
   id: string;
   name: string;
   weight: number;
@@ -112,6 +113,7 @@ export interface NecropolisCfg {
 
 /** The whole Deadwake mechanic as data (mirrors DemonSurge / CrusadeSurge). */
 export interface DeadwakeSurge {
+  commandArt?: Record<string, import('../../data/deadwakeArt').CommandForm>;
   /** Per-undead-kill chance the dormant counter is ARMED and begins to climb. */
   armChance: number;
   /** Counter value at which a Deadwake breaks loose (then it resets + disarms). */

@@ -41,7 +41,12 @@ exports.inspect = function inspectWorldMoments() {
     for (const [id, art] of Object.entries(q.WORLD_MOMENTS)) {
       const key='world:'+id;
       if (!q.voice(key)) throw Error('Missing painter '+key);
-      for (const t of [1,.2]) {
+      // A held-world arrival can start as a faint imprint; ordinary arrivals and
+      // outward repulses start bare. Verify the imprint gains opacity on release.
+      const imprint=art.kind==='arrival'&&art.entryOpacity>0;
+      let firstAlpha=0;
+      const easesIn=art.kind==='arrival'||art.kind==='quarryTrack'||art.kind==='repulse';
+      for (const t of (easesIn?[1,.9,.55,.2]:[1,.2])) {
         c.resetTransform(); c.clearRect(0,0,210,152);
         r.drawFlash({pos:{x:105,y:76},radius:54,color:'#dbbc8f',life:t,maxLife:1,fx:key,edgeFrac:art.kind==='rim' ? .94 : undefined});
         const d=c.getImageData(0,0,210,152).data; let ink=0, inside=0, rim=0;
@@ -49,7 +54,12 @@ exports.inspect = function inspectWorldMoments() {
           ink++; const n=(i-3)/4, distance=Math.hypot(n%210-105,Math.floor(n/210)-76);
           if(distance<47) inside++; if(distance>=51 && distance<=55) rim++;
         }
-        check(ink>8,key+' missing ink at '+t);
+        if(imprint&&(t===1||t===.55)){
+          let alpha=0;for(let px=3;px<d.length;px+=4)alpha+=d[px];
+          if(t===1){firstAlpha=alpha;check(ink>8,key+' missing held imprint');}
+          else check(alpha>firstAlpha*1.2,key+' did not emerge from the held imprint');
+        }else if(easesIn && t===1)check(ink===0,key+' appeared fully at birth');
+        else check(ink>8,key+' missing ink at '+t);
         if(art.kind==='rim') check(rim>150 && inside===0,key+' lost its edge or obscured its safe centre');
         if(art.kind==='sign'||art.kind==='fleck') check(rim===0,key+' incorrectly painted a damage boundary');
       }

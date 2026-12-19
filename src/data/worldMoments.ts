@@ -1,14 +1,201 @@
+import { VEILGATE_MOMENTS, type VeilgateArt } from './veilgate';
+import { MONSTER_ENTRANCES, type MonsterEntrance } from './monsterEntrances';
+import { FIELD_FINISH_MOMENTS, type FieldFinishArt } from './fieldFinish';
+import { COURT_FINISH_MOMENTS, type CourtFinishArt } from './puzzleFinish';
+import { QUENCH_MOMENTS, type QuenchArt } from './quenchArt';
+import { WILD_SIGNS, type WildSignArt } from './wildSigns';
+import { BOSS_DEFEAT_ART, type BossDefeatArt } from './bossDefeatArt';
+import { DISPATCH_ART, type ChartDispatchArt } from './chartDispatch';
+import { PASSAGE_MOMENTS, type PassageArt } from './passageArt';
+import { STUDY_MOMENTS, type StudyArt } from './fieldStudyArt';
+import { arrivalKey, ARRIVAL_MOMENTS, type ArrivalArt } from './arrivalArt';
+import { FRONT_MOMENTS, REGALIA_MOMENTS, type RegaliaArt, type FrontArt } from './campaignFrontArt';
+import { CAMPAIGN_MOMENTS, type CampaignArt } from './campaignArt';
+import { APPARITION_MOMENTS, type ApparitionArt } from './apparitionArt';
+import { QUICK_MOMENTS, type QuickArt } from './quickeningArt';
+import { WRIT_MOMENTS, type WritArt } from './writArt';
+import { GATE_MOMENTS, type GateMoment } from './harborGateArt';
+import { QUAY_MOMENTS, type QuayMoment } from './quaySignals';
+import { CONVOY_MOMENTS, type ConvoyArt } from './convoyArt';
+import { HUNT_SIGNS, type HuntSignArt } from './huntSigns';
+import { ROAD_RAID_MOMENTS, type RoadRaidArt } from './roadRaidArt';
+import { OUTBREAK_MOMENTS, type OutbreakArt } from './outbreakArt';
+import { RIFTWORK_MOMENTS, type RiftworkArt } from './riftworkArt';
+import { THRESHOLDS, type ThresholdArt } from './thresholdArt';
+import { CONTRACT_MOMENTS, type ContractArt } from './contractArt';
+import { FURY_MOMENTS, type FuryArt } from './furyArt';
+import { WAYFINDING_MOMENTS, type WayfindingArt } from './wayfinding';
+import { WAKEWAY_MOMENTS, type WakewayArt } from './wakeways';
+import { FIELD_BARRIERS, type FieldBarrier } from './fieldBarriers';
+import { MUSTER_MOMENTS, type MusterArt } from './musterArt';
+import { ASCENT_MOMENTS, type AscentArt } from './ascentArt';
+import { CALLING_MOMENTS, type CallingArt } from './callingArt';
+import { QUEST_FIELD_MOMENTS, type QuestFieldArt } from './questFieldArt';
+import { ODYSSEY_MOMENTS, ODYSSEY_EDGE_ART, type OdysseyArt } from './odysseySignals';
+import { VOYAGE_MOMENTS, type VoyageArt } from './voyageSignals';
+import { DEPTH_MOMENTS, type DepthArt } from './depthSignals';
+import { CROSSING_MOMENTS, type CrossingArt } from './crossingCues';
+import { OMEN_MOMENTS, type EncounterOmenArt } from './encounterOmens';
+import { COMPANY_MOMENTS, type CompanyArt } from './companyArt';
+import { RETURN_MOMENTS, type ReturnArt } from './soulReturnArt';
+import { SAGA_MOMENTS, type SagaArt } from './sagaArt';
+import { SUTURE_MOMENTS, type SutureArt } from './sutureHuntArt';
+import { BONEWORK_MOMENTS, type BoneworkArt } from './boneworkArt';
+import { CHAMBER_MOMENTS, type ChamberArt } from './chamberArt';
+import { WAR_FALL_MOMENTS, type WarFallArt } from './warFallArt';
+import { SEETHE_MOMENTS, seetheKey, type SeetheArt } from './seetheArt';
+import { COURT_MOMENTS, courtKey, type CourtArt } from './nightCourtArt';
+import { WAKE_MOMENTS, COMMAND_FORMS, commandKey, hallKey, type WakeArt } from './deadwakeArt';
+import { DROVE_MOMENTS, droveKey, type DroveArt } from './droveArt';
+import { SPIRIT_MOMENTS, type SpiritArt } from './spiritArt';
+import { CLAIM_MOMENTS, type ClaimArt } from './claimSigns';
+import { FOLD_MOMENTS, type FoldArt } from './foldArt';
+import { HOLDFAST_MOMENTS, type HoldfastArt } from './holdfastArt';
+import { BOROUGH_MOMENTS, type BoroughArt } from './boroughArt';
+import { MARROW_MOMENTS, type MarrowMoment } from './marrowArt';
 import type { IconSubject } from '../render/skillIconArt';
 import type { BurstMotif, SkillBurstProfile } from './skillVisuals';
 
 type Motion = SkillBurstProfile['motion'];
 export type SurfaceMotion = 'embers' | 'vapor' | 'scatter' | 'draw' | 'ripple' | 'drain' | 'inlay' | 'unshackle';
 export type SurfaceMaterial = BurstMotif | 'chains' | 'splinters' | 'boneChips' | 'thorns';
+export type RouseMotif = 'brokenVotive' | 'goreBrace' | 'calfKick' | 'nockedYew' | 'pilgrimSatchel' | 'heelFurrow' | 'watchBuckler' | 'tidalConch' | 'tollSteel' | 'titheBrand' | 'sphinxKeystone' | 'hoardScutes' | 'rimeShoulders' | 'resinLids';
+export interface RouseVisual { motif: RouseMotif; retreat?: RouseMotif; seconds?: number; scale?: number; anchor?: 'actor' | 'ground' }
+export type ReinforcementMotif = RouseMotif | 'censerSmoke' | 'kegFuse' | 'seedValves' | 'lancePrisms' | 'basaltShards'
+  | 'harvestTendrils' | 'linenPleats'
+  | 'sunkenOars' | 'silkCradle' | 'ashVents' | 'reedBlind'
+  | 'riftEnamel' | 'warrenBreach' | 'hackleFan' | 'rimeRuff'
+  | 'skateCuts' | 'choirPinions' | 'reedWake' | 'kilnScutes'
+  | 'debtorChain' | 'foldedDoors' | 'edictScroll' | 'tornHush'
+  | 'siegeChocks' | 'titheTallies'
+  | 'reedCrook' | 'chiefBuckler' | 'hordeHorn'
+  | 'rimeQuiver' | 'graveSpade' | 'graveKnell'
+  | 'spearTassel' | 'spiralHorn' | 'herdStandard'
+  | 'sootBreath' | 'furnaceRibs' | 'pyreThurible'
+  | 'sowerLamp' | 'titheScales' | 'wickerBeacon'
+  | 'lancerBarbs' | 'venomBladders' | 'shrillCase'
+  | 'longshotSight' | 'butcherSteel' | 'howlingHide'
+  | 'rushKnife' | 'raidPennons' | 'ditchShroud' | 'graveChains' | 'briarTangle' | 'hideDrums' | 'impBellows' | 'cinderPaws' | 'lanternGrin' | 'harvestSheaves' | 'tappingPalps' | 'carapaceFans' | 'scentMuzzle' | 'boneRattles'
+  | 'bloodChrysalis' | 'echoFist' | 'echoSpindle' | 'echoHerald' | 'shutRift' | 'peelingRift'
+  | 'giantIceFooting' | 'pallHem' | 'unburiedArms' | 'jarJackal' | 'jarFalcon' | 'jarApe' | 'jarVizier' | 'reserveCarriage';
+export type ArrivalMotif = ReinforcementMotif | 'pennants' | 'tracks' | 'lids' | 'hinges' | 'graveFingers' | 'oozeLobes' | 'batWingbeats'
+  | 'slagFissure' | 'myceliumBud' | 'gorerHoof' | 'scabbardDraw' | 'gauntletClasp'
+  | 'hobnailMuster' | 'prowlerScrapes' | 'workerGallery' | 'soldierSuture' | 'lanternWings'
+  | 'shrikeSlipstream' | 'rookeryDown' | 'cometBrush' | 'miragePleats' | 'lancerVanes' | 'sandFault' | 'spitterSpectacles';
+export type QuarryTrackShape =
+  | 'splitHoof' | 'ploughedHoof' | 'mixedSpoor' | 'emberScrape' | 'scaleLoop' | 'waterGroove'
+  | 'sootPad' | 'rakedPad' | 'draggedPad' | 'longDigits' | 'knuckleGouge' | 'downwash' | 'brokenQuill' | 'ironHeel';
+
+// Stride and drawing size are relative to the moving body's radius. The fade is in seconds.
+const quarryTrack = (shape: QuarryTrackShape, stride: number, scale: number, seconds: number, lateral = 0) =>
+  ({ kind: 'quarryTrack', shape, stride, scale, seconds, lateral } as const);
+export const QUARRY_TRACKS = {
+  gorehornHooves: quarryTrack('splitHoof', 1.11, 0.76, 1.05, 0.37),
+  gorehornFurrows: quarryTrack('ploughedHoof', 1.3, 0.87, 1.15, 0.41),
+  chimeraSpoor: quarryTrack('mixedSpoor', 1.35, 0.92, 1.1),
+  chimeraCinders: quarryTrack('emberScrape', 1.35, 0.94, 1.15),
+  knuckerScales: quarryTrack('scaleLoop', 1.62, 1.03, 1.05),
+  knuckerWake: quarryTrack('waterGroove', 1.85, 1.06, 1.12),
+  barghestSoot: quarryTrack('sootPad', 1.38, 0.96, 0.95, 0.35),
+  barghestRake: quarryTrack('rakedPad', 1.62, 1.03, 1.06, 0.4),
+  barghestDrag: quarryTrack('draggedPad', 1.5, 1.02, 1.15, 0.35),
+  wendigoDigits: quarryTrack('longDigits', 1.72, 1.03, 1.05, 0.36),
+  wendigoGouges: quarryTrack('knuckleGouge', 1.85, 1.08, 1.14, 0.4),
+  rocDownwash: quarryTrack('downwash', 1.85, 1.06, 1.08),
+  rocBrokenQuills: quarryTrack('brokenQuill', 1.8, 1.08, 1.16),
+  draugrHeel: quarryTrack('ironHeel', 1.35, 0.9, 1.25, 0.45),
+};
+export type QuarryTrack = keyof typeof QUARRY_TRACKS;
+
+export interface ArrivalDescent {
+  lift:number; height:number; width:number; landAt:number;
+  haze:string; light:string; thread:string; star:string;
+}
+export const SWARM_RISES = [
+  'brackenLanterns', 'slateShelf', 'drainSlats', 'coalCrust', 'scarabFurrows', 'reliquaryPins', 'bloodRunlets', 'soulWake', 'boneSuture', 'coffinHem', 'nicheTeeth', 'meadowWicks', 'valeCalyx', 'heartwoodBark', 'hollowGills', 'aphidCotton', 'honeydewCells', 'rootFleece'
+] as const;
+export type SwarmRise = typeof SWARM_RISES[number];
+export const swarmHabitatKind = (motif: SwarmRise): string => 'habitat_' + motif;
+
+export type CourtMaterial = 'rose' | 'rime' | 'arc' | 'hunger';
+export type RiftArt = { kind: 'court'; material: CourtMaterial; motion: 'threshold' | 'recoil' }
+  | { kind: 'rift'; motif: 'cutThreads' | 'tarnish' | 'echo' };
+
+export type ArenaMotion = { kind: 'binding'; material: import('./arenaBindingArt').ArenaBinding; stage: 'bind' | 'break' | 'free' | 'manifest'; worn?:true; upright?:true; raised?:true }
+  | { kind: 'grandstand'; stage: 'vault' | 'rally' | 'lower' };
 export type WorldMomentProfile =
+  | RegaliaArt
+  | FrontArt
+  | CampaignArt
+  | ApparitionArt
+  | QuickArt
+  | WritArt
+  | GateMoment
+  | QuayMoment
+  | ConvoyArt
+  | HuntSignArt
+  | RoadRaidArt
+  | OutbreakArt
+  | RiftworkArt
+  | {kind:'odysseyAtlas'; raised:true; witnessGap:number}
+  | {kind:'offeringTransfer'}
+  | VeilgateArt
+  | MonsterEntrance
+  | FieldFinishArt
+  | CourtFinishArt
+  | QuenchArt
+  | WildSignArt
+  | BossDefeatArt
+  | ChartDispatchArt
+  | PassageArt
+  | StudyArt
+  | ArrivalArt
+  | ThresholdArt
+  | ContractArt
+  | FuryArt
+  | WayfindingArt
+  | WakewayArt
+  | FieldBarrier
+  | MusterArt
+  | AscentArt
+  | CallingArt
+  | QuestFieldArt
+  | OdysseyArt
+  | VoyageArt
+  | DepthArt
+  | CrossingArt
+  | EncounterOmenArt
+  | CompanyArt
+  | ReturnArt
+  | SagaArt
+  | SutureArt
+  | BoneworkArt
+  | ChamberArt
+  | WarFallArt
+  | SeetheArt
+  | CourtArt
+  | WakeArt
+  | DroveArt
+  | SpiritArt
+  | ClaimArt
+  | FoldArt
+  | HoldfastArt
+  | BoroughArt
+  | MarrowMoment
+  | ArenaMotion
+  | RiftArt
+  | { kind: 'frontArrival'; motif: import('./frontArrival').FrontArrival }
+  | { kind: 'swarmRise'; motif: SwarmRise }
+  | ReturnType<typeof quarryTrack>
+  | { kind: 'arrival'; motif: ArrivalMotif; worn?: boolean; entryOpacity?: number; descent?: ArrivalDescent }
   | { kind: 'surface'; movement: SurfaceMotion; material: SurfaceMaterial; reach: number; count: number; lift?: number }
   | { kind: 'sign'; subject: IconSubject; material: BurstMotif; motion: Motion }
   | { kind: 'fleck'; material: BurstMotif; motion: Motion }
   | { kind: 'trail'; material: BurstMotif; motion: Motion }
+  | { kind: 'brimstone'; stage: 'fall' | 'shatter' }
+  | { kind: 'repulse'; hands:number }
+  | { kind: 'surf'; spacing: number }
+  | { kind: 'tread'; material: 'mud' | 'shell' | 'amber' }
   | { kind: 'rim'; material: BurstMotif }
   | { kind: 'area'; burst: SkillBurstProfile };
 
@@ -29,10 +216,219 @@ export const WARD_LINK_TRAVEL = 21;
 export const DOOR_MOTION_SECONDS = { open: 0.38, broken: 0.52, pull: 0.32 } as const;
 
 /** Signs identify a source, flecks show contact, rims mark tested boundaries and areas show a payload. */
-export const WORLD_MOMENTS = {
+const wornArrival = (motif: ReinforcementMotif) => ({ kind: 'arrival', motif, worn: true } as const);
+
+// Keep the full key type for composable services (object spread drops
+// the template-literal index signature for a care mask).
+export const WORLD_MOMENTS = Object.assign({
+  ...MARROW_MOMENTS,
+  ...REGALIA_MOMENTS,
+  ...FRONT_MOMENTS,
+  ...CAMPAIGN_MOMENTS,
+  ...APPARITION_MOMENTS,
+  ...QUICK_MOMENTS,
+  ...WRIT_MOMENTS,
+  ...GATE_MOMENTS,
+  ...QUAY_MOMENTS,
+  ...CONVOY_MOMENTS,
+  ...HUNT_SIGNS,
+  ...ROAD_RAID_MOMENTS,
+  ...OUTBREAK_MOMENTS,
+  ...RIFTWORK_MOMENTS,
+  ...SAGA_MOMENTS,
+  ...RETURN_MOMENTS,
+  ...COMPANY_MOMENTS,
+  odyssey_atlas: {kind:'odysseyAtlas', raised:true, witnessGap:23},
+  ...ARRIVAL_MOMENTS,
+  ...STUDY_MOMENTS,
+  offeringTransfer: {kind:'offeringTransfer'},
+  ...VEILGATE_MOMENTS,
+  ...MONSTER_ENTRANCES,
+  ...FIELD_FINISH_MOMENTS,
+  ...COURT_FINISH_MOMENTS,
+  ...QUENCH_MOMENTS,
+  ...WILD_SIGNS,
+  ...BOSS_DEFEAT_ART,
+  ...DISPATCH_ART,
+  ...PASSAGE_MOMENTS,
+  ...ASCENT_MOMENTS,
+  ...CONTRACT_MOMENTS,
+  ...FURY_MOMENTS,
+  ...WAYFINDING_MOMENTS,
+  ...WAKEWAY_MOMENTS,
+  ...FIELD_BARRIERS,
+  ...MUSTER_MOMENTS,
+  ...CALLING_MOMENTS,
+  ...QUEST_FIELD_MOMENTS,
+  ...ODYSSEY_MOMENTS,
+  ...ODYSSEY_EDGE_ART,
+  ...VOYAGE_MOMENTS,
+  voyageSailBearing: {kind:'voyage',beat:'sighting',raised:true,bearing:true},
+  voyageCourtBearing: {kind:'voyage',beat:'court',raised:true,bearing:true},
+  voyageRetreatBearing: {kind:'voyage',beat:'retreat',raised:true,bearing:true},
+  ...DEPTH_MOMENTS,
+  ...CROSSING_MOMENTS,
+  ...OMEN_MOMENTS,
+  ...SUTURE_MOMENTS,
+  ...BONEWORK_MOMENTS,
+  ...CHAMBER_MOMENTS,
+  ...WAR_FALL_MOMENTS,
+  ...SEETHE_MOMENTS,
+  ...COURT_MOMENTS,
+  ...WAKE_MOMENTS,
+  ...DROVE_MOMENTS,
+  ...SPIRIT_MOMENTS,
+  ...CLAIM_MOMENTS,
+  ...FOLD_MOMENTS,
+  ...HOLDFAST_MOMENTS,
+  ...BOROUGH_MOMENTS,
+  shoreBreak: { kind: 'frontArrival', motif: 'shoreBreak' },
+  stormSpindrift: { kind: 'frontArrival', motif: 'stormSpindrift' },
+  brineFans: { kind: 'frontArrival', motif: 'brineFans' },
+  saltScour: { kind: 'frontArrival', motif: 'saltScour' },
+  kelpRoll: { kind: 'frontArrival', motif: 'kelpRoll' },
+  wreckSurge: { kind: 'frontArrival', motif: 'wreckSurge' },
+  screeSkip: { kind: 'frontArrival', motif: 'screeSkip' },
+  rimeSpall: { kind: 'frontArrival', motif: 'rimeSpall' },
+  powderFold: { kind: 'frontArrival', motif: 'powderFold' },
+  basaltTumble: { kind: 'frontArrival', motif: 'basaltTumble' },
+  scrubKindle: { kind: 'frontArrival', motif: 'scrubKindle' },
+  cinderStream: { kind: 'frontArrival', motif: 'cinderStream' },
+  arteryPulse: { kind: 'frontArrival', motif: 'arteryPulse' },
+  gutPleats: { kind: 'frontArrival', motif: 'gutPleats' },
+  brackenLanterns: { kind: 'swarmRise', motif: 'brackenLanterns' },
+  slateShelf: { kind: 'swarmRise', motif: 'slateShelf' },
+  drainSlats: { kind: 'swarmRise', motif: 'drainSlats' },
+  coalCrust: { kind: 'swarmRise', motif: 'coalCrust' },
+  scarabFurrows: { kind: 'swarmRise', motif: 'scarabFurrows' },
+  reliquaryPins: { kind: 'swarmRise', motif: 'reliquaryPins' },
+  bloodRunlets: { kind: 'swarmRise', motif: 'bloodRunlets' },
+  soulWake: { kind: 'swarmRise', motif: 'soulWake' },
+  boneSuture: { kind: 'swarmRise', motif: 'boneSuture' },
+  coffinHem: { kind: 'swarmRise', motif: 'coffinHem' },
+  nicheTeeth: { kind: 'swarmRise', motif: 'nicheTeeth' },
+  meadowWicks: { kind: 'swarmRise', motif: 'meadowWicks' },
+  valeCalyx: { kind: 'swarmRise', motif: 'valeCalyx' },
+  heartwoodBark: { kind: 'swarmRise', motif: 'heartwoodBark' },
+  hollowGills: { kind: 'swarmRise', motif: 'hollowGills' },
+  aphidCotton: { kind: 'swarmRise', motif: 'aphidCotton' },
+  honeydewCells: { kind: 'swarmRise', motif: 'honeydewCells' },
+  rootFleece: { kind: 'swarmRise', motif: 'rootFleece' },
+  ...QUARRY_TRACKS,
   // Bodies and encounters.
   ledgeLeap: sign('boot', 'steam', 'out'),
   summoned: sign('rune', 'souls', 'in'),
+  pallHem: { kind:'arrival', motif:'pallHem' },
+  unburiedArms: { kind:'arrival', motif:'unburiedArms' },
+  jarJackal: { kind:'arrival', motif:'jarJackal' },
+  jarFalcon: { kind:'arrival', motif:'jarFalcon' },
+  jarApe: { kind:'arrival', motif:'jarApe' },
+  jarVizier: { kind:'arrival', motif:'jarVizier' },
+  reserveCarriage: { kind:'arrival', motif:'reserveCarriage' },
+  censerSmoke: { kind:'arrival', motif:'censerSmoke' },
+  kegFuse: { kind:'arrival', motif:'kegFuse' },
+  seedValves: { kind:'arrival', motif:'seedValves' },
+  lancePrisms: { kind:'arrival', motif:'lancePrisms' },
+  basaltShards: { kind:'arrival', motif:'basaltShards' },
+  fallingBrimstone:{kind:'brimstone',stage:'fall'}, brokenBrimstone:{kind:'brimstone',stage:'shatter'},
+  brokenVotive: wornArrival('brokenVotive'),
+  goreBrace: wornArrival('goreBrace'),
+  calfKick: wornArrival('calfKick'),
+  nockedYew: wornArrival('nockedYew'),
+  pilgrimSatchel: wornArrival('pilgrimSatchel'),
+  heelFurrow: wornArrival('heelFurrow'),
+  watchBuckler: wornArrival('watchBuckler'),
+  tidalConch: wornArrival('tidalConch'),
+  tollSteel: wornArrival('tollSteel'),
+  titheBrand: wornArrival('titheBrand'),
+  sphinxKeystone: wornArrival('sphinxKeystone'),
+  hoardScutes: wornArrival('hoardScutes'),
+  rimeShoulders: wornArrival('rimeShoulders'),
+  resinLids: wornArrival('resinLids'),
+  reedCrook: wornArrival('reedCrook'),
+  chiefBuckler: wornArrival('chiefBuckler'),
+  hordeHorn: wornArrival('hordeHorn'),
+  rimeQuiver: wornArrival('rimeQuiver'),
+  graveSpade: wornArrival('graveSpade'),
+  graveKnell: wornArrival('graveKnell'),
+  spearTassel: wornArrival('spearTassel'),
+  spiralHorn: wornArrival('spiralHorn'),
+  herdStandard: wornArrival('herdStandard'),
+  sootBreath: wornArrival('sootBreath'),
+  furnaceRibs: wornArrival('furnaceRibs'),
+  pyreThurible: wornArrival('pyreThurible'),
+  sowerLamp: wornArrival('sowerLamp'),
+  titheScales: wornArrival('titheScales'),
+  wickerBeacon: wornArrival('wickerBeacon'),
+  lancerBarbs: wornArrival('lancerBarbs'),
+  venomBladders: wornArrival('venomBladders'),
+  shrillCase: wornArrival('shrillCase'),
+  longshotSight: wornArrival('longshotSight'),
+  butcherSteel: wornArrival('butcherSteel'),
+  howlingHide: wornArrival('howlingHide'),
+  rushKnife: wornArrival('rushKnife'),
+  raidPennons: wornArrival('raidPennons'),
+  ditchShroud: wornArrival('ditchShroud'),
+  graveChains: wornArrival('graveChains'),
+  briarTangle: wornArrival('briarTangle'),
+  hideDrums: wornArrival('hideDrums'),
+  impBellows: wornArrival('impBellows'),
+  cinderPaws: wornArrival('cinderPaws'),
+  lanternGrin: wornArrival('lanternGrin'),
+  harvestSheaves: wornArrival('harvestSheaves'),
+  tappingPalps: wornArrival('tappingPalps'),
+  carapaceFans: wornArrival('carapaceFans'),
+  scentMuzzle: wornArrival('scentMuzzle'),
+  boneRattles: wornArrival('boneRattles'),
+  repellingPalms:{kind:'repulse',hands:6},
+  bloodChrysalis:{kind:'arrival',motif:'bloodChrysalis'},shutRift:{kind:'arrival',motif:'shutRift'},peelingRift:{kind:'arrival',motif:'peelingRift'},
+  echoFist:{kind:'arrival',motif:'echoFist',entryOpacity:.45},echoSpindle:{kind:'arrival',motif:'echoSpindle',entryOpacity:.45},echoHerald:{kind:'arrival',motif:'echoHerald',entryOpacity:.45},
+  giantIceFooting: {kind:'arrival',motif:'giantIceFooting'},
+  harvestTendrils: { kind:'arrival', motif:'harvestTendrils' },
+  linenPleats: { kind:'arrival', motif:'linenPleats' },
+  sunkenOars: { kind:'arrival', motif:'sunkenOars' },
+  silkCradle: { kind:'arrival', motif:'silkCradle' },
+  ashVents: { kind:'arrival', motif:'ashVents' },
+  reedBlind: { kind:'arrival', motif:'reedBlind' },
+  riftEnamel: { kind:'arrival', motif:'riftEnamel' },
+  warrenBreach: { kind:'arrival', motif:'warrenBreach' },
+  hackleFan: { kind:'arrival', motif:'hackleFan' },
+  rimeRuff: { kind:'arrival', motif:'rimeRuff' },
+  skateCuts: { kind:'arrival', motif:'skateCuts' },
+  choirPinions: { kind:'arrival', motif:'choirPinions', descent:{lift:3.3,height:7.2,width:1.18,landAt:.63,
+    haze:'rgba(255,229,158,.16)',light:'rgba(255,238,184,.48)',thread:'rgba(255,244,196,.77)',star:'#fff8d7'} },
+  reedWake: { kind:'arrival', motif:'reedWake' },
+  kilnScutes: { kind:'arrival', motif:'kilnScutes' },
+  debtorChain: { kind:'arrival', motif:'debtorChain' },
+  foldedDoors: { kind:'arrival', motif:'foldedDoors' },
+  edictScroll: { kind:'arrival', motif:'edictScroll' },
+  tornHush: { kind:'arrival', motif:'tornHush' },
+  siegeChocks: { kind:'arrival', motif:'siegeChocks' },
+  titheTallies: { kind:'arrival', motif:'titheTallies' },
+  ditchPennants: { kind:'arrival', motif:'pennants' },
+  gnasherTracks: { kind:'arrival', motif:'tracks' },
+  barrowLids: { kind:'arrival', motif:'lids' },
+  snareHinges: { kind:'arrival', motif:'hinges' },
+  graveFingers: { kind:'arrival', motif:'graveFingers' },
+  oozeShedding: { kind:'arrival', motif:'oozeLobes' },
+  slagFissure: { kind:'arrival', motif:'slagFissure' },
+  myceliumBud: { kind:'arrival', motif:'myceliumBud' },
+  gorerHoof: { kind:'arrival', motif:'gorerHoof' },
+  scabbardDraw: { kind:'arrival', motif:'scabbardDraw' },
+  gauntletClasp: { kind:'arrival', motif:'gauntletClasp' },
+  hobnailMuster: { kind:'arrival', motif:'hobnailMuster' },
+  prowlerScrapes: { kind:'arrival', motif:'prowlerScrapes' },
+  workerGallery: { kind:'arrival', motif:'workerGallery' },
+  soldierSuture: { kind:'arrival', motif:'soldierSuture' },
+  lanternWings: { kind:'arrival', motif:'lanternWings' },
+  shrikeSlipstream: { kind:'arrival', motif:'shrikeSlipstream' },
+  rookeryDown: { kind:'arrival', motif:'rookeryDown' },
+  cometBrush: { kind:'arrival', motif:'cometBrush' },
+  miragePleats: { kind:'arrival', motif:'miragePleats' },
+  lancerVanes: { kind:'arrival', motif:'lancerVanes' },
+  sandFault: { kind:'arrival', motif:'sandFault' },
+  spitterSpectacles: { kind:'arrival', motif:'spitterSpectacles' },
+  batWingbeats: { kind:'arrival', motif:'batWingbeats' },
   healed: sign('cross', 'petals', 'in'),
   formShed: sign('shroud', 'souls', 'out'),
   possess: sign('ghost', 'souls', 'in'),
@@ -42,6 +438,17 @@ export const WORLD_MOMENTS = {
   warbandMarch: sign('twinPennants', 'blades', 'out'),
   warbandDeparts: sign('twinPennants', 'steam', 'in'),
   encounterOpens: rim('runes'),
+  roseThreshold: { kind: 'court', material: 'rose', motion: 'threshold' },
+  roseRecoil: { kind: 'court', material: 'rose', motion: 'recoil' },
+  rimeThreshold: { kind: 'court', material: 'rime', motion: 'threshold' },
+  rimeRecoil: { kind: 'court', material: 'rime', motion: 'recoil' },
+  arcThreshold: { kind: 'court', material: 'arc', motion: 'threshold' },
+  arcRecoil: { kind: 'court', material: 'arc', motion: 'recoil' },
+  hungerThreshold: { kind: 'court', material: 'hunger', motion: 'threshold' },
+  hungerRecoil: { kind: 'court', material: 'hunger', motion: 'recoil' },
+  veilSpent: { kind: 'rift', motif: 'cutThreads' },
+  mirrorSpent: { kind: 'rift', motif: 'tarnish' },
+  echoFacets: { kind: 'rift', motif: 'echo' },
   veilDeepens: sign('recedingVeil', 'souls', 'in'),
   veilKnot: sign('web', 'runes', 'out'),
   veilShardLost: fleck('ice', 'in'),
@@ -177,6 +584,21 @@ export const WORLD_MOMENTS = {
   demonBreach: sign('demon', 'flame', 'out'),
   demonRain: fleck('flame', 'out'),
   demonGate: sign('portal', 'flame', 'out'),
+  kilnBind: { kind: 'binding', material: 'kiln', stage: 'bind' },
+  kilnBreak: { kind: 'binding', material: 'kiln', stage: 'break' },
+  kilnFree: { kind: 'binding', material: 'kiln', stage: 'free' },
+  kilnManifest: { kind: 'binding', material: 'kiln', stage: 'manifest', worn:true, upright:true, raised:true },
+  palateBind: { kind: 'binding', material: 'palate', stage: 'bind' },
+  palateBreak: { kind: 'binding', material: 'palate', stage: 'break' },
+  palateFree: { kind: 'binding', material: 'palate', stage: 'free' },
+  palateManifest: { kind: 'binding', material: 'palate', stage: 'manifest', worn:true, upright:true, raised:true },
+  fettersBind: { kind: 'binding', material: 'fetters', stage: 'bind' },
+  fettersBreak: { kind: 'binding', material: 'fetters', stage: 'break' },
+  fettersFree: { kind: 'binding', material: 'fetters', stage: 'free' },
+  fettersManifest: { kind: 'binding', material: 'fetters', stage: 'manifest' },
+  railVault: { kind: 'grandstand', stage: 'vault' },
+  pledgeStandard: { kind: 'grandstand', stage: 'rally' },
+  standardLowered: { kind: 'grandstand', stage: 'lower' },
   sealBroken: surface('scatter', 'facets', 38, 7),
   wardFalls: surface('unshackle', 'chains', WARD_LINK_TRAVEL, 6),
   crowdCalled: sign('trumpet', 'chimes', 'out'),
@@ -215,7 +637,11 @@ export const WORLD_MOMENTS = {
   treeAwakens: sign('tree', 'rays', 'out'),
   // Combat, summons and contact.
   throngRecruits: sign('ant', 'teeth', 'in'),
+  breakingSurf: { kind:'surf', spacing:66 },
   trampled: fleck('cracks', 'out'),
+  mudSpatter: { kind:'tread', material:'mud' },
+  shellFracture: { kind:'tread', material:'shell' },
+  amberPress: { kind:'tread', material:'amber' },
   plyTorn: fleck('blades', 'out'),
   miteFalls: fleck('teeth', 'in'),
   parasiteEjected: sign('leech', 'blood', 'out'),
@@ -384,7 +810,35 @@ export const WORLD_MOMENTS = {
   rootedGain: sign('roots', 'petals', 'in'),
   rootedLost: sign('roots', 'cracks', 'out'),
   embedCollected: sign('crystal', 'sparks', 'in'),
-} satisfies Record<string, WorldMomentProfile>;
+} satisfies Record<string, WorldMomentProfile>, THRESHOLDS);
 
 export type WorldMoment = keyof typeof WORLD_MOMENTS;
 export const worldMoment = (kind: WorldMoment): string => 'world:' + kind;
+export const trackedGroundMoments = new Set([arrivalKey('pitLord'),seetheKey('alate'),courtKey('coach'),courtKey('estate'),courtKey('audience'),courtKey('wounded'),hallKey('throne'), ...COMMAND_FORMS.map(form=>commandKey('muster',form)), droveKey('reeve'), ...Object.keys(SPIRIT_MOMENTS), ...Object.keys(CLAIM_MOMENTS).filter(id => id.startsWith('claim_'))].map(id => 'world:' + id));
+
+export const wornArrivals = new Set<string>();
+/** A carried object can stay upright in the world while its attachment follows the torso. */
+/** Small carried objects and lifted debris that must clear overlapping bodies. */
+export const raisedWorldMoments = new Set<string>();
+/** Temporary body changes follow the pose, under gauges and overhead bars. */
+export const bodyWorldMoments = new Set<string>();
+export const witnessMomentGaps = new Map<string, number>();
+export function witnessMomentPoint(actor: { pos: { x: number; y: number }; radius: number }, facing: number, gap: number) {
+  const reach = actor.radius + gap;
+  return { x: actor.pos.x + Math.cos(facing)*reach, y: actor.pos.y + Math.sin(facing)*reach };
+}
+export const uprightWornArrivals = new Set<string>();
+export const arrivalBodyReveals = new Map<string,{ floor:number; fullAt:number }>();
+export const arrivalDescents = new Map<string,ArrivalDescent>();
+for(const [name,art] of Object.entries(WORLD_MOMENTS)) {
+  if ('witnessGap' in art && art.witnessGap !== undefined) witnessMomentGaps.set(worldMoment(name as WorldMoment), art.witnessGap);
+  if ('bodyReveal' in art && art.bodyReveal) arrivalBodyReveals.set(worldMoment(name as WorldMoment), art.bodyReveal);
+  if ('bodyLayer' in art && art.bodyLayer) bodyWorldMoments.add(worldMoment(name as WorldMoment));
+  if ('raised' in art && art.raised) raisedWorldMoments.add(worldMoment(name as WorldMoment));
+  if ('worn' in art && art.worn) {
+    const key = worldMoment(name as WorldMoment);
+    wornArrivals.add(key);
+    if ('upright' in art && art.upright) uprightWornArrivals.add(key);
+  }
+  if('descent' in art && art.descent)arrivalDescents.set('world:'+name,art.descent);
+}

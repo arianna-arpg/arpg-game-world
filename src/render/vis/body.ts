@@ -18,6 +18,8 @@ import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import { LOOKS } from '../../data/looks';
 import { hash01, withAlpha } from './color';
 import { materialOf, rampOf, type MaterialDef, type Ramp } from './materials';
+import { poseAt, type PoseEdge } from '../../engine/tellMotion';
+import type { WornPart } from '../../engine/tells';
 import { lookPalette, paintLiveParts, paintLook, PART_PAINTERS, type LookDef, type PartSpec } from './parts';
 import { baked } from './sprites';
 import { VIS_CFG } from './visConfig';
@@ -63,14 +65,46 @@ export function drawLiveParts(ctx: CanvasRenderingContext2D, look: BodyLook,
  *  Same palette derivation as the look's own live parts: a gauge recolors
  *  with the body it rides. */
 export function drawPartSpecs(ctx: CanvasRenderingContext2D, look: BodyLook,
-  specs: PartSpec[], t: number): void {
+  specs: WornPart[], t: number, motion?: PoseEdge[], facing = 0): void {
   // Inherited state cues are usually dormant. Avoid even palette creation
   // when every part is invisible; active gauges retain the same draw path.
-  if (!specs.some(spec => spec.alpha !== 0)) return;
+  if (!motion?.length && !specs.some(spec => spec.alpha !== 0)) return;
   const pal = lookPalette(look.color, look.material);
   for (const spec of specs) {
     const painter = PART_PAINTERS[spec.kind];
-    if (painter) painter(ctx, look.radius, spec, pal, t);
+    if (!painter) continue;
+    if (spec.unfold && spec.motionRow !== undefined) {
+      const edge = motion?.find(e => e.row === spec.motionRow);
+      const amount = edge ? poseAt(edge,t) : Number(spec.params?.fill ?? 0);
+      if (amount <= 0) continue;
+      if (amount < 1 || Number(spec.params?.fill) !== 1) {
+        const fold = 1 - amount;
+        const {pivotX, foldedX, foldedY} = spec.unfold;
+        const face = spec.motionFace ??= Object.create(spec) as PartSpec;
+        const [lo, hi] = spec.motionAlpha ?? [0, 1];
+        // The folded geometry carries the warning. Let its highlights read early.
+        face.alpha = lo + (hi - lo) * (1 - fold * fold);
+        ctx.save();
+        if (spec.uprightAt) {
+          ctx.translate(spec.uprightAt.x * look.radius, spec.uprightAt.y * look.radius);
+          ctx.rotate(-facing);
+        }
+        ctx.translate(pivotX * look.radius,0);
+        ctx.scale(amount + foldedX * fold, amount + foldedY * fold);
+        ctx.translate(-pivotX * look.radius,0);
+        painter(ctx, look.radius, face, pal, t, spec.uprightAt?0:facing, amount);
+        ctx.restore();
+        continue;
+      }
+    }
+    if (spec.alpha === 0) continue;
+    if (spec.uprightAt) {
+      ctx.save();
+      ctx.translate(spec.uprightAt.x * look.radius, spec.uprightAt.y * look.radius);
+      ctx.rotate(-facing);
+      painter(ctx, look.radius, spec, pal, t);
+      ctx.restore();
+    } else painter(ctx, look.radius, spec, pal, t, facing);
   }
 }
 
@@ -82,6 +116,10 @@ const ORIENTED = new Set<ActorShape>([
 
 export function shapeIsOriented(shape: ActorShape): boolean {
   return ORIENTED.has(shape);
+}
+
+export function bodyTracksFacing(shape:ActorShape, look:LookDef | undefined):boolean {
+  return look ? !look.worldAligned : shapeIsOriented(shape);
 }
 
 /** Half-extent of a baked body/adorn sprite for `radius`. */

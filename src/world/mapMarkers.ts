@@ -19,6 +19,8 @@
 // 'charted' only once the anchor zone is visited (no spoilers — the corpse).
 // ---------------------------------------------------------------------------
 
+import { fallenName } from '../meta/death';
+import { CLASSES } from '../data/classes';
 import { BOUNTY_KINDS } from '../data/bountyboard';
 import type { World } from '../engine/world';
 
@@ -169,16 +171,18 @@ registerMarkerSource((world): MapMarker[] => {
  *  graveyard for mortals, the save's own ring for the Undying. */
 registerMarkerSource((world): MapMarker[] => {
   const out: MapMarker[] = [];
-  for (const d of world.corpseRecords()) {
+  for (const [index,d] of world.corpseRecords().entries()) {
     const node = world.corpseZoneOf(d);
     if (!node) continue;
+    const name=fallenName(d.charName);
+    const vocation=CLASSES.find(c=>c.id===d.classId)?.name??d.classId;
     out.push({
-      id: `corpse-${node.id}`, zoneId: node.id, glyph: '☠', fill: '#1a0e12', stroke: '#d05050',
+      id: `corpse-${node.id}-${index}`, zoneId: node.id, glyph: '☠', fill: '#1a0e12', stroke: '#d05050',
       text: '#e8a0a0', r: 9, fog: 'charted', z: 10,
       // The pane reads this under the zone's own header, so "here" is exact —
       // the old tooltip's "fell in <name>" repeated what the header now says.
-      title: `Your ${d.classId} (lv ${d.charLevel}) fell here`,
-      detail: 'reclaim your gear from the corpse',
+      title: `${name??vocation} fell here`,
+      detail: `${name&&name!==vocation?vocation+' · ':''}Lv ${d.charLevel} · Reclaim your gear`,
     });
   }
   return out;

@@ -51,6 +51,8 @@ export function popupTopic(row) {
     case 'puzzle-prompt': case 'world-announcement': return 'Puzzle, encounter and world announcements';
     case 'action-refusal': return 'Unavailable actions and transaction refusals';
     case 'world-label': return 'Actor, object and destination labels';
+    case 'speech': return 'Spoken dialogue and scene cues';
+    case 'field-text-writer': return 'Field text rendering queue';
     case 'combat-cry': return 'Actor behavior and combat';
     case 'pickup-feed': case 'damage-number': return 'Pickup feed and damage amounts';
     case 'panel-toast': return 'Panel confirmations';

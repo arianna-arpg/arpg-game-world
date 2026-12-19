@@ -49,6 +49,8 @@ export interface SidezoneMintCtx {
 }
 
 export interface SidezoneDef {
+  /** First successful return when this entrance is the parent zone's objective. */
+  denFinish?: import('./denReturn').DenReturn;
   /** The entrance DOODAD KIND (registry key) — any placed doodad of this kind
    *  becomes a dwell-to-enter mouth. */
   kind: string;

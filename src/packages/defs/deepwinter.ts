@@ -32,6 +32,7 @@
 // ---------------------------------------------------------------------------
 
 import { FOG_BANKS } from '../../engine/fog';
+import { claimAftermath } from '../claimAftermath';
 import { registerKillHandler } from '../../engine/killHandlers';
 import { WEATHER_DEFS } from '../../world/weather';
 import { DEEPWINTER_COLORS } from '../../world/palette';
@@ -146,6 +147,7 @@ registerKillHandler({
       ctx.grantXp(Math.round(dw.reward.xpBase + ctx.zone.level * dw.reward.xpPerLevel));
       for (let i = 0; i < dw.reward.gems; i++) ctx.dropGemAt(ctx.actor.pos);
     }
-    ctx.notice(broken ? 'The Winter King falls, and the frost begins its retreat!' : 'The Winter King falls!', dw?.color ?? FROST_COLOR, 18, 'events');
+    claimAftermath(ctx,broken ? 'dethrone' : 'iceBreak',dw?.color ?? FROST_COLOR,
+      broken ? 'The Winter King falls, and the frost begins its retreat!' : 'The Winter King falls!');
   },
 });

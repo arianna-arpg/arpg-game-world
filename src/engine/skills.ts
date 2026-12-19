@@ -4712,6 +4712,8 @@ export interface SkillDef {
   fieldCue?: import('../data/companionCues').FieldCueSpec | false;
   /** Source-to-recipient consumption material for feasts, sacrifices and Amalgam. */
   feedingCue?: import('../data/feedingCues').FeedingCueSpec | false;
+  /** Recipient meter art for landed heals. False hides only this accent. */
+  mendArt?: import('./mendCue').MendArt | false;
   /** Configurable prepared-payload shapes; false opts out of supplementary
    * body/HUD cues while functional ammunition pips remain. */
   payloadCues?: Partial<Record<import('../data/payloadCues').PayloadCueKind, string | false>>;
@@ -5739,6 +5741,13 @@ export function treePointsSpent(inst: SkillInstance): number {
   return inst.treeNodes?.length ?? 0;
 }
 
+export interface TreeBlock {
+  reason: 'path' | 'sealed' | 'fork' | 'level' | 'next' | 'full' | 'passive' | 'unknown'
+    | 'hot' | 'foe' | 'dormant';
+  line: string;
+  remaining?: number;
+}
+
 /** THE ONE SPEND PREDICATE (the swapRefusal idiom — engine gate and panel
  *  nodes speak the same words): why this node cannot be spent right now,
  *  or null when it can. A node walked to its full rank is the caller's
@@ -5747,28 +5756,32 @@ export function treePointsSpent(inst: SkillInstance): number {
  *  path, named by treeSealName), the prerequisite chain, the point
  *  budget — so a sealed path says "sealed" rather than "no point free".
  *  Field discipline (swapRefusal) stays the World's own gate on top. */
-export function treeNodeRefusal(inst: SkillInstance, nodeId: string): string | null {
+export function treeNodeBlock(inst: SkillInstance, nodeId: string): TreeBlock | null {
   const tree = inst.def.tree;
   const g = treeGraph(inst.def);
-  if (!tree || !g) return 'no such path';
-  if (!g.nodes.has(nodeId)) return 'no such path';
-  if (inst.level < tree.level) return `the path opens at level ${tree.level}`;
+  if (!tree || !g?.nodes.has(nodeId)) return { reason: 'unknown', line: 'no such path' };
+  if (inst.level < tree.level) return { reason: 'level', line: `the path opens at level ${tree.level}` };
   const spent = inst.treeNodes ?? [];
   if (treeSealedSet(inst.def, spent).has(nodeId)) {
-    return `${treeSealName(inst.def, spent, nodeId)}'s path is sealed`;
+    const direct = spent.some(id => g.nodes.get(id)?.excludes.has(nodeId));
+    return { reason: direct ? 'fork' : 'sealed', line: `${treeSealName(inst.def, spent, nodeId)}'s path is sealed` };
   }
   const missing = treePrereqMissing(inst.def, spent, nodeId);
-  if (missing) return `${missing} comes first`;
+  if (missing) return { reason: 'path', line: `${missing} comes first` };
   const empowermentBudget = treePointBudget(inst);
   if (empowermentBudget.abilityFree === 0
     && !(empowermentPassive(inst.def, nodeId) && empowermentBudget.passiveFree > 0)) {
-    if (empowermentBudget.passiveFree > 0) return 'empowerment points can only deepen passive slots';
+    if (empowermentBudget.passiveFree > 0) return { reason: 'passive', line: 'empowerment points can only deepen passive slots' };
     const next = SKILL_LEVEL_BANDS.find(b => b > inst.level);
     return next !== undefined
-      ? `no Ability point free — the next comes at level ${next}`
-      : 'every Ability point is spent';
+      ? { reason: 'next', line: `no Ability point free — the next comes at level ${next}` }
+      : { reason: 'full', line: 'every Ability point is spent' };
   }
   return null;
+}
+
+export function treeNodeRefusal(inst: SkillInstance, nodeId: string): string | null {
+  return treeNodeBlock(inst, nodeId)?.line ?? null;
 }
 
 /** THE ONE VALIDATION SEAM for every loader — the character save, the
@@ -6475,7 +6488,7 @@ export interface SupportDef {
   /** HEALING GROUND: the host's No Man's Land field MENDS allies standing
    *  in it (per tick) instead of burning enemies — warcries drop
    *  consecrations (the cleric's slam). */
-  healField?: { amount: number };
+  healField?: { amount: number; fieldVisualId?: string };
   /** FRESH RANKS: minions of the host are born wearing this buff — "the
    *  recently summoned fight harder" as one graft. */
   spawnBuff?: BuffEffect;

@@ -20,17 +20,28 @@ import {
 } from '../../engine/emerge';
 import type { Actor } from '../../engine/actor';
 import type { EmergeRecord, World } from '../../engine/world';
+import { drawEntryGround } from './entryGroundArt';
 import { VIS_CFG } from './visConfig';
 import { shade, withAlpha } from './color';
 
 const TAU = Math.PI * 2;
 
 /** The arriving body's pose this frame (null when it is not arriving). */
-export function emergePoseOf(world: World, a: Actor): EmergePose | null {
-  if (!world.emergences.length) return null;
-  const rec = world.emergeOf(a);
-  if (!rec) return null;
-  return emergePose(rec.spec, rec.seed, Math.max(0, rec.maxLife - rec.life), rec.radius);
+export function emergePoseOf(world: World, a: Actor, rec = emergeRecordOf(world,a)): EmergePose | null {
+  if (!rec || a.dead) return null;
+  const pose = emergePose(rec.spec, rec.seed, Math.max(0, rec.maxLife - rec.life), rec.radius);
+  if (rec.actorId !== a.id) {
+    // Apply the root's transform about its centre so breakable equipment
+    // follows it through the same turf lip, bank or landing squash.
+    const root = a.partLink?.root ?? world.actorById(rec.actorId);
+    if (root) {
+      const dx = a.pos.x-root.pos.x, dy = a.pos.y-root.pos.y;
+      pose.dx += dx*(pose.sx-1) + pose.shear*dy*pose.sy;
+      pose.dy += dy*(pose.sy-1);
+      if (pose.clipBelow !== null) pose.clipBelow -= dy;
+    }
+  }
+  return pose;
 }
 
 /** Draw every live arrival's ground share (slit + grains). Zero cost when
@@ -47,10 +58,14 @@ export function drawEmergences(ctx: CanvasRenderingContext2D, world: World,
     const reach = r * (rec.spec.fling + 2);
     if (rec.pos.x + reach < L || rec.pos.x - reach > R || rec.pos.y + reach < T || rec.pos.y - reach > B) continue;
     const age = Math.max(0, rec.maxLife - rec.life);
+    if (rec.spec.art) {
+      ctx.save(); ctx.translate(rec.pos.x,rec.pos.y);
+      drawEntryGround(ctx,rec.spec.art,Math.min(1,age/rec.maxLife),rec.seed,r); ctx.restore();
+    }
     // THE SLIT — the opening at the feet (rise / surface), a dark ellipse
     // with a faint pale rim; it gapes, holds, and closes as the body stands.
     const gape = emergeSlit(rec.spec, age);
-    if (gape > 0.01) {
+    if (!rec.spec.art && gape > 0.01) {
       const fy = rec.pos.y + r * 0.45;
       const w = r * EMERGE_CFG.slit.width * gape; // the leaf's own gape numbers (drawn == the spec)
       const h = r * EMERGE_CFG.slit.height * gape;
@@ -119,4 +134,14 @@ export function drawEmergences(ctx: CanvasRenderingContext2D, world: World,
 }
 
 /** A record lookup kept here so the renderer's pose read stays one call. */
-export function emergeRecordOf(world: World, a: Actor): EmergeRecord | undefined { return world.emergeOf(a); }
+export function emergeRecordOf(world: World, a: Actor): EmergeRecord | undefined {
+  const own = world.emergeOf(a);
+  if (own) return own;
+  const root = a.partLink?.root;
+  if (root) {
+    const parent = world.emergeOf(root);
+    return parent?.spec.art ? parent : undefined;
+  }
+  if (a.anatomyCues?.part) return world.emergences.find(r => r.partIds?.includes(a.id));
+  return undefined;
+}

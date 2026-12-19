@@ -13,7 +13,7 @@ export function storedSupportsHtml(items: readonly ItemInstance[], refusal: stri
       const gem = bagSkillSupport(item, index);
       return gem ? ['<button data-unsocket-bag="' + item.uid + ':' + index
         + '" style="font-size:11px;padding:5px 8px;max-width:100%;white-space:normal"'
-        + (refusal ? ' disabled title="' + escape(refusal) + '"'
+        + (refusal ? ' aria-disabled="true" title="' + escape(refusal) + '"'
           : ' data-drag="bagSockGem:' + item.uid + ':' + index + '" data-tip="bag-socketed-support" data-item-uid="' + item.uid + '" data-socket="' + index + '"')
         + '>' + skillIconSvg(supportIconFace(gem.def),22) + ' Remove ' + escape(gem.def.name) + ' · L' + gem.level + '</button>'] : [];
     });

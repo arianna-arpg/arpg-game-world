@@ -30,6 +30,8 @@ export const PORT_CFG = {
    *  and THE MENU BAR's Harbor page opens on the SAME predicate
    *  (World.nearHarborBoard) — drawn == dwelt. */
   boardReach: 96,
+  /** Passage requires the actual dock, even when requested at the board. */
+  sailReach: 140,
   // (The nearest-neighbour lane router retired: lanes are THE SEA'S OWN now —
   //  world/seas.ts + SEA_CFG.lanes rung the coastal ring + haven spokes at
   //  system mint, exact by construction, no wet-chord heuristics.)

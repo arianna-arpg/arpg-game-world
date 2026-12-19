@@ -490,7 +490,7 @@ registerOmenSource((world: World) => {
   return lnf.peek()
     .filter(gr => !world.visited.has(gr.zoneId) && !world.surveyed.has(gr.zoneId))
     .map(gr => ({
-      id: `long_night-${gr.id}`, at: { x: gr.x, y: gr.y }, zoneId: gr.zoneId,
+      bearingArt: gr.converted ? 'court' as const : 'coach' as const, id: `long_night-${gr.id}`, at: { x: gr.x, y: gr.y }, zoneId: gr.zoneId,
       color: COURT_CRIMSON,
       lines: om.lines, whisper: om.whisper * (gr.converted ? 1.35 : 1),
       reveal: om.reveal, widenPerMin: om.widenPerMin,

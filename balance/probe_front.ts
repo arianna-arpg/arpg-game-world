@@ -697,6 +697,20 @@ const fnv = (text: string): string => {
   f2.growCreepAt(loud, 300, 300, 80, say);
   check('grow: a revive never announces', lines === 1);
 
+  const layers = new CreepField(new Rng(82), 1200, 1200);
+  let plants = 0;
+  const onFirstPlant = (): void => { plants++; };
+  const lower = {tier: 0, onFirstPlant}, upper = {tier: 1, onFirstPlant};
+  layers.growCreepAt(loud, 450, 450, 80, lower);
+  layers.growCreepAt(loud, 450, 450, 80, upper);
+  check('grow: overlapping floors each plant and announce at their own elevation',
+    plants === 2 && layers.sources.map(s => s.tier).join(',') === '0,1');
+  layers.growCreepAt(loud, 460, 450, 80, upper);
+  layers.cleanseAt(450, 450, 80, loud.id);
+  layers.growCreepAt(loud, 450, 450, 80, upper);
+  check('grow: feeding or reviving the upper patch keeps the lower recoil and raises no new cue',
+    plants === 2 && layers.sources[0].state === 'recede' && layers.sources[1].state === 'grow');
+
   // THE KIND-SCOPED CLEANSE (the grow verb's twin dial): a named cure
   // purges its own skin and leaves the land's alone.
   const f3 = new CreepField(new Rng(0xc1ea), 2000, 2000);
@@ -921,6 +935,30 @@ const fnv = (text: string): string => {
       seen.length === 1 && seen[0][0] === SLIDE_LINE && f.sources.some(s => s.front),
       `${seen.length} line(s) by ${t.toFixed(0)}s`);
   }
+}
+
+// Both native lane entry points carry the registered material. Text-only consumers
+// above retain the legacy arrival callback; a live world spends the visual once per wave.
+{
+  const row = TILESETS.char_reach.theme.creep!.fronts!.find(r => r.heels)!;
+  const w = makeSimWorld('warrior', 7441);
+  w.loadZone('crossroads');
+  const field = w.creepEnsure()!;
+  const at = w.player.pos;
+  field.installLanes([{...row, chance: 1, jitter: 0, line: [1,1]}]);
+  const messages: string[] = [];
+  const nativeText = w.text;
+  w.text = (...args: Parameters<typeof w.text>) => { messages.push(args[1]); return nativeText.apply(w,args); };
+  try {
+    const count = field.fieldHeels(at.x,at.y,0);
+    const fx = 'world:' + row.arrival;
+    check('escape warning: real heels spawn owns one material and a ground-level flash',
+      count === 1 && field.sources.some(s => s.front?.arrival === row.arrival) &&
+      w.flashes.some(f => f.fx === fx && f.recoveryCueTier === 0) && !messages.includes(row.announce!.text));
+    const n = w.flashes.filter(f => f.fx === fx).length;
+    field.fieldHeels(at.x,at.y,0);
+    check('escape warning: a spent lane cannot repeat its cue', w.flashes.filter(f => f.fx === fx).length === n);
+  } finally { w.text = nativeText; }
 }
 
 console.log(failed ? `\n${failed} CHECK(S) FAILED` : '\nALL FRONT CHECKS PASSED');

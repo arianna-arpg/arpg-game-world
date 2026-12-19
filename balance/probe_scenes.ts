@@ -549,6 +549,44 @@ for (const [ix, faction] of TUTORIAL_FACTIONS.entries()) {
   check('K idle: the commander arrives for the stationary player', !!sc.mark);
 }
 
+// A distant wave's one-shot dress belongs to a living player's first sight.
+{
+  const v = makeSimWorld('warrior', 31884);
+  v.account.ledger['tutorial_faction:goblin'] = 1;
+  sceneBegin(v, 'prologue');
+  const sc = v.scene!;
+  sc.stageIx = sc.def.stages.findIndex(s => s.kind === 'assault');
+  updateScene(v, DT);
+  const bodies = v.actors.filter(b => b.eventKey === sc.eventKey);
+  const first = bodies[0], lost = bodies[1];
+  const echoes = () => v.flashes.filter(f => f.arrivalActorId === first.id);
+  const guest = v.addSeat('witness', v.localSeat.meta.classDef, v.localSeat.input, { startingCompanions: false, startingFlasks: false });
+  v.player.pos = { x: first.pos.x + 550, y: first.pos.y };
+  guest.actor.pos = { ...first.pos }; guest.actor.tier = first.tier + 1;
+  lost.dead = true;
+  updateScene(v, DT);
+  check('K approach: other floors and removed enemies never spend a cue', echoes().length === 0 && !sc.approaches?.has(lost.id));
+  guest.actor.tier = first.tier;
+  const sight = v.lineOfSight;
+  try {
+    updateScene(v, DT);
+    check('K approach: the approach waits for the guest to see the landing first', !!first.emergeUntil && echoes().length === 0 && !!sc.approaches?.has(first.id));
+    v.lineOfSight = () => false;
+    const landing = first.emergeUntil ?? v.time;
+    for (let i = 0; v.time <= landing && i < 180; i++) v.update(DT);
+    check('K approach: the body has landed', first.emergeUntil === undefined);
+    updateScene(v, DT);
+    check('K approach: blocked sight leaves the approaching body pending', echoes().length === 0 && !!sc.approaches?.has(first.id));
+  } finally { v.lineOfSight = sight; }
+  guest.actor.downed = true; updateScene(v, DT);
+  check('K approach: a downed observer cannot trigger a reveal', echoes().length === 0);
+  guest.actor.downed = false; updateScene(v, DT);
+  guest.actor.pos = { ...v.player.pos }; updateScene(v, DT);
+  guest.actor.pos = { ...first.pos }; updateScene(v, DT);
+  check('K approach: a guest can see the cue once across repeated crossings',
+    echoes().length === 1 && echoes()[0].fx === 'world:raidPennons' && !sc.approaches?.has(first.id));
+}
+
 // === L) PERPETUAL ROAD: every cardinal, both ends, bounded and repeatable ===
 for (const direction of ['north', 'east', 'south', 'west'] as const) {
   const v = makeSimWorld('warrior', 31930);

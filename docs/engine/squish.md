@@ -16,7 +16,7 @@ kills it outright, through the ordinary credited kill path.
 ```ts
 // data/monsters.ts
 squish: true                              // all defaults
-squish: { ratio: 1.6, text: 'crunch!' }   // tuned (the sand scorpion)
+squish: { ratio: 1.6, moment: 'shellFracture' } // sand scorpion
 ```
 
 `MonsterDef.squish` (`true | SquishSpec`). Spec dials:
@@ -24,7 +24,8 @@ squish: { ratio: 1.6, text: 'crunch!' }   // tuned (the sand scorpion)
 | field   | default | meaning |
 | ------- | ------- | ------- |
 | `ratio` | `SQUISH_CFG.ratio` (6) | weight gate: treader effectiveWeight ≥ victim's × ratio |
-| `text`  | none    | line floated at the crunch |
+| `moment` | `trampled` | material effect at the point of contact |
+| `text` | none | optional caption for custom definitions |
 | `color` | def's body color | flash/line tint |
 | `quiet` | `false` | suppress the flash/line (a silent pop) |
 
@@ -32,10 +33,7 @@ Global dials in `SQUISH_CFG`: `ratio` (the default gate), `treadFrac` (the
 tread is the treader's footprint — body radius × 0.85, so a rim graze is a
 near miss, not a step), `fx`, `textSize`.
 
-Wearers today: the **ant trail** (default ratio — at true ant scale, radius
-3, a nine-strong worm file; `squish!`) and the **sand scorpion** (`ratio:
-1.6` — a hero's boot covers every variance roll, and so does any man-weight
-horror marching over it; `crunch!`).
+The **ant trail** leaves an amber trace at the nearest trodden segment of its nine-worker file. The **sand scorpion** sheds carapace plates and the **Mudpot Skipper** scatters mud. Both use a weight ratio of 1.6. Their contact materials inherit the direction of the treader.
 
 ## The laws
 

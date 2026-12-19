@@ -200,6 +200,17 @@ export const INTERFACE_STYLE_TOKENS: Readonly<Record<`--inv-${string}`, string>>
   '--inv-tab-active': 'linear-gradient(100deg,#304b49,#3c5350 40%,#243b40 78%,#344a49)',
 };
 
+/** Shared resolution order for DOM surfaces, canvas HUD and Wardrobe drafts. */
+export function interfaceTokensFor(style: Readonly<InterfaceStyle>, motif?: (key:string, value:string)=>void) {
+  const tokens: Record<string,string> = { ...INTERFACE_STYLE_TOKENS };
+  for (const category of INTERFACE_STYLE_CATEGORIES) {
+    const choice = category.choices.find(c => c.id === style[category.key]) ?? category.choices[0];
+    motif?.(category.key, choice.motif);
+    Object.assign(tokens, choice.tokens);
+  }
+  return tokens;
+}
+
 /** Old, partial or unavailable selections fall back independently; never reset other preferences. */
 export function normalizeInterfaceStyle(value: unknown): InterfaceStyle {
   const saved = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};

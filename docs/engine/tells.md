@@ -60,6 +60,8 @@ tells: [{
 | --- | --- | --- |
 | `always` | constant 1 — the identity-marker lane | 0..1 |
 | `life` | own life fraction | 0..1 |
+| `impulse:<type>` | the named AI movement impulse is active | 0 / 1 |
+| `phaseAge` | seconds since the current one-way health phase began | **raw — band required** |
 | `plies` | plies SPENT fraction (the ply fabric) | 0..1 |
 | `drive:<id>` | THE WANTS meter (`BrainDef.drives`) | 0..1 |
 | `charge:<id>` | banked charge count | **raw — band required** |
@@ -83,6 +85,10 @@ sources resolve 0 (a tell can ship ahead of its source);
 `validateTells` names them, requires bands on the unbounded three, and
 checks part painters — `balance/probe_tells.ts` runs it over the shipped
 registry.
+
+A health phase can set `wornPart` to a standard body part. The engine derives its phase index from the authored ladder and binds the part to the deepest phase entered. Host and guest share its quantized visibility. A temporary pursuit or cast can layer over it. The three Fracture capstones use this for their nine phase silhouettes.
+
+Use `duringPhase` to gate any source to a zero-based health phase. The Rhizarch uses `phaseAge` with a `[0, 0.85]` band for its petals and `casting` in the same phase for its stamens. Healing after entry preserves the phase. A restored active phase with no recorded start time shows its mature state.
 
 ## Visual channels (every one rides an existing mechanism)
 
@@ -271,3 +277,24 @@ change-guarded client adopt · `ui/panels.portraitDefOf` — the book fold.
 Probe: `balance/probe_tells.ts`. The lite tier has no Actor and wears no
 tells (a pooled body IS its ply count); promotion mints a real actor and
 the def's tells arrive with it.
+
+### Unfolding a combat tell
+
+For an anatomical part, `unfold` sets opening and closing times in seconds, the
+folded proportions on each facing axis, and the attachment pivot in body radii.
+The renderer samples smooth travel on the simulation clock. An interruption
+reverses from the current pose. Guests receive the same timed transition,
+including the short release after a row returns to zero.
+
+The Fracture phases start unfolding on the hit that crosses their threshold.
+Their forms persist until replaced. For a pursuit, the brain's `impulseWindup`
+sets a real advance window. The `impulsePose:swarm` row uses two steps to read
+idle, preparing and committed. Each of the five Fracture pursuers gets 0.46 s
+before committing to its target. A new target starts a fresh preparation.
+
+Capture the fifteen text-free Fracture encounters with
+`node balance/debuff-coverage.cjs --fracture-motion`. Use `--choir-motion`
+for the Hollow Choir's 0.38 s inhale before its strafing dirge. The review
+builder accepts `--motion`, the existing review HTML and the resulting
+individual motion JSON files. Each clip includes event
+times from the encounter and supports playback at full and half speed.

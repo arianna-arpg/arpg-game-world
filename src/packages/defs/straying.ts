@@ -51,6 +51,7 @@ export const STRAYING_SURGE: StrayingSurge = {
 
   // --- the concrete scene ----------------------------------------------------
   strays: [5, 8],
+  visuals: { animals: { wool_sheep:'wool', dooryard_hen:'feather', greylag_goose:'feather', plow_ox:'yoke' }, warningSeconds:1.45 },
   strayTable: [
     { id: 'wool_sheep', weight: 5 },
     { id: 'dooryard_hen', weight: 3 },

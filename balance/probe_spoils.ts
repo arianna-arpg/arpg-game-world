@@ -13,7 +13,7 @@
 //     refuse,
 //   - THE CONTROL: identical ground without the law mints normally through
 //     every primitive and the same boss kill,
-//   - THE DOOR SAYS SO: entering sealed ground floats the no-spoils notice
+//   - THE DOOR SAYS SO: entering sealed ground locks the coffer and releases an XP star
 //     (and the control zone stays silent),
 //   - THE PIT WEARS IT: the registered pit_entrance sidezone mints its arena
 //     level-scaled (levelWith 'character') AND sealed (spoils: 'none') —
@@ -96,8 +96,9 @@ const fakeAmalgamField = { partById: () => ({ drop: { skill: Object.keys(SKILLS)
 
 // ============================================================ sealed ground
 w.loadZone('probe_spoils_sealed');
-check('THE DOOR SAYS SO: sealed entry floats the no-spoils notice',
-  W.texts.some(t => t.text.includes('keeps no spoils')));
+check('THE DOOR SAYS SO: sealed entry shows the XP-only coffer once without text',
+  w.flashes.filter(f => f.fx === 'world:threshold_pit').length === 1
+  && !W.texts.some(t => t.text.includes('keeps no spoils')));
 
 const xp0 = W.meta.xp;
 slay('pit_lord'); // boss: guaranteed gem drops + boss table — all must refuse
@@ -154,8 +155,9 @@ check('GRIEF-PROOF: a looter\'s snatched sack spills back even on sealed ground'
 
 // ============================================================== open control
 w.loadZone('probe_spoils_open');
-check('THE CONTROL DOOR: open ground floats no notice',
-  !W.texts.some(t => t.text.includes('keeps no spoils')));
+check('THE CONTROL DOOR: open ground carries no sealed coffer or notice',
+  !w.flashes.some(f => f.fx === 'world:threshold_pit')
+  && !W.texts.some(t => t.text.includes('keeps no spoils')));
 slay('pit_lord');
 check('THE CONTROL: the same boss kill on open ground mints drops',
   W.drops.length >= 2, `drops=${W.drops.length}`);

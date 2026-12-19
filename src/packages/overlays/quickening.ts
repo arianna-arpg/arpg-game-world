@@ -49,6 +49,7 @@ import { pickSeat, type SeatTuning } from '../../world/seats';
 import { dimensionIds } from '../../world/dimensions';
 import { registerZoneInfoSource, type ZoneInfoEntry } from '../../world/zoneInfo';
 import { eventTargetable } from '../../world/zonePolicy';
+import type { QuickLandscape, QuickNews } from '../../data/quickeningArt';
 import { scaledCap } from '../frequency';
 import type { OverlayBuildCtx, PackageGate } from '../types';
 
@@ -56,6 +57,7 @@ const STEP = 0.5; // fixed cadence (the slow ignition roll)
 
 /** The whole Quickening mechanic as data — every number a knob. */
 export interface QuickeningSurge {
+  landscape?: QuickLandscape;
   /** Per-STEP chance a fresh surge lands (× ignitionMul) once cooled. */
   igniteChance: number;
   /** Surges live at once (scaledCap lifts it under the crank). */
@@ -167,7 +169,7 @@ export class QuickeningField implements WorldOverlay {
   private seq = 0;
   private now = 0;
   private nodesById: Record<string, ZoneDef> = {};
-  private pending: WorldBulletin[] = [];
+  private pending: (WorldBulletin & QuickNews)[] = [];
 
   constructor(ctx: OverlayBuildCtx, surge: QuickeningSurge) {
     this.rng = new Rng(ctx.seed);
@@ -190,7 +192,7 @@ export class QuickeningField implements WorldOverlay {
     if (faded.length) {
       this.arcs = this.arcs.filter(a => !faded.includes(a));
       for (const a of faded) {
-        this.say(this.cfg.announce.fade, this.nodesById[a.zoneId]?.name, a.level);
+        this.say('close', a, this.nodesById[a.zoneId]?.name);
       }
       this.cool = this.rng.range(this.cfg.cooldown[0], this.cfg.cooldown[1]);
     }
@@ -254,13 +256,14 @@ export class QuickeningField implements WorldOverlay {
     }
     if (!zone) return false;
     const hold = this.rng.range(this.cfg.holdSec[0], this.cfg.holdSec[1]);
-    this.arcs.push({
+    const arc: ActiveQuickening = {
       id: `qk_${this.seq++}`, zoneId: zone.id,
       level: Math.max(zone.level + 1, surgeLevel), // even a forced seat rises
       until: this.now + hold, startedAt: this.now,
       echoStaged: false, echoDown: false, seen: false,
-    });
-    this.say(this.cfg.announce.surge, zone.name, Math.max(zone.level + 1, surgeLevel),
+    };
+    this.arcs.push(arc);
+    this.say('open', arc, zone.name,
       Math.max(1, Math.round(hold / 60)));
     return true;
   }
@@ -304,7 +307,10 @@ export class QuickeningField implements WorldOverlay {
   /** Engine note-backs (idempotent; unknown ids are a quiet no-op). */
   noteSeen(id: string): void { const a = this.arcs.find(x => x.id === id); if (a) a.seen = true; }
   noteEchoStaged(id: string): void { const a = this.arcs.find(x => x.id === id); if (a) a.echoStaged = true; }
-  noteEchoDown(zoneId: string): void { const a = this.arcs.find(x => x.zoneId === zoneId); if (a) a.echoDown = true; }
+  noteEchoDown(zoneId: string, arcId?: string): void {
+    const arc = this.arcs.find(a => a.zoneId === zoneId && (arcId === undefined || a.id === arcId));
+    if (arc) arc.echoDown = true;
+  }
 
   // --- dev seams (the QA Events tab) ------------------------------------------
 
@@ -346,13 +352,15 @@ export class QuickeningField implements WorldOverlay {
   }
 
   /** World-notice drain (the bulletins registry's contract). */
-  drainBulletins(): WorldBulletin[] { return this.pending.splice(0); }
+  drainBulletins(): (WorldBulletin & QuickNews)[] { return this.pending.splice(0); }
 
-  private say(template: string, zoneName: string | undefined, level: number, mins?: number): void {
+  private say(beat: QuickNews['beat'], arc: ActiveQuickening, zoneName: string | undefined, mins?: number): void {
+    const template = beat === 'open' ? this.cfg.announce.surge : this.cfg.announce.fade;
     this.pending.push({
+      beat, zoneId: arc.zoneId, arcId: arc.id,
       text: template
         .replace('{zone}', zoneName ?? 'a far place')
-        .replace('{level}', String(level))
+        .replace('{level}', String(arc.level))
         .replace('{mins}', String(mins ?? 0)),
       color: this.cfg.color,
       size: 16,
@@ -450,9 +458,10 @@ registerZoneInfoSource((world: World, zoneId: string): ZoneInfoEntry[] => {
 });
 
 registerBulletinSource((world: World) => {
-  const out: WorldBulletin[] = [];
-  for (const f of quickeningFields(world)) out.push(...f.drainBulletins());
-  return out;
+  for (const field of quickeningFields(world)) {
+    for (const news of field.drainBulletins()) world.showQuickeningNews(news, field.surge().landscape);
+  }
+  return [];
 });
 
 // The quickened SKY: while a zone runs quick its air reads gilt (the

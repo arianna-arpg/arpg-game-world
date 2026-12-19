@@ -39,6 +39,7 @@ import { bindTooltips, hideTooltip, type TooltipContent } from './tooltip';
 import { UI_SCALE_CFG, uiScaleNow } from './uiScale';
 import { panelLayoutMovable, panelMoved, panelMoveEpoch } from './panelmove';
 import { Z_LADDER } from './zorder';
+import { PageSealMotion } from './pageSealMotion';
 
 /** One host verb: open the page for a seat; is it open now? */
 export interface MenuVerb {
@@ -146,6 +147,7 @@ function foldSignature(fold: MenuFold, binds: (v: MenuEntryView) => string, dock
 
 export class MenuBar {
   readonly root: HTMLElement;
+  private readonly sealMotion = new PageSealMotion();
   /** Adjacent HUD controls participate in sizing, scaling and dragging. */
   readonly controls: HTMLElement;
   private readonly btn: HTMLButtonElement;
@@ -255,8 +257,13 @@ export class MenuBar {
         return;
       }
       const row = e.target.closest<HTMLElement>('[data-menu-entry]');
-      if (!row || row.classList.contains('sealed')) return;
-      this.pick(row.dataset.menuEntry!);
+      if (!row) return;
+      const id = row.dataset.menuEntry!;
+      // A disabled row can explain a scene restriction. Never open a
+      // formerly disabled page just because its seal lifted mid-click.
+      const stale = row.classList.contains('sealed');
+      if (this.showSeal(id,row) || stale) return;
+      this.pick(id);
     });
     // A press anywhere else folds the tray (the canvas, a panel, the pad
     // pointer's synthetic press alike) — capture-phase so a consumer that
@@ -270,6 +277,27 @@ export class MenuBar {
         description: this.nearbyStation() ? `Open ${this.nearbyStation()!.def.label}. Expand the arrow to choose an individual station.`
           : 'Approach an available station to interact. Expand the arrow to browse your unlocked stations.',
       } : null);
+  }
+
+  /** Both shortcuts and menu clicks follow the scene's actual gate. */
+  showSeal(entry: string, pressed?: HTMLElement): boolean {
+    const def = MENU_ENTRIES.find(v => v.id === entry);
+    const page = def?.sealPage ?? entry;
+    const world = this.host.reads().world;
+    if (world.panelSealed(page) === null) return false;
+    const seal = world.scene?.panelSeal;
+    if (seal && !this.root.classList.contains('hidden')) {
+      const visible = (el: Element | null) => el?.getClientRects().length ? el : null;
+      const selector = '[data-menu-entry="' + CSS.escape(entry) + '"]';
+      const container = pressed?.closest('.menu-dock,.menu-tray');
+      const follow = () => container ? visible(container.querySelector(selector))
+        : visible(this.tray.querySelector(selector)) ?? visible(this.dock.querySelector(selector)) ?? this.btn;
+      const anchor = follow();
+      if (anchor) this.sealMotion.show(entry,seal.ink,this.root,anchor,follow,() =>
+        this.host.reads().world === world && world.scene?.panelSeal === seal &&
+        world.panelSealed(page) !== null && !this.root.classList.contains('hidden'));
+    }
+    return true;
   }
 
   /** Is the tray up (a blocking surface for the pad pointer's sake)? */

@@ -42,6 +42,33 @@ import { traceFlashFigure } from './aoeTrace';
 /** The narrow read surface a voice painter gets — structurally satisfied by
  *  the engine's Flash rows (world.ts) without importing the engine. */
 export interface EffectVoiceFlash {
+  arrivalActorId?: number;
+  sagaDeed?: import('../../data/sagaArt').SagaDeedSign;
+  apparitionBody?: import('../../data/apparitionArt').ApparitionBody;
+  /** Local camera blend for a distant encounter bearing. */
+  omenAlpha?: number;
+  companyDevices?: import('../../data/companyArt').CompanyDevice[];
+  campaignRival?: import('../../data/campaignFrontArt').FrontDevice;
+  portalTrace?: import('../../data/passageArt').PortalTrace;
+  studySubject?: string;
+  objectiveQuota?: number;
+  surveyMarks?: number[];
+  faultTrace?: import('../../data/riftWake').FaultTrace;
+  bonework?: import('../../data/boneworkArt').BoneworkCue;
+  realmHouse?: import('../../data/warFallArt').WarHouse;
+  tributeDrops?: import('../../data/campaignFrontArt').TributeMark[];
+  chartBearing?: number;
+  harborOffer?:number;
+  odysseyAtlas?: import('../../data/odysseyAtlas').OdysseyAtlas;
+  harborWave?: import('../../data/quaySignals').HarborWave;
+  convoyCrossing?: {x:number;y:number};
+  seetheCue?: import('../../data/seetheArt').SeetheCue;
+  courtCue?: import('../../data/nightCourtArt').CourtCue;
+  foldCue?: import('../../data/foldArt').FoldCue;
+  holdfastCue?: import('../../data/holdfastArt').HoldfastCue;
+  boroughCue?: import('../../data/boroughArt').BoroughCue;
+  marrowDraw?: import('../../data/marrowArt').MarrowDraw;
+  swarmSite?: boolean;
   fieldImpact?: import('../../engine/skillFieldVisual').FieldImpactDetail;
   projectileEnd?: import('../../data/projectileEndings').ProjectileEndCue;
   statusRelease?: import('../../engine/statusRelease').StatusRelease;

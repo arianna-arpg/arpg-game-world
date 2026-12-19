@@ -112,7 +112,10 @@ export interface DropTargetDef {
   kind: string;
   /** May THIS payload land on the target carrying `arg`? Drives the `.dnd-can`
    *  affordance and gates the drop itself. */
-  accepts(payload: DragPayload, arg: string): boolean;
+  accepts(payload: DragPayload, arg: string, committing?: boolean): boolean;
+  /** Only on an attempted landing, never during hover, cancellation, or
+   * a new mark sweep. True consumes a click without consuming the carry. */
+  refused?(payload: DragPayload, arg: string, el: HTMLElement): boolean;
   /** The landing — runs once per accepted drop. Consumers route mutations
    *  through their own lanes (requestMeta etc.); the fabric only delivers.
    *  `el` is the element the payload landed on — for targets that answer a
@@ -213,16 +216,22 @@ function targetAccepts(def: DropTargetDef, payload: DragPayload, arg: string): b
   return ok;
 }
 
-function acceptingTarget(t: ReturnType<typeof parseAttr>): { def: DropTargetDef; arg: string; el: HTMLElement } | null {
+function acceptingTarget(t: ReturnType<typeof parseAttr>, committing = false): { def: DropTargetDef; arg: string; el: HTMLElement } | null {
   if (!carried || !t) return null;
   const def = TARGETS.get(t.kind);
-  return def?.accepts(carried, t.arg) ? { def, arg: t.arg, el: t.el } : null;
+  return def?.accepts(carried, t.arg, committing) ? { def, arg: t.arg, el: t.el } : null;
 }
 
-/** The accepting target under a viewport point, or null. */
-function targetAt(x: number, y: number): { def: DropTargetDef; arg: string; el: HTMLElement } | null {
-  if (!carried) return null;
-  return acceptingTarget(parseAttr(document.elementFromPoint(x, y), 'data-drop'));
+/** Recheck the live target on release. A preview can predate a new
+ * attacker, a removed item, or a change to the destination socket. */
+function landingAt(x: number, y: number) {
+  const under = document.elementFromPoint(x, y);
+  const t = parseAttr(under, 'data-drop');
+  const hit = acceptingTarget(t, true);
+  if (hit || !carried || !t) return { hit, refused: false };
+  const source = parseAttr(under, 'data-drag');
+  if (source?.kind === carried.kind && source.arg === carried.arg) return { hit, refused: false };
+  return { hit, refused: TARGETS.get(t.kind)?.refused?.(carried, t.arg, t.el) };
 }
 
 function activeDndRoots(): HTMLElement[] {
@@ -460,7 +469,7 @@ function install(): void {
     // some unrelated later click.
     swallowClick = true;
     window.setTimeout(() => { swallowClick = false; }, 200);
-    drop(targetAt(e.clientX, e.clientY));
+    drop(landingAt(e.clientX, e.clientY).hit);
   }, true);
 
   document.addEventListener('scroll', () => {
@@ -481,7 +490,8 @@ function install(): void {
       return;
     }
     if (carried && mode === 'lift') {
-      const hit = targetAt(e.clientX, e.clientY);
+      const { hit, refused } = landingAt(e.clientX, e.clientY);
+      if (refused) { e.preventDefault(); e.stopPropagation(); return; }
       if (hit) { drop(hit); e.preventDefault(); e.stopPropagation(); return; }
       const s = parseAttr(e.target as Element, 'data-drag');
       if (s && s.kind === carried.kind && s.arg === carried.arg) {

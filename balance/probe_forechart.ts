@@ -40,10 +40,8 @@
 //     trio and as law over every consecutive row; and a bought chart rides
 //     WorldStateSave.chartsBought — no re-list, no re-charge across a
 //     resume, the FREE reveal channel untouched,
-//   - THE KEYED WHISPER (World.updateOmens, batch 54): the murmured line is
-//     picked by (omen id, whisper ordinal) and the toast's jitter rides a
-//     seeded swap — a fired whisper moves the global stream by ZERO draws
-//     (the ablation pin; ★AMBIENT-WHISPER-COSTS-A-DRAW closed).
+//   - Directional whispers are deterministic, preserve the cooldown and
+//     cost zero draws from the gameplay stream.
 // Run: npx tsx balance/probe_forechart.ts
 // ---------------------------------------------------------------------------
 
@@ -704,18 +702,9 @@ check('A: THE VEIL INVARIANT — no veiled zone borders visited ground',
   }
 }
 
-// ------------------------------------------------ J. the keyed whisper
-// (World.updateOmens): the murmured line is picked by (omen id, whisper
-// ordinal) and the toast's own position jitter rides a seeded swap (THE
-// OFF-STREAM LAW, core/rng.ts withSeededRandom) — an always-on geographic
-// source can no longer re-roll a seeded rig's stream lottery
-// (★AMBIENT-WHISPER-COSTS-A-DRAW; probe_straying H8 was the casualty). Pins:
-//   - two SAME-SEED runs murmur byte-identical lines, first and second
-//     whisper both (★RESUME-RIGS-REUSE-THE-SIM-SEED — the global stream is
-//     reseeded per run, the world stands on the same sim seed),
-//   - THE ABLATION: a run whose fixture whispers and its silent twin leave
-//     the global stream at the SAME position — a fired whisper costs ZERO
-//     draws (line pick and toast jitter both off-stream).
+// J. Compare the same world with and without a whisper source. Watch the
+// registered illustration through both cadences, including the fallback for
+// a newly registered source that does not yet specify a custom bearing.
 {
   const jfix = { on: false, rows: [] as Omen[] };
   registerOmenSource(() => jfix.on ? jfix.rows : []);
@@ -728,23 +717,26 @@ check('A: THE VEIL INVARIANT — no veiled zone borders visited ground',
       lines: ['the probe hums {bearing}', 'the probe drones {dist}', 'the probe rattles {bearing}'],
       whisper: 400, age: 0,
     }];
-    // The observation tap: every floated line routes through World.text —
-    // shadowing it on the instance records the murmurs TTL-proof while the
-    // real floater still runs (a read tap, never a behavior change).
     const heard: string[] = [];
-    const orig = wj.text.bind(wj);
-    (wj as unknown as { text: (...a: unknown[]) => void }).text =
-      (...a: unknown[]) => { heard.push(String(a[1])); (orig as (...a: unknown[]) => void)(...a); };
-    step(wj, 0.5, 620); // first whisper at the first cadence; the second past the 300s cooldown
+    const seen = new Set<unknown>();
+    for (let i=0;i<620;i++) {
+      step(wj,.5);
+      for (const mark of wj.flashes) {
+        if (mark.fx !== 'world:wayfinding_lodestone_whisper' || seen.has(mark)) continue;
+        heard.push([i,mark.chartBearing,mark.arrivalActorId].join(':'));
+        seen.add(mark);
+      }
+      if (wj.texts.some(t=>t.text.includes('the probe'))) throw Error('Old whisper floated');
+    }
     jfix.on = false;
-    return { heard: heard.filter(l => l.includes('the probe')), probe: Math.random() };
+    return { heard, probe: Math.random() };
   };
   const a1 = heardRun(false);
   const a2 = heardRun(false);
   const c = heardRun(true);
   check('J: the fixture whispers fire (ordinal 0, then past the cooldown ordinal 1)',
     a1.heard.length === 2, `${a1.heard.length} heard: ${a1.heard.join(' | ')}`);
-  check('J: two same-seed runs murmur byte-identical lines (the resume law)',
+  check('J: same seed reproduces timing, direction and witness',
     JSON.stringify(a1.heard) === JSON.stringify(a2.heard) && a1.probe === a2.probe,
     a1.heard.join(' | '));
   check('J: the silent twin heard nothing (the ablation is real)', c.heard.length === 0,

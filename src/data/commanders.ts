@@ -36,7 +36,7 @@ import { SKILLS } from './skills';
 import type { SkillDef } from '../engine/skills';
 import { LOOKS } from './looks';
 import { mod, type DamageType } from '../engine/stats';
-import { PROLOGUE_SCENE, type SceneDef, type SceneStage, type SceneWaveRow, type SceneCardStage } from './scenes';
+import { PROLOGUE_SCENE, roadApproach, type SceneApproach, type SceneDef, type SceneStage, type SceneWaveRow, type SceneReckoningStage, type SceneCardStage } from './scenes';
 import { bumpLedger } from '../packages/ledger';
 import { Rng } from '../core/rng';
 import type { World } from '../engine/world';
@@ -350,6 +350,7 @@ const father = (
   id: string, name: string, color: string, faction: string, look: string,
   voice: { id: string; name: string; color: string; look: string; verb: string },
   heart: { id: string; name: string; color: string; look: string },
+  finish: import('./expeditionFinish').ExpeditionFinish,
 ): void => {
   MONSTERS[voice.id] = {
     id: voice.id, name: voice.name,
@@ -369,6 +370,7 @@ const father = (
   } as MonsterDef;
   MONSTERS[id] = {
     id, name,
+    bossFinish: finish,
     color, shape: 'octagon', radius: 46, material: 'flesh', look,
     // These unique commanders belong to the prologue and authored revenge
     // encounters. Their scene-ending kits must never roam as account hunters.
@@ -393,26 +395,27 @@ const father = (
 
 father('grave_colossus', 'Morvhaal, the Gravefather', '#8f86ab', 'undead', 'grave_colossus',
   { id: 'gravefather_knell', name: 'the Knell Unstilled', color: '#a8a0c0', look: 'gravefather_knell', verb: 'gravefathers_lament' },
-  { id: 'gravefather_reliquary', name: 'the Carried Reliquary', color: '#8f8468', look: 'gravefather_reliquary' });
+  { id: 'gravefather_reliquary', name: 'the Carried Reliquary', color: '#8f8468', look: 'gravefather_reliquary' }, 'graveProcession');
 father('herd_colossus', 'Uzkharn, the Herdfather', '#a8763e', 'beastkin', 'herd_colossus',
   { id: 'herdfather_wardrum', name: 'the Drum That Marches', color: '#8f6f4e', look: 'herdfather_wardrum', verb: 'herdfathers_stampede' },
-  { id: 'herdfather_standard', name: 'the Herd-Banner', color: '#9a7a4a', look: 'herdfather_standard' });
+  { id: 'herdfather_standard', name: 'the Herd-Banner', color: '#9a7a4a', look: 'herdfather_standard' }, 'moultedRack');
 father('pyre_colossus', 'Mazghor, the Pyrefather', '#c04a2a', 'demon', 'pyre_colossus',
   { id: 'pyrefather_censer', name: 'the Swung Censer', color: '#d86a3a', look: 'pyrefather_censer', verb: 'pyrefathers_immolation' },
-  { id: 'pyrefather_icon', name: 'the Chained Icon', color: '#a04a3a', look: 'pyrefather_icon' });
+  { id: 'pyrefather_icon', name: 'the Chained Icon', color: '#a04a3a', look: 'pyrefather_icon' }, 'pyreSlag');
 father('carven_colossus', 'Wickerwane, the Harvestfather', '#c8a04a', 'carven', 'carven_colossus',
   { id: 'harvestfather_lantern', name: 'the Tithing Lantern', color: '#e8c86a', look: 'harvestfather_lantern', verb: 'harvestfathers_gleaning' },
-  { id: 'harvestfather_gourd', name: 'the First Gourd', color: '#d8963e', look: 'harvestfather_gourd' });
+  { id: 'harvestfather_gourd', name: 'the First Gourd', color: '#d8963e', look: 'harvestfather_gourd' }, 'wickerSplit');
 father('chitin_colossus', 'Szikkith, the Swarmfather', '#8fae3e', 'chitin', 'chitin_colossus',
   { id: 'swarmfather_shrillcase', name: 'the Shrill Case', color: '#a8c84a', look: 'swarmfather_shrillcase', verb: 'swarmfathers_seethe' },
-  { id: 'swarmfather_clutch', name: 'the Egg-Clutch', color: '#c8d88f', look: 'swarmfather_clutch' });
+  { id: 'swarmfather_clutch', name: 'the Egg-Clutch', color: '#c8d88f', look: 'swarmfather_clutch' }, 'splitElytra');
 father('gnoll_colossus', 'Rrakhan, the Packfather', '#b0783e', 'gnoll', 'gnoll_colossus',
   { id: 'packfather_skin', name: 'the Skin That Howls', color: '#c89a6a', look: 'packfather_skin', verb: 'packfathers_frenzy' },
-  { id: 'packfather_cache', name: 'the Carrion Cache', color: '#a88a5a', look: 'packfather_cache' });
+  { id: 'packfather_cache', name: 'the Carrion Cache', color: '#a88a5a', look: 'packfather_cache' }, 'quietPack');
 
 // --- THE TABLE -----------------------------------------------------------------
 
 export interface TutorialFactionRow {
+  fieldDevice?: import('./questFieldArt').FieldDevice;
   journey: TutorialJourney;
   id: string;
   /** The legion as spoken (the revenge quests' offer copy). */
@@ -421,114 +424,114 @@ export interface TutorialFactionRow {
   commander: string;
   verb: string;
   /** First blood: the lone scout of the clash stage. */
-  clash: { def: string; announce: string };
+  clash: { def: string; approach?: SceneApproach; announce?: string };
   /** The assault's timed tide (the wave-frenzy grammar's rows). */
   waves: SceneWaveRow[];
-  /** The reckoning's arrival callout. */
-  arrive: string;
+  arrival?: SceneReckoningStage['arrival'];
+  arrive?: string;
 }
 
 export const TUTORIAL_FACTIONS: TutorialFactionRow[] = [
   {
     journey: TUTORIAL_JOURNEYS.goblin,
-    id: 'goblin', banner: 'the goblinkin', color: '#9fdc6a',
+    id: 'goblin', fieldDevice: 'ratchet', banner: 'the goblinkin', color: '#9fdc6a',
     commander: 'goblin_colossus', verb: 'hordefathers_reckoning',
-    clash: { def: 'goblin_skirmisher', announce: 'a goblin skulks out of the grass…' },
+    clash: { def: 'goblin_skirmisher', approach: roadApproach('rushKnife') },
     waves: [
-      { at: 0, spawns: [{ def: 'goblin_skirmisher', count: 4 }], announce: 'more of them, hold the road!', announceColor: '#9fdc6a' },
+      { at: 0, spawns: [{ def: 'goblin_skirmisher', count: 4, approach: roadApproach('raidPennons') }] },
       { at: 13, spawns: [{ def: 'goblin_skirmisher', count: 4 }, { def: 'goblin_brute', count: 1 }] },
-      { at: 26, spawns: [{ def: 'goblin_skirmisher', count: 5 }, { def: 'goblin_shaman', count: 2 }], announce: 'the grass is moving everywhere…', announceColor: '#c8e070' },
+      { at: 26, spawns: [{ def: 'goblin_skirmisher', count: 5 }, { def: 'goblin_shaman', count: 2, approach: roadApproach('reedCrook') }] },
       { at: 40, spawns: [{ def: 'goblin_brute', count: 2 }, { def: 'goblin_skirmisher', count: 6 }] },
-      { at: 54, spawns: [{ def: 'goblin_chief', count: 1 }, { def: 'goblin_skirmisher', count: 6 }, { def: 'goblin_shaman', count: 2 }], announce: 'they just keep coming.', announceColor: '#c8e070' },
+      { at: 54, spawns: [{ def: 'goblin_chief', count: 1, approach: roadApproach('chiefBuckler') }, { def: 'goblin_skirmisher', count: 6 }, { def: 'goblin_shaman', count: 2 }], repeatApproaches: false },
     ],
-    arrive: 'the Hordefather himself comes to end the road.',
+    arrival: { motif: 'hordeHorn', part: 'hordefather_warhorn' },
   },
   {
     journey: TUTORIAL_JOURNEYS.undead,
-    id: 'undead', banner: 'the unnumbered dead', color: '#b8a8e8',
+    id: 'undead', fieldDevice: 'fetters', banner: 'the unnumbered dead', color: '#b8a8e8',
     commander: 'grave_colossus', verb: 'gravefathers_lament',
-    clash: { def: 'zombie', announce: 'something risen drags itself from the ditch…' },
+    clash: { def: 'zombie', approach: roadApproach('ditchShroud') },
     waves: [
-      { at: 0, spawns: [{ def: 'zombie', count: 4 }], announce: 'the ditch-dead are rising, hold the road!', announceColor: '#b8a8e8' },
+      { at: 0, spawns: [{ def: 'zombie', count: 4, approach: roadApproach('graveChains') }] },
       { at: 13, spawns: [{ def: 'zombie', count: 3 }, { def: 'skeleton_warrior', count: 2 }] },
-      { at: 26, spawns: [{ def: 'skeleton_archer', count: 2 }, { def: 'gloomling', count: 3 }], announce: 'the barrow-cold is closing in…', announceColor: '#c8b8e8' },
+      { at: 26, spawns: [{ def: 'skeleton_archer', count: 2, approach: roadApproach('rimeQuiver') }, { def: 'gloomling', count: 3 }] },
       { at: 40, spawns: [{ def: 'skeleton_warrior', count: 3 }, { def: 'zombie', count: 4 }] },
-      { at: 54, spawns: [{ def: 'barrow_gravemaker', count: 1 }, { def: 'zombie', count: 5 }, { def: 'skeleton_archer', count: 2 }], announce: 'they just keep rising.', announceColor: '#c8b8e8' },
+      { at: 54, spawns: [{ def: 'barrow_gravemaker', count: 1, approach: roadApproach('graveSpade') }, { def: 'zombie', count: 5 }, { def: 'skeleton_archer', count: 2 }], repeatApproaches: false },
     ],
-    arrive: 'the Gravefather himself comes to bury the road.',
+    arrival: { motif: 'graveKnell', part: 'gravefather_knell' },
   },
   {
     journey: TUTORIAL_JOURNEYS.beastkin,
-    id: 'beastkin', banner: 'the Horned Tribes', color: '#d8a05a',
+    id: 'beastkin', fieldDevice: 'rawhide', banner: 'the Horned Tribes', color: '#d8a05a',
     commander: 'herd_colossus', verb: 'herdfathers_stampede',
-    clash: { def: 'beastkin_chaser', announce: 'a horned shape breaks from the treeline…' },
+    clash: { def: 'beastkin_chaser', approach: roadApproach('briarTangle') },
     waves: [
-      { at: 0, spawns: [{ def: 'beastkin_chaser', count: 2 }], announce: 'the Horned Tribes are driving the road, hold!', announceColor: '#d8a05a' },
+      { at: 0, spawns: [{ def: 'beastkin_chaser', count: 2, approach: roadApproach('hideDrums') }] },
       { at: 13, spawns: [{ def: 'beastkin_gorer', count: 1 }, { def: 'beastkin_chaser', count: 2 }] },
-      { at: 26, spawns: [{ def: 'beastkin_impaler', count: 2 }, { def: 'beastkin_chaser', count: 2 }], announce: 'drums. Drums under the hills…', announceColor: '#e0b06a' },
+      { at: 26, spawns: [{ def: 'beastkin_impaler', count: 2, approach: roadApproach('spearTassel') }, { def: 'beastkin_chaser', count: 2 }] },
       { at: 40, spawns: [{ def: 'beastkin_gorer', count: 2 }, { def: 'beastkin_chaser', count: 3 }] },
-      { at: 54, spawns: [{ def: 'beastkin_horncaller', count: 1 }, { def: 'beastkin_chaser', count: 3 }, { def: 'beastkin_impaler', count: 2 }], announce: 'the herd does not tire.', announceColor: '#e0b06a' },
+      { at: 54, spawns: [{ def: 'beastkin_horncaller', count: 1, approach: roadApproach('spiralHorn') }, { def: 'beastkin_chaser', count: 3 }, { def: 'beastkin_impaler', count: 2 }], repeatApproaches: false },
     ],
-    arrive: 'the Herdfather himself comes to trample the road.',
+    arrival: { motif: 'herdStandard', part: 'herdfather_standard' },
   },
   {
     journey: TUTORIAL_JOURNEYS.demon,
-    id: 'demon', banner: 'the pit legions', color: '#ff7a4a',
+    id: 'demon', fieldDevice: 'brand', banner: 'the pit legions', color: '#ff7a4a',
     commander: 'pyre_colossus', verb: 'pyrefathers_immolation',
-    clash: { def: 'imp', announce: 'something small and burning claws out of the dark…' },
+    clash: { def: 'imp', approach: roadApproach('impBellows') },
     waves: [
-      { at: 0, spawns: [{ def: 'ash_whelp', count: 4 }], announce: 'the pit is spilling, hold the road!', announceColor: '#ff7a4a' },
+      { at: 0, spawns: [{ def: 'ash_whelp', count: 4, approach: roadApproach('cinderPaws') }] },
       { at: 13, spawns: [{ def: 'ash_whelp', count: 3 }, { def: 'imp', count: 2 }] },
-      { at: 26, spawns: [{ def: 'hellhound', count: 2 }, { def: 'ash_whelp', count: 3 }], announce: 'the air tastes of cinders…', announceColor: '#ff9a5a' },
+      { at: 26, spawns: [{ def: 'hellhound', count: 2, approach: roadApproach('sootBreath') }, { def: 'ash_whelp', count: 3 }] },
       { at: 40, spawns: [{ def: 'imp', count: 3 }, { def: 'hellhound', count: 2 }] },
-      { at: 54, spawns: [{ def: 'cinder_fiend', count: 2 }, { def: 'ash_whelp', count: 5 }, { def: 'hellhound', count: 1 }], announce: 'the burning does not end.', announceColor: '#ff9a5a' },
+      { at: 54, spawns: [{ def: 'cinder_fiend', count: 2, approach: roadApproach('furnaceRibs') }, { def: 'ash_whelp', count: 5 }, { def: 'hellhound', count: 1 }], repeatApproaches: false },
     ],
-    arrive: 'the Pyrefather himself comes to burn the road.',
+    arrival: { motif: 'pyreThurible', part: 'pyrefather_censer' },
   },
   // THE OBSCURE COURTS (her word, 2026-08-30: "the more obscure ones, so the
   // player can really have a broad experience even within the tutorial") —
   // the folk-horror harvest, the insect tide, the laughing packs.
   {
     journey: TUTORIAL_JOURNEYS.carven,
-    id: 'carven', banner: 'the Carven Court', color: '#d8b84a',
+    id: 'carven', fieldDevice: 'briar', banner: 'the Carven Court', color: '#d8b84a',
     commander: 'carven_colossus', verb: 'harvestfathers_gleaning',
-    clash: { def: 'gourdling', announce: 'something grins in the field-rows…' },
+    clash: { def: 'gourdling', approach: roadApproach('lanternGrin') },
     waves: [
-      { at: 0, spawns: [{ def: 'gourdling', count: 4 }], announce: 'the field-rows are walking, hold the road!', announceColor: '#d8b84a' },
+      { at: 0, spawns: [{ def: 'gourdling', count: 4, approach: roadApproach('harvestSheaves') }] },
       { at: 13, spawns: [{ def: 'gourdling', count: 3 }, { def: 'scarecrow_watcher', count: 1 }] },
-      { at: 26, spawns: [{ def: 'lantern_sower', count: 2 }, { def: 'gourdling', count: 3 }], announce: 'lantern-light where no lantern should be…', announceColor: '#e8c86a' },
+      { at: 26, spawns: [{ def: 'lantern_sower', count: 2, approach: roadApproach('sowerLamp') }, { def: 'gourdling', count: 3 }] },
       { at: 40, spawns: [{ def: 'patch_lurker', count: 1 }, { def: 'scarecrow_watcher', count: 2 }, { def: 'gourdling', count: 3 }] },
-      { at: 54, spawns: [{ def: 'tithe_gourd', count: 2 }, { def: 'gourdling', count: 5 }, { def: 'lantern_sower', count: 1 }], announce: 'the harvest does not end.', announceColor: '#e8c86a' },
+      { at: 54, spawns: [{ def: 'tithe_gourd', count: 2, approach: roadApproach('titheScales') }, { def: 'gourdling', count: 5 }, { def: 'lantern_sower', count: 1 }], repeatApproaches: false },
     ],
-    arrive: 'the Harvestfather himself comes to glean the road.',
+    arrival: { motif: 'wickerBeacon', part: 'harvestfather_lantern' },
   },
   {
     journey: TUTORIAL_JOURNEYS.chitin,
-    id: 'chitin', banner: 'the Seethe', color: '#a8c84a',
+    id: 'chitin', fieldDevice: 'husk', banner: 'the Seethe', color: '#a8c84a',
     commander: 'chitin_colossus', verb: 'swarmfathers_seethe',
-    clash: { def: 'chitin_skimmer', announce: 'something clicks low in the grass…' },
+    clash: { def: 'chitin_skimmer', approach: roadApproach('tappingPalps') },
     waves: [
-      { at: 0, spawns: [{ def: 'chitin_drone', count: 4 }], announce: 'the Seethe is boiling up, hold the road!', announceColor: '#a8c84a' },
+      { at: 0, spawns: [{ def: 'chitin_drone', count: 4, approach: roadApproach('carapaceFans') }] },
       { at: 13, spawns: [{ def: 'chitin_drone', count: 3 }, { def: 'chitin_skimmer', count: 2 }] },
-      { at: 26, spawns: [{ def: 'chitin_lancer', count: 2 }, { def: 'chitin_drone', count: 3 }], announce: 'the ground itself is crawling…', announceColor: '#c8d88f' },
+      { at: 26, spawns: [{ def: 'chitin_lancer', count: 2, approach: roadApproach('lancerBarbs') }, { def: 'chitin_drone', count: 3 }] },
       { at: 40, spawns: [{ def: 'chitin_spitter', count: 2 }, { def: 'chitin_skimmer', count: 3 }] },
-      { at: 54, spawns: [{ def: 'chitin_lancer', count: 2 }, { def: 'chitin_spitter', count: 2 }, { def: 'chitin_drone', count: 4 }], announce: 'the Seethe does not thin.', announceColor: '#c8d88f' },
+      { at: 54, spawns: [{ def: 'chitin_lancer', count: 2 }, { def: 'chitin_spitter', count: 2, approach: roadApproach('venomBladders') }, { def: 'chitin_drone', count: 4 }], repeatApproaches: false },
     ],
-    arrive: 'the Swarmfather himself comes to strip the road.',
+    arrival: { motif: 'shrillCase', part: 'swarmfather_shrillcase' },
   },
   {
     journey: TUTORIAL_JOURNEYS.gnoll,
-    id: 'gnoll', banner: 'the laughing packs', color: '#c88f4a',
+    id: 'gnoll', fieldDevice: 'jaw', banner: 'the laughing packs', color: '#c88f4a',
     commander: 'gnoll_colossus', verb: 'packfathers_frenzy',
-    clash: { def: 'gnoll_prowler', announce: 'laughter, low and wrong, out in the dark…' },
+    clash: { def: 'gnoll_prowler', approach: roadApproach('scentMuzzle') },
     waves: [
-      { at: 0, spawns: [{ def: 'gnoll_prowler', count: 3 }], announce: 'the packs have your scent, hold the road!', announceColor: '#c88f4a' },
+      { at: 0, spawns: [{ def: 'gnoll_prowler', count: 3, approach: roadApproach('boneRattles') }] },
       { at: 13, spawns: [{ def: 'gnoll_prowler', count: 3 }, { def: 'gnoll_bonepicker', count: 1 }] },
-      { at: 26, spawns: [{ def: 'gnoll_longshot', count: 2 }, { def: 'gnoll_prowler', count: 2 }], announce: 'eyes at the firelight’s edge…', announceColor: '#d8a86a' },
+      { at: 26, spawns: [{ def: 'gnoll_longshot', count: 2, approach: roadApproach('longshotSight') }, { def: 'gnoll_prowler', count: 2 }] },
       { at: 40, spawns: [{ def: 'gnoll_butcher', count: 1 }, { def: 'gnoll_prowler', count: 3 }] },
-      { at: 54, spawns: [{ def: 'gnoll_butcher', count: 1 }, { def: 'gnoll_prowler', count: 4 }, { def: 'gnoll_longshot', count: 2 }], announce: 'the laughter never stops.', announceColor: '#d8a86a' },
+      { at: 54, spawns: [{ def: 'gnoll_butcher', count: 1, approach: roadApproach('butcherSteel') }, { def: 'gnoll_prowler', count: 4 }, { def: 'gnoll_longshot', count: 2 }], repeatApproaches: false },
     ],
-    arrive: 'the Packfather himself comes to pick the road clean.',
+    arrival: { motif: 'howlingHide', part: 'packfather_skin' },
   },
 ];
 
@@ -568,14 +571,15 @@ export function prologueForFaction(row: TutorialFactionRow): SceneDef {
       };
     }
     if (s.kind === 'clash') {
-      return { ...s, spawns: [{ def: row.clash.def, count: 1 }], announce: row.clash.announce, announceColor: row.color };
+      return { ...s, spawns: [{ def: row.clash.def, count: 1, approach: row.clash.approach }],
+        announce: row.clash.announce, announceColor: row.color };
     }
     if (s.kind === 'assault') {
       return { ...s, rows: row.waves, label: journey.objective.label,
         objective: journey.objective, sky: journey.assaultSky };
     }
     if (s.kind === 'reckoning') {
-      return { ...s, def: row.commander, verb: row.verb, announce: row.arrive, announceColor: row.color };
+      return { ...s, def: row.commander, verb: row.verb, arrival: row.arrival, announce: row.arrive, announceColor: row.color };
     }
     return s;
   });
