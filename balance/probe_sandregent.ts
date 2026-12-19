@@ -48,6 +48,7 @@ import { updateAI } from '../src/engine/ai';
 import { makeSkillInstance } from '../src/engine/skills';
 import { SKILLS } from '../src/data/skills';
 import { MONSTERS } from '../src/data/monsters';
+import { entryMoment, resolveEntrance } from '../src/data/monsterEntrances';
 import { worldMoment } from '../src/data/worldMoments';
 import { UNSEALING_SURGE } from '../src/packages/defs/unsealing';
 import { dist, vec } from '../src/core/math';
@@ -81,7 +82,10 @@ const RUNGS = PHASES.map(ph => {
     count: rows.reduce((s, r) => s + (r.count ?? 1), 0),
     rings: rows.map(r => r.ring ?? 140), // 140 = the summon verb's own default
     monsters: rows.map(r => r.monster),
-    effects: rows.map(r => r.fx ?? worldMoment('summoned')),
+    effects: rows.map(r => {
+      const art = resolveEntrance(r.monster, r.entryArt);
+      return r.fx ?? worldMoment(art ? entryMoment(art) : 'summoned');
+    }),
     announces: rows.flatMap(r => (r.announce ? [r.announce] : [])),
   };
 });

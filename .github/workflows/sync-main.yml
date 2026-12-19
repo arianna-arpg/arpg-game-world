@@ -92,6 +92,8 @@ jobs:
       - if: steps.merge.outputs.changed == 'true'
         name: Build the integrated client
         run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - if: steps.merge.outputs.changed == 'true'
         name: Desktop game boot smoke
         run: xvfb-run --auto-servernum npm run smoke

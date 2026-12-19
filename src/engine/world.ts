@@ -17337,6 +17337,7 @@ export class World {
   /** Per-frame: if every warden of an UNPAID holdfast has fallen, resolve the slaughter
    *  — a low chance the gate bursts open (the gamble), else it's sealed for the run. */
   private updateHoldfastSite(): void {
+    // SOVEREIGNTY: sight — discovery tests line of sight between the witness and the toll apparatus on their own tiers.
     const site = this.holdfastSite;
     const hf = this.sim.holdfastField;
     if (!site || !hf || !hf.isLocked(site.zoneId, site.lockId)) return;
@@ -21873,6 +21874,7 @@ export class World {
 
   /** Pick one visible patch of the forecourt when its garrison musters. */
   private crusadeStandardSeat(center:Vec2,wide:boolean):Vec2 {
+    // SOVEREIGNTY: seat — avoid overlapping silhouettes when placing cloth. This changes no actor or collision.
     const props=this.doodads.filter(d=>!d.gone && dist(d.pos,center)<135+d.radius);
     const units=this.actors.filter(a=>!a.dead && dist(a.pos,center)<125+a.radius);
     const occupied=[...props,...units];
@@ -22299,6 +22301,7 @@ export class World {
   /** Show each seat the nearest real source. A distant source also leaves a small
    *  directional sign on the approach. Seats sharing a source share its visual. */
   private signalClaim(sign: ClaimArrival, tag: string, color: string): void {
+    // SOVEREIGNTY: census — one event bearing per witness. The body and its directional cue each retain their own tier.
     const style = CLAIM_SIGNS[sign];
     const owners = this.actors.filter(a => !a.dead && a.tag === tag);
     const shown = new Set<number>();
@@ -66687,6 +66690,7 @@ export class World {
    *  shoves, dispersal puffs, and every fall — the same skyfall the collapse
    *  routes. */
   private updateFlux(dt: number): void {
+    // SOVEREIGNTY: sky — weather applies zone-wide. The nearest drifting platform only anchors the visual warning.
     const ff = this.flux;
     if (!ff) return;
     const eligible = this.groundFallEligible();

@@ -29,6 +29,8 @@ jobs:
           electron: 'true'
       - name: Build the game
         run: npx vite build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: UI harnesses
         run: >-
           xvfb-run --auto-servernum node scripts/run-ui-lane.mjs --all

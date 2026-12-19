@@ -633,10 +633,10 @@ const TELL_SPECS_MEMO = new WeakMap<object, TellSpecsMemoEntry>();
  * stay visually quiet. Memoized per `(def, variantIdx)` for zero allocation and
  * reference equality (`===`) across `a.tellSpecs`, `bodyTellSpecs`, and seamless `MassDormancy`. */
 export function tellSpecsOf(
-  def: { tells?: TellSpec[]; brainVariants?: { tells?: TellSpec[] }[];
+  def: { tells?: TellSpec[]; brainVariants?: { tells?: TellSpec[]; brain?: PhaseArtBrain }[];
     retreatTells?: TellSpec[]; reserves?: ReserveSpec[];
     breathes?: boolean; material?: string;
-    brain?: { tempo?: { kite?: number } | null } } | undefined,
+    brain?: { tempo?: { kite?: number } | null } & PhaseArtBrain } | undefined,
   variantIdx?: number,
 ): TellSpec[] | undefined {
   if (!def) return undefined;
@@ -672,6 +672,22 @@ export function tellSpecsOf(
   } else {
     result = [...(def.tells ?? []), ...(vt ?? []), ...retreat];
   }
+
+  const brain = (variantIdx === undefined ? undefined : def?.brainVariants?.[variantIdx]?.brain) ?? def?.brain;
+  const script = brain?.script?.length ? brain.script : undefined;
+  const phases = script ?? brain?.phases;
+  // Append to keep existing tell slots stable on the wire. Only allocate for an authored part.
+  let parts: TellSpec[] | undefined;
+  phases?.forEach((phase, index) => {
+    if (!phase.wornPart) return;
+    (parts ??= []).push({ source: script ? `scriptAct:${index}` : 'always', duringPhase: script ? undefined : index, steps: 1, portrait: 0,
+      channel: { kind: 'part', part: phase.wornPart, alpha: [0, phase.wornPart.alpha ?? 1] } });
+  });
+  brain?.rules?.forEach((rule,index)=>{
+    if(rule.wornPart)(parts??=[]).push({source:`ruleActive:${index}`,steps:1,portrait:0,
+      channel:{kind:'part',part:rule.wornPart,alpha:[0,rule.wornPart.alpha??1]}});
+  });
+  if (parts) result = [...(result ?? []), ...parts];
   if (!memo
     || memo.tells !== def.tells
     || memo.retreatTells !== def.retreatTells

@@ -57,6 +57,7 @@ jobs:
       - name: Build each game once and stage both clients together
         run: node scripts/build-coordinated-release.mjs
         env:
+          NODE_OPTIONS: --max-old-space-size=6144
           GH_TOKEN: ${{ github.token }}
       - name: Verify real browser and desktop entry, identity and storage
         run: |

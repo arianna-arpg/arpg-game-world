@@ -3792,7 +3792,14 @@ function bastionLayout(ctx: GenCtx, def: ZoneDef): void {
   let roll = ctx.rng.range(0, total);
   let chosen = pool[pool.length - 1];
   for (const s of pool) { roll -= s.bastion!.weight; if (roll <= 0) { chosen = s; break; } }
-  placeStructurePlan(ctx, chosen, vec(ctx.arena.w / 2, ctx.arena.h / 2));
+  // A bought pocket can be smaller than its biome's rolled stronghold.
+  // Only an oversized optional plan may yield to the native grounds below.
+  // The fit check runs before foundations, props or roads are placed.
+  try {
+    placeStructurePlan(ctx, chosen, vec(ctx.arena.w / 2, ctx.arena.h / 2));
+  } catch (error) {
+    if (!def.pocket || chosen.requiredMouth || !(error instanceof OversizedStructureSeatError)) throw error;
+  }
   // The tileset's own decoration dresses the grounds around the bastion.
   plainsLayout(ctx, def);
 }
@@ -6327,6 +6334,7 @@ function* structureSeatCandidates(original: {x:number;y:number},loX:number,hiX:n
 
 /** A complete structure cannot be seated without changing protected ground. */
 export class ResolvedStructureSeatError extends Error {}
+class OversizedStructureSeatError extends ResolvedStructureSeatError {}
 /** Only this native function can return a refusal; arbitrary callback throws
  * are never caught, inspected, message-matched or treated as recovery rights. */
 function nativeResolvedStructureSeat(ctx: GenCtx, at: Vec2, w: number, h: number,
@@ -6518,8 +6526,8 @@ function fitResolvedStructure(ctx: GenCtx, at: Vec2, w: number, h: number,
   const recovered = explicit ? null : repairStructureGround(ctx, at, w, h, aprons, audit);
   if (recovered) return recovered;
   if (audit) audit.terminal = 'native-refusal';
-  throw new ResolvedStructureSeatError(result === 'whole-arena'
-    ? 'resolved structure cannot fit whole arena' : 'resolved structure has no whole admissible seat');
+  if (result === 'whole-arena') throw new OversizedStructureSeatError('resolved structure cannot fit whole arena');
+  throw new ResolvedStructureSeatError('resolved structure has no whole admissible seat');
 }
 
 function findStructureSpot(
