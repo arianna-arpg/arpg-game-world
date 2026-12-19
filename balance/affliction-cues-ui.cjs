@@ -2,7 +2,7 @@
 const {app,BrowserWindow}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {startGameServer}=require('../launcher/server.cjs');
-const dir=path.join(__dirname,'reports');fs.mkdirSync(dir,{recursive:true});
+const dir=process.env.HOLLOW_WAKE_QA_OUTPUT || path.join(__dirname,'reports');fs.mkdirSync(dir,{recursive:true});
 const logfile=path.join(dir,'affliction-cues-ui.log');fs.writeFileSync(logfile,'START\n');
 const log=v=>fs.appendFileSync(logfile,JSON.stringify(v)+'\n');
 app.setPath('userData',path.join(dir,'affliction-cues-profile-'+process.pid));
@@ -12,7 +12,7 @@ app.whenReady().then(async()=>{
   const server=await startGameServer({root:path.resolve(__dirname,'../dist'),savesDir:path.join(dir,'affliction-cues-saves-'+process.pid)});
   const win=new BrowserWindow({show:false,width:1500,height:1000,webPreferences:{offscreen:true,backgroundThrottling:false}});
   const run=code=>win.webContents.executeJavaScript(code);
-  async function capture(name,{active=true,washes=0}={}) {
+  async function capture(name,{active=true}={}) {
     const result=await run(`(()=>{
       const w=__game.world(),r=__game.renderer;r.render(w);
       const image=document.getElementById('game').toDataURL('image/png');
@@ -33,7 +33,7 @@ app.whenReady().then(async()=>{
     const {image,...facts}=result;log({name,...facts});assert.equal(result.fatal,null);
     assert.equal(result.center,0,'combat center remains transparent');
     // low-life blits were included by instrumentation after the ailment pass.
-    assert.equal(result.blits,washes+(result.lowLife.energy>0?1:0),'only actual vignette families use a fullscreen wash');
+    assert.equal(result.blits,result.lowLife.energy>0?1:0,'only low life blits a fullscreen wash');
     assert.equal(result.energy>0,active,'ailment presence independent of low life');
     fs.writeFileSync(path.join(dir,'affliction-'+name+'.png'),Buffer.from(image.split(',')[1],'base64'));
     return result;
@@ -51,38 +51,38 @@ app.whenReady().then(async()=>{
         ...['manaShield','esDotResist','esDotBypass'].map(stat=>({stat,kind:'override',value:0}))]);
       p.fillResources();p.life=300;p.es=p.ward=p.absorb=0;p.statuses=[];w.lowLifeHitFlash=0;
       __game.settings().afflictionOverlays='still';__game.settings().lowLifePulse=true;
-      window.afxTime=20;Object.defineProperty(performance,'now',{value:()=>afxTime*1000,configurable:true});
+      // The animated rim follows game time and pauses with combat.
+      window.advanceRim=()=>{__game.world().time+=.37;__game.renderer.render(__game.world());};
       window.ail=(id,dps=60,rupture)=>({id,dps,remaining:6,stacks:1,sourceName:'UI probe',rupture});
     })()`);
     await capture('healthy',{active:false});
     for(const id of ['bleed','burn','poison']) {
-      const washes=id==='poison'?1:0;
-      await setup(`ail('${id}',1)`);const mild=await capture('mild-'+id,{washes});
-      await setup(`ail('${id}',100)`);const strong=await capture('urgent-'+id,{washes});
+      await setup(`ail('${id}',1)`);const mild=await capture('mild-'+id);
+      await setup(`ail('${id}',100)`);const strong=await capture('urgent-'+id);
       assert.ok(strong.energy>mild.energy*2,id+' intensity scales its own pixels');
       assert.equal(strong.lowLife.energy,0,'full-life ailment is independent');
-      await run("afxTime+=2;void 0;");const still=await capture('still-'+id,{washes});
+      await run("advanceRim();");const still=await capture('still-'+id);
       assert.equal(strong.hash,still.hash,id+' still stops motion');
-      await run("__game.settings().afflictionOverlays='gentle';void 0;");const a=await capture('moving-'+id,{washes});
-      await run("afxTime+=2;void 0;");const b=await capture('moving-later-'+id,{washes});
+      await run("__game.settings().afflictionOverlays='gentle';advanceRim();advanceRim();");const a=await capture('moving-'+id);
+      await run("advanceRim();");const b=await capture('moving-later-'+id);
       assert.notEqual(a.hash,b.hash,id+' material animates');
       await run("__game.settings().afflictionOverlays='still';void 0;");
     }
-    await setup("ail('doom',0,240)");await capture('armed-doom');
+    await setup("ail('doom',0,240)");const doom=await capture('armed-doom');
     const all=["ail('bleed')","ail('burn')","ail('poison')","ail('doom',0,70)"];
-    await setup(all.join(','));const mixed=await capture('mixed-healthy',{washes:1});
+    await setup(all.join(','));const mixed=await capture('mixed-healthy');
     assert.ok(mixed.ink.includes('#b03030'),'blood actually draws while other families are present');
-    assert.ok(mixed.ink.includes('#7a48c8'),'Doom actually draws alongside all three ailments');
+    assert.ok(doom.ink.includes('#ab73fe') && mixed.ink.includes('#ab73fe'),'Doom actually draws alongside all three ailments');
     for(let i=0;i<all.length;i++) {
-      await setup(all.filter((_,j)=>j!==i).join(','));const less=await capture('mixed-minus-'+['bleed','burn','poison','doom'][i],{washes:i===2?0:1});
+      await setup(all.filter((_,j)=>j!==i).join(','));const less=await capture('mixed-minus-'+['bleed','burn','poison','doom'][i]);
       assert.notEqual(mixed.hash,less.hash,'each family contributes visible pixels');
     }
-    await setup(all.join(','),45);const low=await capture('mixed-low-life',{washes:1});
+    await setup(all.join(','),45);const low=await capture('mixed-low-life');
     await run("__game.settings().afflictionOverlays='off';void 0;");const off=await capture('ailments-off-low-life',{active:false});
     assert.equal(low.lowLife.hash,off.lowLife.hash,'ailments never tint or replace low-life warning');
     await run("__game.settings().lowLifePulse=false;void 0;");await capture('both-off',{active:false});
     await run("__game.settings().afflictionOverlays='still';__game.world().player.es=500;void 0;");
-    await setup(all.slice(0,3).join(','));await capture('shielded',{washes:1});
+    await setup(all.slice(0,3).join(','));await capture('shielded');
     await setup('');await capture('cleansed',{active:false});
     await setup("ail('burn')");await run("__game.world().player.dead=true;void 0;");await capture('dead',{active:false});
     await run("__game.world().player.dead=false;__game.world().player.downed=true;void 0;");await capture('downed',{active:false});

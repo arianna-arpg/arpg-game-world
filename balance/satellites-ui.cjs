@@ -2,7 +2,7 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { startGameServer } = require('../launcher/server.cjs');
-const dir = path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
+const dir = process.env.HOLLOW_WAKE_QA_OUTPUT || path.join(__dirname, 'reports'); fs.mkdirSync(dir, { recursive: true });
 const logfile = path.join(dir, 'satellites-ui.log'); fs.writeFileSync(logfile, 'START\n');
 const log = value => fs.appendFileSync(logfile, JSON.stringify(value) + '\n');
 app.setPath('userData', path.join(dir, 'satellites-ui-profile-' + process.pid));
@@ -43,17 +43,23 @@ app.whenReady().then(async () => {
         const r=__game.renderer, canvas=document.getElementById('game');
         const p=r.toScreen(pack[1].pos), rect=canvas.getBoundingClientRect();
         canvas.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:rect.left+p.x*rect.width/canvas.width,clientY:rect.top+p.y*rect.height/canvas.height}));
-        const labels=[], original=CanvasRenderingContext2D.prototype.fillText;
-        CanvasRenderingContext2D.prototype.fillText=function(text,...rest){labels.push(String(text));return original.call(this,text,...rest);};
-        try { __game.step(1); } finally { CanvasRenderingContext2D.prototype.fillText=original; }
+        // Short affix names belong on the hovered plate, never over the pack.
+        const labels=[], plate=[], original=CanvasRenderingContext2D.prototype.fillText;
+        const target=r.targetReadout, paint=target.paint;
+        let onPlate=false;
+        target.paint=function(...args){onPlate=true;try{return paint.apply(this,args);}finally{onPlate=false;}};
+        CanvasRenderingContext2D.prototype.fillText=function(text,...rest){(onPlate?plate:labels).push(String(text));return original.call(this,text,...rest);};
+        try { __game.step(1); } finally { target.paint=paint; CanvasRenderingContext2D.prototype.fillText=original; }
         return {phase:'${phase}', names:pack.map(a=>a.name), rows:w.satellites.visuals,
-          labels, flights:w.satellites.flights.visuals, fatal:__game.crash().fatal, image:canvas.toDataURL('image/png')};
+          labels, plate, flights:w.satellites.flights.visuals, fatal:__game.crash().fatal, image:canvas.toDataURL('image/png')};
       })()`);
       const { image, ...facts } = result; log(facts);
       assert.equal(result.fatal, null); assert.equal(result.rows.length, 6);
       assert.ok(result.rows.every(v => v.armed === (phase !== 'warning')));
       assert.ok(result.rows.every(v => !v.blocked));
-      assert.ok(result.labels.some(t => t.includes(family === 'iron_wake' ? 'Iron Wake' : 'Cinder Wake')), 'the pack name remains visible');
+      assert.ok(result.plate.some(t => t.includes(family === 'iron_wake' ? 'Iron Wake' : 'Cinder Wake')), 'the pack name remains visible');
+      assert.ok(result.plate.includes(family === 'iron_wake' ? 'Iron satellite' : 'Cinder satellite'));
+      assert.ok(!result.plate.some(t => /contact|orbiting|lob mortars|avoid the moving/i.test(t)), 'plate contains no combat instructions');
       assert.ok(!result.labels.some(t => /contact|orbiting|lob mortars|satellite/i.test(t)), 'combat contains no explanatory pack subtitle');
       if (phase === 'fire-flight') assert.ok(result.flights.some(v => v.phase === 'flight' && v.progress > 0));
       if (phase === 'fire-impact') assert.ok(result.flights.some(v => v.phase === 'impact'));

@@ -32,6 +32,9 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
       - name: UI harnesses
+        # Artwork and impact checks bundle the same client again with QA entries.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: >-
           xvfb-run --auto-servernum node scripts/run-ui-lane.mjs --all
           --shard ${{ matrix.shard }}/${{ strategy.job-total }}

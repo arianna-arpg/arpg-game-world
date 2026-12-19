@@ -1,15 +1,15 @@
-// Run after vite build --outDir balance/reports/pin-dist.
+// Run after a production build. The UI lane also supplies the pin-dist alias.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow } = require('electron');
 const { startGameServer } = require('../launcher/server.cjs');
-const dir = path.join(__dirname, 'reports', 'breakaway');
+const dir = process.env.HOLLOW_WAKE_QA_OUTPUT || path.join(__dirname, 'reports', 'breakaway');
 app.setPath('userData', path.join(dir, 'profile-' + process.pid));
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const timer = setTimeout(() => app.exit(1), 120000);
-  const server = await startGameServer({ root: path.join(__dirname, 'reports', 'pin-dist'), savesDir: path.join(dir, 'saves-' + process.pid) });
+  const server = await startGameServer({ root: process.env.HOLLOW_WAKE_QA_DIST || path.join(__dirname, 'reports', 'pin-dist'), savesDir: path.join(dir, 'saves-' + process.pid) });
   const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { backgroundThrottling: false } });
   try {
     await win.loadURL(server.url);
@@ -19,15 +19,28 @@ app.whenReady().then(async () => {
       __game.devStartRun('warrior'); __game.ui.hideAll(); __game.step(90); __game.hold(true);
       const w = __game.world(), p = w.player, settings = __game.settings();
       w.actors = [p];
+      // The two key faces now use painted chevrons. Only sample their own text.
+      const r = __game.renderer, paint = r.drawPinPrompts;
+      let painting = false;
+      r.drawPinPrompts = function (...args) {
+        labels.length = 0;
+        painting = true;
+        try { return paint.apply(this, args); } finally { painting = false; }
+      };
       const labels = [];
       let promptCenter;
       const original = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function(t, ...args) {
-        if (String(t).startsWith('← ') || String(t).endsWith(' →')) {
-          labels.push(t);
+        if (painting) {
           const point = new DOMPoint(args[0], args[1]).matrixTransform(this.getTransform());
           const box = this.canvas.getBoundingClientRect();
-          promptCenter = { x: box.x + point.x * box.width / this.canvas.width, y: box.y + point.y * box.height / this.canvas.height };
+          const face = { x: box.x + point.x * box.width / this.canvas.width, y: box.y + point.y * box.height / this.canvas.height };
+          if (!labels.length) promptCenter = face;
+          else {
+            if (!(face.x > promptCenter.x)) throw Error('Escape faces overlap or reverse');
+            promptCenter.x = (promptCenter.x + face.x) / 2;
+          }
+          labels.push(t);
         }
         return original.call(this, t, ...args);
       };
@@ -62,14 +75,14 @@ app.whenReady().then(async () => {
         settings.padBinds.moveRight = 'pad:rb'; pad.axes[2] = 0; pad.buttons[5] = 1;
         const remapped = step(); const padProgress = state()?.breakaway;
         return { keyboard, stationary, released, freed, southpaw, remapped, padProgress, preview };
-      } finally { CanvasRenderingContext2D.prototype.fillText = original; }
+      } finally { r.drawPinPrompts = paint; CanvasRenderingContext2D.prototype.fillText = original; }
     };
     const result = await win.webContents.executeJavaScript('(' + test.toString() + ')()');
-    assert.deepEqual(result.keyboard, ['← J', 'K →']);
+    assert.deepEqual(result.keyboard, ['J', 'K']);
     assert(result.stationary && result.released);
     assert.deepEqual(result.freed, []);
-    assert.deepEqual(result.southpaw, ['← RS', 'RS →']);
-    assert.deepEqual(result.remapped, ['← RS', 'RB →']);
+    assert.deepEqual(result.southpaw, ['RS', 'RS']);
+    assert.deepEqual(result.remapped, ['RS', 'RB']);
     assert.equal(result.padProgress, 2);
     fs.writeFileSync(path.join(dir, 'pin-prompt.png'), Buffer.from(result.preview.split(',')[1], 'base64'));
     console.log('PASS visible keyboard rebind, inverted movement, release, southpaw and rebound pad button');
