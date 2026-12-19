@@ -125,6 +125,8 @@ jobs:
       - name: Build local game only for an unpublished packaging rehearsal
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: node scripts/make-build-info.mjs
 
       # Uploads land on a DRAFT release (electron-builder.yml releaseType),

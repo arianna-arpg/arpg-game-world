@@ -319,22 +319,7 @@ registerExtraDefTells(def => kitKeepChoice(def as Pick<MonsterDef, 'skills'>) > 
 /** The tells a body wears: unified into `tellSpecsOf` so `a.tellSpecs` and `tellSpecsOf`
  *  agree identically across campaign World, co-op snapshots, and seamless MassDormancy. */
 export function bodyTellSpecs(def: MonsterDef | undefined, variant?: number): TellSpec[] | undefined {
-  const base = tellSpecsOf(def, variant);
-  const brain = (variant === undefined ? undefined : def?.brainVariants?.[variant]?.brain) ?? def?.brain;
-  const script = brain?.script?.length ? brain.script : undefined;
-  const phases = script ?? brain?.phases;
-  // Append to keep existing tell slots stable on the wire. Only allocate for an authored part.
-  let parts: TellSpec[] | undefined;
-  phases?.forEach((phase, index) => {
-    if (!phase.wornPart) return;
-    (parts ??= []).push({ source: script ? `scriptAct:${index}` : 'always', duringPhase: script ? undefined : index, steps: 1, portrait: 0,
-      channel: { kind: 'part', part: phase.wornPart, alpha: [0, phase.wornPart.alpha ?? 1] } });
-  });
-  brain?.rules?.forEach((rule,index)=>{
-    if(rule.wornPart)(parts??=[]).push({source:`ruleActive:${index}`,steps:1,portrait:0,
-      channel:{kind:'part',part:rule.wornPart,alpha:[0,rule.wornPart.alpha??1]}});
-  });
-  return parts ? [...(base ?? []), ...parts] : base;
+  return tellSpecsOf(def, variant);
 }
 
 /** THE STANCE: how this body prefers to fight right now. Rolled on its own die from its mix

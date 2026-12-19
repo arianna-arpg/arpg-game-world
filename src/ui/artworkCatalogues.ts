@@ -24,8 +24,9 @@ export const ARTWORK_CATALOGUES: ArtworkCatalogues = {
 };
 
 // URL imports package originals for desktop/offline and relative-base web builds.
-// Only the displayed image is requested. Headless panel probes need no Vite API.
-const artworkUrls: Record<string, string> = typeof document === 'undefined' ? {} : import.meta.glob<string>([
+// Standalone renderer probes can have a real DOM but no Vite transforms.
+// Check the build environment, since Vite replaces the glob call itself.
+const artworkUrls: Record<string, string> = typeof document === 'undefined' || !import.meta.env ? {} : import.meta.glob<string>([
   '../../site/assets/art/classes/*.webp',
   '../../site/assets/art/berserker.webp',
   '../../site/assets/art/vocations/*.webp',

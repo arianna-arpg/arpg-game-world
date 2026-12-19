@@ -78,7 +78,7 @@ const w = makeSimWorld('warrior', 0x9e3d5);
   for (const name of packages) {
     const src = readFileSync(`src/packages/defs/${name}.ts`, 'utf8');
     const news = [...src.matchAll(/ctx\.notice\(([\s\S]*?)\);/g)];
-    const visual = /claimAftermath\(ctx,|ctx\.flash\([\s\S]*?worldMoment\(/.test(src);
+    const visual = /(?:claimAftermath|showBossDefeat)\(ctx,|ctx\.flash\([\s\S]*?worldMoment\(/.test(src);
     check(`C4 ${name} epilogues use a world cue or channelled news`,
       !/ctx\.text\(/.test(src) && (visual || news.length > 0)
       && news.every(row => /'(war|events|world|civic)'\s*$/.test(row[1])));
