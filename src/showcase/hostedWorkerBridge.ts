@@ -17,6 +17,7 @@ import type { ShowcaseSpec, StageReport } from './stage';
 
 export interface ShowcaseAsyncWorkerClient {
   readonly isWorkerBacked: true;
+  onFailure?: () => void;
   playAsync(
     spec: ShowcaseSpec,
     width: number,
@@ -71,9 +72,12 @@ const ready = new Promise<void>((res, rej) => {
   rejectReady = rej;
 });
 
+// A module can fail before the parent has attached its readiness listener.
+void ready.catch(() => {});
 worker.onerror = (ev) => {
   why = ev.message || 'showcase worker error';
   rejectReady(ev);
+  asyncClient.onFailure?.();
 };
 
 worker.onmessage = (ev: MessageEvent<ShowcaseWorkerReply>) => {

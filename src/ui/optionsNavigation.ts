@@ -296,6 +296,10 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
         <button id="opt-hovernames" title="Point at an enemy to see its life, rank and affixes. ALL also identifies allies, townsfolk and other creatures.">${s.hoverNameplates === 'all' ? 'ALL' : 'ENEMIES'}</button>
       </div>
       <div class="rebind-row">
+        <span>Target life bar</span>
+        <button id="opt-targetfocus" title="Brief keeps the bar and outline through small slips. Persistent follows the last visible enemy while you aim elsewhere. Point at another enemy to switch. Neither changes where you attack.">${s.targetFocus === 'persistent' ? 'PERSISTENT' : 'BRIEF'}</button>
+      </div>
+      <div class="rebind-row">
         <span>Enemy rank markers</span>
         <button id="opt-enemyrank" title="Cycle between thin rings, small symbols, the target bar alone and ornate crests. Pack powers and attack warnings always stay visible.">${ENEMY_RANK_STYLES[enemyRankStyle(s.enemyRankStyle)].toUpperCase()}</button>
       </div>

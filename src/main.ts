@@ -97,7 +97,7 @@ import { Renderer } from './render/renderer';
 import { RENDER_SCALE_CFG, nextNotch } from './render/renderScale';
 import { UI } from './ui/panels';
 import { dndCarried } from './ui/dnd';
-import { installSkillShowcases } from './showcase/host';
+import { installSkillShowcases, showcaseActive } from './showcase/host';
 import { errorOverlayShown, showErrorOverlay } from './ui/errorOverlay';
 import type { CrashEntry } from './diagnostics/crashCapture';
 import { EncounterTrail, section } from './diagnostics/encounter';
@@ -2006,8 +2006,8 @@ function couchTick(dt: number, nowSec: number): void {
       if (g.padIdx < 0) lost.push(g.seatId);
       const seat = world.seats.find(s => s.id === g.seatId);
       const a = g.source.aimView();
-      if (seat && a && !seat.actor.dead && !seat.actor.downed) {
-        aims.push({ x: a.x, y: a.y, lockId: a.lockId, color: seat.meta.classDef.color });
+      if (seat && a && g.padIdx >= 0 && !seat.actor.dead && !seat.actor.downed) {
+        aims.push({ x: a.x, y: a.y, lockId: a.lockId, color: seat.meta.classDef.color, seatId: seat.id });
       }
     }
     renderer.couchPadLost = lost;
@@ -2144,6 +2144,7 @@ function perfRingSize(frames: number): number {
   return perfRingN;
 }
 function perfPush(gap: number, sim: number, ren: number): void {
+  rsWorldFrames++;
   perfGap[perfIdx] = gap; perfSim[perfIdx] = sim; perfRen[perfIdx] = ren;
   perfIdx = (perfIdx + 1) % perfRingN;
   if (perfCount < perfRingN) perfCount++;
@@ -2186,6 +2187,7 @@ function phaseMark(name: string, ms: number): void {
 // the 30fps knee, up patiently once frames hold (the pure nextNotch law).
 // A manual number pins the scale. Runs every frame, judges every evalSec.
 let rsNotch = 0, rsHotSec = 0, rsCoolSec = 0, rsNextEvalAt = 0;
+let rsWorldFrames = 0;
 function renderScaleTick(nowMs: number): void {
   const want = settings.renderScale;
   if (want !== 'auto') {
@@ -2193,10 +2195,18 @@ function renderScaleTick(nowMs: number): void {
     rsNotch = 0; rsHotSec = 0; rsCoolSec = 0;
     return;
   }
+  // A full-screen reader or a second live renderer changes frame pacing.
+  // Keep the diagnostics intact, but only judge consecutive gameplay gaps.
+  // The current tick pushes its gap later, so exclude that sample too.
+  if (!running || ui.escapeMenuOpen || showcaseActive()) {
+    rsWorldFrames = -1;
+    rsHotSec = rsCoolSec = 0;
+    return;
+  }
   if (nowMs < rsNextEvalAt) return;
   const g = RENDER_SCALE_CFG.governor;
   rsNextEvalAt = nowMs + g.evalSec * 1000;
-  const n = Math.min(perfCount, 300);
+  const n = Math.min(perfCount, rsWorldFrames, 300);
   if (n < 60) return; // not enough frames to judge yet
   const start = (perfIdx - n + perfRingN) % perfRingN;
   const gaps: number[] = new Array(n);

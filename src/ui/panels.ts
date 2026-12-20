@@ -16623,6 +16623,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
+    root.querySelector<HTMLElement>('#opt-targetfocus')?.addEventListener('click', () => {
+      const st = this.getSettings();
+      st.targetFocus = st.targetFocus === 'persistent' ? 'brief' : 'persistent';
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
     root.querySelector<HTMLElement>('#opt-hovernames')?.addEventListener('click', () => {
       const st = this.getSettings();
       st.hoverNameplates = st.hoverNameplates === 'all' ? 'named' : 'all';

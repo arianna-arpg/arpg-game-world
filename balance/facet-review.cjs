@@ -154,7 +154,7 @@ async function encounter({id,name,note,before,template,skill,scene,slot}){
        if(i===18||i===31)enemies.forEach((a,j)=>a.life=a.maxLife()*(i===18?.73:.46));
        const a=i<3||i>=45||(single&&i>=10)||scene==='pin'?undefined:enemies[scene==='boss'&&i>=26?1:0];
        r.hudMouse=a?r.toScreen(a.pos):{x:-1,y:-1};
-       if(scene==='couch')r.couchAims=[{...enemies[1].pos,lockId:enemies[1].id,color:'#7dbeff'}];
+       if(scene==='couch')r.couchAims=[{...enemies[1].pos,lockId:enemies[1].id,color:'#7dbeff',seatId:'c1'}];
        if(art&&!flight){
          const aim=scene==='shot'&&skill==='judgement'?enemies[0].pos:pos(155,0);
          p.facing=0;

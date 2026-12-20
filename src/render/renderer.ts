@@ -233,7 +233,7 @@ import { RARITY_DEFS } from '../engine/rarity';
 import { DEFAULT_ENEMY_RANK } from '../meta/enemyDisplay';
 import { drawEnemyRank, rankMark } from './vis/fieldRegalia';
 import { targetSkin, targetFrame } from './vis/targetFrame';
-import { TargetReadout, pickPointedActor, enemyLife, canIdentify, targetTags, tagsBelow, lifePercent, fitEnemyTitle } from './vis/enemyReadout';
+import { TargetReadout, enemyLife, canIdentify, targetTags, tagsBelow, lifePercent, fitEnemyTitle } from './vis/enemyReadout';
 import { magicPackLinks } from '../engine/magicPacks';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../data/magicPacks';
 import { drawMagicPackEffects, drawMagicPackRole } from './vis/magicPackLayer';
@@ -570,7 +570,7 @@ export class Renderer {
   /** COUCH GUEST reticles (data/couch.ts): each guest's live assisted aim +
    *  soft-lock, fed by main each frame in the guest's class tint — two
    *  cursors on one screen need two identities. Empty outside couch play. */
-  couchAims: { x: number; y: number; lockId: number | null; color: string }[] = [];
+  couchAims: { x: number; y: number; lockId: number | null; color: string; seatId: string }[] = [];
   /** Local seats (including P1 when locked to a pad) whose controller is currently lost. */
   couchPadLost: string[] = [];
   /** P1's active device mode ('auto' solo, 'kbm' or 'pad' in co-op) so P1's bar labels stay honest. */
@@ -1946,7 +1946,7 @@ export class Renderer {
   }
 
   private readonly targetReadout=new TargetReadout();
-  private readonly guestTargets:TargetReadout[]=[];
+  private guestTargets:TargetReadout[]=[];
   private readonly bodyFocus=new Map<Vec2,{primary:boolean;color:string;alpha:number}>();
   private focusLabel?:{actor:Actor;alpha:number};
 
@@ -1957,7 +1957,7 @@ export class Renderer {
     this.focusLabel=undefined;
     const cfg=VIS_CFG.combatFocus.bodies;
     const vw=this.frameW*this.pixelScale,vh=this.frameH*this.pixelScale;
-    const inspectAll=this.getSettings?.().hoverNameplates==='all';
+    const settings=this.getSettings?.();
     const mouse=this.hudMouse;
     const onBar=!this.padAim&&this.hudClusterRects.some(box=>{
       const x=mouse.x/this.pixelScale,y=mouse.y/this.pixelScale;
@@ -1967,9 +1967,17 @@ export class Renderer {
     const visible=!this.directorClean&&!world.scene?.hudVeil&&!this.worldOnly;
     const guests=world.couchActive()?this.couchAims.length:0;
     const seats=guests?world.couchSeats():undefined;
-    this.guestTargets.length=guests;
+    // A downed or disconnected guest drops out of the compact aim list.
+    // Match the remaining readouts by player before assigning HUD columns.
+    const prior=this.guestTargets;
+    if(guests)this.guestTargets=[];
+    else this.guestTargets.length=0;
     for(let i=guests;i>=0;i--){
-      const hero=i?seats?.[i-1]?.actor??world.player:world.player;
+      const guest=i?this.couchAims[i-1]:undefined;
+      const hero=guest?seats?.find(s=>s.id===guest.seatId)?.actor:world.player;
+      const readout=guest?(hero&&prior.find(t=>t.belongsTo(hero)))??new TargetReadout():this.targetReadout;
+      if(guest)this.guestTargets[i-1]=readout;
+      if(!hero)continue;
       const reveal=(a:Actor,pos=a.pos)=>{
         if(a.team==='enemy'&&!world.hostileTo(hero,a))return 0;
         if(pos.x<this.cam.x-a.radius||pos.x>this.cam.x+vw/this.zoom+a.radius||
@@ -1978,16 +1986,14 @@ export class Renderer {
             !world.lineOfSight(hero.pos,pos,hero.tier,a.tier))return 0;
         return this.labelRevealAt(world,pos);
       };
-      const aim=i?this.couchAims[i-1]:primary;
-      const readout=i?(this.guestTargets[i-1]??=new TargetReadout()):this.targetReadout;
-      const hit=visible?pickPointedActor(world.actors,aim,!i&&inspectAll,reveal,readout.target):undefined;
+      const aim=visible?(guest??primary):null;
+      const hit=readout.track(world,hero,aim,reveal,{
+        all:!i&&settings?.hoverNameplates==='all', quiet:this.quietHud?.matches, mode:settings?.targetFocus,
+      });
       const hostile=hit?.actor.team==='enemy';
-      const quiet=!!this.quietHud?.matches||!visible||!!(hit&&!hostile);
-      readout.track(world.zone,world.time,hostile?hit:undefined,quiet,
-        a=>canIdentify(a)&&world.actors.includes(a)&&reveal(a,readout.point)>.05);
       if(hit&&!hostile)this.focusLabel=hit;
       if(!visible||!cfg.enabled)continue;
-      const seatColor=i?this.couchAims[i-1].color:undefined;
+      const seatColor=guest?.color;
       if(hostile)this.bodyFocus.set(hit.pos,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
       visitCastContacts(world,hero,(a,p,strength=1)=>{
         if(a.team!=='enemy'||!canIdentify(a)||this.bodyFocus.get(p)?.primary)return;
@@ -2004,7 +2010,7 @@ export class Renderer {
     for(let i=0;i<=this.guestTargets.length;i++){
       const bar=i?this.guestTargets[i-1]:this.targetReadout;
       if(bar.active&&bar.point&&this.labelRevealAt(world,bar.point)<=.05)
-        bar.track(world.zone,world.time,undefined,true,()=>false);
+        bar.clear();
     }
     const hit=this.focusLabel;
     if(!hit)return;
@@ -2035,10 +2041,10 @@ export class Renderer {
   /** Leave a free-aim reference on empty ground. A body is its own cursor. */
   private drawPadReticle(world: World): void {
     for(const [i,ga] of this.couchAims.entries()){
-      if(!this.guestTargets[i]?.target&&ga.lockId==null)drawAimReticle(this.ctx,ga.x,ga.y,ga.color,world.time);
+      if(!this.guestTargets[i]?.pointed&&ga.lockId==null)drawAimReticle(this.ctx,ga.x,ga.y,ga.color,world.time);
     }
     const pa=this.padAim;
-    if(!pa||pa.lockId!=null||this.targetReadout.target)return;
+    if(!pa||pa.lockId!=null||this.targetReadout.pointed)return;
     const color=this.getSettings?.().cursor.color??DEFAULT_CURSOR_OPTIONS.color;
     drawAimReticle(this.ctx,pa.x,pa.y,color,world.time);
   }
