@@ -1,7 +1,7 @@
 import { CODEX_CFG } from '../data/codex';
 import { SKILLS } from '../data/skills';
 import type { CodexEntry } from '../meta/codex';
-import { skillShowcaseMarkup } from '../showcase/host';
+import { retryShowcaseBoot, SHOWCASE_VISIBILITY, skillShowcaseMarkup } from '../showcase/host';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export interface CodexPreview {
@@ -53,6 +53,7 @@ export function mountCodexPreview(element: HTMLElement, entry: CodexEntry, hosts
   };
   const start = (scroll = false): void => {
     if (disposed || !available()) return;
+    if (stage.dataset.cxPreviewState === 'delayed') retryShowcaseBoot();
     cleanup?.(); playing = true; pendingAutoplay = false;
     const spec = entry.preview ?? { skillId: host, supports: includeSupport && support ? [{ id: support }] : [] };
     media.innerHTML = skillShowcaseMarkup({ ...spec, level: CODEX_CFG.previewLevel });
@@ -85,9 +86,10 @@ export function mountCodexPreview(element: HTMLElement, entry: CodexEntry, hosts
     if (!autoplay.checked) stop(); else if (visible) start();
   });
   const visibility = new IntersectionObserver(records => {
-    visible = records[records.length - 1].isIntersecting;
+    const record = records[records.length - 1];
+    visible = record.isIntersecting && record.intersectionRatio >= SHOWCASE_VISIBILITY;
     if (visible && pendingAutoplay && !playing) start();
-  });
+  }, { threshold: SHOWCASE_VISIBILITY });
   replay.addEventListener('click', () => start(true));
   select?.addEventListener('change', () => { host = select.value; rememberHost(host); if (playing) start(true); else stop(); });
   compare?.addEventListener('change', () => { includeSupport = compare.checked; if (playing) start(true); });
