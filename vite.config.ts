@@ -157,6 +157,10 @@ function crashCapturePlugin(): Plugin {
 
 export default defineConfig({
   plugins: [crashCapturePlugin(), diskSavePlugin(), reloadTreesPlugin(), loadingFramePlugin(), releaseIdentityPlugin(), abilityArtworkPlugin()],
+  // All worker constructors request modules. Keep asset URLs relative to
+  // import.meta.url. A classic worker bundle can bind Vite's generated
+  // self.location.href to an unrelated local named self instead.
+  worker: { format: 'es' },
   // Two pages: the game, and THE SKILL SHOWCASE ENGINE (showcase.html — the
   // sandboxed stage the game's showcases and the clip recorder play through;
   // docs/engine/skill-showcases.md). They share chunks, so the engine adds
@@ -175,7 +179,9 @@ export default defineConfig({
   // autosave tripped the watcher into a FULL RELOAD (killing the live world
   // mid-play and mid-QA; the long-standing "reload ate my test" gotcha).
   server: {
-    watch: { ignored: ['**/saves/**', '**/*.bak'] },
+    // Generated HTML reports and sibling checkouts can trigger reloads while
+    // the game or its separately requested showcase modules are loading.
+    watch: { ignored: ['**/saves/**', '**/*.bak', '**/balance/reports/**', '**/.claude/**'] },
     // Enables the JS Self-Profiling API (`new Profiler(...)`) in dev — the
     // sampling profiler perf passes lean on; inert for normal play.
     headers: { 'Document-Policy': 'js-profiling' },

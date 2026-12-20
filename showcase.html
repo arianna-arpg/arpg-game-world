@@ -6,12 +6,9 @@
   <meta name="color-scheme" content="dark" />
   <meta name="darkreader-lock" />
   <title>Hollow Wake · art showcase</title>
-  <!-- THE SKILL-SHOWCASE ENGINE (src/showcase/engine.ts): a sandboxed copy of
-       the game that plays one skill's stage at a time, world only, into this
-       canvas. The game's host (src/showcase/host.ts) holds it in a hidden
-       frame sized to its render resolution and copies frames to whatever
-       surface asked; the recorder (scripts/capture-skill-clips.cjs) opens it
-       directly. It never saves. Contract: docs/engine/skill-showcases.md. -->
+  <!-- The embedded player streams frames from a worker, with a fixed-size
+       canvas fallback in this document. Direct opens use the recorder's
+       viewport. See docs/engine/skill-showcases.md. -->
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
     canvas { display: block; }
