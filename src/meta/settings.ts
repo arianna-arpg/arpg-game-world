@@ -160,6 +160,8 @@ export interface Settings {
   npcShopVisits: string[];
   /** Enemies use the target bar. 'all' also identifies non-hostile bodies. */
   hoverNameplates: HoverNameplatesMode;
+  /** How long the enemy plate and outline follow a visible target on empty ground. */
+  targetFocus: 'brief' | 'persistent';
   enemyRankStyle: EnemyRankStyle;
   /** The AIM TICK (the facing/cast-direction pointer on acting bodies):
    *  a style from the registry (render/vis/aimtick.ts — line, dot, …) and
@@ -361,6 +363,7 @@ export interface SettingsSave {
   memoryPreview?: boolean;
   npcShopVisits?: string[];
   hoverNameplates?: HoverNameplatesMode;
+  targetFocus?: Settings['targetFocus'];
   enemyRankStyle?: EnemyRankStyle;
   aimTick?: Partial<AimTickOptions>;
   poolBars?: PoolBarsMode;
@@ -558,6 +561,7 @@ export const makeSettings = (): Settings => ({
   memoryPreview: MEMORY_REVEAL_CFG.autoplayPreview,
   npcShopVisits: [],
   hoverNameplates: 'named',
+  targetFocus: 'brief',
   enemyRankStyle: DEFAULT_ENEMY_RANK,
   aimTick: { ...DEFAULT_AIM_TICK },
   poolBars: 'smart',
@@ -626,6 +630,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   memoryPreview: s.memoryPreview,
   npcShopVisits: [...s.npcShopVisits],
   hoverNameplates: s.hoverNameplates,
+  targetFocus: s.targetFocus,
   enemyRankStyle: s.enemyRankStyle,
   aimTick: { ...s.aimTick },
   poolBars: s.poolBars,
@@ -751,6 +756,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     // Unknown values (and pre-dial saves) fall back to the classic read —
     // the additive-field law: no schema bump, older saves simply lack it.
     hoverNameplates: s.hoverNameplates === 'all' ? 'all' : 'named',
+    targetFocus: s.targetFocus === 'persistent' ? 'persistent' : 'brief',
     enemyRankStyle: enemyRankStyle(s.enemyRankStyle),
     // Tick identity: unknown styles (a removed entry) fall back; the alpha
     // re-clamps so a hand-edited save can't smuggle a 500% tick.
