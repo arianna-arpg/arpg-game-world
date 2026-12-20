@@ -39,6 +39,7 @@
   {"harness":"caster-vessel-ui.cjs","status":"green"},
   {"harness":"casting-cues-ui.cjs","status":"green"},
   {"harness":"cleave-ui.cjs","status":"green"},
+  {"harness":"codex-playback-ui.cjs","status":"green"},
   {"harness":"codex-polish-ui.cjs","status":"green"},
   {"harness":"codex-scroll-ui.cjs","status":"green"},
   {"harness":"codex-ui.cjs","status":"green"},
