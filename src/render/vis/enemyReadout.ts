@@ -1,8 +1,10 @@
 /** One target per local aim. Keep identification at HUD resolution and
  * leave attacks, wards, weak points and pack links at world scale. */
 import type { InterfaceStyle } from '../../ui/interfaceStyleConfig';
+import type { Settings } from '../../meta/settings';
+import { VIS_CFG } from './visConfig';
 import { targetFrame, targetSkin, type TargetSkin } from './targetFrame';
-import { nearestBody } from '../../engine/segments';
+import { nearestBody, SEG_CFG, segR, segsHittable } from '../../engine/segments';
 import type { Actor } from '../../engine/actor';
 import type { EliteAffixSlot } from '../../engine/eliteAffixes';
 import { RARITY_DEFS } from '../../engine/rarity';
@@ -19,37 +21,51 @@ import { panel } from './odysseyBrush';
 import { line } from './waymarkBrush';
 
 type Aim=Vec2 & { lockId?:number|null };
-const layout={slop:4, enter:.125, leave:.105, extended:500, inset:10, gap:12};
+type Reveal=(a:Actor,pos:Vec2)=>number;
+const layout={enter:.125, extended:500, inset:10, gap:12};
 
 export function canIdentify(a:Actor){
   return !a.dead&&!a.downed&&!a.burrow&&!a.summonReform&&!a.ambushArmed&&a.mirrorHeldBy===undefined;
 }
 
-/** A real hit wins over a near miss. Prefer the closest centre relative to
- * body size inside a pile. A visible controller lock has explicit priority. */
+/** The small acquisition margin helps find a first target. To switch, touch
+ * another body or lock it explicitly. Favour the incumbent in close overlaps. */
 export function pickPointedActor(actors:readonly Actor[],aim:Aim|null,all:boolean,
-  visible:(a:Actor,pos:Vec2)=>number,previous?:Actor){
+  visible:Reveal,previous?:Actor,heldSegment:number=SEG_CFG.HEAD){
   if(!aim)return;
-  let score=Infinity,winner:Actor|undefined,alpha=0,pos:Vec2=aim,radius=0;
+  const {acquirePad,overlapBias}=VIS_CFG.combatFocus.targetFocus;
+  let score=Infinity,winner:Actor|undefined,alpha=0,pos:Vec2=aim,radius=0,seg:number=SEG_CFG.HEAD;
+  let held:Actor|undefined;
   for(const a of actors){
     if(!canIdentify(a))continue;
     if(a.team!=='enemy'&&(!all||!a.defId||!MONSTERS[a.defId]))continue;
     const locked=aim.lockId===a.id;
     if(aim.lockId!=null&&!locked)continue;
+    if(a===previous&&a.team==='enemy'&&!locked)held=a;
     const body=a.worm?.hittable?nearestBody(a,aim):undefined;
     const point=body?.pos??a.pos,r=Math.max(1,body?.r??a.radius);
     const dx=point.x-aim.x,dy=point.y-aim.y;
-    if(!locked&&(Math.abs(dx)>r+layout.slop||Math.abs(dy)>r+layout.slop))continue;
+    if(!locked&&(Math.abs(dx)>r+acquirePad||Math.abs(dy)>r+acquirePad))continue;
     const d=locked?0:Math.sqrt(dx*dx+dy*dy);
-    if(d>r+layout.slop)continue;
-    const cost=locked?-2:d/r-(a===previous&&d<=r?.08:0);
+    if(d>r+acquirePad)continue;
+    const cost=locked?-2:d/r-(a===previous&&d<=r?overlapBias:0);
     if(cost>=score)continue;
     const opacity=visible(a,point);
     if(opacity<=.05)continue;
-    score=cost;winner=a;alpha=opacity;pos=point;radius=r;
+    score=cost;winner=a;alpha=opacity;pos=point;radius=r;seg=body?.seg??SEG_CFG.HEAD;
     if(locked)break;
   }
-  if(winner)return {actor:winner,alpha,pos,radius};
+  // Resolve the same coil against this frame's positions. A moving creature
+  // may replace its position object, and cover can change under a still cursor.
+  if(held&&score>1&&winner!==held){
+    const p=heldSegment===SEG_CFG.HEAD?held.pos:segsHittable(held)&&held.worm!.segments[heldSegment];
+    if(p){
+      const opacity=visible(held,p);
+      if(opacity>.05)return {actor:held,alpha:opacity,pos:p,seg:heldSegment,retained:true,
+        radius:heldSegment===SEG_CFG.HEAD?held.radius:segR(held,heldSegment)};
+    }
+  }
+  if(winner)return {actor:winner,alpha,pos,radius,seg,retained:false};
 }
 
 type Kind=EliteAffixSlot|'pack';
@@ -217,43 +233,60 @@ export function paintEnemyPlate(c:Brush,a:Actor,width:number,trail:number,owner?
   c.restore();
 }
 
-/** Never tween one enemy's life into another's. A brief loss of aim
- * can ease out, but loss of visibility removes the readout immediately. */
+/** One seat's live selection. Empty ground keeps the readout and outline
+ * together without moving the actual aim or consuming the free-aim cursor. */
 export class TargetReadout {
-  target?:Actor;
-  point?:Vec2;
-  private shown?:Actor;
+  private focus?:ReturnType<typeof pickPointedActor>;
+  private owner?:Actor;
   private since=0;
   private last=0;
-  private leaving?:number;
+  private lastPointed=0;
   private alpha=0;
   private trail=0;
   private scope?:object;
-  get active(){return !!this.shown;}
+  get target(){return this.focus?.actor;}
+  get point(){return this.focus?.pos;}
+  get active(){return !!this.focus;}
+  get pointed(){return !!this.focus&&!this.focus.retained;}
+  belongsTo(hero:Actor){return this.owner===hero;}
 
-  track(scope:object,time:number,hit:ReturnType<typeof pickPointedActor>,quiet:boolean,canKeep:(a:Actor)=>boolean){
-    if(this.scope!==scope||time<this.last){this.shown=undefined;this.scope=scope;}
-    const a=this.target=hit?.actor;
-    if(hit)this.point=hit.pos;
-    if(a){
-      const life=clamp(a.life/Math.max(1,a.maxLife()),0,1);
-      if(this.shown!==a){
-        this.since=this.shown?time-layout.enter:time;
-        this.trail=life;
-      }else this.trail=Math.max(life,this.trail-(time-this.last)*.76);
-      this.shown=a;this.leaving=undefined;
-      this.alpha=hit!.alpha*(quiet?1:.55+.45*ramp(time-this.since,0,layout.enter));
-      if(quiet)this.trail=life;
-    }else if(this.shown){
-      if(this.leaving===undefined)this.leaving=time;
-      const elapsed=time-this.leaving;
-      if(quiet||elapsed>=layout.leave||!canKeep(this.shown)){this.shown=undefined;this.alpha=0;}
-      else this.alpha=Math.min(this.alpha,1-ramp(elapsed,0,layout.leave));
+  clear(){this.focus=undefined;}
+
+  track({zone,time,actors}:{zone:object;time:number;actors:readonly Actor[]},owner:Actor,aim:Aim|null,
+    visible:Reveal,{all=false,quiet=false,mode='brief'}:{all?:boolean;quiet?:boolean;mode?:Settings['targetFocus']}={}){
+    if(this.scope!==zone||this.owner!==owner||time<this.last)this.clear();
+    this.scope=zone;
+    this.owner=owner;
+    const hit=owner.dead||owner.downed?undefined:pickPointedActor(actors,aim,all,visible,this.target,this.focus?.seg);
+    if(!hit||hit.actor.team!=='enemy'){
+      this.clear();
+      return hit; // Non-hostile inspection is hover-only.
     }
+    if(!hit.retained)this.lastPointed=time;
+    else if(aim&&mode==='brief'){
+      const {breakGap,holdSec,fadeSec}=VIS_CFG.combatFocus.targetFocus;
+      const elapsed=time-this.lastPointed;
+      const gap=Math.hypot(aim.x-hit.pos.x,aim.y-hit.pos.y)-hit.radius;
+      if(gap>breakGap||elapsed>=holdSec+(quiet?0:fadeSec)){
+        this.clear();
+        return;
+      }
+      // Use the same fade for the outline and plate. Retained frames never
+      // renew the clock, even when the simulation renders twice per tick.
+      if(elapsed>holdSec)hit.alpha*=1-ramp(elapsed,holdSec,holdSec+fadeSec);
+    }
+    const a=hit.actor,life=clamp(a.life/Math.max(1,a.maxLife()),0,1);
+    if(this.target!==a){
+      this.since=this.target?time-layout.enter:time;
+      this.trail=life;
+    }else this.trail=quiet?life:Math.max(life,this.trail-(time-this.last)*.76);
+    this.alpha=hit.alpha*(quiet?1:.55+.45*ramp(time-this.since,0,layout.enter));
+    this.focus=hit;
     this.last=time;
+    return hit;
   }
   paint(c:Brush,x:number,y:number,width:number,boss?:Actor,owner?:string,style?:InterfaceStyle){
-    const a=this.shown;
+    const a=this.target;
     if(!a||a===boss||this.alpha<=0)return;
     pose(c,x,y-3*(1-this.alpha),0,this.alpha);
     paintEnemyPlate(c,a,width-layout.inset*2,this.trail,owner,style);
