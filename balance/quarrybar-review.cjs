@@ -49,7 +49,7 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
  const r=__game.renderer,opt=__game.settings(),check=(ok,msg)=>{if(!ok)throw Error(id+' '+msg);};
  const save=[r.directorFocus,r.directorCinematic,r.worldOnly,opt.floatKinds,opt.noticeChannels,r.baseZoom,r.padAim,r.hudMouse,r.directorClean];
  const reset=seedGlobalRandom(8611);
- const prior=[opt.enemyRankStyle,opt.uiScale,r.captureViewport,opt.hoverNameplates,r.couchAims];
+ const prior=[opt.enemyRankStyle,opt.uiScale,r.captureViewport,opt.hoverNameplates,r.couchAims,opt.targetFocus];
  r.couchAims=[];
  const priorStyle=opt.interfaceStyle;
  const ctx=r.ctx,fill=ctx.fillText,shown=new Set();
@@ -71,6 +71,7 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
      opt.interfaceStyle={...priorStyle,...preset.appearance};
    }
    opt.hoverNameplates='named';opt.uiScale=1;
+   opt.targetFocus=scene==='couch'?'persistent':'brief';
    const width=scene==='couch'?1024:696,height=372,cam=camera(w,r,before,width,height,true);
    r.setCaptureViewport({w:1024,h:508});r.setBaseZoom(1.36);
    r.padAim=null;r.hudMouse={x:-1,y:-1};r.worldOnly=false;
@@ -154,7 +155,8 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
        else r.hudMouse=a?r.toScreen(a.pos):{x:-1,y:-1};
        if(scene==='couch'){
          const b=enemies[1];
-         r.couchAims=[{...(a?b.pos:p.pos),lockId:a?b.id:null,color:w.couchSeats()[0].meta.classDef.color}];
+         const seat=w.couchSeats()[0];
+         r.couchAims=[{...(a?b.pos:p.pos),lockId:a?b.id:null,color:seat.meta.classDef.color,seatId:seat.id}];
        }
        if(art){
          const aim={x:at.x+14,y:at.y};
@@ -171,7 +173,11 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
            if(art)check(outlines.slice(1).every(j=>!r.bodyFocus.get(enemies[j].pos).primary),'multiple primary outlines');
          }
          if(art&&(i===7||i===39))check(outlines.join('')==='0','cast edge lingered');
-         if(i===47)check(outlines.length===0,'stale focus');
+         if(i===47){
+           if(scene==='couch'){
+             check(outlines.join('')==='1'&&!r.guestTargets[0].pointed,'guest lost sticky focus or free aim');
+           }else check(outlines.length===0,'stale focus');
+         }
        }
        if(art)p.casting=undefined;
        const tile=document.createElement('canvas');tile.width=width;tile.height=height;
@@ -203,6 +209,27 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
        const a=enemies[1];
        r.hudMouse=r.toScreen(a.pos);r.render(w);
        check(r.targetReadout.target===a,'scaled mouse missed the body');
+       const oldPoint=a.pos;
+       a.pos={x:a.pos.x+40,y:a.pos.y};a.life=a.maxLife()*.36;
+       shown.clear();r.render(w);
+       check(r.targetReadout.target===a&&!r.targetReadout.pointed&&shown.has('36%'),'sticky target lost live life');
+       check(r.bodyFocus.get(a.pos)?.primary&&!r.bodyFocus.has(oldPoint),'outline did not follow moving target');
+       r.hudMouse=r.toScreen(p.pos);r.render(w);
+       check(!r.targetReadout.active&&!r.bodyFocus.size,'brief focus stayed after aiming away');
+       const ui=__game.ui,root=document.createElement('div'),tab=ui.optionsTab;
+       root.id='qa-target-options';document.body.append(root);
+       try{
+         ui.optionsTab='visuals';ui.renderOptions(root,()=>{});
+         const toggle=()=>root.querySelector('#opt-targetfocus');
+         check(toggle()?.textContent==='BRIEF','missing brief target option');
+         toggle().click();
+         check(toggle().textContent==='PERSISTENT'&&opt.targetFocus==='persistent','target mode did not change');
+         r.hudMouse=r.toScreen(a.pos);r.render(w);
+         r.padAim={...p.pos,lockId:null};r.render(w);
+         check(r.targetReadout.target===a&&!r.targetReadout.pointed,'free aim lost its cursor');
+         toggle().click();
+         check(opt.targetFocus==='brief','target mode did not reset');
+       }finally{ui.optionsTab=tab;root.remove();}
        r.padAim={...a.pos,lockId:enemies[0].id};r.render(w);
        check(r.targetReadout.target===enemies[0],'scaled lock');
        r.padAim={...enemies[0].pos,lockId:enemies[0].id};
@@ -220,6 +247,19 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
        }
      }finally{r.setRenderScale(oldScale);}
    }
+   if(!before&&scene==='couch'){
+     // The first guest leaving the aim list must not transfer their target.
+     const {targetClasses,TargetInput}=window.targetTest;
+     const other=w.addSeat('c2',targetClasses[1],new TargetInput());
+     other.couch={pad:2,side:'left'};other.actor.pos={...p.pos};
+     r.couchAims.push({...enemies[0].pos,lockId:enemies[0].id,color:'#beebfe',seatId:other.id});
+     r.render(w);
+     check(r.guestTargets[0].target===enemies[1]&&r.guestTargets[1].target===enemies[0],'mixed guest selections');
+     r.couchAims=[{...p.pos,lockId:null,color:'#beebfe',seatId:other.id}];r.render(w);
+     check(r.guestTargets.length===1&&r.guestTargets[0].target===enemies[0],'sticky target changed seats');
+     r.couchAims=[];r.render(w);
+     check(!r.guestTargets.length&&!r.bodyFocus.size,'guest focus outlived the seat');
+   }
    const motion=cam.pack(tiles,[{label:name,seconds:21/24}]);motion.fps=24;
    const pairing={tr};
    if(before)return {id,paired:true,pairing,motion,original};
@@ -229,6 +269,6 @@ async function encounter({id,name,mode,scene,note,before,template,skill,sightlin
    opt.interfaceStyle=priorStyle;
    ctx.fillText=fill;priorOverlay.fillText=overlayFill;
    [r.directorFocus,r.directorCinematic,r.worldOnly,opt.floatKinds,opt.noticeChannels,r.baseZoom,r.padAim,r.hudMouse,r.directorClean]=save;
-   [opt.enemyRankStyle,opt.uiScale,,opt.hoverNameplates,r.couchAims]=prior;r.setCaptureViewport(prior[2]);reset();
+   [opt.enemyRankStyle,opt.uiScale,,opt.hoverNameplates,r.couchAims,opt.targetFocus]=prior;r.setCaptureViewport(prior[2]);reset();
  }
 }

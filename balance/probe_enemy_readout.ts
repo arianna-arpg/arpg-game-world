@@ -32,7 +32,11 @@ a.downed=true;assert.equal(pick(0)?.actor,b);a.downed=false;
 a.team='player';assert.equal(pick(0)?.actor,b);
 assert.equal(pickPointedActor(actors,at(0),true,clear)?.actor,a);
 a.team='enemy';
-const view=new TargetReadout(),zone={};
+const view=new TargetReadout(),zone={},hero=new Actor('Player','player',at(-50));
+const frame=(time:number)=>({zone,time,actors});
+const persistent={mode:'persistent'} as const;
+const follow=(time:number,x:number,quiet=false)=>view.track(frame(time),hero,at(x),clear,{...persistent,quiet});
+const brief=(time:number,x:number,quiet=false)=>view.track(frame(time),hero,at(x),clear,{quiet});
 let drawn:string[]=[],saves=0;
 const c=new Proxy({
   globalAlpha:1,save(){saves++;},restore(){assert(--saves>=0);},
@@ -47,8 +51,7 @@ const c=new Proxy({
 function display(width=550,boss?:Actor){
   drawn=[];c.globalAlpha=1;view.paint(c,width/2,7,width,boss);assert.equal(saves,0);return drawn;
 }
-const keep=()=>true;
-view.track(zone,0,pick(0),false,keep);
+follow(0,0);
 assert(display().some(t=>t.startsWith('A')));
 assert.equal(display(550,a).length,0);
 const affixes=Object.keys(ELITE_AFFIXES);
@@ -69,22 +72,100 @@ for(const mechanic of Object.keys(MAGIC_PACKS)){
   }
 }
 a.magicPack=undefined;
-view.track(zone,.1,pick(12),false,keep);
+// Overlap jitter should not swap names. Crossing to the other centre should.
+assert.equal(follow(.05,6.8)?.actor,a);
+follow(.1,12);
 assert(display().includes('B'));
-view.track(zone,.2,undefined,false,keep);
-assert(!view.target&&display().length);
-view.track(zone,.4,undefined,false,keep);
-assert.equal(display().length,0);
-view.track(zone,.5,pick(0),false,keep);
-view.track(zone,.6,undefined,false,()=>false);
-assert.equal(display().length,0);
-view.track(zone,.7,pick(0),true,keep);
-view.track(zone,.71,undefined,true,keep);
-assert.equal(display().length,0);
-view.track(zone,.8,pick(0),false,keep);
-view.track({},.81,undefined,false,keep);
-assert.equal(display().length,0);
+assert(view.pointed);
+b.pos=at(45);
+b.life=b.maxLife()*.37;
+assert.equal(follow(2,-60)?.actor,b);
+assert(!view.pointed&&view.point===b.pos&&display().includes('37%'));
+assert.equal(follow(3,-12,true)?.actor,b,'another body’s acquisition margin stole focus');
+assert.equal(follow(4,0,true)?.actor,a);
+assert.equal(follow(7,100,true)?.actor,a,'reduced motion changed retention');
+assert.equal(display(550,a).length,0,'duplicate boss plate');
+
+// Brief holds the same number of seconds at different rates. Reacquisition
+// resets the timer, aiming well away breaks early, and a real hit wins now.
+for(const hz of [30,60,144]){
+  brief(0,0);
+  // A player following a moving target can repeatedly correct their aim
+  // without a flicker, even when each slip outlasts the old 200 ms hold.
+  for(let i=1;i<=4*hz;i++){
+    const contact=i%Math.round(.4*hz)===0;
+    const hit=brief(i/hz,contact?0:-23);
+    assert.equal(hit?.actor,a);
+    assert.equal(hit.alpha,1);
+    assert.equal(hit.retained,!contact);
+  }
+  brief(4,0);
+  assert.equal(brief(4.44,-23)?.alpha,1);
+  const fading=brief(4.49,-23)!;
+  assert(fading.retained&&fading.alpha>0&&fading.alpha<1&&display().length);
+  assert.equal(brief(4.5,0)?.alpha,1);
+  assert.equal(brief(4.91,-23)?.alpha,1);
+  assert(!brief(5.05,-23)&&!view.active&&!display().length);
+}
+brief(5.1,0);
+assert.equal(brief(5.11,-a.radius-64)?.actor,a);
+assert(!brief(5.12,-a.radius-65)&&!view.active,'a wide turn must clear immediately');
+brief(5.2,0,true);
+assert.equal(brief(5.64,-20,true)?.alpha,1);
+assert(!brief(5.66,-20,true));
+brief(6,0);
+assert.equal(brief(6.4,-25)?.actor,a);
+assert.equal(brief(6.41,45)?.actor,b);
+
+// A controller can take over immediately. A hidden or missing lock cannot
+// leave the old plate up or redirect to the enemy under the cursor.
+const lock={...at(0),lockId:b.id};
+follow(7,0);
+assert.equal(view.track(frame(8),hero,lock,clear)?.actor,b);
+assert.equal(view.track(frame(9),hero,lock,e=>e===b?0:1,persistent),undefined);
+assert(!view.active&&!view.point&&!display().length);
+follow(10,0);
+assert(!view.track({...frame(11),actors:[a]},hero,lock,clear,persistent));
+assert(!view.active);
+
+// A held segment must follow its live position even if the cursor moves
+// closer to the head. Test concealment at the replacement position.
+a.worm={hittable:true,segments:[at(96)],taper:.6} as NonNullable<Actor['worm']>;
+follow(12,96);
+a.worm.segments[0]=at(113);
+assert.equal(follow(13,-50)?.pos,a.worm.segments[0]);
+assert(!view.track(frame(14),hero,at(-50),(_,p)=>p.x===113?0:1,persistent));
+assert(!view.active);
+a.worm=undefined;
+const guest=new Actor('Guest','player',at(-30));
+for(const release of [
+  ()=>view.track({...frame(16),actors:[b]},hero,at(-50),clear,persistent),
+  ()=>view.track(frame(16),hero,null,clear,persistent),
+  ()=>view.track({...frame(16),zone:{}},hero,at(-50),clear,persistent),
+  ()=>view.track(frame(16),guest,at(-50),clear,persistent),
+  ()=>follow(14,-50),
+  ()=>{a.dead=true;follow(16,-50);a.dead=false;},
+  ()=>{hero.downed=true;follow(16,-50);hero.downed=false;},
+  ()=>{a.team='player';follow(16,-50);a.team='enemy';},
+]){
+  follow(15,0);
+  assert.equal(view.target,a);
+  release();
+  assert(!view.active&&!view.target&&!view.point&&!display().length);
+  assert(!follow(17,-50),'cleared focus came back on empty ground');
+}
+follow(18,45);
+a.team='player';
+assert.equal(view.track(frame(19),hero,at(0),clear,{all:true,...persistent})?.actor,a);
+assert(!view.active&&!follow(20,-50),'inspection must not latch a friendly');
+a.team='enemy';
 const opts=makeSettings();
+assert.equal(opts.targetFocus,'brief');
+opts.targetFocus='persistent';
+assert.equal(deserializeSettings(serializeSettings(opts))?.targetFocus,'persistent');
+const prior=serializeSettings(opts);delete prior.targetFocus;
+assert.equal(deserializeSettings(prior)?.targetFocus,'brief');
+assert.equal(deserializeSettings({...prior,targetFocus:'invalid' as never})?.targetFocus,'brief');
 assert.equal(opts.enemyRankStyle,'rings');
 const modes=new Set();
 for(let i=0;i<4;i++){
@@ -108,4 +189,4 @@ for(const row of clipped){
 }
 const old=serializeSettings(opts);delete old.enemyRankStyle;
 assert.equal(deserializeSettings(old)?.enemyRankStyle,'rings');
-console.log('PASS enemy selection, concealment, target lifetime, settings,',affixes.length,'affixes and',Object.keys(MAGIC_PACKS).length,'pack recipes');
+console.log('PASS enemy selection, brief and persistent focus, concealment, settings,',affixes.length,'affixes and',Object.keys(MAGIC_PACKS).length,'pack recipes');
