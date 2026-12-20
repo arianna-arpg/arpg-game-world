@@ -66,10 +66,14 @@ can show the player's own gem as it would cast.
 
 ## The engine
 
-`showcase.html` runs in a hidden same-origin frame the host owns, sized to
-`SHOWCASE_CFG.render`. It is a separate realm: its module state, its
-`Math.random`, its account and its settings are its own, so a showcase can
-never reach the live world. Persistence is closed twice:
+`showcase.html` runs in a hidden same-origin frame with no layout box.
+The host asks for a module worker that renders into an `OffscreenCanvas`
+sized to the player. Module output keeps relative asset URLs anchored to
+`import.meta.url` even when a game module declares a local named `self`.
+If the worker fails, the host opens a fresh frame using the synchronous
+renderer at `SHOWCASE_CFG.render`. The standalone clip recorder controls
+its own viewport. Each engine has independent module state, `Math.random`,
+account and settings. Two mechanisms protect the player's progress.
 
 - **The shield** (`shield.ts`, evaluated before any game module) shadows
   `localStorage` and `sessionStorage` with in-memory stores (a showcase never
@@ -124,9 +128,23 @@ targeting:
 - **Frames:** each new engine frame is copied into that element's own canvas
   (cover-fit, capped at the render size and a device pixel ratio of 2), with
   a soft blink across each loop seam (`SHOWCASE_CFG.fade`).
-- **Visibility and disposal:** off-screen or hidden elements pause. With
-  nothing to show for `idleDisposeSec` (45 s), the engine frame is torn down
-  and its realm freed.
+- Both Codex autoplay and the shared player use
+  the same positive intersection threshold. Touching a scroll edge at zero
+  area cannot consume the notification needed when the player scrolls in.
+  Off-screen or hidden elements pause. Idle synchronous frames are released
+  after `idleDisposeSec` (45 s). Workers stay warm for at least 10 minutes.
+- A failed or timed-out engine load removes the failed frame
+  and signals `data-showcase-empty`. Retry can also replace a stalled boot
+  after the Codex delay. A slow frame can still finish if left alone, and
+  late callbacks from replaced frames cannot claim the player.
+- The Codex keeps the header, reading area and results list on stable layers
+  while it is mounted. This prevents Chromium from repainting the surrounding
+  gradients when a canvas enters or leaves the viewport, especially at
+  fractional UI scales.
+- Automatic world resolution holds its current setting on the front screen,
+  in the pause menu and during live demonstrations. Diagnostics keep recording.
+  The next scale decision uses only fresh gameplay samples. Manual settings
+  still take effect immediately.
 
 Measured on a production build: the first showcase appears about 0.6 s after
 it is first needed, with a worst main-thread frame gap of about 90 ms during
@@ -149,3 +167,7 @@ the one-time boot. A visible showcase costs a few milliseconds per frame.
   second gem restages without a reboot, and the engine realm can neither
   write a save nor read the player's. Frames land in
   `balance/reports/skill-showcase/`.
+- `npx electron balance/codex-playback-ui.cjs` checks a blocked first load,
+  retry with a real worker, automatic fallback, pixels outside the scrolling
+  reader, zero-area edge contact, and the return to automatic scaling after
+  visiting the Codex. Set `HOLLOW_WAKE_QA_DIST` to use an isolated build.
