@@ -32,6 +32,10 @@ const EMPTY_ATTR = 'data-showcase-empty';
 /** Hover intent: a showcase plays only once it has stayed on screen this long
  *  (a cursor sweeping a grid of skills restages nothing). */
 const SETTLE_MS = 140;
+// At threshold zero, edge contact counts as intersecting even with zero
+// area. Moving fully into view then need not deliver a second notification.
+export const SHOWCASE_VISIBILITY = 0.001;
+const BOOT_TIMEOUT_MS = 30000;
 /** Worker-backed showcases hold zero main-thread World state; keep warm longer
  *  between inventory visits so re-hovering Arts never pays cold worker boot. */
 const WORKER_IDLE_DISPOSE_SEC = Math.max(SHOWCASE_CFG.idleDisposeSec, 600);
@@ -90,7 +94,7 @@ function specOf(el: HTMLElement): ShowcaseSpec | null {
 let frame: HTMLIFrameElement | null = null;
 let engine: ShowcaseEngineApi | null = null;
 let workerClient: ShowcaseAsyncWorkerClient | null = null;
-let booting: Promise<ShowcaseEngineApi | null> | null = null;
+let bootTimer: number | undefined;
 let playing: string | null = null;
 let idleTimer: number | null = null;
 let workerGen = 0;
@@ -99,45 +103,52 @@ let workerStageReady = false;
 let workerRenderW = 0;
 let workerRenderH = 0;
 
-function bootEngine(): Promise<ShowcaseEngineApi | null> {
-  if (booting) return booting;
-  booting = new Promise((resolve) => {
-    const f = document.createElement('iframe');
-    const url = new URL('showcase.html', document.baseURI);
-    url.searchParams.set('worker', '1');
-    f.src = url.href;
-    // (no title: the game's hint fabric turns titles into hover hints)
-    f.dataset.skillShowcaseEngine = '1';
-    f.tabIndex = -1;
-    f.setAttribute('aria-hidden', 'true');
-    // Laid out (the engine sizes its canvas to this window) but never seen
-    // and never touched: frames are copied out, input never goes in.
-    Object.assign(f.style, {
-      position: 'fixed', left: '-20000px', top: '0', border: '0', visibility: 'hidden', pointerEvents: 'none',
-      width: `${SHOWCASE_CFG.render.w}px`, height: `${SHOWCASE_CFG.render.h}px`,
-    });
-    const fail = (): void => { resolve(null); };
-    f.addEventListener('load', () => {
+function bootEngine(useWorker = true): void {
+  if (frame) return;
+  const f = frame = document.createElement('iframe');
+  const url = new URL('showcase.html', document.baseURI);
+  if (useWorker) url.searchParams.set('worker', '1');
+  f.dataset.skillShowcaseEngine = '1';
+  f.hidden = true;
+  f.tabIndex = -1;
+  const fail = (): void => {
+    if (frame !== f) return;
+    disposeEngine();
+    for (const m of mounts.values()) {
+      if (m.visible && m.host.isConnected) m.host.setAttribute(EMPTY_ATTR, 'showcase failed to load');
+    }
+  };
+  // Retry a failed worker once in a fresh, isolated synchronous frame.
+  // A cancelled navigation or stale worker must never replace a newer player.
+  const fallback = (): void => {
+    if (frame !== f) return;
+    disposeEngine();
+    if (anyVisibleMount()) bootEngine(false);
+  };
+  f.addEventListener('load', async () => {
+    try {
       const cw = f.contentWindow;
       if (!cw) { fail(); return; }
-      const afterModule = (): void => {
-        const api = cw.__hwShowcase;
-        if (!api) { fail(); return; }
-        api.ready.then(() => {
-          engine = api;
-          workerClient = cw.__hwShowcaseWorker ?? null;
-          wake();
-          resolve(api);
-        }, fail);
-      };
-      if (cw.__hwShowcaseBoot) cw.__hwShowcaseBoot.then(afterModule, fail);
-      else afterModule();
-    }, { once: true });
-    f.addEventListener('error', fail, { once: true });
-    frame = f;
-    document.body.appendChild(f);
-  });
-  return booting;
+      await cw.__hwShowcaseBoot;
+      if (frame !== f) return;
+      const api = cw.__hwShowcase;
+      if (!api) { fail(); return; }
+      workerClient = cw.__hwShowcaseWorker ?? null;
+      if (workerClient) workerClient.onFailure = fallback;
+      await api.ready;
+      if (frame !== f) return;
+      window.clearTimeout(bootTimer);
+      engine = api;
+      wake();
+    } catch {
+      if (useWorker && workerClient) fallback();
+      else fail();
+    }
+  }, { once: true });
+  f.addEventListener('error', fail, { once: true });
+  bootTimer = window.setTimeout(() => useWorker && workerClient ? fallback() : fail(), BOOT_TIMEOUT_MS);
+  f.src = url.href;
+  document.body.appendChild(f);
 }
 
 function stopPlayback(): void {
@@ -155,23 +166,34 @@ function stopPlayback(): void {
 }
 
 function disposeEngine(): void {
+  window.clearTimeout(bootTimer);
+  cancelIdle();
   stopPlayback();
   workerClient?.dispose();
   frame?.remove();
   frame = null;
   engine = null;
   workerClient = null;
-  booting = null;
   workerRenderW = 0;
   workerRenderH = 0;
+}
+
+/** Retry a stalled document or worker without waiting for its timeout. */
+export function retryShowcaseBoot(): void {
+  if (frame && (!engine || (workerClient && !workerStageReady))) {
+    const useWorker = !workerClient;
+    disposeEngine();
+    bootEngine(useWorker);
+    scheduleIdle();
+  }
 }
 
 /** Boot the engine now (a surface about to show showcases may call this when
  *  it opens, so the first showcase needs no wait). */
 export function prewarmSkillShowcases(): void {
-  if (!SHOWCASE_CFG.enabled || booting || engine) return;
+  if (!SHOWCASE_CFG.enabled || frame) return;
   const run = (): void => {
-    if (SHOWCASE_CFG.enabled && !booting && !engine) void bootEngine();
+    if (SHOWCASE_CFG.enabled && !frame) { bootEngine(); scheduleIdle(); }
   };
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(run, { timeout: 300 });
@@ -183,6 +205,8 @@ export function prewarmSkillShowcases(): void {
 // ---- the driver: one loop while anything is on screen ----------------------
 
 let raf = 0;
+/** The live world must not adapt its resolution to a second renderer. */
+export function showcaseActive(): boolean { return raf !== 0 || (!!frame && !engine); }
 let last = 0;
 let acc = 0;
 /** Frames copied out since boot (QA reads it through skillShowcaseStats). */
@@ -211,10 +235,14 @@ function targetWorkerRenderDims(m: Mount): { w: number; h: number } {
   return { w, h };
 }
 
+function canPlay(m: Mount): boolean {
+  return m.visible && m.host.isConnected && !m.host.hasAttribute(EMPTY_ATTR);
+}
+
 function activeMount(now: number): Mount | null {
   let best: Mount | null = null;
   for (const m of mounts.values()) {
-    if (!m.visible || !m.host.isConnected || now - m.shownAt < SETTLE_MS) continue;
+    if (!canPlay(m) || now - m.shownAt < SETTLE_MS) continue;
     if (!best || m.shownAt > best.shownAt) best = m;
   }
   return best;
@@ -301,7 +329,7 @@ function anyVisibleMount(): boolean {
       handleOf(m).dispose();
       continue;
     }
-    if (m.visible) return true;
+    if (canPlay(m)) return true;
   }
   return false;
 }
@@ -311,7 +339,7 @@ let settleTimer: number | null = null;
 function earliestSettleRemainingMs(now: number): number | null {
   let best: number | null = null;
   for (const m of mounts.values()) {
-    if (!m.visible || !m.host.isConnected || m.host.hasAttribute(EMPTY_ATTR)) continue;
+    if (!canPlay(m)) continue;
     const rem = Math.max(0, SETTLE_MS - (now - m.shownAt));
     if (best === null || rem < best) best = rem;
   }
@@ -337,8 +365,7 @@ function loop(now: number): void {
     }
     return;
   }
-  if (m.host.hasAttribute(EMPTY_ATTR)) return;
-  if (!engine) { void bootEngine(); return; }
+  if (!engine) { bootEngine(); return; }
   raf = requestAnimationFrame(loop);
 
   // ---- Off-thread Worker path (zero main-thread World/Renderer work) --------
@@ -347,7 +374,6 @@ function loop(now: number): void {
       startWorkerStage(m);
       return;
     }
-    if (m.host.hasAttribute(EMPTY_ATTR)) return;
     const dims = targetWorkerRenderDims(m);
     if (dims.w > workerRenderW || dims.h > workerRenderH) {
       workerRenderW = dims.w;
@@ -370,12 +396,10 @@ function loop(now: number): void {
   // ---- Synchronous fallback path (only if Workers/OffscreenCanvas absent) ---
   if (playing !== m.key) {
     const info = engine.play(m.spec);
-    playing = m.key;
     acc = 0; phase = null;
-    if (!info) { m.host.setAttribute(EMPTY_ATTR, engine.why ?? 'no showcase'); return; }
-    m.host.removeAttribute(EMPTY_ATTR);
+    if (!info) { m.host.setAttribute(EMPTY_ATTR, engine.why ?? 'no showcase'); playing = null; return; }
+    playing = m.key;
   }
-  if (m.host.hasAttribute(EMPTY_ATTR)) return;
   const step = 1000 / SHOWCASE_CFG.fps;
   acc += dt;
   let steps = 0;
@@ -419,16 +443,16 @@ export function mountSkillShowcase(host: HTMLElement, spec: ShowcaseSpec): Skill
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d', { alpha: false, colorSpace: 'srgb' })!;
   const m: Mount = {
     host, canvas, ctx, spec, key: specKey(spec), visible: false, shownAt: 0, resizeRaf: 0,
     io: new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
-      const vis = e.isIntersecting && e.intersectionRatio > 0;
+      const vis = e.isIntersecting && e.intersectionRatio >= SHOWCASE_VISIBILITY;
       if (vis && !m.visible) m.shownAt = performance.now();
       m.visible = vis;
       if (vis) wake();
-    }),
+    }, { threshold: SHOWCASE_VISIBILITY }),
     ro: new ResizeObserver((entries) => {
       const rect = entries[entries.length - 1]?.contentRect;
       const cw = rect ? rect.width : 0;
@@ -488,6 +512,7 @@ let installed = false;
 export function installSkillShowcases(root: HTMLElement = document.body): void {
   if (installed || !SHOWCASE_CFG.enabled) return;
   installed = true;
+  injectStyle();
   (window as unknown as { __skillShowcases?: object }).__skillShowcases = { stats: skillShowcaseStats, prewarm: prewarmSkillShowcases };
   const sel = `[${SHOWCASE_ATTR}]`;
   const adopt = (el: HTMLElement): void => {
@@ -548,7 +573,7 @@ function injectStyle(): void {
   s.dataset.owner = 'skill-showcase';
   s.textContent =
     '.skill-showcase{position:relative;display:block;width:var(--skill-showcase-w,100%);max-width:100%;aspect-ratio:16/9;'
-    + 'overflow:hidden;border-radius:3px;background:radial-gradient(ellipse at 50% 55%,#161b24 0%,#0b0e13 80%);contain:strict;}'
+    + 'overflow:hidden;border-radius:3px;background:radial-gradient(ellipse at 50% 55%,#161b24 0%,#0b0e13 80%);contain:strict;isolation:isolate;}'
     + '.skill-showcase>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 140ms ease-out;}'
     + '.skill-showcase[data-showcase-ready]>canvas{opacity:1;}'
     + '@media (prefers-reduced-motion:reduce){.skill-showcase>canvas{transition:none;}}'

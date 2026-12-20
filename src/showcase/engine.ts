@@ -93,6 +93,9 @@ settings.renderScale = 1;
 settings.speechTyping = false;
 const renderer = new Renderer(canvas, () => settings);
 renderer.worldOnly = true;
+// An embedded engine has no layout box. The standalone recorder still
+// controls its resolution through its own window.
+if (window !== window.top) renderer.setCaptureViewport(SHOWCASE_CFG.render);
 
 let stage: Stage | null = null;
 let current: { spec: ShowcaseSpec; opts: ShowcasePlayOpts } | null = null;
@@ -120,11 +123,18 @@ function stageOnce(spec: ShowcaseSpec, opts: ShowcasePlayOpts): ShowcasePlayInfo
 }
 
 const api: ShowcaseEngineApi = {
-  ready: new Promise<void>((resolve) => {
+  ready: new Promise<void>((resolve, reject) => {
     // Off the module's own evaluation, so the frame paints before the
     // registrations and the content census run.
     // The census is skipped: the game around this frame already ran it.
-    setTimeout(() => { const t0 = realNow(); bootSimEngine({ validate: false }); bootMs = realNow() - t0; resolve(); }, 0);
+    setTimeout(() => {
+      try {
+        const t0 = realNow();
+        bootSimEngine({ validate: false });
+        bootMs = realNow() - t0;
+        resolve();
+      } catch (error) { reject(error); }
+    }, 0);
   }),
   canvas,
   get why() { return why; },
