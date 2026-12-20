@@ -86,6 +86,9 @@ export const VIS_CFG = {
   /** Local body identity and numeric clutter share one configurable presentation
    * contract. Neither changes damage, attack geometry or saved actor state. */
   combatFocus: {
+    /** Gaps from the body edge in world units. Brief focus expires on
+     * either a clear move away or a timeout since the last direct hit. */
+    targetFocus: { acquirePad: 4, overlapBias: .22, breakGap: 64, holdSec: .45, fadeSec: .09 },
     player: { enabled: true, pad: 7, corner: 6, nose: 7, width: 1.5, outline: 1.25,
       color: '#edf9e9', edge: '#18201f', crowdAlpha: .95, restAlpha: .4, crowdReach: 130 },
     numbers: { enabled: false, kinds: ['dmg','healing','gains','xp','pickup','progression'] as readonly string[],
