@@ -2002,8 +2002,8 @@ function couchTick(dt: number, nowSec: number): void {
       if (g.padIdx < 0) lost.push(g.seatId);
       const seat = world.seats.find(s => s.id === g.seatId);
       const a = g.source.aimView();
-      if (seat && a && !seat.actor.dead && !seat.actor.downed) {
-        aims.push({ x: a.x, y: a.y, lockId: a.lockId, color: seat.meta.classDef.color });
+      if (seat && a && g.padIdx >= 0 && !seat.actor.dead && !seat.actor.downed) {
+        aims.push({ x: a.x, y: a.y, lockId: a.lockId, color: seat.meta.classDef.color, seatId: seat.id });
       }
     }
     renderer.couchPadLost = lost;
