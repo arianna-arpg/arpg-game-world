@@ -29,6 +29,22 @@ app.whenReady().then(async () => {
     wc.invalidate();
     return wc.capturePage();
   };
+  const assertSurroundings = async (box, first, ...others) => {
+    const { width, height } = first.getSize();
+    const sx = width / await js('innerWidth'), sy = height / await js('innerHeight');
+    const baseline = first.toBitmap();
+    for (const shot of others) {
+      assert.deepEqual(shot.getSize(), first.getSize());
+      const pixels = shot.toBitmap();
+      let changed = 0;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        if (x >= box.left * sx - 2 && x <= box.right * sx + 2 && y >= box.top * sy - 2 && y <= box.bottom * sy + 2) continue;
+        const i = (y * width + x) * 4;
+        if (baseline.readUInt32LE(i) !== pixels.readUInt32LE(i)) changed++;
+      }
+      assert.equal(changed, 0, 'pixels changed outside the reading pane');
+    }
+  };
   const timer = setTimeout(() => { console.error('Codex playback timed out'); app.exit(1); }, 100000);
   try {
     let attempts = 0;
@@ -38,6 +54,7 @@ app.whenReady().then(async () => {
     await win.loadURL(server.url);
     await js("__game.hydrated()");
     await js(`Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
+      __game.account().unlockedSkills.add('apotheosis_of_the_stolen_crown');
       document.querySelector('#sm-codex').click();
       document.querySelector('[data-front-motion]')?.click();`);
     await sleep(650);
@@ -60,19 +77,7 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.cx-detail').scrollTop = 0");
     await wait("!__skillShowcases.stats().running");
     const after = await capture();
-    const { width, height } = before.getSize();
-    const sx = width / await js('innerWidth'), sy = height / await js('innerHeight');
-    const a = initial.toBitmap(), b = before.toBitmap(), c = after.toBitmap();
-    assert.deepEqual(initial.getSize(), before.getSize());
-    assert.deepEqual(before.getSize(), after.getSize());
-    let changed = 0;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      if (x >= box.left * sx - 2 && x <= box.right * sx + 2 && y >= box.top * sy - 2 && y <= box.bottom * sy + 2) continue;
-      const i = (y * width + x) * 4;
-      const pixel = a.readUInt32LE(i);
-      if (pixel !== b.readUInt32LE(i) || pixel !== c.readUInt32LE(i)) changed++;
-    }
-    assert.equal(changed, 0, 'pixels changed outside the reading pane');
+    await assertSurroundings(box, initial, before, after);
     console.log('PASS scrolling into and out of playback preserves all surrounding pixels');
 
     // Exactly touching the clip boundary is different from being offscreen.
@@ -86,6 +91,63 @@ app.whenReady().then(async () => {
     await wait("clip.lastElementChild.hasAttribute('data-showcase-ready')");
     await js('clip.remove()');
     console.log('PASS positive overlap wakes a player that initially touched the scroll edge');
+
+    // At desktop height the same canvas keeps playing at both scroll positions.
+    win.setContentSize(2560, 1288);
+    await wait('innerWidth === 2560 && innerHeight === 1288');
+    await js(`Array.from(document.querySelectorAll('.cx-card'))
+      .find(card => card.textContent.includes('Apotheosis of the Stolen Crown')).click()`);
+    await wait(state + "==='ready' && document.querySelector('#cx-entry-title').textContent === 'Apotheosis of the Stolen Crown'");
+    await js(`const reader = document.querySelector('.cx-detail');
+      const liveCanvas = reader.querySelector('.cx-stage canvas');
+      reader.scrollTop = 0;`);
+    const desktop = await js("reader.getBoundingClientRect().toJSON()");
+    const wheel = deltaY => wc.sendInputEvent({ type: 'mouseWheel', deltaX: 0, deltaY,
+      x: Math.round(desktop.left + desktop.width * .7), y: Math.round(desktop.top + desktop.height / 2), canScroll: true });
+    const fullyVisible = `liveCanvas.isConnected && __skillShowcases.stats().running &&
+      liveCanvas.getBoundingClientRect().top >= reader.getBoundingClientRect().top &&
+      liveCanvas.getBoundingClientRect().bottom <= reader.getBoundingClientRect().bottom`;
+    const resolution = () => js(`[__game.renderer.pixelScale, devicePixelRatio, liveCanvas.width, liveCanvas.height,
+      liveCanvas.clientWidth, liveCanvas.clientHeight]`);
+    const live = await capture();
+    assert.ok(await js(fullyVisible), 'the demonstration fits above the fold');
+    // A display can darken even when the offscreen pixels outside the reader
+    // match. Check the live frame treatment separately from the pixel diff.
+    const checkFrame = async () => {
+      assert.ok(await js(`['.cx-preview', '.cx-stage', '[data-cx-play]', '[data-cx-replay]'].every(selector => {
+        const el = reader.querySelector(selector), style = getComputedStyle(el);
+        return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          style.backgroundImage === 'none' && style.backgroundColor.startsWith('rgb(') &&
+          style.borderColor === 'rgba(0, 0, 0, 0)';
+      })`), 'the visible preview and controls use solid fills with transparent edges');
+      assert.equal(await js("getComputedStyle(reader.querySelector('.cx-stage-media')).opacity"), '0.85');
+    };
+    await checkFrame();
+    const dimensions = await resolution();
+    const blits = await js('__skillShowcases.stats().blits');
+    wheel(-306);
+    await wait('reader.scrollTop > 0');
+    const firstScrollFrame = await wc.capturePage();
+    await wait('reader.scrollTop > 150 && __skillShowcases.stats().blits > ' + blits);
+    const scrolled = await capture();
+    assert.ok(await js(fullyVisible), 'the same canvas is still playing fully inside the reader');
+    await checkFrame();
+    assert.deepEqual(await resolution(), dimensions, 'scrolling preserves the game scale and preview resolution');
+    wheel(600);
+    await wait('reader.scrollTop === 0');
+    const returned = await capture();
+    await js('reader.scrollTop = 306');
+    const jumped = await capture();
+    assert.ok(await js('reader.scrollTop > 150 && ' + fullyVisible));
+    assert.deepEqual(await resolution(), dimensions, 'jumping preserves the game scale and preview resolution');
+    await assertSurroundings(desktop, live, firstScrollFrame, scrolled, returned, jumped);
+    console.log('PASS scrolling a playing Art down and back preserves the landscape, menu and entries');
+    await js("reader.querySelector('[data-cx-play]').click()");
+    await wait(state + "==='idle' && !__skillShowcases.stats().running");
+    await checkFrame();
+    console.log('PASS playback controls keep the solid frame when Play and Restart change state');
+    win.setContentSize(1366, 720);
+    await wait('innerWidth === 1366 && innerHeight === 720');
 
     await js(`__game.hold(true);
       __game.account().ledger.prologue_lived = 1;

@@ -89,7 +89,9 @@
 .codex .cx-facts > div { min-width: 0; padding: 12px 0; border-top: 1px solid var(--cx-line); }
 .codex .cx-facts dt { color: var(--cx-muted); font-size: 10px; line-height: 1.5; }
 .codex .cx-facts dd { margin: 5px 0 0; color: var(--cx-text); overflow-wrap: anywhere; }
-.codex .cx-preview { border: 1px solid var(--cx-line); background: #0002; padding: 14px; }
+/* Solid fills and transparent edges keep the demo frame subdued as it
+   scrolls. Preserve the border widths so the canvas keeps its dimensions. */
+.codex .cx-preview { border: 1px solid transparent; border-radius: 6px; background: #18262b; padding: 14px; }
 .codex .cx-preview-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .codex .cx-preview h3 { margin: 0; color: var(--cx-text); font: normal 16px/1.4 Georgia,serif; }
 .codex .cx-preview-title > span { color: var(--cx-muted); font-size: 10px; }
@@ -97,16 +99,21 @@
 .codex .cx-host-label select { width: 100%; }
 .codex .cx-compare { display: flex; align-items: center; gap: 8px; margin: 10px 0 14px; font-size: 11px; color: var(--cx-accent); }
 .codex .cx-compare input { accent-color: var(--cx-accent); flex: 0 0 auto; }
-.codex .cx-stage { cursor: var(--cursor-point,pointer); position: relative; width: min(100%,calc(max(45px,100cqh - 100px) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; background: radial-gradient(ellipse at center,#233435,#0c161b); border: 1px solid var(--cx-line); overflow: hidden; }
+.codex .cx-stage { cursor: var(--cursor-point,pointer); position: relative; width: min(100%,calc(max(45px,100cqh - 100px) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; background: #0b171a; border: 1px solid transparent; border-radius: 4px; overflow: hidden; }
 .codex .cx-stage-media,.codex .cx-stage .skill-showcase { position: absolute; inset: 0; width: 100%; height: 100%; max-width: 100%; margin: 0; border-radius: 0; }
+.codex .cx-stage-media { opacity: .85; }
 .codex .cx-stage-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 15px; text-align: center; background: #0b1519eb; color: var(--cx-muted); pointer-events: none; }
 .codex .cx-stage-message > span { color: var(--cx-accent); font-size: 27px; }
 .codex .cx-stage-message p { margin: 0; max-width: 30ch; font-size: 11px; line-height: 1.5; }
 .codex .cx-stage[data-cx-preview-state="ready"] .cx-stage-message { opacity: 0; }
 .codex .cx-stage[data-cx-preview-state="loading"] .cx-stage-message > span { animation: cx-breathe 1.5s ease-in-out infinite alternate; }
 .codex .cx-preview-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.codex .cx-preview-controls button { font-size: 11px; padding: 7px 10px; }
-.codex .cx-preview-controls [data-cx-play] { border-color: var(--cx-accent); }
+.codex .cx-preview-controls button {
+  font-size: 11px; padding: 7px 10px;
+  /* The injected interface theme otherwise restores a gradient on Restart
+     and on Play when it isn't pressed. Keep its focus ring and hover glow. */
+  background: #284047 !important; border-color: transparent !important;
+}
 .codex .cx-autoplay { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--cx-muted); }
 .codex .cx-autoplay input { accent-color: var(--cx-accent); }
 .codex .cx-stage:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
