@@ -14,7 +14,7 @@
 import { chance, clamp, dist, pointSegDist, segSegDist, vec, type Vec2 } from '../core/math';
 import { Rng } from '../core/rng';
 import { worldMoment } from '../data/worldMoments';
-import { wellDoodadKindForCharges, wellFamiliesFor } from '../data/wells';
+import { FALLBACK_WELL_FAMILY, wellDoodadKindForCharges, wellFamiliesFor } from '../data/wells';
 import { BIOME_BREAKABLE_FAMILIES } from '../data/breakables';
 import {
   alchemistBrewForBiome,
@@ -70,6 +70,7 @@ import { baselineStatusDps } from './status';
 import type { BuffLook } from '../data/buffLooks';
 import type { Account } from '../meta/account';
 import {
+  actorHasMissingFlaskCharges,
   actorNeedsWell,
   pickWellFamily,
   replenishActorFlaskBanks,
@@ -299,10 +300,8 @@ export function bootSpringWells(
   const rng = new Rng((host.currentZoneSeed ^ WELL_CFG.salt) >>> 0);
   const stands = rng.next() < WELL_CFG.chance;
   const count = rng.int(WELL_CFG.count[0], WELL_CFG.count[1]);
-  if (!stands) return;
-
   const families = wellFamiliesFor(def.biome, def.tileset);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; stands && i < count; i++) {
     const fam = pickWellFamily(families, rng);
     const raw = host.interactSpot(pois, rng, 560, WELL_CFG.portalClear);
     if (!raw) continue;
@@ -334,6 +333,20 @@ export function bootSpringWells(
       lastFullShimmerAt: -Infinity,
     });
   }
+  // Append after the rolled springs. Their placement stream and save
+  // indices stay independent of the village and its well.
+  for (const d of host.doodads) {
+    if (d.gone || (d.kind !== 'commons_well' && d.kind !== 'commons_well_dry')) continue;
+    const idx = host.springWells.length, id = 'well_' + idx;
+    d.curioNetId = id;
+    const site: SpringWellSite = {
+      id, pos: d.pos, doodad: d, flaskOnly: true, def: FALLBACK_WELL_FAMILY,
+      charges: d.kind === 'commons_well_dry' || savedCharges?.[idx] === 0 ? 0 : 1,
+      maxCharges: 1, dwell: 0, cooldownUntil: 0,
+    };
+    syncWellDoodadKind(site);
+    host.springWells.push(site);
+  }
   if (host.springWells.length > 0) host.markDoodadsChanged();
 }
 
@@ -341,7 +354,7 @@ function canDrinkWell(host: ZoneActivitiesHost, actor: Actor, site: SpringWellSi
   if (site.charges <= 0 || host.time < site.cooldownUntil) return false;
   if (!sameStory(actor, site.doodad)) return false;
   if (dist(actor.pos, site.pos) > WELL_CFG.dwellRadius + actor.radius) return false;
-  if (!actorNeedsWell(actor)) return false;
+  if (site.flaskOnly ? actor.dead || actor.downed || !actorHasMissingFlaskCharges(actor) : !actorNeedsWell(actor)) return false;
   return host.dwellReachable(
     actor.pos,
     site.pos,
@@ -388,22 +401,24 @@ export function updateSpringWells(host: ZoneActivitiesHost, dt: number): void {
     if (site.dwell < WELL_CFG.dwellSec) continue;
 
     site.dwell = 0;
+    const single = site.flaskOnly ? replenishActorFlaskBanks(drinker, 1) : 0;
+    if (site.flaskOnly && !single) continue;
     site.charges = Math.max(0, site.charges - 1);
     site.cooldownUntil = host.time + WELL_CFG.sipCooldownSec;
     if (syncWellDoodadKind(site)) host.markDoodadsChanged(site.doodad);
 
-    const healedLife = host.applyRestore(
+    const healedLife = site.flaskOnly ? 0 : host.applyRestore(
       drinker,
       { resource: 'life', amount: drinker.maxLife() * WELL_CFG.lifePct },
       { tags: ['flask'] },
     );
-    const healedMana = host.applyRestore(
+    const healedMana = site.flaskOnly ? 0 : host.applyRestore(
       drinker,
       { resource: 'mana', amount: drinker.availableMaxMana() * WELL_CFG.manaPct },
       { tags: ['flask'] },
     );
-    const gainedFlasks = replenishActorFlaskBanks(drinker);
-    host.relieveActorSurvival(drinker, {
+    const gainedFlasks = site.flaskOnly ? single : replenishActorFlaskBanks(drinker);
+    if (!site.flaskOnly) host.relieveActorSurvival(drinker, {
       douseBurn: true,
       scorchDrop: 4.5,
       breathRefill: true,

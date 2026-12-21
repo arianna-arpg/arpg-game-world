@@ -57,17 +57,20 @@ import type { BossPromote } from './zones';
 // The standing 'gravestone_rows' formation is ONE short line of headstones;
 // this is the YARD — a whole plotted field off one shared bearing (the crop
 // parcel's law in funerary stone). Numbers are the walkability contract:
-// step 72 / rowGap 88 against stone radius ≤13 + jitter ≤5 leaves ≥36px
-// along-row and ≥52px across-row corridors — both over a 30px player body
+// Step 94 and row gap 98, with radius 16 and jitter 14, leave 34 and
+// 38 units even at the closest approach. A tree leaves at least 30.
 // (probe_lonecrypt pins the arithmetic so a retune can't silently close the
 // lanes). Tombstones roll count [0,1] — the gap-toothed old yard, half the
 // plots still marked; shallow graves are walk-over ground among them (the
 // exhumation's own foreshadowing), cairns and urns the sparse punctuation.
 registerFormation({
-  id: 'graveyard_rows', arrange: 'grid', span: [340, 560], step: 72,
-  params: { rowGap: 88, aspect: 0.62 },
+  id: 'graveyard_rows', arrange: 'grid', poi: true, span: [340, 560], step: 94,
+  params: { rowGap: 98, aspect: 0.62 },
   pieces: [
-    { kind: 'tombstone', radius: [9, 13], count: [0, 1], jitter: 5 },
+    { kind: 'tombstone', radius: [10, 16], count: [0, 1], jitter: 14 },
+    { kind: 'weathered_statue', radius: [19, 23], anchorSlots: [0] },
+    { kind: 'dead_tree', radius: [18, 26], anchorSlots: [3], jitter: 8 },
+    { kind: 'lantern_post', radius: [10, 12], anchorSlots: [1, 5] },
     { kind: 'shallow_grave', radius: [11, 14], every: 3, jitter: 8 },
     { kind: 'bone_cairn', radius: [10, 14], every: 5, jitter: 8 },
     { kind: 'burial_urn', radius: [9, 12], every: 4, jitter: 10 },

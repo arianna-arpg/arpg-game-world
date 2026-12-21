@@ -8,6 +8,7 @@ import { ATLAS_GLYPHS, type ChartGlyphSpec } from '../data/atlasFeatures';
 import { BIOMES, OCEAN_BIOME, type BiomeFieldModifier } from '../world/biomes';
 import type { MapCoord } from '../world/coords';
 import { hash01 } from '../engine/hash';
+import { engraving, plates } from './atlasEngravings';
 import { atlasBudget, AtlasRevealIndex } from './atlasBudget';
 
 export type TerrainKind = 'land' | 'ocean' | 'bridge';
@@ -41,7 +42,7 @@ export interface AtlasCoreInput {
 
 // --- glyph painters (open registry) ------------------------------------------
 
-export type GlyphPainter = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, h: number) => void;
+export type GlyphPainter = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, h: number, biome?: string) => void;
 
 export const GLYPHS: Record<string, GlyphPainter> = {};
 export function registerGlyphPainter(id: string, fn: GlyphPainter): void { GLYPHS[id] = fn; }
@@ -58,127 +59,7 @@ export const darker = (hex: string, k: number): string => {
   return v;
 };
 
-registerGlyphPainter('tree', (ctx, x, y, s, color, h) => {
-  ctx.fillStyle = darker(color, 0.55);
-  ctx.fillRect(x - s * 0.06, y - s * 0.05, s * 0.12, s * 0.42);
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(x, y - s * 0.3, s * 0.36 * (0.85 + h * 0.3), 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.beginPath(); ctx.arc(x - s * 0.1, y - s * 0.4, s * 0.16, 0, Math.PI * 2); ctx.fill();
-});
-registerGlyphPainter('conifer', (ctx, x, y, s, color, h) => {
-  ctx.fillStyle = darker(color, 0.55);
-  ctx.fillRect(x - s * 0.05, y, s * 0.1, s * 0.3);
-  ctx.fillStyle = color;
-  const w = s * 0.42 * (0.85 + h * 0.3);
-  ctx.beginPath(); ctx.moveTo(x, y - s * 0.8); ctx.lineTo(x + w, y + s * 0.05); ctx.lineTo(x - w, y + s * 0.05); ctx.closePath(); ctx.fill();
-});
-registerGlyphPainter('dead_tree', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.08); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x, y + s * 0.4); ctx.lineTo(x, y - s * 0.3);
-  ctx.moveTo(x, y - s * 0.05); ctx.lineTo(x - s * 0.3, y - s * 0.45);
-  ctx.moveTo(x, y - s * 0.2); ctx.lineTo(x + s * 0.28, y - s * 0.5); ctx.stroke();
-});
-registerGlyphPainter('peak', (ctx, x, y, s, color, h) => {
-  const w = s * 0.62, t = s * 0.7 * (0.85 + h * 0.3);
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(x - w, y + s * 0.3); ctx.lineTo(x, y - t); ctx.lineTo(x + w, y + s * 0.3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath(); ctx.moveTo(x, y - t); ctx.lineTo(x + w, y + s * 0.3); ctx.lineTo(x, y + s * 0.3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(240,244,248,0.85)';
-  ctx.beginPath(); ctx.moveTo(x, y - t); ctx.lineTo(x + w * 0.3, y - t * 0.55); ctx.lineTo(x - w * 0.3, y - t * 0.55); ctx.closePath(); ctx.fill();
-});
-registerGlyphPainter('hill', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.09); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(x, y + s * 0.2, s * 0.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-});
-registerGlyphPainter('dune', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.08); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x - s * 0.5, y + s * 0.1); ctx.quadraticCurveTo(x - s * 0.1, y - s * 0.35, x + s * 0.5, y + s * 0.05); ctx.stroke();
-});
-registerGlyphPainter('reed', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.07); ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let i = -1; i <= 1; i++) { ctx.moveTo(x + i * s * 0.18, y + s * 0.3); ctx.lineTo(x + i * s * 0.26, y - s * 0.4); }
-  ctx.stroke();
-});
-registerGlyphPainter('snow', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + (i - 1) * s * 0.3, y + (i % 2) * s * 0.2, Math.max(0.8, s * 0.09), 0, Math.PI * 2); ctx.fill(); }
-});
-registerGlyphPainter('cone', (ctx, x, y, s, color) => {
-  const w = s * 0.5;
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(x - w, y + s * 0.3); ctx.lineTo(x, y - s * 0.5); ctx.lineTo(x + w, y + s * 0.3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#ff8a3a';
-  ctx.beginPath(); ctx.arc(x, y - s * 0.42, Math.max(1, s * 0.12), 0, Math.PI * 2); ctx.fill();
-});
-registerGlyphPainter('cross', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.1); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x, y - s * 0.45); ctx.lineTo(x, y + s * 0.4); ctx.moveTo(x - s * 0.25, y - s * 0.15); ctx.lineTo(x + s * 0.25, y - s * 0.15); ctx.stroke();
-});
-registerGlyphPainter('shard', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(x - s * 0.18, y + s * 0.35); ctx.lineTo(x + s * 0.05, y - s * 0.55); ctx.lineTo(x + s * 0.25, y + s * 0.3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.beginPath(); ctx.moveTo(x - s * 0.18, y + s * 0.35); ctx.lineTo(x + s * 0.05, y - s * 0.55); ctx.lineTo(x, y + s * 0.3); ctx.closePath(); ctx.fill();
-});
-registerGlyphPainter('wave', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(0.8, s * 0.07); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x - s * 0.5, y);
-  ctx.quadraticCurveTo(x - s * 0.25, y - s * 0.28, x, y); ctx.quadraticCurveTo(x + s * 0.25, y + s * 0.28, x + s * 0.5, y); ctx.stroke();
-});
-registerGlyphPainter('hedge', (ctx, x, y, s, color, h) => {
-  ctx.fillStyle = color;
-  const w = s * (0.5 + h * 0.5), hh = s * 0.16;
-  ctx.beginPath(); ctx.roundRect(x - w / 2, y - hh / 2, w, hh, hh / 2); ctx.fill();
-});
-registerGlyphPainter('mushroom', (ctx, x, y, s, color) => {
-  ctx.fillStyle = darker(color, 0.7); ctx.fillRect(x - s * 0.07, y - s * 0.05, s * 0.14, s * 0.35);
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(x, y - s * 0.05, s * 0.32, Math.PI, 0); ctx.closePath(); ctx.fill();
-});
-registerGlyphPainter('ruin', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  ctx.fillRect(x - s * 0.4, y - s * 0.1, s * 0.22, s * 0.4);
-  ctx.fillRect(x + s * 0.1, y - s * 0.35, s * 0.22, s * 0.65);
-});
-registerGlyphPainter('flame', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(x, y - s * 0.55); ctx.quadraticCurveTo(x + s * 0.4, y - s * 0.05, x, y + s * 0.3);
-  ctx.quadraticCurveTo(x - s * 0.4, y - s * 0.05, x, y - s * 0.55); ctx.fill();
-});
-registerGlyphPainter('spire', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.moveTo(x - s * 0.14, y + s * 0.4); ctx.lineTo(x, y - s * 0.7); ctx.lineTo(x + s * 0.14, y + s * 0.4); ctx.closePath(); ctx.fill();
-});
-registerGlyphPainter('tower', (ctx, x, y, s, color) => {
-  ctx.fillStyle = color;
-  ctx.fillRect(x - s * 0.16, y - s * 0.45, s * 0.32, s * 0.85);
-  ctx.fillRect(x - s * 0.22, y - s * 0.55, s * 0.44, s * 0.12);
-});
-registerGlyphPainter('lake', (ctx, x, y, s, color) => {
-  ctx.fillStyle = ATLAS_CFG.rivers.edge;
-  ctx.beginPath(); ctx.ellipse(x, y, s * 1.08, s * 0.82, 0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.ellipse(x, y, s, s * 0.74, 0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.beginPath(); ctx.ellipse(x - s * 0.25, y - s * 0.2, s * 0.35, s * 0.18, 0.3, 0, Math.PI * 2); ctx.fill();
-});
-registerGlyphPainter('lode', (ctx, x, y, s, color) => {
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = Math.max(1.5, s * 0.22); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x - s * 0.45, y - s * 0.45); ctx.lineTo(x + s * 0.45, y + s * 0.45);
-  ctx.moveTo(x + s * 0.45, y - s * 0.45); ctx.lineTo(x - s * 0.45, y + s * 0.45); ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * 0.12);
-  ctx.beginPath(); ctx.moveTo(x - s * 0.45, y - s * 0.45); ctx.lineTo(x + s * 0.45, y + s * 0.45);
-  ctx.moveTo(x + s * 0.45, y - s * 0.45); ctx.lineTo(x - s * 0.45, y + s * 0.45); ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, y, s * 0.7, 0, Math.PI * 2); ctx.stroke();
-});
-registerGlyphPainter('summit', (ctx, x, y, s, color, h) => {
-  GLYPHS.peak(ctx, x, y, s * 1.15, color, h);
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x - s * 0.72, y + s * 0.35); ctx.lineTo(x, y - s * 0.8 * (0.85 + h * 0.3)); ctx.lineTo(x + s * 0.72, y + s * 0.35); ctx.closePath(); ctx.stroke();
-});
+for (const name of Object.keys(plates)) registerGlyphPainter(name, engraving(name));
 
 // --- shared raster job state & fast phases -----------------------------------
 
@@ -501,6 +382,16 @@ export function runShadeChunked(j: PaintJobState, deadline: number): boolean {
       shadeIn.sy = !isOcean && relief ? (E(cn, rn + 1) - E(cn, rn - 1)) * inv2Upc : 0;
       shadeIn.shore = shore[ci];
       atlasShade(shadeIn, rgb);
+      // Keep the painted relief below the brightness of snowcaps, gold
+      // and lettering. A small amount of the paper shows through the
+      // colour wash. Leave flat biome colours and depth soundings alone.
+      if (relief && !isOcean) {
+        const grey = rgb[0] * .25 + rgb[1] * .6 + rgb[2] * .15;
+        const wash = grey * .16;
+        rgb[0] = rgb[0] * .68 + wash + 24;
+        rgb[1] = rgb[1] * .68 + wash + 22;
+        rgb[2] = rgb[2] * .68 + wash + 18;
+      }
       let f = 1 + (hash01(px, py, inp.seed) - 0.5) * grain2;
       if (relief && !isOcean) {
         const b0 = contourBand(e);
@@ -584,7 +475,7 @@ function drawGlyphsSync(j: PaintJobState): void {
       const color = spec.color ?? darker(BIOMES[biome]?.mapColor ?? '#3a3a44', 0.62);
       ctx.save();
       ctx.globalAlpha = 0.9;
-      paint(ctx, (ux - inp.box.minX) * ppu, (uy - inp.box.minY) * ppu, size, color, hash01(gx * 11, gy * 13, inp.seed));
+      paint(ctx, (ux - inp.box.minX) * ppu, (uy - inp.box.minY) * ppu, size, color, hash01(gx * 11, gy * 13, inp.seed), biome);
       ctx.restore();
     }
   }
@@ -651,9 +542,10 @@ function drawFeaturesSync(j: PaintJobState, lakesOnly: boolean): void {
 
 export function runVectorSync(j: PaintJobState): void {
   j.ctx.putImageData(j.img, 0, 0);
+  // Continuous water routes must survive even dense stands of forest.
+  if (j.inp.layers.glyphs) drawGlyphsSync(j);
   if (j.inp.layers.features) drawFeaturesSync(j, true);
   if (j.inp.layers.rivers) drawRiversSync(j);
-  if (j.inp.layers.glyphs) drawGlyphsSync(j);
   if (j.inp.layers.features) drawFeaturesSync(j, false);
 }
 

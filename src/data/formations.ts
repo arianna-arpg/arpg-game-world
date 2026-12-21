@@ -13,7 +13,9 @@
 // pack freely among themselves — a windrow's crowns are supposed to knit.
 // ---------------------------------------------------------------------------
 
-import { registerDoodadRule, registerFormation, registerStamp, stampSingle, PALISADE_FACE } from '../engine/levelgen';
+import { picketPlan } from './picketPlan';
+import { steadingPlan } from './steadingPlan';
+import { registerDoodadRule, registerFormationArranger, registerFormation, registerStamp, stampSingle, PALISADE_FACE } from '../engine/levelgen';
 
 // A WINDBREAK: conifers marching in a line, brush huddled at their feet.
 registerFormation({
@@ -107,7 +109,7 @@ registerFormation({
 registerFormation({
   id: 'gravestone_rows', arrange: 'line', span: [220, 420], step: 52,
   pieces: [
-    { kind: 'tombstone', radius: [11, 16], jitter: 6 },
+    { kind: 'tombstone', radius: [11, 17], jitter: 13 },
     { kind: 'bone_pile', radius: [12, 18], every: 4, jitter: 20 },
   ],
 });
@@ -152,24 +154,26 @@ registerDoodadRule('whelping_den', {
   forbidOn: ['water', 'lava', 'chasm'],
 });
 
-// The kennel yard proper: huts ringing the feed, posts and racks between.
+// Keep the middle open. Two huts face a work yard and three dens shelter
+// a separate family. Reservation, terrain and collision tests still apply.
+registerFormationArranger('steading', (_ctx, def, start, rng) =>
+  steadingPlan(def.id === 'whelping_hollow', start.x, start.y, rng.range(-0.38, 0.38),
+    rng.range(def.span[0], def.span[1])), { around: true });
 registerFormation({
-  id: 'wardens_kennels', arrange: 'ring', span: [130, 210], step: 52,
+  id: 'wardens_kennels', arrange: 'steading', span: [96, 116], furnishClearing: true, poi: true,
   pieces: [
-    { kind: 'kennel_hut', radius: [16, 22], jitter: 8, rot: true },
-    { kind: 'tether_post', radius: [7, 9], every: 2, jitter: 16 },
-    { kind: 'feeding_trough', radius: [12, 16], every: 3, jitter: 10, rot: true },
-    { kind: 'hay_bale', radius: [12, 16], every: 4, jitter: 18 },
-    { kind: 'pelt_rack', radius: [12, 15], every: 5, jitter: 12, rot: true },
+    { kind: 'kennel_hut', radius: [25, 30], anchorSlots: [0, 1] },
+    { kind: 'tether_post', radius: [10, 12], anchorSlots: [2, 3] },
+    { kind: 'feeding_trough', radius: [12, 16], anchorSlots: [4] },
+    { kind: 'hay_bale', radius: [12, 16], anchorSlots: [5, 7] },
+    { kind: 'pelt_rack', radius: [12, 15], anchorSlots: [6] },
   ],
 });
-
-// The dens out back: strawed mounds and old gnawed bones in a loose arc.
 registerFormation({
-  id: 'whelping_hollow', arrange: 'arc', span: [90, 150], step: 40,
+  id: 'whelping_hollow', arrange: 'steading', span: [94, 119], furnishClearing: true, poi: true,
   pieces: [
-    { kind: 'whelping_den', radius: [14, 20], jitter: 12 },
-    { kind: 'bone_pile', radius: [10, 14], every: 2, jitter: 20 },
+    { kind: 'whelping_den', radius: [17, 23], anchorSlots: [0, 1, 2], jitter: 7 },
+    { kind: 'bone_pile', radius: [9, 12], anchorSlots: [3, 4], jitter: 12 },
   ],
 });
 
@@ -285,25 +289,26 @@ registerFormation({
   ],
 });
 
-// THE IMPALED ROAD: stakes pacing a dead-straight legion road, cinders
-// drifting along it — the warning the steppes post for free.
+// The stakes screen the barricades from the outside. The fire and bones
+// identify the occupied yard even if its outer timbers are partly lost.
+registerFormationArranger('picket', (_ctx, def, start, rng) =>
+  picketPlan(def.id === 'impaler_ring', start.x, start.y, rng.range(...def.span),
+    rng.range(-.54,.54), rng.range(-1,1) < 0 ? -1 : 1), { around:true });
 registerFormation({
-  id: 'stake_line', arrange: 'line', span: [360, 640], step: 92,
+  id: 'stake_line', arrange: 'picket', span: [370,465],
   pieces: [
-    { kind: 'impaler_stake', radius: [10, 14], jitter: 8, rot: true },
-    { kind: 'cinder', radius: [20, 30], every: 2, jitter: 28 },
+    { kind:'palisade_spikes', radius:[17,22], anchorSlots:[0,1,2,3,4,5], jitter:4 },
+    { kind:'impaler_stake', radius:[10,14], anchorSlots:[6,7,8,9,10,11], jitter:6, rot:true },
+    { kind:'cinder', radius:[20,30], anchorSlots:[0,3,5], jitter:28 },
   ],
 });
-
-// AN IMPALER RING: the court's warning circle. Sized to ring a composition
-// clearing (inner ring 128×0.94−6 = 114 stays outside a reserved court of
-// ≤78 + piece 13 = 91 — tune BOTH sides together; see impaler_court).
 registerFormation({
-  id: 'impaler_ring', arrange: 'orbit', span: [128, 175], step: 58,
-  params: { rings: [1, 1], innerFrac: 0.94 },
+  id: 'impaler_ring', arrange: 'picket', span: [169,196], furnishClearing:true, poi:true,
   pieces: [
-    { kind: 'impaler_stake', radius: [10, 13], jitter: 6, rot: true },
-    { kind: 'bone_pile', radius: [12, 18], every: 3, jitter: 18 },
+    { kind:'palisade_spikes', radius:[16,20], anchorSlots:[0,1,2,3,4,5,6,7,8], jitter:5 },
+    { kind:'impaler_stake', radius:[10,13], anchorSlots:[9,10,11,12,13,14,15,16,17], jitter:6, rot:true },
+    { kind:'campfire', radius:[14,18], anchorSlots:[18] },
+    { kind:'bone_pile', radius:[10,16], anchorSlots:[19,20,21], jitter:8 },
   ],
 });
 
@@ -315,7 +320,7 @@ registerFormation({
   id: 'gibbet_road', arrange: 'meander', span: [360, 640], step: 78,
   params: { wobble: 26 },
   pieces: [
-    { kind: 'soul_cage', radius: [11, 15], jitter: 10, rot: true },
+    { kind: 'soul_cage', radius: [17, 21], jitter: 11 },
     { kind: 'impaler_stake', radius: [10, 14], every: 2, jitter: 14, rot: true },
     { kind: 'bone_pile', radius: [12, 18], every: 3, jitter: 22 },
   ],
@@ -380,7 +385,7 @@ registerFormation({
 registerFormation({
   id: 'dripstone_colonnade', arrange: 'line', span: [300, 520], step: 88,
   pieces: [
-    { kind: 'dripstone_column', radius: [16, 24], jitter: 10 },
+    { kind: 'dripstone_column', radius: [12, 28], jitter: 14 },
     { kind: 'stalagmite', radius: [12, 18], every: 2, jitter: 20 },
   ],
 });
@@ -437,12 +442,24 @@ registerFormation({
 // A GLOWWORM COURT: lure-light colonies rimming a mineral pool terrace — the
 // dark's own commons, lit by the things that fish it.
 registerFormation({
-  id: 'glowworm_court', arrange: 'ring', span: [110, 160], step: 46,
+  id: 'glowworm_court', arrange: 'broken_veil', span: [110, 160], step: 37,
   pieces: [
     { kind: 'glowworm_veil', radius: [16, 24], jitter: 10 },
     { kind: 'rimstone_pool', radius: [14, 22], every: 2, jitter: 14 },
   ],
 });
+// Two breaks wide enough to cross even at the minimum radius.
+registerFormationArranger('broken_veil', (_ctx, def, start, rng) => {
+  const r = rng.range(...def.span), turn = rng.range(0, Math.PI * 2);
+  const n = Math.ceil(2 * Math.PI * r / (def.step ?? 37));
+  const points = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n;
+    if (Math.abs(Math.sin(a)) * r < 51) continue;
+    points.push({ x: start.x + r * Math.cos(a + turn), y: start.y + r * Math.sin(a + turn) });
+  }
+  return points;
+}, { around: true });
 // A COLUMN RING: dripstone columns ringing a cleared nave — the cathedral's
 // bones (orbit vs clearing: 125·0.92−6 = 109 ≥ 72+22 = 94, the menhir contract).
 registerFormation({
@@ -547,7 +564,7 @@ registerFormation({
 registerFormation({
   id: 'salt_procession', arrange: 'line', span: [280, 520], step: 54,
   pieces: [
-    { kind: 'salt_pillar', radius: [10, 15], jitter: 8, rot: true },
+    { kind: 'salt_pillar', radius: [10, 21], jitter: 13, rot: true },
     { kind: 'bone_pile', radius: [10, 16], every: 3, jitter: 20 },
   ],
 });
@@ -638,7 +655,7 @@ registerFormation({
   id: 'tomb_lattice', arrange: 'grid', span: [200, 340], step: 54,
   params: { rowGap: 56, rows: [2, 4] },
   pieces: [
-    { kind: 'tombstone', radius: [11, 15], jitter: 5 },
+    { kind: 'tombstone', radius: [10, 17], jitter: 17 },
     { kind: 'bone_pile', radius: [12, 18], every: 5, jitter: 16, rot: true },
   ],
 });
@@ -874,7 +891,7 @@ registerFormation({
   id: 'soul_gallery', arrange: 'meander', span: [280, 520], step: 56,
   params: { wobble: 32 },
   pieces: [
-    { kind: 'soul_cage', radius: [11, 15], jitter: 10, rot: true },
+    { kind: 'soul_cage', radius: [17, 21], jitter: 11 },
     { kind: 'bone_pile', radius: [12, 18], every: 2, jitter: 20, rot: true },
   ],
 });
@@ -1053,28 +1070,26 @@ registerDoodadRule('offering_urns', {
   brittle: { on: ['hit'], orbChance: 0.15, color: '#c8b088' },
   dissolve: { material: 'ceramic' }, // THE DISSOLUTION GRAMMAR (D1): the urns shatter AS clay; the keeping is the orb; the line retired
 });
-// The runnel is a GLOW UNDERFOOT (inert, walkable — the clay_pots class):
-// a gutter that still remembers what it carried.
+// The old gutter is still walkable. The terrain painter joins neighbouring seats.
 registerDoodadRule('dry_runnel', { overlap: 'inert', spacing: 12 });
 
 // The court's goods, huddled around the wellhead: the cistern anchoring
 // the ring, basins and urns crowding it — brittle cover for the fight
 // that finds the place.
 registerFormation({
-  id: 'cistern_ring', arrange: 'orbit', span: [36, 78], step: 44,
+  id: 'cistern_ring', furnishClearing: true, arrange: 'orbit', span: [36, 78], step: 44,
   params: { rings: [1, 2], innerFrac: 0.5 },
   pieces: [
-    { kind: 'offering_urns', radius: [9, 12], jitter: 10, rot: true },
-    { kind: 'votive_basin', radius: [10, 13], every: 3, jitter: 8, rot: true },
+    // Seat the large vessels first. Urns fill the gaps between them.
     { kind: 'stone_cistern', radius: [13, 16], every: 4, jitter: 6 },
+    { kind: 'votive_basin', radius: [10, 13], every: 3, jitter: 8, rot: true },
+    { kind: 'offering_urns', radius: [9, 12], jitter: 10, rot: true },
   ],
 });
 
-// The dry plumbing: runnel glows pacing a wide ring around the court —
-// inert decals, so the yard stays fully walkable (the gaps aren't even
-// needed; the ring is the suggestion of a ring).
+// A single loop around the wellhead. Broken sites leave eroded ends.
 registerFormation({
-  id: 'runnel_ring', arrange: 'orbit', span: [96, 132], step: 40,
+  id: 'runnel_ring', furnishClearing: true, arrange: 'orbit', span: [96, 132], step: 40,
   params: { rings: [1, 1] },
   pieces: [
     { kind: 'dry_runnel', radius: [16, 22], jitter: 4, rot: true },
@@ -1088,7 +1103,7 @@ registerFormation({
 registerDoodadRule('colossus_head', {
   overlap: 'solid', blocksMove: true, spacing: 34,
   forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
-  surface: { hw: 1.0, hh: 1.0 }, // the statue painter's full ±r plinth square
+  surface: { hw: 1.0, hh: 1.0 }, // the solid stone under the trailing foliage
 });
 registerDoodadRule('colossus_fist', {
   overlap: 'solid', blocksMove: true, spacing: 28,
@@ -1129,7 +1144,7 @@ registerFormation({
   id: 'pumpkin_rows', arrange: 'grid', span: [240, 380], step: 56,
   params: { rowGap: 60, aspect: 0.7 },
   pieces: [
-    { kind: 'pumpkin_patch', radius: [14, 22], jitter: 10 },
+    { kind: 'pumpkin_patch', radius: [12, 26], jitter: 26 },
     { kind: 'jack_o_lantern', radius: [9, 12], every: 5, jitter: 14 },
     { kind: 'hay_bale', radius: [12, 16], every: 6, jitter: 18, rot: true },
   ],
@@ -1171,7 +1186,7 @@ registerFormation({
   pieces: [
     { kind: 'feeding_stake', radius: [9, 12], jitter: 10, rot: true },
     { kind: 'drained_husk', radius: [12, 17], jitter: 22 },
-    { kind: 'coach_wreck', radius: [20, 26], every: 5, jitter: 8, rot: 'chain' },
+    { kind: 'coach_wreck', radius: [30, 36], every: 5, jitter: 8, rot: 'chain' },
     { kind: 'bone_pile', radius: [12, 16], every: 4, jitter: 24 },
   ],
 });
@@ -1182,7 +1197,7 @@ registerFormation({
 registerFormation({
   id: 'harp_arcade', arrange: 'line', span: [280, 480], step: 92,
   pieces: [
-    { kind: 'harp_pillar', radius: [10, 13], jitter: 6 },
+    { kind: 'harp_pillar', radius: [18, 23], jitter: 6 },
     { kind: 'prayer_bell', radius: [9, 11], every: 4, jitter: 10, rot: true },
   ],
 });
@@ -1213,8 +1228,8 @@ registerFormation({
 registerFormation({
   id: 'chime_walk', arrange: 'meander', span: [280, 480], step: 76,
   pieces: [
-    { kind: 'chime_stand', radius: [10, 13], jitter: 9 },
-    { kind: 'sky_lantern', radius: [8, 11], every: 3, jitter: 12 },
+    { kind: 'chime_stand', radius: [17, 21], jitter: 9 },
+    { kind: 'sky_lantern', radius: [11, 14], every: 3, jitter: 12 },
   ],
 });
 
@@ -1369,9 +1384,9 @@ registerFormation({
 // AN IRON BOUNDARY: the estate's wrought fence marching its old property
 // line, lamps at the piers, the topiary beasts inside the wire.
 registerFormation({
-  id: 'iron_boundary', arrange: 'line', span: [320, 580], step: 44,
+  id: 'iron_boundary', arrange: 'line', params: { eastWest: true }, span: [320, 580], step: 44,
   pieces: [
-    { kind: 'iron_fence', radius: [20, 26], jitter: 2, rot: 'chain' },
+    { kind: 'iron_fence', radius: [20, 26], jitter: 2 },
     { kind: 'lantern_post', radius: [9, 12], every: 5, jitter: 6 },
     { kind: 'dead_topiary', radius: [15, 21], every: 6, jitter: 34, rot: true },
   ],

@@ -35,6 +35,7 @@ import { hollowShapeOf } from '../data/hollows';
 import { ANNEX_CFG, annexKindDef } from '../data/annexes';
 import { MONSTERS } from '../data/monsters';
 import { presenceTable } from './presence';
+import { settlementPlan, wallJoins, type BuildingKit, type WallJoin } from './settlementPlan';
 import { runStructureGen } from './structureGen';
 // Type-only: veil.ts value-imports this module (rules/Doodad); the type flows
 // back erased, so there is no runtime cycle.
@@ -340,7 +341,8 @@ export type KnownDoodadKind =
   // The hell-steppes kit (the Underworld's scorched marches — the outer steppes)
   | 'hell_fin'         // a curved basalt horn-blade heaved out of the scorch — the steppes' skyline
   | 'impaler_stake'    // a leaning stake and what the legions left on it — the warning roads
-  | 'hell_chain'       // a titan chain bolted into the crust, running toward something below
+  | 'hell_chain'       // fixed collar and its overhead span
+  | 'hell_chain_pin'   // optional second anchor
   | 'ember_fissure'    // a glowing rent in the ground — the fire underneath showing through
   | 'abyssal_rent'     // blocks movement not shots, stamped fall:true — a bottomless tear (fall recovery)
   | 'gate_stair'       // a switchback stair flight — the descent off a gate terrace (recipe-placed)
@@ -516,6 +518,14 @@ export interface DoodadEffect {
 }
 
 export interface Doodad {
+  /** Origin of a staffed steading, carried only by its surviving fixtures. */
+  yardOrigin?: Vec2;
+  /** Optional second collar. Only the two physical sockets block movement. */
+  chainEnd?: Vec2;
+  /** Optional furnishing family, independent of a prop's gameplay identity. */
+  furnishing?: BuildingKit['edge'];
+  /** Weathering of a perimeter cast, never applied to living insects. */
+  moltWear?: number;
   titanWarning?: import('../data/wildSigns').TitanWarningArt;
   /** Runtime contact ownership and shared re-hit grace for one continuous hazard. */
   contactSource?: Actor;
@@ -802,6 +812,9 @@ export interface PlacedRoom {
  *  layout → World.structures → ZoneMsg, so renderers (roof reveal), AI
  *  (garrison), and interactions (doors) all read ONE record. */
 export interface PlacedStructure {
+  /** Surface joins for the wall pass. Collision stays on the walk field. */
+  wallTiles?: WallJoin[];
+  wallFinish?: BuildingKit['edge'];
   id: string;
   defId: string;
   rect: { x: number; y: number; w: number; h: number };
@@ -2787,7 +2800,7 @@ const DOODAD_RULES: Record<KnownDoodadKind, DoodadRule> = {
   colossal_heart: { overlap: 'solid', blocksMove: true, blocksShot: true, spacing: 80 },
   // The hell-steppes kit: fins are standing wall-pieces (full blocks — the
   // steppes' navigate-around skyline at doodad scale); stakes are thin (step
-  // behind one, shoot past it); chains are floor dressing; fissures are small
+  // behind one, shoot past it); only chain sockets block passage; fissures are small
   // blocking rents; the abyssal rent is the steppes' FALL pit — void_chasm's
   // hell twin (its stamp marks fall:true; the fall physics ride the recovery
   // machinery, not the kind).
@@ -2796,7 +2809,10 @@ const DOODAD_RULES: Record<KnownDoodadKind, DoodadRule> = {
   hell_fin:      { overlap: 'solid', blocksMove: true, blocksShot: true, spacing: 64, forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
     surface: { hw: 0.9, hh: 0.42, orient: 'fixed' } },
   impaler_stake: { overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 90, bodyScale: 0.4, forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'] },
-  hell_chain:    { overlap: 'ground', walkOnly: true },
+  hell_chain: { overlap: 'solid', blocksMove: true, blocksShot: true, spacing: 58,
+    occlude: { pad: 0, alpha: 1 }, forbidOn: ['water','lava','chasm','swamp','bog'] },
+  hell_chain_pin: { overlap: 'solid', blocksMove: true, blocksShot: true, spacing: 42,
+    forbidOn: ['water','lava','chasm','swamp','bog'] },
   ember_fissure: { overlap: 'inert', blocksMove: true, blocksShot: false, spacing: 70, forbidOn: ['water', 'lava', 'chasm'] },
   abyssal_rent:  { overlap: 'inert', blocksMove: true, blocksShot: false, swallowsSolids: true, hazardGround: true,
     // A REAL drop like its karst twin above (the pitfall fabric): falls
@@ -4841,10 +4857,13 @@ export function areaFreeOf(ctx: GenCtx, p: Vec2, radius: number, kinds: DoodadKi
  *  (which thereby covers EVERY caller — findSpot, blobs, cliffs, ravines).
  *  Exported for recipe passes that place directly (the settled belt's crop
  *  parcels) — the same gate the scatter runs, never a parallel one. */
-export function inReserved(ctx: GenCtx, p: Vec2, radius: number): boolean {
+export function inReserved(ctx: GenCtx, p: Vec2, radius: number, ownSite?: Vec2): boolean {
   if (ctx.decorationSite && !ctx.decorationSite(p, radius)) return true;
   if (ruleIgnored(ctx, 'reserved')) return false;
   return ctx.reserved.some(r => {
+    // A clearing at a named composition site holds the very same point.
+    // Footprints belonging to other sites still apply, even at equal coordinates.
+    if (ownSite && 'pos' in r && r.pos === ownSite) return false;
     if ('rect' in r) {
       const m = (r.margin ?? 0) + radius;
       return p.x > r.rect.x - m && p.x < r.rect.x + r.rect.w + m
@@ -5515,8 +5534,39 @@ export function generateLayout(
       (ctx.mustReach ??= []).push(best);
     }
   }
+  // Place only on free ground before the ordinary connectivity repair runs.
+  // An obstructed or culled second seat makes a free end, never a phantom wall.
+  const ironPairs: [Doodad, Doodad][] = [];
+  let ironIndex = 0;
+  for (const d of ctx.doodads) {
+    if (d.kind !== 'hell_chain' || d.gone || d.tier) continue;
+    if ((ironIndex++ + Math.floor(d.pos.y / 300)) % 2) continue;
+    const radius = d.radius * .84;
+    for (let j = 0; j < 6; j++) {
+      const a = (d.rot ?? 0) + j * 2.4;
+      const p = vec(d.pos.x + Math.cos(a) * radius * 7.5, d.pos.y + Math.sin(a) * radius * 5.6);
+      if (!insideBounds(p,radius,boundsOf(ctx.arena)) || !clearOf(ctx,p,radius,true)
+          || inReserved(ctx,p,radius) || onClearway(ctx,p,radius)
+          || ctx.walk && !ctx.walk.isWalkable(p.x,p.y)
+          || ctx.decorationSite && !ctx.decorationSite(p,radius)
+          || !areaFreeOf(ctx,p,radius,['water','deep_water','swamp','bog','lava','chasm','road','bridge'])
+          || ctx.pois.some(q => dist(p,q) < radius + 40)
+          || ctx.doodads.some(q => dist(p,q.pos) < radius+q.radius+9 &&
+            (isSolid(q.kind) || doodadRule(q.kind).blocksMove || doodadRule(q.kind).overlap === 'trigger'))) continue;
+      const pin: Doodad = {kind:'hell_chain_pin',pos:p,radius};
+      ctx.doodads.push(pin);
+      ironPairs.push([d,pin]);
+      break;
+    }
+  }
   ensureReachability(ctx);
   ensureDoodadNavigability(ctx);
+  for (const [d,pin] of ironPairs) {
+    const i=ctx.doodads.indexOf(pin);
+    if (i < 0) continue;
+    if (ctx.doodads.includes(d)) d.chainEnd = pin.pos;
+    else ctx.doodads.splice(i,1);
+  }
   // SECRET HOLLOWS last of all (the hollows fabric): carved after every
   // rescue and navigability pass, so a pocket stays sealed and unscattered.
   stampHollows(ctx, def);
@@ -5976,7 +6026,12 @@ interface PlanCell { cx: number; cy: number; char: string; spec: CellSpec }
 
 /** Resolve a def's plan rows (authored or generator-emitted) into cells. */
 function resolvePlan(ctx: GenCtx, def: StructureDef): { rows: string[]; cells: PlanCell[] } | null {
-  const rows = def.plan ?? (def.generator ? runStructureGen(def.generator, ctx.rng, def.genParams ?? {}) : null);
+  // Fixed fixtures do not consume a position draw. Salt by placement
+  // ordinal so neighbouring lots have independent, replayable plans.
+  const rows = def.plan && def.buildingKit
+    ? settlementPlan(def.plan, def.buildingKit, ctx.rng.snapshot() ^
+        genFieldSeed(ctx, 0x4d61736f) ^ Math.imul(ctx.structures?.length ?? 0, 0x9e3779b1))
+    : def.plan ?? (def.generator ? runStructureGen(def.generator, ctx.rng, def.genParams ?? {}) : null);
   if (!rows || !rows.length) return null;
   const cells: PlanCell[] = [];
   for (let cy = 0; cy < rows.length; cy++) {
@@ -6912,6 +6967,7 @@ function placeStructurePlan(ctx: GenCtx, def: StructureDef, at?: Vec2): PlacedSt
   const sid = `${def.id}#${ctx.structures?.length ?? 0}`;
   const placed: PlacedStructure = {
     id: sid, defId: def.id, rect, cellSize: cell,
+    ...(def.buildingKit ? { wallTiles: wallJoins(rows), wallFinish: def.buildingKit.edge } : {}),
     roofs: [], roofStyle: def.roofStyle ?? 'timber',
     floors: [], floorStyle: def.floorStyle,
     courtyards: [], courtyardFloorStyle: def.courtyardFloorStyle,
@@ -6926,6 +6982,7 @@ function placeStructurePlan(ctx: GenCtx, def: StructureDef, at?: Vec2): PlacedSt
     if (c.spec.doodad) {
       ctx.doodads.push({
         pos: p, radius: c.spec.doodad.radius ?? cell * 0.55, kind: c.spec.doodad.kind,
+        ...(def.buildingKit ? {furnishing:def.buildingKit.edge} : {}),
         effect: c.spec.doodad.effect ? { ...c.spec.doodad.effect } : undefined,
         ...(c.spec.doodad.anchor ? { anchor: def.id } : {}), // THE STATION ANCHOR
         ...(c.spec.doodad.rot !== undefined ? { rot: c.spec.doodad.rot } : {}),
@@ -6999,6 +7056,7 @@ function placeStructurePlan(ctx: GenCtx, def: StructureDef, at?: Vec2): PlacedSt
     ctx.doodads.push({
       pos, radius: Math.max(cellsRect.w, cellsRect.h) / 2,
       kind: 'door', dir: Math.atan2(n.y, n.x), door,
+      ...(def.buildingKit ? { furnishing: def.buildingKit.edge } : {}),
       // The slab IS the hitbox: flush with the wall line, thin as the bar
       // you see — not the old breach-spanning circle bulging into the yard.
       hitbox: doorSurfaceOf(cellsRect, n),
@@ -7903,7 +7961,7 @@ registerStamp('brood_husk', stampSingle('brood_husk', [11, 17]));
 // void_chasm idiom: the stamp marks fall:true, the recovery does the physics).
 registerStamp('hell_fin', (ctx, spec) => stampSolid(ctx, 'hell_fin', spec.radius ?? [18, 34]), true);
 registerStamp('impaler_stake', stampSingle('impaler_stake', [12, 16]));
-registerStamp('hell_chain', stampSingle('hell_chain', [26, 40]));
+registerStamp('hell_chain', stampSingle('hell_chain', [9, 19]));
 registerStamp('ember_fissure', stampSingle('ember_fissure', [16, 26]));
 registerStamp('abyssal_rent', (ctx, spec) => {
   const band = spec.radius ?? [34, 66];
@@ -8675,7 +8733,8 @@ export function structureMaxFootprint(defId: string): { w: number; h: number } |
   if (!def) return null;
   const cell = Math.max(1, Math.round((def.cellSize ?? WALK_CELL) / WALK_CELL)) * WALK_CELL;
   if (def.plan) {
-    return { w: Math.max(...def.plan.map(r => r.length)) * cell, h: def.plan.length * cell };
+    return { w: Math.max(def.buildingKit?.width[1]??0,...def.plan.map(r => r.length)) * cell,
+      h: Math.max(def.buildingKit?.depth[1]??0,def.plan.length) * cell };
   }
   const gw = def.genParams?.w, gh = def.genParams?.h;
   if (def.generator && Array.isArray(gw) && Array.isArray(gh)) {
@@ -8994,6 +9053,8 @@ export interface ClusterDef {
    *  gates from its DOODAD_RULES row when given). */
   anchor: { radius: number; hard?: boolean; spacing?: number; kind?: DoodadKind };
   pieces: ClusterPiece[];
+  /** Offset the visitor position when the centre is occupied by a solid fixture. */
+  poiOffset?: Vec2;
   /** Record the anchor as a POI (spawners/caches nest there). */
   poi?: boolean;
 }
@@ -9052,7 +9113,7 @@ function stampCluster(ctx: GenCtx, def: ClusterDef): void {
       ctx.doodads.push({ pos: p, radius: r, kind: piece.kind, rot });
     }
   }
-  if (def.poi) ctx.pois.push(center);
+  if (def.poi) ctx.pois.push(def.poiOffset ? vec(center.x + def.poiOffset.x, center.y + def.poiOffset.y) : center);
 }
 
 // FORMATION STAMPS — patterned arrangements along ANCHOR CHAINS: the grammar
@@ -9067,6 +9128,8 @@ function stampCluster(ctx: GenCtx, def: ClusterDef): void {
 // THEMSELVES — a windrow's crowns are supposed to knit.
 
 export interface FormationPiece {
+  /** Optional seats in a small site with a distinct purpose for each anchor. */
+  anchorSlots?: number[];
   kind: DoodadKind;
   radius: [number, number];
   // (rot below: `true` = random spin per piece; `'chain'` = face ALONG the
@@ -9083,7 +9146,11 @@ export interface FormationPiece {
 }
 
 export interface FormationDef {
+  /** Report a surviving site as a point of interest. */
+  poi?: boolean;
   id: string;
+  /** Furnish this composition's own pre-clearing. Keep new solid pieces apart. */
+  furnishClearing?: boolean;
   /** The anchor-chain ARRANGER (open registry): 'line' | 'meander' | 'arc' |
    *  'ring' | a package's own. */
   arrange: string;
@@ -9143,7 +9210,8 @@ export function formationDefs(): FormationDef[] { return Object.values(FORMATION
 
 registerFormationArranger('line', (ctx, def, start, rng) => {
   const span = rng.range(def.span[0], def.span[1]);
-  const dir = rng.range(0, Math.PI * 2);
+  const heading = rng.range(0, Math.PI * 2);
+  const dir = def.params?.eastWest ? 0 : heading;
   const step = def.step ?? 46;
   const pts: Vec2[] = [];
   for (let s = 0; s <= span; s += step) {
@@ -9319,7 +9387,7 @@ function stampFormation(ctx: GenCtx, def: FormationDef): void {
     const hard = !!rule.blocksMove;
     const every = Math.max(1, piece.every ?? 1);
     for (let i = 0; i < anchors.length; i++) {
-      if (i % every) continue;
+      if (i % every || (piece.anchorSlots && !piece.anchorSlots.includes(i))) continue;
       const n = piece.count ? ctx.rng.int(piece.count[0], piece.count[1]) : 1;
       for (let k = 0; k < n; k++) {
         // Draws BEFORE filters (findSpot discipline): a rejected anchor must
@@ -9334,7 +9402,7 @@ function stampFormation(ctx: GenCtx, def: FormationDef): void {
           p = vec(p.x + Math.cos(ang) * off, p.y + Math.sin(ang) * off);
         }
         if (!clearOf(ctx, p, r, hard)) continue;
-        if (inReserved(ctx, p, r)) continue;
+        if (inReserved(ctx, p, r, def.furnishClearing ? ctx.siteAt : undefined)) continue;
         if (ctx.walk && walkGated(piece.kind) && !ruleIgnored(ctx, 'walk') && !ctx.walk.isWalkable(p.x, p.y)) continue;
         if (rule.forbidOn && !ruleIgnored(ctx, 'forbid') && !areaFreeOf(ctx, p, r, rule.forbidOn)) continue;
         // The coherence gates: an arrangement CONFORMS to the land — a kelp
@@ -9346,11 +9414,13 @@ function stampFormation(ctx: GenCtx, def: FormationDef): void {
           && onClearway(ctx, p, r * (rule.bodyScale ?? 1))) continue;
         if (rule.habitat && !ctx.aquatic && !ruleIgnored(ctx, 'habitat')
           && !nearHabitatGround(ctx, p, rule.habitat)) continue;
-        if (isSolid(piece.kind) && overlapsSolidBefore(ctx, p, r, formationStart)) continue;
-        ctx.doodads.push({ pos: p, radius: r, kind: piece.kind, rot });
+        if (isSolid(piece.kind) && overlapsSolidBefore(ctx, p, r, def.furnishClearing ? ctx.doodads.length : formationStart)) continue;
+        ctx.doodads.push({ pos: p, radius: r, kind: piece.kind, rot,
+          ...(def.arrange === 'steading' ? { yardOrigin: start } : {}) });
       }
     }
   }
+  if (def.poi && ctx.doodads.length > formationStart) ctx.pois.push(start);
 }
 
 registerStamp('formation', (ctx, spec) => {
@@ -9607,7 +9677,7 @@ function snapWalkSites(ctx: GenCtx, plans: CompositionPlan[]): void {
       // bundle can never be mistaken for this one's.
       for (let i = plan.reservedFrom ?? ctx.reserved.length; i < ctx.reserved.length; i++) {
         const r = ctx.reserved[i];
-        if ('pos' in r && r.pos.x === p.x && r.pos.y === p.y) r.pos = vec(q.x, q.y);
+        if ('pos' in r && r.pos.x === p.x && r.pos.y === p.y) r.pos = q;
       }
       plan.sites[s.id] = q;
     }

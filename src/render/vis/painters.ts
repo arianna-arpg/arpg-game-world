@@ -1,3 +1,8 @@
+import { threshold, graveUrn } from './thresholds';
+import { Portals } from './fieldbook/portals.js';
+import { tanningFrame, standard, fireRing, descent, ironDoor } from './siteMasonry';
+import { ironSocket, titanChain } from './titanChain';
+import { railBed, yardPiece } from './yardDetails';
 import { paintDockHoist } from './portsOfCall';
 import { drawFoldFixture } from './fold';
 import { drawTollStand } from './holdfast';
@@ -13,7 +18,7 @@ import { fallenTimber, fallenRoll, fieldStone, knuckledBone, rootedStump } from 
 import { tornGround } from './worldTears';
 import { drawCrystalFace, drawCutStone, drawFaultSeam, drawSlabCourse, propSurface } from './propSurface';
 import { paintRockFaceEntrance } from './rockFaceEntrance';
-import { paintWaterSurface } from './waterSurface';
+import { paintWaterBody, paintWaterSurface, basinWater, clipBeyondGridWater } from './waterSurface';
 // ---------------------------------------------------------------------------
 // DOODAD PAINTERS — the parametric painter library. Every doodad kind maps
 // (in src/data/doodadVisuals.ts) to one of these painters plus params; the
@@ -608,6 +613,7 @@ export interface LiquidParams {
   sheen?: { color: ColorSpec };
   /** Shared geographic waves, clipped to the merged ordinary-water body. */
   waterMotion?: boolean;
+  mineralWash?: boolean;
   /** Sliding diagonal glass bands (ice). */
   glassSheen?: { color: ColorSpec };
   /** Slow-orbiting molten glow blobs under the crust (lava). */
@@ -664,6 +670,11 @@ export function paintLiquidBody(env: PaintEnv, group: readonly Doodad[],
   def: DoodadVisualDef): void {
   const p = (def.params ?? {}) as unknown as LiquidParams;
   const { ctx, theme } = env;
+  if (p.waterMotion) {
+    const live=liquidBodyIsLive(def);
+    paintWaterBody(ctx,(c,grow)=>blobPath(c,group,grow),0,0,!live,p.flicker?liquidCore(p).alpha:1);
+    if (!p.mineralWash) return;
+  }
   if (p.rim) {
     ctx.globalAlpha = p.rim.alpha;
     ctx.fillStyle = resolveColor(p.rim.color, theme);
@@ -780,7 +791,11 @@ function paintLiquidSheen(env: PaintEnv, group: readonly Doodad[], p: LiquidPara
       bottom = Math.min(bottom, view.y + view.h + 48);
     }
     if (right > x && bottom > y) {
-      paintWaterSurface(ctx, { x, y, w: right - x, h: bottom - y }, env.time, undefined, group);
+      const bounds = {x, y, w: right - x, h: bottom - y};
+      ctx.save();
+      if (!p.flicker && env.world) clipBeyondGridWater(ctx, env.world.walk, bounds);
+      paintWaterSurface(ctx, bounds, env.time, undefined, group);
+      ctx.restore();
     }
     return;
   }
@@ -3257,7 +3272,7 @@ registerVisCache({
 
 registerDoodadFamily('static-slice', (k) => !isDoodadGround(k));
 
-function drawStaticMassSlices(
+export function drawStaticMassSlices(
   env: PaintEnv,
   group: readonly Doodad[],
   def: DoodadVisualDef,
@@ -4057,7 +4072,8 @@ const campfire: GroupPainter = (env, group, def) => {
       continue;
     }
     // The fire-ring: tone-jittered stones, each its own shape and set.
-    for (let i = 0; i < 7; i++) {
+    if (o.furnishing === 'camp') fireRing(ctx, o);
+    else for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + hash01(i, seed) * 0.5;
       const sr = R * (0.17 + hash01(i, seed + 3) * 0.09);
       const sx = o.pos.x + Math.cos(a) * R * 0.98, sy = o.pos.y + Math.sin(a) * R * 0.98;
@@ -5935,6 +5951,7 @@ const teethRow: GroupPainter = (env, group, def) => {
   const eRamp = rampOf(resolveColor(p.enamel, theme, '#e8e0d0'), materialOf(p.material ?? 'bone'));
   const enamel = eRamp.base;
   for (const o of group) {
+    if (hash01(((o.pos.x*21+o.pos.y*3)|0)>>>0,827)<.5) { yardPiece(ctx,o,'jaw'); continue; }
     const seed = ((o.pos.x * 21 + o.pos.y * 3) | 0) >>> 0;
     const r = o.radius;
     ctx.save();
@@ -7291,6 +7308,15 @@ const door: GroupPainter = (env, group, def) => {
   const { swingAngle = 1.42 } = (def.params ?? {}) as { swingAngle?: number };
   for (const o of group) {
     const d = o.door;
+    // An authored building can stand outside its home biome. The instance id
+    // precedes the stable door suffix, including on restored zone visits.
+    const theme = d && Portals.theme(d.id, env.world?.zone.tileset || env.world?.zone.id);
+    if (d && theme && o.furnishing !== 'camp') {
+      // Only a single leaf assembly spans each opening. Keep the flanking
+      // piers when the game breaks a door and throws its splinters.
+      Portals.gate(ctx,theme,o,d.broken ? 1 : d.open ? (motion?.get(d.id) ?? 1) : 0);
+      if (!d.broken) continue;
+    }
     const normal = o.dir ?? 0;
     const along = normal + Math.PI / 2;
     ctx.save();
@@ -7319,30 +7345,16 @@ const door: GroupPainter = (env, group, def) => {
           ctx.restore();
         }
       }
-    } else {
-      ctx.fillStyle = '#3a2c18';
-      ctx.fillRect(-span / 2 - 3, -7, 6, 14);
-      ctx.fillRect(span / 2 - 3, -7, 6, 14);
-      ctx.translate(-span / 2, 0);
+    } else if (o.furnishing === 'camp') {
+      ctx.translate(-span/2, 0);
       if (d?.open) ctx.rotate((d.swing ?? 1) * swingAngle * t * (2 - t));
-      ctx.translate(span / 2, 0);
-      ctx.fillStyle = '#5a4426';
-      ctx.fillRect(-span / 2, -6, span, 12);
-      ctx.strokeStyle = '#2c2013';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-span / 2, -6, span, 12);
-      ctx.strokeStyle = '#3a2c18';
-      ctx.lineWidth = 1;
-      for (let x = -span / 2 + span / 5; x < span / 2; x += span / 5) {
-        ctx.beginPath(); ctx.moveTo(x, -6); ctx.lineTo(x, 6); ctx.stroke();
-      }
-      ctx.strokeStyle = '#8a8f9a';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-span / 2 + 3, 0); ctx.lineTo(span / 2 - 3, 0); ctx.stroke();
-      if (d?.mode === 'switched' && !d.open) {
-        ctx.fillStyle = '#cb9953';
-        ctx.fillRect(span * 0.23, -7, 4, 14);
-      }
+      ctx.translate(span/2, 0);
+      ironDoor(ctx, span);
+    } else {
+      const layout = env.world?.zone?.layoutType;
+      threshold(ctx, span, d?.open ? (d.swing ?? 1)*swingAngle*t*(2-t) : 0,
+        layout === 'bastion' || layout === 'dungeon' || o.furnishing === 'stone',
+        d?.mode === 'switched' && !d.open, Math.floor(o.pos.x*3+o.pos.y*7));
     }
     ctx.restore();
   }
@@ -7831,8 +7843,7 @@ const fountain: GroupPainter = (env, group) => {
     ctx.stroke();
     ctx.fillStyle = '#6c6656';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = propSurface(ctx, '#28536a', 'ice', r);
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2); ctx.fill();
+    basinWater(ctx, o.pos, time, r * .66);
     // Center plinth + upwelling shimmer rings.
     drawGlow(ctx, 0, 0, r * 0.42, '#9dccdd', 0.28);
     ctx.fillStyle = '#565044';
@@ -7855,38 +7866,31 @@ const fountain: GroupPainter = (env, group) => {
   }
 };
 
-/** A village WELL: stone ring over the dark shaft, crossbar + bucket rope. */
-const well: GroupPainter = (env, group) => {
-  const { ctx } = env;
+/** A covered village well. The stone collar follows the collision radius. */
+const well: GroupPainter = ({ctx, time}, group) => {
   for (const o of group) {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    ctx.rotate(o.rot ?? 0);
-    ctx.scale(1, 0.9);
-    drawCutStone(ctx, r * 1.06, 0.98, r * 0.18, '#726b5e');
-    // Stone segmenting.
-    ctx.strokeStyle = withAlpha('#2c2822', 0.6);
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
+    ctx.scale(1, .78);
+    drawCutStone(ctx, r * 1.06, .98, r * .18, '#726b5e');
+    ctx.strokeStyle = '#3d3030a6';
+    ctx.lineWidth = 1.1;
+    for (let i=0; i<14; i++) {
+      const a = i*Math.PI/7;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7);
-      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.moveTo(Math.cos(a)*r*.69, Math.sin(a)*r*.69);
+      ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
       ctx.stroke();
     }
-    ctx.fillStyle = '#060a10';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
-    // Crossbar + the rope into the dark.
-    drawSlabCourse(ctx, -r * 0.9, -r * 0.26, r * 0.24, r * 0.55, r * 0.08, '#604c35', 'wood');
-    drawSlabCourse(ctx, r * 0.66, -r * 0.26, r * 0.24, r * 0.55, r * 0.08, '#604c35', 'wood');
-    ctx.strokeStyle = propSurface(ctx, '#7a5e3e', 'wood', r);
-    ctx.lineWidth = Math.max(2, r * 0.14);
-    ctx.beginPath(); ctx.moveTo(-r * 1.05, 0); ctx.lineTo(r * 1.05, 0); ctx.stroke();
-    ctx.strokeStyle = '#8a7a5c';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 0.18, r * 0.3); ctx.stroke();
+    ctx.scale(1, 1/.78);
+    basinWater(ctx, o.pos, time, r*.7, r*.546);
+    const shade = ctx.createLinearGradient(0,-r*.55,0,r*.52);
+    shade.addColorStop(0,'rgba(13,12,24,.8)'); shade.addColorStop(.65,'rgba(13,12,24,0)');
+    ctx.fillStyle=shade;
+    ctx.beginPath();ctx.ellipse(0,0,r*.7,r*.546,0,0,Math.PI*2);ctx.fill();
     ctx.restore();
+    yardPiece(ctx, o, 'well');
   }
 };
 
@@ -8185,6 +8189,7 @@ const potCluster: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 3 + o.pos.y * 7) | 0) >>> 0;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
+    if (o.kind === 'burial_urn') { graveUrn(ctx, r, seed); ctx.restore(); return; }
     const n = 2 + (seed % 2);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + hash01(i, seed) * 1.2;
@@ -8265,6 +8270,7 @@ const bannerPost: GroupPainter = (env, group, def) => {
   const { ctx, theme, time } = env;
   const cloth = resolveColor(p.cloth, theme, theme.accent);
   for (const o of group) {
+    if (o.furnishing === 'camp') { standard(ctx,o,time); continue; }
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
@@ -9330,50 +9336,7 @@ const tortureRack: GroupPainter = (env, group, def) => {
  *  (layTraveledWay kind 'track_groove') so it bakes with the ground: a dark
  *  scored channel with twin ruts and chipped lips. Learnable at a glance
  *  before the blade ever arrives — readability guarantee #1. */
-const trackGroove: GroupPainter = (env, group, def) => {
-  const { ctx, theme } = env;
-  const p = (def.params ?? {}) as { base?: ColorSpec; rut?: ColorSpec; lip?: ColorSpec };
-  const base = resolveColor(p.base, theme, shade(theme.floor, -0.34));
-  const rut = resolveColor(p.rut, theme, shade(base, -0.4));
-  const lip = resolveColor(p.lip, theme, withAlpha(shade(theme.floor, 0.24), 0.5));
-  ctx.save();
-  // The channel body — one smooth band through the chained discs.
-  ctx.strokeStyle = base;
-  ctx.fillStyle = base;
-  pathBand(ctx, group, -2);
-  // Twin ruts: parallel scores riding each segment's direction.
-  ctx.lineCap = 'round';
-  for (let i = 0; i < group.length - 1; i++) {
-    const a = group[i], b = group[i + 1];
-    const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 1 || len > (a.radius + b.radius) * 1.35) continue;
-    const nx = -dy / len, ny = dx / len;
-    const off = Math.min(a.radius, b.radius) * 0.42;
-    ctx.strokeStyle = rut;
-    ctx.lineWidth = 2.6;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(a.pos.x + nx * off * s, a.pos.y + ny * off * s);
-      ctx.lineTo(b.pos.x + nx * off * s, b.pos.y + ny * off * s);
-      ctx.stroke();
-    }
-    // Chipped lip: a faint bright edge on one shoulder, occasional cross-score.
-    ctx.strokeStyle = lip;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(a.pos.x + nx * (off + 5), a.pos.y + ny * (off + 5));
-    ctx.lineTo(b.pos.x + nx * (off + 5), b.pos.y + ny * (off + 5));
-    ctx.stroke();
-    if (((a.pos.x * 7 + a.pos.y * 13) | 0) % 5 === 0) {
-      ctx.beginPath();
-      ctx.moveTo(a.pos.x + nx * off, a.pos.y + ny * off);
-      ctx.lineTo(a.pos.x - nx * off, a.pos.y - ny * off);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-};
+const trackGroove: GroupPainter = (env, group) => railBed(env.ctx, group);
 
 /** SHEAR DISC — the grinding buzzsaw: a spun ring of jagged teeth around a
  *  scored hub. Drawn to d.radius under d.rot, which the track layer sets
@@ -9788,6 +9751,7 @@ const hideRack: GroupPainter = (env, group, def) => {
   const wood = resolveColor(p.wood,theme,'#513b28'), hide = resolveColor(p.hide,theme,'#ad865d');
   const lacing = resolveColor(p.lacing,theme,'#d4b78b');
   for (const o of group) {
+    if(o.kind==='hide_rack'&&!def.params){tanningFrame(ctx,o);continue}
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
@@ -10174,7 +10138,51 @@ const harborHorn:GroupPainter=({ctx},group)=>{
   }
 };
 
+function castSeam(c:CanvasRenderingContext2D,r:number):void {
+  c.save();c.scale(r/50,r/50);
+  const lip=new Path2D('M-42 -1 L-25 -10 L-15 -7 L-6 -15 L13 -6 L27 0 L9 7 L-4 13 L-18 8 L-31 9Z');
+  c.fillStyle='#412a26';c.fill(lip);c.strokeStyle='#ffdea3';c.lineWidth=3.4;c.stroke(lip);
+  c.lineWidth=2.2;c.strokeStyle='#b37d48';
+  for(let i=-2;i<=2;i++){
+    c.beginPath();c.moveTo(i*8,-7);c.quadraticCurveTo(i*8-6,0,i*8,7);c.stroke();
+  }
+  c.restore();
+}
+import { paintFieldFrame } from '../fieldbook/art';
+import { moltLooks } from './fieldbook/strand';
+
+const castShell: GroupPainter = ({ctx:c},group) => {
+  for(const d of group){
+    const id=moltLooks[d.kind] ?? 'emerald_mantis';
+    c.save();c.translate(d.pos.x,d.pos.y);c.rotate(d.rot??0);
+    if (d.moltWear) {
+      // A scalloped break across one flank. Clip the cast, never the floor.
+      const r = d.radius, side = (d.rot ?? 0) > 3 ? 1 : -1;
+      c.beginPath();
+      c.moveTo(-2*r,-2*r*side);
+      c.lineTo(-2*r,2*r*side);
+      for (let j=-5;j<=5;j++) {
+        c.lineTo(j*r*.21,side*r*(.84-d.moltWear*(.56+.33*Math.sin(j*2.53+r))));
+      }
+      c.lineTo(2*r,2*r*side);
+      c.lineTo(2*r,-2*r*side);
+      c.closePath(); c.clip();
+    }
+    c.save();
+    c.globalAlpha*=.91;
+    c.filter='sepia(.82) saturate(.86) brightness(1.12)';
+    paintFieldFrame(c,{id,pose:0},d.radius);
+    c.restore();
+    c.translate(-d.radius*.17,0);
+    castSeam(c,d.radius*.62);c.restore();
+  }
+};
+
 export const PAINTERS: Record<string, GroupPainter> = {
+  castShell,
+  sunkStair: ({ctx,time},group) => {for (const d of group) descent(ctx,d,time)},
+  cisternSpring: ({ctx,time},group) => { for (const d of group) yardPiece(ctx,d,'spring',time); },
+  ironSocket: ({ctx},group) => { for (const d of group) ironSocket(ctx,d); },
   harborHorn,
   altarBody: () => {}, // drawAltars owns the slab and field together; never paint a second body here.
   creatureTerrain,
@@ -10989,6 +10997,7 @@ const windmillSails: CanopyPainter = (env, o, alpha) => {
 };
 
 export const CANOPY_PAINTERS: Record<string, CanopyPainter> = {
+  titanChain: (env,d) => titanChain(env.ctx,d,env.time,env.world?.player?.pos),
   bramble, palmCrown, mushroomCrown, discCrown, leafCrown, pineCrown, fogCloud,
   kelpCrown, lianaCurtain, awningCloth, stoneCrown,
   wheatTops, windmillSails,

@@ -185,7 +185,7 @@ registerMassKind({
   lobe: 0.16,
   skirt: [
     { kind: 'scree', weight: 3, radius: [14, 24] },
-    { kind: 'rocks', weight: 2, radius: [14, 26] },
+    { kind: 'rock', weight: 2, radius: [14, 26] },
     { kind: 'brush', weight: 1, radius: [14, 22] },
   ],
   skirtChance: 0.34,
@@ -235,13 +235,13 @@ registerMassKind({
   sizeR: [200, 360],
   skirt: [
     { kind: 'scree', weight: 3, radius: [16, 28] },
-    { kind: 'rocks', weight: 2, radius: [16, 30] },
+    { kind: 'rock', weight: 2, radius: [16, 30] },
     { kind: 'cactus', weight: 1, radius: [12, 18] },
   ],
   skirtChance: 0.32,
   crest: [
     { kind: 'rock_spire', weight: 1.5, radius: [16, 26] },
-    { kind: 'rocks', weight: 1, radius: [14, 22] },
+    { kind: 'rock', weight: 1, radius: [14, 22] },
   ],
   crestChance: 0.14,
   crestSpacing: 110,

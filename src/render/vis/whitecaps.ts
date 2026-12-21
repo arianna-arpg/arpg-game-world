@@ -1,7 +1,7 @@
 import type { GridWalkField } from '../../world/gridWalk';
 import { regionKind, type RegionVisualSpec } from '../../world/regions';
 
-export interface AnimatedRegionCell { cx:number; cy:number; vis:RegionVisualSpec; shore:number }
+export interface AnimatedRegionCell { frail:boolean; cx:number; cy:number; vis?:RegionVisualSpec; shore:number; wet:boolean; covered:boolean }
 const sides = [[0,-1],[1,0],[0,1],[-1,0]] as const;
 
 /** Derive the foam from the same cells that drain breath, including the dry dais and air pockets. */

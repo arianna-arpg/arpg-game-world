@@ -61,6 +61,10 @@ export type ProbeRow =
  * for green rows, what the rig pins; for excluded rows, why it is off the gate.
  */
 export const PROBE_ROSTER: readonly ProbeRow[] = [
+  { probe: 'probe_place_surfaces.ts', status: 'green', tier: 'fast', why: 'World scenery and generation invariants for place_surfaces' },
+  { probe: 'probe_steading.ts', status: 'green', tier: 'fast', why: 'World scenery and generation invariants for steading' },
+  { probe: 'probe_iron39.ts', status: 'green', tier: 'fast', why: 'World scenery and generation invariants for iron39' },
+  { probe: 'probe_building40.ts', status: 'green', tier: 'fast', why: 'World scenery and generation invariants for building40' },
   { probe: 'probe_trackb_expansion.ts', status: 'green', tier: 'fast', why: 'Casts the 26 Track B arts and checks the 28 inscriptions against their skill, crew, and affix interactions.' },
   { probe: 'probe_ultimates_pass1.ts', status: 'green', tier: 'fast', why: 'Ultimate Arts Pass 1 & 19 fifteen-node binary mutator trees: native Overcharge, Sealed Horizon frameBounce, Momentum Carom, DamagePool burst/vent conversion, Fuse+Rupture court, Impale storm + Extraction, Fissure + AoE Poise Reap, Amalgam Titans, Owned Lite-swarm deluge, Iron Ward reckoning, Sovereign Writ Foreclosure, and dual Optic+Armature Orrery.' },
   { probe: 'probe_ultimates_pass2.ts', status: 'green', tier: 'fast', why: 'Ultimate Arts Pass 2 (Martial, Precision & Bastion Houses — 36 total Ultimates): ring-fortress owner demolition vs deflect dome, drag-shove Gore-Train, Telluric leap convergence/expulsion, Marching Standard pylon, perfect-timing iai dash + shatterStatus, decoy Corrida + Estocada, 3-step/4-step/null-collapsed Eight-Gate super chain, mobile/persisting Crimson Maelstrom, guard Ultimate eyecatch + conduit + 360° bash, ShellGuard + Quakestop, dual-mallet Bastion of Quills, and Life-Seal Sanguine Covenant.' },

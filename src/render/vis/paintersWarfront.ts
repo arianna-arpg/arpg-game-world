@@ -9,6 +9,7 @@
 // doctrine: flat fills and arcs cannot throw).
 // ---------------------------------------------------------------------------
 
+import { yardPiece } from './yardDetails';
 import { PAINTERS, resolveColor, type ColorSpec, type GroupPainter } from './painters';
 import { hash01, shade, withAlpha } from './color';
 
@@ -70,6 +71,7 @@ const shellPock: GroupPainter = (env, group, def) => {
     ctx.arc(0, 0, r * 0.55, a0, a0 + Math.PI * (0.4 + hash01(seed, 7) * 0.5));
     ctx.stroke();
     ctx.restore();
+    if (o.kind === 'shell_crater') yardPiece(ctx, o, 'chips');
   }
 };
 

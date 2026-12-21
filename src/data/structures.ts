@@ -9,6 +9,7 @@
 // an inn — and tomorrow a fortress, a castle, a faction hall, a ruin.
 // ---------------------------------------------------------------------------
 
+import type { BuildingKit } from '../engine/settlementPlan';
 import type { DoodadKind, DoodadEffect } from '../engine/levelgen';
 import { mod, type Modifier } from '../engine/stats';
 
@@ -131,6 +132,8 @@ export interface StructureDef {
   /** Char-grid blueprint rows (see STRUCTURE_LEGEND). Presence routes the def
    *  through placeStructurePlan (grid-painted interiors, rect reservation). */
   plan?: string[];
+  /** A second pass over an authored plan, retaining that plan as a possible roll. */
+  buildingKit?: BuildingKit;
   /** Per-def legend overrides, merged over the global STRUCTURE_LEGEND. */
   legend?: Record<string, CellSpec>;
   /** World units per plan cell (default: the walk grid cell, 30). */
@@ -457,7 +460,7 @@ export const STRUCTURES: Record<string, StructureDef> = {
     floorStyle: 'flagstone', courtyardFloorStyle: 'flagstone',
   },
 
-  // The Pit's maw — a broken ring of floor around the drop. Never rolled by
+  // The Pit's maw — the excavated lip meets the host ground directly. Never rolled by
   // any zone: the pit package FURNISHES it into the cellar (furnish spec).
   pit_maw: {
     id: 'pit_maw', halfW: 45, halfH: 45, cellSize: 30,
@@ -467,7 +470,6 @@ export const STRUCTURES: Record<string, StructureDef> = {
       '___',
     ],
     legend: { O: { doodad: { kind: 'pit_entrance', radius: 26 }, courtyard: true } },
-    courtyardFloorStyle: 'flagstone',
   },
 
   // The quartermaster's house: the cottage with the quest-giver inside.
@@ -994,7 +996,8 @@ export const STRUCTURES: Record<string, StructureDef> = {
   // door object and the crates/barrels actually spawn (the old walls/props
   // path silently dropped its breakables).
   crusade_camp: {
-    id: 'crusade_camp', halfW: 156, halfH: 78, cellSize: 26,
+    id: 'crusade_camp', halfW: 210, halfH: 135, cellSize: 26,
+    buildingKit: {width:[10,14],depth:[6,9],cuts:3,edge:'camp',partition:true,extra:['C','B','f']},
     plan: [
       '############',
       '#_G______H_#',
@@ -1066,7 +1069,8 @@ export const STRUCTURES: Record<string, StructureDef> = {
   // raises: nobody exhumes through a wall. Braziers burn either side of the
   // descent — someone keeps these lights.
   sealed_grave: {
-    id: 'sealed_grave', halfW: 91, halfH: 65, cellSize: 26,
+    id: 'sealed_grave', halfW: 135, halfH: 105, cellSize: 26,
+    buildingKit: {width:[7,9],depth:[5,7],cuts:2,edge:'stone',focus:'V',extra:['p','p']},
     requiredMouth: 'lone_crypt_door',
     plan: [
       '#######',
@@ -1265,7 +1269,8 @@ export const STRUCTURES: Record<string, StructureDef> = {
   // their own camps: grove clearings, cave pockets — wherever a composition
   // pitches it).
   goblin_hut: {
-    id: 'goblin_hut', halfW: 65, halfH: 52, cellSize: 26,
+    id: 'goblin_hut', halfW: 120, halfH: 90, cellSize: 26,
+    buildingKit: {width:[5,8],depth:[4,6],cuts:2,edge:'stockade',extra:['C','f','s']},
     plan: HOVEL_PLAN,
     legend: { '#': { region: 'palisade' } },
     garrison: 'goblin', garrisonSize: [2, 3],
@@ -1403,6 +1408,8 @@ export const STRUCTURES: Record<string, StructureDef> = {
   hedge_labyrinth: {
     id: 'hedge_labyrinth', halfW: 480, halfH: 400,
     generator: 'labyrinth', cellSize: 60,
+    // A full-height living wall. Low hedgerows would let missiles through.
+    legend: { '#': { region: 'verdure' } },
     genParams: { w: [13, 17], h: [11, 15], loops: [2, 4] },
     bastion: { weight: 2 },
   },
@@ -1463,7 +1470,7 @@ export const STRUCTURES: Record<string, StructureDef> = {
       windows: 0, doorChar: 'X', gateChar: 'X', loops: [2, 4], clutterPer100: [4, 8],
     },
     confineVision: 'rooms',
-    roofs: 'auto', roofStyle: 'stone',
+    roofs: 'auto', roofStyle: 'stone', floorStyle: 'flagstone', courtyardFloorStyle: 'cobble',
     garrison: 'undead', garrisonSize: [3, 5],
     bastion: { weight: 2 },
   },

@@ -170,6 +170,7 @@ registerStamp('windmill', stampSingle('windmill', [26, 32]));
 // holding the yard, wheat pressing right up to the headland.
 registerCluster({
   id: 'millstead',
+  poiOffset: { x: 0, y: 68 },
   anchor: { radius: 110, kind: 'windmill' },
   pieces: [
     { kind: 'windmill', radius: [26, 32], count: [1, 1], ring: [0, 1] },
@@ -232,11 +233,16 @@ registerStamp('light_shaft', stampSingle('light_shaft', [18, 24]));
 // The commons every hamlet keeps: the well at the center, benches and lamps,
 // a cart come to market. (Structures ring it via the village compositions —
 // this cluster is the green itself.)
+for (const kind of ['commons_well', 'commons_well_dry']) {
+  registerDoodadRule(kind, { overlap: 'solid', blocksMove: true, spacing: 110,
+    forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'] });
+}
 registerCluster({
   id: 'village_green',
-  anchor: { radius: 80, kind: 'well' },
+  poiOffset: { x: 0, y: 52 },
+  anchor: { radius: 80, kind: 'commons_well' },
   pieces: [
-    { kind: 'well', radius: [16, 20], count: [1, 1], ring: [0, 1] },
+    { kind: 'commons_well', radius: [20, 23], count: [1, 1], ring: [0, 1], centerpiece: true },
     { kind: 'street_lamp', radius: [9, 12], count: [1, 2], ring: [50, 90] },
     { kind: 'hay_bale', radius: [11, 15], count: [0, 2], ring: [60, 110], rot: true },
     { kind: 'broken_cart', radius: [16, 20], count: [0, 1], ring: [70, 120], rot: true },

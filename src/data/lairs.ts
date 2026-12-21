@@ -327,8 +327,8 @@ registerLandmark({
     rimRegion: 'wall', floorKind: 'mud', gapArc: 0.95,
     inner: [
       { kind: 'pyre', count: [1, 1], radius: [13, 16] },
-      { kind: 'hide_rack', count: [1, 2], radius: [10, 13] },
-      { kind: 'feeding_stake', count: [1, 2], radius: [8, 11] },
+      { kind: 'hide_rack', count: [1, 2], radius: [19, 24] },
+      { kind: 'feeding_stake', count: [1, 2], radius: [13, 17] },
       { kind: 'bone_pile', count: [2, 4], radius: [10, 15] },
     ],
   },

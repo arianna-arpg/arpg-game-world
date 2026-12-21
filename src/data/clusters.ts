@@ -69,7 +69,7 @@ registerCluster({
     { kind: 'hellforge_anvil', radius: [40, 46], count: [1, 1], ring: [0, 1], centerpiece: true },
     { kind: 'brazier', radius: [11, 14], count: [3, 4], ring: [62, 82], rot: true, centerpiece: true },
     { kind: 'bone_pile', radius: [13, 20], count: [2, 4], ring: [92, 150], rot: true },
-    { kind: 'hell_chain', radius: [16, 24], count: [2, 3], ring: [92, 140], rot: true },
+    { kind: 'hell_chain', radius: [9, 19], count: [2, 3], ring: [92, 140], rot: true },
   ],
   poi: true,
 });

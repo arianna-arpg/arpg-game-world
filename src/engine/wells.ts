@@ -39,6 +39,8 @@ export const WELL_CFG = {
 } as const;
 
 export interface SpringWellSite {
+  /** One draw, one charge to one equipped bank. No spring restoration. */
+  flaskOnly?: boolean;
   id: string;
   pos: Vec2;
   def: WellFamilyDef;
@@ -101,7 +103,7 @@ export function actorNeedsWell(actor: Actor): boolean {
 
 /** Replenish slotted flask charge banks by `ceil(cap * flaskCapFrac)` (min 1).
  *  Uses `actor.gainCharge` so Sympathy links echo naturally to companions. */
-export function replenishActorFlaskBanks(actor: Actor): number {
+export function replenishActorFlaskBanks(actor: Actor, budget = Infinity): number {
   let gainedTotal = 0;
   const seenBanks = new Set<string>();
   for (const inst of actor.skills) {
@@ -112,7 +114,7 @@ export function replenishActorFlaskBanks(actor: Actor): number {
     const cap = actor.chargeCapFor(cost.charge, inst);
     const cur = actor.charges.get(cost.charge) ?? 0;
     if (cur >= cap) continue;
-    const add = Math.max(WELL_CFG.flaskMinGain, Math.ceil(cap * WELL_CFG.flaskCapFrac));
+    const add = Math.min(budget - gainedTotal, Math.max(WELL_CFG.flaskMinGain, Math.ceil(cap * WELL_CFG.flaskCapFrac)));
     let baseMax = 0;
     for (const cg of instanceChargeGain(inst)) {
       if (cg.charge === cost.charge) baseMax = Math.max(baseMax, cg.max);
@@ -121,13 +123,15 @@ export function replenishActorFlaskBanks(actor: Actor): number {
     actor.gainCharge(cost.charge, add, baseMax, inst);
     const after = actor.charges.get(cost.charge) ?? cur;
     gainedTotal += Math.max(0, after - cur);
+    if (gainedTotal >= budget) break;
   }
   return gainedTotal;
 }
 
 /** Synchronize a well site's doodad visual kind to its live remaining charges. */
 export function syncWellDoodadKind(site: SpringWellSite): boolean {
-  const nextKind = wellDoodadKindForCharges(site.def, site.charges);
+  const nextKind = site.flaskOnly ? (site.charges ? 'commons_well' : 'commons_well_dry')
+    : wellDoodadKindForCharges(site.def, site.charges);
   if (site.doodad.kind === nextKind) return false;
   site.doodad.kind = nextKind;
   return true;

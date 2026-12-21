@@ -97,8 +97,8 @@ function stillness(c:Brush,t:number,k:number){
   }
   for(let j=0;j<3;j++)oval(c,0,12+j*3,18-j*2,1.7, j===0?'#dffafe':'#608dc0');
 }
-function span(c:Brush,t:number,k:number){
-  for(const s of sides){
+export { crystal, gleam };
+export function column(c:Brush,t:number,k:number,s=1){
     pose(c,0,0);c.scale(s,1);
     panel(c,[15,15,20,-23,27,-23,32,15],'#373548','#b17538',2);
     for(let i=0;i<4;i++){
@@ -112,6 +112,8 @@ function span(c:Brush,t:number,k:number){
     haze(c,16,-33,14,14,'#fcda52',.8);
     c.restore();
   }
+function span(c:Brush,t:number,k:number){
+  for(const s of sides)column(c,t,k,s);
   // Coherent, smoothly wandering arcs rather than frame-random sparks.
   for(let j=0;j<2;j++){
     pose(c,0,0,0,(j===0?1:.55)*ramp(k,.3,.75));

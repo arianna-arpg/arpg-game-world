@@ -1,3 +1,4 @@
+import { basinWater } from './waterSurface';
 // ---------------------------------------------------------------------------
 // AETHERIAL PAINTERS — the cloud-realm kit's brushes, registered into the
 // open PAINTERS record from OUTSIDE the library (the paintersGloam contract:
@@ -332,7 +333,6 @@ const skyGeyser: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as { stone?: ColorSpec; water?: ColorSpec; spray?: ColorSpec };
   const { ctx, theme, time } = env;
   const stone = resolveColor(p.stone, theme, '#8a8d96');
-  const water = resolveColor(p.water, theme, '#7fc4d8');
   const spray = resolveColor(p.spray, theme, '#eef6fb');
   for (const o of group) {
     const r = o.radius;
@@ -347,10 +347,7 @@ const skyGeyser: GroupPainter = (env, group, def) => {
       ctx.fill();
     }
     // The vent pool, deep-bright.
-    ctx.fillStyle = water;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.4, r * 0.32, 0, 0, Math.PI * 2);
-    ctx.fill();
+    basinWater(ctx, o.pos, time, r*.4, r*.32);
     // The breath: a spray column gathering and sighing on a slow cycle.
     const cycle = (Math.sin(time * 0.8 + seed) + 1) / 2;
     const puff = 0.25 + cycle * 0.75;

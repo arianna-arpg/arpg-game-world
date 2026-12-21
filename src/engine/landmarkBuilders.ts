@@ -379,6 +379,9 @@ registerLandmarkBuilder('fence_ring', (b) => {
   const gapHalf = b.param('gapArc', 0.5) as number;
   const fenceKind = b.param('fenceKind', 'rail_fence') as DoodadKind;
   const railR = b.param('railRadius', 20) as number;
+  // Derive the ritual from its existing bearing. Ordinary fences and later
+  // stamps consume exactly the same sequence of random values.
+  const ritual = fenceKind === 'molt_husk' ? Math.floor(gapAt * 3 / (2 * Math.PI)) : -1;
   const n = Math.max(8, Math.round((Math.PI * 2 * ringR) / (railR * 2.1)));
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * Math.PI * 2;
@@ -386,7 +389,9 @@ registerLandmarkBuilder('fence_ring', (b) => {
     if (da < gapHalf) continue; // the gate side stays open
     b.ctx.doodads.push({
       pos: vec(b.center.x + Math.cos(ang) * ringR, b.center.y + Math.sin(ang) * ringR),
-      radius: railR, kind: fenceKind, rot: ang + Math.PI / 2,
+      radius: railR, kind: fenceKind,
+      rot: ritual === 1 ? ang + Math.PI : ritual === 2 ? ang + Math.sin(i*3.73 + gapAt)*3 : ang + Math.PI / 2,
+      ...(ritual < 0 ? {} : { moltWear: .25 + .7 * Math.abs(Math.sin(i*7.14 + gapAt)) }),
     });
   }
   // The floor: churned ground where the stock stands (optional wash).

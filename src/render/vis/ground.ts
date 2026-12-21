@@ -1,3 +1,4 @@
+import { paintWallFinishes } from './wallFinishes';
 // ---------------------------------------------------------------------------
 // GROUND CHUNKS — the floor, baked. Each visible chunk of the zone renders
 // once into an offscreen canvas: theme-derived noise mottle, sparse speckle
@@ -27,12 +28,18 @@ import { adjust, hash01, mix, shade, valueNoise, withAlpha } from './color';
 import { wallEyeSockets } from './wallEyes';
 import { liquidBodyIsLive, paintBlendUnderlay, paintLiquidStatics, type DoodadVisualDef } from './painters';
 import { paintStructureFloors } from './floors';
+import { paintRegionStone } from './regionStone';
+import { paintRiverWorks } from './riverWorks';
+import { GridWater, paintWaterBody } from './waterSurface';
+import { ordinaryWater } from '../../data/waterSurface';
+import { paintLayoutEdges, paintLayoutSurface } from './layoutSurface';
 import { paintRegionMasonry, paintRegionFoliage } from './regionMaterials';
 import { releaseCanvas } from './sprites';
 import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
 import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
 import { VIS_ABLATE, VIS_CFG, VIS_TELEMETRY } from './visConfig';
 import { registerDoodadFamily } from '../../engine/doodadFamilies';
+import { finishBanks, fieldBed, paintFieldFloor, paintFieldFlow } from './fieldbook/runtime';
 
 // The static bake gather re-derives only when a BAKED-kind doodad changes
 // (blend beds + non-live liquid bodies — the exact syncStaticGroups filter;
@@ -43,7 +50,7 @@ registerDoodadFamily('ground-bake', (k) => {
   if (!def) return false;
   const blend = VIS_CFG.ground.bakeBlend && def.blend && !def.blend.live;
   const body = def.painter === 'liquid' && !liquidBodyIsLive(def);
-  return !!(blend || body);
+  return !!(blend || body || fieldBed(k));
 });
 
 function strSeed(s: string): number {
@@ -641,7 +648,7 @@ export class GroundRenderer {
       if (!def) continue;
       const blend = VIS_CFG.ground.bakeBlend && def.blend && !def.blend.live;
       const body = def.painter === 'liquid' && !liquidBodyIsLive(def);
-      if (!blend && !body) continue;
+      if (!blend && !body && !fieldBed(d.kind)) continue;
       const arr = byKind.get(d.kind);
       if (arr) arr.push(d); else byKind.set(d.kind, [d]);
     }
@@ -950,6 +957,14 @@ export class GroundRenderer {
     }
     ctx.globalAlpha = 1;
 
+    if (world.zone.layoutType === 'open_sea') {
+      paintWaterBody(ctx, c => { c.beginPath(); c.rect(0, 0, C, C); },ox,oy,false);
+    } else if (!blend) {
+      const painted = paintFieldFloor({ctx,world,theme,time:0},ox,oy,C,C);
+      // Keep layout details above the painted biome bed.
+      paintLayoutSurface(ctx, world.zone, wf, ox, oy, C, painted);
+    }
+
     // --- STATIC DOODAD LAYERS: blend beds + liquid bodies ------------------
     // The soft rings that mesh ground kinds into the land (DoodadVisualDef
     // .blend) and the rim/core/inner union fills of liquid pools are both
@@ -967,6 +982,7 @@ export class GroundRenderer {
         const sub = g.byChunk.get(ck);
         if (!sub || !sub.length) continue;
         const wholeChain = g.blend && g.def.blend!.mode === 'path';
+        if ((g.body || g.def.painter !== 'liquid') && fieldBed(sub[0].kind) && paintFieldFlow(env,sub,ox,oy,C,C)) continue;
         if (g.blend) paintBlendUnderlay(env, wholeChain ? g.list : sub, g.def);
         if (g.body) paintLiquidStatics(env, sub, g.def);
       }
@@ -996,7 +1012,32 @@ export class GroundRenderer {
     }
 
     // --- Walk-grid pass: static region visuals, walls, bevel + AO. --------
-    if (wf) this.bakeRegions(ctx, world, wf, ox, oy, C);
+    if (wf) {
+      // The planner seals door openings with rampart cells for collision.
+      // Draw the floor underneath the moving leaves, including in the halo
+      // used by adjoining wall ends. Never edit the walk or sight grid.
+      const d = wf.cell;
+      let openings: Set<number> | undefined;
+      for (const obj of world.doodadsNear?.(ox + C / 2, oy + C / 2, C * Math.SQRT1_2 + d * 2 + 180) ?? world.doodads ?? []) {
+        const cells = obj.door?.cells;
+        if (obj.kind !== 'door' || !cells || obj.gone || obj.door?.open) continue;
+        const x1 = Math.floor((cells.x + cells.w - 0.01) / d);
+        const y1 = Math.floor((cells.y + cells.h - 0.01) / d);
+        for (let j = Math.floor(cells.y / d); j <= y1; j++)
+          for (let i = Math.floor(cells.x / d); i <= x1; i++)
+            (openings ??= new Set()).add(j * wf.cols + i);
+      }
+      const surface = (i: number, j: number) => {
+        const kind = wf.cellKindIdAt(i, j);
+        return kind === 'rampart' && openings?.has(j * wf.cols + i) ? 'ground' : kind;
+      };
+      this.bakeRegions(ctx, world, wf, ox, oy, C, surface);
+      paintWallFinishes(ctx, world.zone, wf, ox, oy, C, surface);
+      paintRegionStone(ctx, world.zone, wf, ox, oy, C);
+      if (world.zone.layoutType === 'districts') paintRiverWorks(ctx, wf, ox, oy, C);
+      paintLayoutEdges(ctx, world.zone, wf, ox, oy, C);
+      finishBanks(ctx, world.zone, wf, ox, oy, C);
+    }
     noteFrameBakeMs(performance.now() - bt0);
     return c;
   }
@@ -1005,7 +1046,8 @@ export class GroundRenderer {
    *  over the mottle, walls take the themed fill with a lit/shaded bevel, and
    *  the floor picks up contact occlusion along wall edges — carved space. */
   private bakeRegions(ctx: CanvasRenderingContext2D, world: World,
-    wf: GridWalkField, ox: number, oy: number, C: number): void {
+    wf: GridWalkField, ox: number, oy: number, C: number,
+    idAt: (gx: number, gy: number) => string): void {
     const CFG = VIS_CFG.ground;
     const theme = world.zone.theme;
     // CONTRAST GUARD: a biome whose wall tone sits within a whisker of its
@@ -1048,9 +1090,17 @@ export class GroundRenderer {
     const c1 = Math.min(wf.cols - 1, Math.floor((ox + C) / cell) + 1);
     const r0 = Math.max(0, Math.floor(oy / cell) - 1);
     const r1 = Math.min(wf.rows - 1, Math.floor((oy + C) / cell) + 1);
-    const idAt = (gx: number, gy: number): string =>
-      gx < 0 || gy < 0 || gx >= wf.cols || gy >= wf.rows
-        ? 'wall' : wf.regionAt((gx + 0.5) * cell, (gy + 0.5) * cell);
+    // Include a one-cell halo so a rim crosses a cache boundary unchanged.
+    const wet = new GridWater(cell);
+    for (let j = r0; j <= r1; j++) for (let i = c0; i <= c1; i++) {
+      const k = idAt(i, j);
+      // The Deep Sea already has a continuous submerged bed with caustics.
+      // Air is a lens above that bed, never a square cutout in the water.
+      if (world.zone.tileset === 'deepsea' && world.zone.layoutType === 'underwater' && k === 'deep_water') continue;
+      if (ordinaryWater(k) && !(world.zone.tiers?.exposure === 'covered' && regionKind(k)?.tier === 1))
+        wet.add(i * cell - ox, j * cell - oy);
+    }
+    wet.body(ctx,ox,oy);
     const isWall = (gx: number, gy: number): boolean => {
       const def = regionKind(idAt(gx, gy));
       return !def?.walkable && !def?.visual;
@@ -1062,6 +1112,9 @@ export class GroundRenderer {
         const def = regionKind(id);
         const x = gx * cell - ox, y = gy * cell - oy;
         const vis = def?.visual;
+        if (id === 'aureate_court' && /^aether/.test(world.zone.tileset ?? '')) continue;
+        if ((id === 'tier_ramp' && world.zone.layoutType === 'needles') ||
+            ((id === 'softsand' || id === 'hardpan') && world.zone.layoutType === 'dunefield')) continue;
         if (vis) {
           // WINDOW regions (RegionVisualSpec.window): PUNCH the cell clear —
           // erase base fill, mottle, speckle, beds, everything — so whatever
@@ -1070,7 +1123,7 @@ export class GroundRenderer {
           // still bakes: a torn cloud-lip around every gap.
           if (vis.window) {
             ctx.clearRect(x, y, cell + 0.6, cell + 0.6);
-          } else if (!vis.animate) {
+          } else if (!vis.animate && (!ordinaryWater(id) || id === 'sulphur_shelf')) {
             // Static visuals bake; ANIMATED ones stay live (renderer overlay).
             ctx.globalAlpha = vis.alpha ?? 1;
             ctx.fillStyle = vis.fill;
@@ -1106,6 +1159,7 @@ export class GroundRenderer {
           // side meeting a floor of this row's own story (a ramp, a span,
           // the same bench) sits FLUSH — the way up reads hewn from the
           // rock, never pasted over it.
+          if (id === 'cloud_void' && (world.zone.theme.understory === 'cloudsea' || /^aether/.test(world.zone.tileset ?? ''))) continue;
           if (vis.edge && !def?.walkable) {
             const ew = vis.edge.width ?? 4;
             const myTier = def?.tier ?? 0;
@@ -1254,9 +1308,12 @@ export class GroundRenderer {
     const rag = cell * 0.18;
     // The solid core, pulled back only on boundary sides.
     const ix = x + (bW ? rag : 0), iy = y + (bN ? rag : 0);
+    // The shallows tint a continuous water surface. Doubling that translucent
+    // tint on shared pixels leaves an artificial grid through the lake.
+    const span = id === 'sulphur_shelf' ? cell : cell + 0.6;
     ctx.fillRect(ix, iy,
-      cell + 0.6 - (bW ? rag : 0) - (bE ? rag : 0),
-      cell + 0.6 - (bN ? rag : 0) - (bS ? rag : 0));
+      span - (bW ? rag : 0) - (bE ? rag : 0),
+      span - (bN ? rag : 0) - (bS ? rag : 0));
     if (!bN && !bS && !bW && !bE) return;
     const a = vis.alpha ?? 1;
     const wx = ox + x, wy = oy + y; // world-coord hash keys — seam-stable

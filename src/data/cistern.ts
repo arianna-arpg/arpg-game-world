@@ -97,14 +97,13 @@ DOODAD_VISUALS['cistern_stair'] = {
   },
 };
 // The font: the crone's centerpiece — a scalded spring-mouth at the pool's
-// rim (the vent painter's bones: travertine rim, a dark teal throat, sulphur
-// heat, a pale core). INERT: the pool is the destination, never a door. No
+// rim with pale mineral jets over a raised catchment. The pool is inert. No
 // light spec on any cistern piece (the light layer's story audit is the
 // mere's deferred thread — the glow lives in painter fills).
 registerDoodadRule('cistern_font', { overlap: 'inert', spacing: 60 });
 DOODAD_VISUALS['cistern_font'] = {
-  painter: 'vent', order: 54, shadow: 0.4, longShadow: 0.8,
-  params: { rim: '#d8d0b0', throat: '#1f4a48', hot: '#c8d862', core: '#eef8e0' },
+  painter: 'cisternSpring', order: 54, shadow: 0.4, longShadow: 0.8,
+  surfaceMotion: {kind:'wisp', anchors:[[0,-1.74],[-.82,-.25],[.82,-.25]], size:.69, color:'#a6f7c8', rhythm:'water'},
 };
 // The bloom: a steam-fed mineral bud lighting the shore from its own skin
 // (the mere bloom's pod grammar in sulphur) — the story's own dress.

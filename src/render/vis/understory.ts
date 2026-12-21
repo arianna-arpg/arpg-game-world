@@ -1,3 +1,4 @@
+import { WATER_SURFACE, ordinaryWater } from '../../data/waterSurface';
 // ---------------------------------------------------------------------------
 // THE UNDERSTORY — what lies far BELOW the ground you stand on.
 //
@@ -106,7 +107,7 @@ const PAINT_DOODAD_BATCH = 24;
  *  BELOW zone's theme — silhouettes, not portraits (haze eats detail). */
 function doodadTint(kind: string, theme: ZoneTheme): { color: string; alpha: number; grow: number } | null {
   if (DOODAD_VISUALS[kind]?.canopy) return { color: theme.tree ?? '#2e4422', alpha: 0.85, grow: 1.7 };
-  if (kind.includes('water') || kind === 'shallows') return { color: theme.water ?? '#1d4254', alpha: 0.9, grow: 1.15 };
+  if (ordinaryWater(kind) || kind === 'shallows') return { color: WATER_SURFACE.deep, alpha: 0.9, grow: 1.15 };
   if (kind === 'lava' || kind.includes('ember') || kind === 'cinder') return { color: theme.lava ?? '#7a2a12', alpha: 0.9, grow: 1.1 };
   if (kind === 'mud' || kind === 'bog' || kind === 'swamp') return { color: theme.mud ?? '#332a1c', alpha: 0.7, grow: 1.1 };
   if (kind === 'grass' || kind === 'brush' || kind === 'reeds' || kind === 'flowers') return { color: theme.grass ?? '#546038', alpha: 0.5, grow: 1.2 };
@@ -473,12 +474,14 @@ export class UnderstoryLayer {
       const pf = CFG.seaParallax;
       const ox = ccx * (1 - pf), oy = ccy * (1 - pf);
       const cellPx = 130;
-      const x0 = Math.floor((camX - ox) / pf / cellPx) - 1, x1 = Math.ceil((camX - ox + vw) / pf / cellPx) + 1;
+      const wind = time * 6;
+      const x0 = Math.floor(((camX - ox) / pf - wind) / cellPx) - 3, x1 = Math.ceil(((camX - ox + vw) / pf - wind) / cellPx) + 3;
       const y0 = Math.floor((camY - oy) / pf / cellPx) - 1, y1 = Math.ceil((camY - oy + vh) / pf / cellPx) + 1;
       ctx.save();
       ctx.translate(ox, oy);
       ctx.scale(pf, pf);
-      const drift = time * 6;
+      const drift = wind;
+      const violet = zone.tileset === 'aether_vesper';
       for (let gy = y0; gy <= y1; gy++) {
         for (let gx = x0; gx <= x1; gx++) {
           const n = valueNoise(gx * 0.9 + drift * 0.004, gy * 0.9, 811);
@@ -486,11 +489,24 @@ export class UnderstoryLayer {
           const px = gx * cellPx + (n - 0.5) * 90 + drift;
           const py = gy * cellPx + (m - 0.5) * 90;
           const r = cellPx * (0.55 + n * 0.7);
-          ctx.fillStyle = mix(CFG.seaDark, CFG.seaLight, Math.min(1, m * 1.35));
+          const tint = mix(violet ? '#382655' : CFG.seaDark, violet ? '#b194d7' : CFG.seaLight, Math.min(1, m * 1.35));
+          const light = ctx.createRadialGradient(px - r * .16, py - r * .23, 0, px, py, r * 1.25);
+          light.addColorStop(0, tint);
+          light.addColorStop(.55, tint + 'ad');
+          light.addColorStop(1, tint + '00');
+          ctx.fillStyle = light;
           ctx.globalAlpha = 0.5 + m * 0.4;
           ctx.beginPath();
-          ctx.ellipse(px, py, r * 1.25, r * 0.8, 0, 0, Math.PI * 2);
+          ctx.arc(px, py, r * 1.25, 0, Math.PI * 2);
           ctx.fill();
+          if (violet) {
+            ctx.fillStyle='#faf1ffb5';
+            for(let j=1;j<=9;j++){
+              const u=gx*cellPx+valueNoise(gx+j*17,gy,481)*cellPx+drift;
+              const v=gy*cellPx+valueNoise(gx,gy-j*5,924)*cellPx;
+              ctx.beginPath();ctx.arc(u,v,.47+j%3*.31,0,Math.PI*2);ctx.fill();
+            }
+          }
         }
       }
       ctx.globalAlpha = 1;
@@ -505,9 +521,10 @@ export class UnderstoryLayer {
       const sx = ((time * sp + i * 977) % (vw + 900)) - 450 + camX;
       const sy = camY + ((i * 431) % vh);
       ctx.globalAlpha = CFG.shadowAlpha;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, 320 + i * 60, 170 + i * 30, 0.3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save(); ctx.translate(sx,sy); ctx.rotate(.3); ctx.scale(320 + i*60,170 + i*30);
+      const shadow = ctx.createRadialGradient(0,0,0,0,0,1);
+      shadow.addColorStop(0,'#0a0e1ae0');shadow.addColorStop(1,'#0a0e1a00');
+      ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);ctx.restore();
     }
     ctx.restore();
     ctx.globalAlpha = 1;

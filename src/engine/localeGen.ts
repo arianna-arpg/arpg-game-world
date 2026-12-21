@@ -139,12 +139,14 @@ function generateLocale(ctx: GenCtx, plan: LocalePlan, riverSides?: string[]): L
     report.districts.push({ id: d.id, builder: d.builder, center: c,
       ...(d.choice ? { choice: d.choice } : {}), ...(d.fragment ? { fragment: d.fragment.id } : {}) });
   }
+  let northSouthSpan = true;
   if (plan.river) {
     const { width, bend, region } = plan.river;
     const sides = riverSides?.length === 2 && riverSides[0] !== riverSides[1] && riverSides.every(s => ['n', 's', 'e', 'w'].includes(s)) ? riverSides : ['w', 'e'];
     const sidePoint = (s: string): Vec2 => s === 'n' ? vec(ctx.arena.w / 2, 0) : s === 's' ? vec(ctx.arena.w / 2, ctx.arena.h)
       : s === 'e' ? vec(ctx.arena.w, ctx.arena.h / 2) : vec(0, ctx.arena.h / 2);
     const a = sidePoint(sides[0]), b = sidePoint(sides[1]);
+    northSouthSpan = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
     const length = dist(a, b), normal = vec(-(b.y - a.y) / length, (b.x - a.x) / length);
     const steps = Math.ceil(length / 20);
     for (let i = 0; i <= steps; i++) {
@@ -208,6 +210,46 @@ function generateLocale(ctx: GenCtx, plan: LocalePlan, riverSides?: string[]): L
   for (const exit of ctx.exits) {
     const closest = [...externalCenters].sort((a, b) => dist(a, exit) - dist(b, exit))[0];
     approach(exit, closest);
+  }
+  // A route's round end or a glancing diagonal can leave a half-bridge.
+  // Resolve each connected crossing footprint into parallel bank-to-bank
+  // runs, retaining the river everywhere else. No extra generation draws.
+  if (plan.river?.crossing === 'locale_bridge') {
+    const { region, crossing } = plan.river, d = grid.cell;
+    const point = (u: number, v: number) => northSouthSpan ? vec(u, v) : vec(v, u);
+    const at = (u: number, v: number) => {
+      const p = point(u, v);
+      return grid.kindAt(p.x, p.y);
+    };
+    const mark = (p: Vec2, kind: string) => grid.fillRegion(p.x, p.y, p.x, p.y, kind);
+    const touches = report.crossings.splice(0);
+    for (const p of touches) mark(p, region);
+    for (const p of touches) {
+      if (!crossingCells.delete(p.x + '/' + p.y)) continue;
+      const group = [p];
+      for (const q of group) for (const [x, y] of [[q.x-d,q.y],[q.x+d,q.y],[q.x,q.y-d],[q.x,q.y+d]]) {
+        if (crossingCells.delete(x + '/' + y)) group.push(vec(x, y));
+      }
+      const mid = group.sort((a, b) => northSouthSpan ? a.x - b.x : a.y - b.y)[Math.floor(group.length / 2)];
+      const u = northSouthSpan ? mid.x : mid.y, v = northSouthSpan ? mid.y : mid.x;
+      const lanes = new Set(group.map(q => northSouthSpan ? q.x : q.y)).size;
+      const half = lanes >= 5 ? 2 : 1;
+      for (let k = -half; k <= half; k++) {
+        const col = u + k * d;
+        let row = v;
+        for (let n = 1; n <= 6 && at(col, row) !== region; n++)
+          row = v + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * d;
+        if (at(col, row) !== region) continue;
+        let lo = row, hi = row;
+        while (at(col, lo - d) === region) lo -= d;
+        while (at(col, hi + d) === region) hi += d;
+        if (at(col, lo - d) !== 'ground' || at(col, hi + d) !== 'ground') continue;
+        for (let a = lo; a <= hi; a += d) {
+          const seat = point(col, a);
+          mark(seat, crossing); report.crossings.push(seat);
+        }
+      }
+    }
   }
   ctx.pois.push(...centers.values());
   ctx.bossSeat = centers.get(plan.goal);

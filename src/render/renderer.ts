@@ -1,3 +1,8 @@
+import { shelter, wallCourses } from './vis/siteMasonry';
+import { stores } from './vis/thresholds';
+import { GridWater, paintWaterSurface } from './vis/waterSurface';
+import { ordinaryWater } from '../data/waterSurface';
+import { drawLayoutMotion } from './vis/layoutSurface';
 import { dressedMend, hasNumbers, hasSymbol, symbolsFor } from '../engine/combatSymbols';
 import { damageIdentity, damageMark, impactSymbol } from './vis/combatSymbols';
 import { mendMeter, mendVessel, mendFade } from './vis/mendArt';
@@ -317,6 +322,7 @@ import { drawFogLayer } from './vis/fogLayer';
 import { drawCreepLayer } from './vis/creepLayer';
 import { vaporTear } from './vis/vaporTear';
 import { drawFluxLayer } from './vis/fluxLayer';
+import { drawAirDomes } from './vis/airDome';
 import { drawWaterCell, shoreMask, type AnimatedRegionCell } from './vis/whitecaps';
 import { drawTrackLanes, drawTrackRiders, drawTrackWarnArcs } from './vis/trackLayer';
 import { drawGeyserBroil, drawGeyserColumns } from './vis/geyserLayer';
@@ -381,6 +387,9 @@ import { drawGuardDial, drawVitalOrb, guardAt, guardLayout, type GuardSector } f
 import { VITAL_DIAL } from './vis/vitalMaterials';
 import { VIS_ABLATE, VIS_CFG, VIS_TELEMETRY } from './vis/visConfig';
 import { AIM_TICK_STYLES, DEFAULT_AIM_TICK } from './vis/aimtick';
+import { cosmeticPick as activeCosmetic } from '../meta/cosmetics';
+import { drawSceneryCrown, paintScenery } from './vis/fieldbook/cache';
+import { fieldObject, fieldCrown, paintFieldGate, paintFieldGroup } from './vis/fieldbook/runtime';
 
 const SLOT_KEYS = ['LMB', 'RMB', '1', '2', '3', '4', '5', '6'];
 
@@ -1290,7 +1299,14 @@ export class Renderer {
     // above and its hanging walls, painted live over the ground bake while
     // the hero stands the story; the understair closets while below.
     this.drawStoreyLayer(world);
-    if (!VIS_ABLATE.has('doodads')) this.drawDoodads(world);
+    if (!VIS_ABLATE.has('doodads')) {
+      for (const st of world.structures) {
+        const b=st.rect;
+        if (st.wallTiles && b.x+b.w>=this.cam.x-24 && b.x<=this.cam.x+vw+24 &&
+            b.y+b.h>=this.cam.y-24 && b.y<=this.cam.y+vh+24) wallCourses(this.ctx,st);
+      }
+      this.drawDoodads(world);
+    }
     // THE DISSOLUTION GRAMMAR (vis/dissolveLayer.ts): the flying fragments of
     // every live break — over the ground and the standing furniture, under
     // bodies — plus the pre-crack growing on pressed give-way faces. Both gate
@@ -2155,38 +2171,12 @@ export class Renderer {
     this.offeringChoice.layOut(this.ctx,world,aim,this.raisedBoneOfferings);
   }
 
-  /** Underwater AIR POCKETS — a clean round wash over the chunky walkable grid cells,
-   *  with rising bubbles inside (the "you can breathe here" indicator). Deterministic
-   *  per-pocket phase (no per-frame RNG), faded so they read as gentle ambient bubbles. */
   private drawAirPockets(world: World): void {
-    const pockets = [...world.airPockets, ...world.grantedPocketsFor(world.player)];
-    if (!pockets.length) return;
-    const { ctx } = this;
-    const t = world.time;
-    for (const p of pockets) {
-      if ('surface' in p && p.surface==='breathingFold') continue;
-      ctx.save();
-      // Round wash (a breath of surface light) over the grid cells.
-      const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.2, p.x, p.y, p.r);
-      g.addColorStop(0, 'rgba(159,224,240,0.16)');
-      g.addColorStop(1, 'rgba(42,106,138,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.3; ctx.strokeStyle = 'color' in p && typeof p.color === 'string' ? p.color : '#7fd0e8'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
-      // Rising bubbles — deterministic per (pocket, index), sine-fading as they rise.
-      ctx.fillStyle = '#cfeefa';
-      const rise = p.r * 1.7, n = 3 + Math.floor(p.r / 40);
-      for (let i = 0; i < n; i++) {
-        const seed = (p.x * 7 + p.y * 13 + i * 97) >>> 0;
-        const bx = p.x + (((seed % 100) / 100) - 0.5) * p.r * 1.2;
-        const phase = ((t * (16 + (seed % 28)) + (seed % rise)) % rise);
-        const by = p.y + p.r * 0.85 - phase;
-        ctx.globalAlpha = 0.55 * (1 - phase / rise);
-        ctx.beginPath(); ctx.arc(bx, by, 2 + (seed % 3), 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1; ctx.restore();
-    }
+    const gifts = world.grantedPocketsFor(world.player);
+    if (!world.airPockets.length && !gifts.length) return;
+    drawAirDomes(this.ctx, world.walk instanceof GridWalkField ? world.walk : null,
+      world.airPockets, gifts, world.player.pos, world.time,
+      this.cam.x, this.cam.y, this.canvas.width / this.zoom, this.canvas.height / this.zoom);
   }
 
   /** Trampled cover marks the unread trail. Its dwell ring shares the interaction radius. */
@@ -2313,7 +2303,7 @@ export class Renderer {
   /** THE gate painter — every realm gate draws from its GateLook row. A view
    *  row may carry its own `prompt` (a court door speaking its lord's line);
    *  the look's prompt is the kind-wide fallback. */
-  private drawRealmGate(g: RealmGateView, time: number): void {
+  private drawRealmGate(g: RealmGateView, time: number, base = false): void {
     const look = gateLookOf(g.kind);
     const col = (c: string): string => c === EVENT_COLOR ? (g.color ?? '#c8c8e8') : c;
     const { ctx } = this;
@@ -2322,6 +2312,8 @@ export class Renderer {
     const quiet = !!this.quietHud?.matches;
     const r = look.radius * (quiet && g.variant ? 1 : pulse);
     ctx.save();
+    const illustrated = !base && !quiet && paintFieldGate(ctx, g, time, (_,view,t) => this.drawRealmGate(view,t,true));
+    if (!illustrated) {
     if(arch){
       drawLiminalArch(ctx,g,arch,look.radius,col(look.rim),time,quiet);
     }else if(g.crest){
@@ -2369,6 +2361,8 @@ export class Renderer {
       ctx.restore();
     }
     if(g.crest || (g.riftForm && !look.cleft)) drawLiminalInterior(ctx,g,look.radius,col(look.rim),time,quiet);
+    }
+    if (base) { ctx.restore(); return; }
     // Motes orbit UPRIGHT (outside the spin), embers circling the threshold.
     if (look.motes && !g.riftForm && !arch) {
       ctx.fillStyle = col(look.inner);
@@ -3160,6 +3154,7 @@ export class Renderer {
     const localWind = world.mirroredSky === undefined
       ? world.windAt(world.player.pos, world.player.tier) : world.mirroredSky?.wind ?? null;
     const wind = this.windFlow.sample(world.appliedZoneId ?? world.zone.id, world.time, localWind);
+    const skyX = (this.cam.x - shakeX) * this.zoom, skyY = (this.cam.y - shakeY) * this.zoom;
     const f = this.smoothWeather(world);
     if (f) {
       const wi = f.intensity * openAir;
@@ -3171,11 +3166,10 @@ export class Renderer {
       // (skyRawIntensity). The geo-less fallback keeps the flat fill.
       let sky: SkyFieldView | null = null;
       if (f.geo) {
-        const s = this.toScreen(f.geo);
         sky = {
-          fx: s.x, fy: s.y, r: f.geo.r * this.zoom,
+          fx: f.geo.x * this.zoom - skyX, fy: f.geo.y * this.zoom - skyY, r: f.geo.r * this.zoom,
           rawI: skyRawIntensity(wi, f.geo),
-          ox: this.cam.x * this.zoom, oy: this.cam.y * this.zoom,
+          ox: skyX, oy: skyY,
         };
       }
       if (sky) {
@@ -3187,7 +3181,11 @@ export class Renderer {
       }
       // The front's PARTICLES — rain streaks, ash, fog banks (vis/weatherFx.ts),
       // counter-riding the camera through the same sky view.
-      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, wind, sky ?? undefined);
+      if (!VIS_ABLATE.has('weatherfx')) drawWeatherFx(ctx, f.kind, wi, w, h, world.time, wind, sky ?? undefined,
+        (u, v) => {
+          const x = (skyX + u) / this.zoom, y = (skyY + v) / this.zoom;
+          return (!world.walk || world.walk.isWalkable(x, y)) && !world.underRoofAt({ x, y });
+        }, skyX, skyY);
     }
     // EVENT ZONE WASH (world/zoneWash.ts): ground HELD by something — a
     // haunting's pale cold — colours the whole air of the zone. Smoothed
@@ -3211,7 +3209,7 @@ export class Renderer {
           groundAt: (x, y) => (!world.walk || world.walk.isWalkable(x, y))
             && world.roofedStructureAt({ x, y }) === null });
     }
-    drawWindLines(ctx, wind, w, h, world.time, this.cam.x * this.zoom, this.cam.y * this.zoom, openAir);
+    drawWindLines(ctx, wind, w, h, world.time, skyX, skyY, openAir);
     // ARENA WASH: a boss fight recolours the room per phase (intensity is capped at
     // the source so the climax stays readable — drama without blinding the player).
     if (world.arenaWash && world.arenaWash.intensity > 0) {
@@ -3264,6 +3262,8 @@ export class Renderer {
     if (world.arena.boundless) {
       this.ground.draw(ctx, world, this.cam.x, this.cam.y, vw, vh);
       this.drawAnimatedRegions(world);
+      if (world.zone.layoutType === 'open_sea') paintWaterSurface(ctx, {x: this.cam.x, y: this.cam.y, w: vw, h: vh}, world.time);
+      drawLayoutMotion(ctx, world.zone, null, this.cam.x, this.cam.y, vw, vh, world.time);
       return;
     }
     const ell = world.arena.shape === 'ellipse';
@@ -3290,6 +3290,8 @@ export class Renderer {
     this.ground.draw(ctx, world, this.cam.x, this.cam.y, vw, vh);
     this.drawSnowCover(world, vw, vh);
     this.drawAnimatedRegions(world);
+    drawLayoutMotion(ctx, world.zone, world.walk instanceof GridWalkField ? world.walk : null,
+      this.cam.x, this.cam.y, vw, vh, world.time);
     // Soft edge vignette — the world settles into its bounds instead of
     // ending on a hairline.
     const D = 90;
@@ -3497,11 +3499,12 @@ export class Renderer {
     for (let cy = gy0; cy < gy1; cy++) {
       for (let cx = gx0; cx < gx1; cx++) {
         const id = wf.regionAt((cx + 0.5) * cell, (cy + 0.5) * cell);
-        if (id === 'ground') continue;
-        const vis = regionKind(id)?.visual;
-        if (vis?.animate) {
-          const shore = vis.animate === 'whitecaps' ? shoreMask(wf,cx,cy) : 0;
-          cells.push({cx,cy,vis,shore});
+        if (id === 'ground' || id === 'air_pocket') continue;
+        // Authored water and locale rivers have movement rules but no visual row.
+        const region = regionKind(id), vis=region?.visual, wet=ordinaryWater(id);
+        if (vis?.animate || wet) {
+          const shore = vis?.animate === 'whitecaps' ? shoreMask(wf,cx,cy) : 0;
+          cells.push({cx,cy,vis,shore,wet,frail:id==='cloud_frail',covered:region?.tier === 1});
         }
       }
     }
@@ -3525,6 +3528,7 @@ export class Renderer {
     const r0 = Math.max(0, Math.floor(this.cam.y / cell));
     const r1 = Math.min(wf.rows, Math.ceil((this.cam.y + vh) / cell));
     if (c1 <= c0 || r1 <= r0) return;
+    const wet = new GridWater(cell);
     let soulsFill: string | null = null;
     let broilSeen = false;
     const CHUNK = 16;
@@ -3538,6 +3542,11 @@ export class Renderer {
           const cx = entry.cx, cy = entry.cy;
           if (cx < c0 || cx >= c1 || cy < r0 || cy >= r1) continue;
           const vis = entry.vis;
+          if (entry.wet) {
+            if (!entry.covered || world.zone.tiers?.exposure !== 'covered') wet.add(cx * cell, cy * cell);
+            if (vis?.animate !== 'souls' && vis?.animate !== 'broil') continue;
+          }
+          if (!vis) continue;
           let alpha = vis.alpha ?? 1;
           if (vis.animate === 'pulse') alpha *= 0.6 + 0.4 * Math.sin(tMs / 650 + cx * 0.3 + cy * 0.3);
           else if (vis.animate === 'whitecaps') alpha *= .92 + .08 * Math.sin(world.time + cx*.21 + cy*.13);
@@ -3548,19 +3557,30 @@ export class Renderer {
           } else if (vis.animate === 'shimmer') alpha *= 0.55 + 0.45 * Math.sin(tMs / 480 + (cx * 7 + cy * 13) * 0.53);
           else if (vis.animate === 'prism') alpha *= 0.72 + 0.28 * Math.sin(tMs / 700 + (cx * 5 + cy * 9) * 0.41);
           else if (vis.animate === 'souls') {
-            alpha *= 0.9 + 0.1 * Math.sin(tMs / 2400 + cx * 0.11 + cy * 0.07);
+            alpha *= .18 * (0.9 + 0.1 * Math.sin(tMs / 2400 + cx * 0.11 + cy * 0.07));
             soulsFill = vis.fill;
           }
           ctx.globalAlpha = Math.max(0, alpha);
           ctx.fillStyle = vis.animate === 'prism'
             ? `hsl(${(tMs / 24 + (cx * 11 + cy * 17) * 6) % 360} 78% 68%)`
             : vis.fill;
-          ctx.fillRect(cx * cell, cy * cell, cell + 0.6, cell + 0.6);
+          if (entry.frail) {
+            // Frail cells retain the live warning while the surrounding
+            // haze crosses their grid boundaries.
+            const x = (cx + .5) * cell, y = (cy + .5) * cell;
+            const glow = ctx.createRadialGradient(x,y,0,x,y,cell*.98);
+            glow.addColorStop(0,'#756a9d');glow.addColorStop(.52,'#8993b8da');glow.addColorStop(1,'#8993b800');
+            ctx.fillStyle=glow;ctx.fillRect(x-cell,y-cell,2*cell,2*cell);
+            ctx.strokeStyle='#fffdf1';ctx.lineWidth=1.6;ctx.globalAlpha=.2+alpha;
+            ctx.beginPath();ctx.moveTo(x-cell*.33,y+1);ctx.quadraticCurveTo(x,y-cell*.4,x+cell*.34,y-3);ctx.stroke();
+          } else ctx.fillRect(cx * cell, cy * cell, cell + 0.6, cell + 0.6);
           if (vis.animate === 'whitecaps') drawWaterCell(ctx,cx,cy,cell,entry.shore,world.time);
         }
       }
     }
     ctx.globalAlpha = 1;
+    const sea = world.zone.layoutType === 'underwater' && world.zone.tileset === 'deepsea';
+    wet.waves(ctx, {x:this.cam.x,y:this.cam.y,w:vw,h:vh}, world.time, sea ? .49 : 1);
     if (soulsFill) this.drawSoulsUnderSurface(wf, world.time);
     // THE LAKE'S PERMANENT BROIL (vis/lakeLayer.ts): roil seats read off the
     // same grid cells the wash just painted and movement refuses.
@@ -4009,8 +4029,10 @@ export class Renderer {
       ctx.scale(face.sx, face.sy);
       ctx.translate(-d.pos.x, -d.pos.y);
       if (!def) PAINTERS.fallback(env, [d], { painter: 'fallback', order: 50 });
-      else if (def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, [d], def);
-      else (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      else if (!paintFieldGroup(env, [d])) {
+        if (def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, [d], def);
+        else (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      }
       ctx.restore();
     }
   }
@@ -4042,8 +4064,10 @@ export class Renderer {
         ctx.translate(-d.pos.x, -d.pos.y);
       }
       if (!def) PAINTERS.fallback(env, [d], { painter: 'fallback', order: 50 });
-      else if (def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, [d], def);
-      else (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      else if (!paintFieldGroup(env, [d])) {
+        if (def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, [d], def);
+        else (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      }
       ctx.restore();
     }
   }
@@ -4060,7 +4084,7 @@ export class Renderer {
       if (alpha <= .01) continue;
       ctx.save();
       ctx.globalAlpha *= alpha;
-      (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      if (!paintFieldGroup(env, [d])) (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
       ctx.restore();
     }
   }
@@ -4187,8 +4211,10 @@ export class Renderer {
       if (g.def.shadow && !VIS_ABLATE.has('shadows')) paintGroupShadows(env, list, g.def.shadow * shAlphaMul);
       // bakeWhole kinds (brush clumps, ferns) blit variant sprites through
       // their own painter's bake — the understory half of the forest fix.
-      if (g.def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, list, g.def);
-      else (PAINTERS[g.def.painter] ?? PAINTERS.fallback)(env, list, g.def);
+      if (!paintScenery(env, list, g.def)) {
+        if (g.def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, list, g.def);
+        else (PAINTERS[g.def.painter] ?? PAINTERS.fallback)(env, list, g.def);
+      }
       if (g.def.surfaceMotion) for (const d of list) paintSurfaceMotion(ctx, env.time, d, g.def.surfaceMotion);
       // Layered mutations retain their existing complete composition below
       // the veil; an opaque repaint must not bury their separate adornment.
@@ -4376,6 +4402,13 @@ export class Renderer {
       floorMemo.set(id, hit);
       return hit;
     };
+    const covered = new GridWater(cs);
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const k = floorAt(gx, gy)?.rk?.id;
+      if (k && ordinaryWater(k)) covered.add(gx * cs, gy * cs);
+    }
+    covered.body(ctx);
+
     const jit = (gx: number, gy: number): number => {
       const n = Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453;
       return n - Math.floor(n);
@@ -4383,7 +4416,7 @@ export class Renderer {
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
         const f = floorAt(gx, gy);
-        if (!f) continue;
+        if (!f || ordinaryWater(f.rk!.id)) continue;
         const x = gx * cs, y = gy * cs;
         const h = jit(gx, gy);
         const base = f.rk!.tierVisual?.fill ?? '#1e2620';
@@ -4456,6 +4489,17 @@ export class Renderer {
     const cs = (wf as { cell?: number; cellSize?: number }).cell
       ?? (wf as { cellSize?: number }).cellSize ?? 30;
     const x0 = this.cam.x, y0 = this.cam.y;
+    // The veil tiles cache only the pigment. The wet openings animate
+    // on the same clock as the lower floor even while the cache is warm.
+    const surface = () => {
+      const wet = new GridWater(cs);
+      for (let y=Math.floor(y0/cs)*cs;y<y0+vh;y+=cs)
+        for (let x=Math.floor(x0/cs)*cs;x<x0+vw;x+=cs) {
+          const k=wf.regionAt!(x+cs/2,y+cs/2);
+          if (ordinaryWater(k) && regionKind(k)?.tier===1) wet.add(x,y);
+        }
+      wet.waves(ctx,{x:x0,y:y0,w:vw,h:vh},world.time);
+    };
     if (typeof document !== 'undefined') {
       const zKey = world.zone as object;
       const chunks = (this.tierVeilChunks ??= new Map());
@@ -4512,6 +4556,7 @@ export class Renderer {
           ctx.drawImage(entry.canvas, cx * C, cy * C);
         }
       }
+      surface();
       if (!this.tierVeilLamp) {
         const lc = document.createElement('canvas');
         lc.width = 460;
@@ -4529,6 +4574,7 @@ export class Renderer {
       return;
     }
     this.paintTierVeilRegion(ctx, wf, cs, x0, y0, vw, vh);
+    surface();
     const pp = world.player!.pos;
     const lp = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, 220);
     lp.addColorStop(0, 'rgba(232,220,180,0.14)');
@@ -5004,7 +5050,8 @@ export class Renderer {
       // the bake stays the rule for sealed forests.
       const cdef = DOODAD_VISUALS[o.kind]?.canopy;
       const name = cdef?.painter ?? 'discCrown';
-      const bakeable = VIS_CFG.canopy.bakeCrowns && !!CANOPY_STATIC[name] && !cdef?.live;
+      const study = fieldCrown(o.kind);
+      const bakeable = !study && VIS_CFG.canopy.bakeCrowns && !!CANOPY_STATIC[name] && !cdef?.live;
       let handled = false;
       // THE COMPOSITE CLAIM: a static veil crown joins its patch's slices and
       // adopts the group's shared alpha (drawn in one blit below) unless the
@@ -5027,6 +5074,7 @@ export class Renderer {
       }
       this.frameOccluders[occIdx++] = slot;
       if (handled) continue;
+      if (study) { drawSceneryCrown(env, o, fade, VIS_CFG.canopy.bakeCrowns && !cdef?.live && o.kind!=='windmill'); continue; }
       if (bakeable) {
         // params must be the REGISTRY object (or the shared empty) — a fresh
         // `{}` per frame would mint a fresh bake key per frame and re-bake
@@ -5084,7 +5132,7 @@ export class Renderer {
       const fade = this.roofFade.get(st.id) ?? style.alpha;
       if (fade < 0.03) continue;
       ctx.globalAlpha = fade;
-      for (const r of st.roofs) {
+      if (!shelter(ctx,st,fade)) for (const r of st.roofs) {
         ctx.fillStyle = style.fill;
         ctx.fillRect(r.x, r.y, r.w, r.h);
         // PITCHED READ: the two roof planes shade off a ridge down the long
@@ -5154,8 +5202,10 @@ export class Renderer {
       if (!this.companionCuePointVisible(c.pos, c.tier ?? world.spoilStoryAt(c.pos), world)) continue;
       const age = c.openedAt === undefined ? Infinity : world.time - c.openedAt;
       const u = Math.max(0, Math.min(1, age / VIS_CFG.chestLid.seconds));
-      drawTreasureChest(this.ctx, c.pos.x, c.pos.y, c.opened, 1-Math.pow(1-u,3),
-        c.kind === 'objective' && !world.objectiveDone, world.time);
+      const chestFace = c.opened ? 'opened' : c.kind === 'objective' && !world.objectiveDone ? 'objective' : 'closed';
+      if (!fieldObject(this.ctx, chestFace, c.pos.x, c.pos.y, world.time, {open:u}))
+        drawTreasureChest(this.ctx, c.pos.x, c.pos.y, c.opened, 1-Math.pow(1-u,3),
+          c.kind === 'objective' && !world.objectiveDone, world.time);
       if (!c.opened && c.kind === 'timed' && c.maxLock > 0) {
         this.drawProgressRing(c.pos.x, c.pos.y, 1-c.lockTime/c.maxLock, 'lockpick');
         if(cue?.chest===c)drawChestReadout(this.ctx,cue,c.pos,world.time);
@@ -5177,74 +5227,77 @@ export class Renderer {
       const ramp = SHRINE_STONE_RAMP;
       const color = s.used ? '#4a4a52' : s.def.color;
       const x = s.pos.x, y = s.pos.y;
-      drawShadow(ctx, x, y + 2, 15, 0.5);
-      const menhir = hash01(seed, 9) < 0.4;
-      const base = s.used ? shade(ramp.base, -0.25) : ramp.base;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate((hash01(seed, 3) - 0.5) * 0.3);
-      if (menhir) {
-        // A standing stone, tapered, lit along the sun edge.
-        ctx.fillStyle = propSurface(ctx, base, 'stone', 15);
-        ctx.beginPath();
-        ctx.moveTo(-9, 10); ctx.lineTo(-7, -12); ctx.lineTo(-1, -16); ctx.lineTo(7, -11); ctx.lineTo(9, 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = withAlpha(ramp.outline, 0.9);
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.strokeStyle = withAlpha(ramp.light, s.used ? 0.2 : 0.5);
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-8, 8); ctx.stroke();
-      } else {
-        // A two-course table plinth with a chisel-lit top.
-        drawSlabCourse(ctx, -13, -2, 26, 13, 3, shade(base, -0.12));
-        drawSlabCourse(ctx, -10, -9, 20, 12, 2.5, base);
-      }
-      // Carved runes wearing the buff's color — dim ash once drunk.
-      ctx.globalAlpha = s.used ? 0.25 : 0.6 + 0.25 * Math.sin(t * 2.1 + seed);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.2;
-      for (let i = 0; i < 3; i++) {
-        const rx = -6 + i * 6, ry = menhir ? -4 + (i % 2) * 4 : 0;
-        ctx.beginPath();
-        ctx.moveTo(rx - 1.6, ry + 2.4);
-        ctx.lineTo(rx + (hash01(i, seed + 7) - 0.5) * 2, ry - 2.4);
-        ctx.lineTo(rx + 1.8, ry + 1.2);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      ctx.restore();
       const relic = s.def.relic;
-      if (relic) drawVotiveGift(ctx, s, t, !!this.quietHud?.matches);
-      if (s.used) {
-        // A spent stone keeps the seam where the light left it.
-        ctx.strokeStyle = withAlpha('#1a1a20', 0.7);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 1, y - 4); ctx.lineTo(x - 2, y + 6);
-        ctx.stroke();
-      } else if (!relic) {
-        // The gift: an orb breathing over the stone, motes rising to meet it.
-        const oy = y - 18 + Math.sin(t * 1.6 + seed) * 1.6;
-        const g = ctx.createRadialGradient(x, oy, 0, x, oy, 15);
-        g.addColorStop(0, withAlpha(color, 0.34 + 0.1 * Math.sin(t * 3 + seed)));
-        g.addColorStop(1, withAlpha(color, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(x, oy, 15, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = color;
-        ctx.beginPath(); ctx.arc(x, oy, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = withAlpha('#ffffff', 0.75);
-        ctx.beginPath(); ctx.arc(x - 1.8, oy - 2, 2, 0, Math.PI * 2); ctx.fill();
-        for (let i = 0; i < 3; i++) {
-          const cyc = (t * 0.5 + i / 3 + hash01(i, seed) * 0.2) % 1;
-          ctx.globalAlpha = (1 - cyc) * 0.7;
-          ctx.fillStyle = color;
+      if (s.used || !fieldObject(ctx,s.def.id,x,y,t,{color})) {
+        drawShadow(ctx, x, y + 2, 15, 0.5);
+        const menhir = hash01(seed, 9) < 0.4;
+        const base = s.used ? shade(ramp.base, -0.25) : ramp.base;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((hash01(seed, 3) - 0.5) * 0.3);
+        if (menhir) {
+          // A standing stone, tapered, lit along the sun edge.
+          ctx.fillStyle = propSurface(ctx, base, 'stone', 15);
           ctx.beginPath();
-          ctx.arc(x + Math.sin(i * 2.1 + t) * 7, y + 4 - cyc * 26, 1.2, 0, Math.PI * 2);
+          ctx.moveTo(-9, 10); ctx.lineTo(-7, -12); ctx.lineTo(-1, -16); ctx.lineTo(7, -11); ctx.lineTo(9, 10);
+          ctx.closePath();
           ctx.fill();
+          ctx.strokeStyle = withAlpha(ramp.outline, 0.9);
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.strokeStyle = withAlpha(ramp.light, s.used ? 0.2 : 0.5);
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-8, 8); ctx.stroke();
+        } else {
+          // A two-course table plinth with a chisel-lit top.
+          drawSlabCourse(ctx, -13, -2, 26, 13, 3, shade(base, -0.12));
+          drawSlabCourse(ctx, -10, -9, 20, 12, 2.5, base);
+        }
+        // Carved runes wearing the buff's color — dim ash once drunk.
+        ctx.globalAlpha = s.used ? 0.25 : 0.6 + 0.25 * Math.sin(t * 2.1 + seed);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 3; i++) {
+          const rx = -6 + i * 6, ry = menhir ? -4 + (i % 2) * 4 : 0;
+          ctx.beginPath();
+          ctx.moveTo(rx - 1.6, ry + 2.4);
+          ctx.lineTo(rx + (hash01(i, seed + 7) - 0.5) * 2, ry - 2.4);
+          ctx.lineTo(rx + 1.8, ry + 1.2);
+          ctx.stroke();
         }
         ctx.globalAlpha = 1;
+        ctx.restore();
+
+        if (relic) drawVotiveGift(ctx, s, t, !!this.quietHud?.matches);
+        if (s.used) {
+          // A spent stone keeps the seam where the light left it.
+          ctx.strokeStyle = withAlpha('#1a1a20', 0.7);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 1, y - 4); ctx.lineTo(x - 2, y + 6);
+          ctx.stroke();
+        } else if (!relic) {
+          // The gift: an orb breathing over the stone, motes rising to meet it.
+          const oy = y - 18 + Math.sin(t * 1.6 + seed) * 1.6;
+          const g = ctx.createRadialGradient(x, oy, 0, x, oy, 15);
+          g.addColorStop(0, withAlpha(color, 0.34 + 0.1 * Math.sin(t * 3 + seed)));
+          g.addColorStop(1, withAlpha(color, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, oy, 15, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(x, oy, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = withAlpha('#ffffff', 0.75);
+          ctx.beginPath(); ctx.arc(x - 1.8, oy - 2, 2, 0, Math.PI * 2); ctx.fill();
+          for (let i = 0; i < 3; i++) {
+            const cyc = (t * 0.5 + i / 3 + hash01(i, seed) * 0.2) % 1;
+            ctx.globalAlpha = (1 - cyc) * 0.7;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x + Math.sin(i * 2.1 + t) * 7, y + 4 - cyc * 26, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
       }
       if (!this.worldOnly && !s.used && (!relic || inspectionGestureHeld())) {
         ctx.textAlign = 'center';
@@ -5276,94 +5329,98 @@ export class Renderer {
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
       const x = al.pos.x, y = al.pos.y;
       // The field: a soft-edged wash, brightest at its rim (cached per color).
-      if (typeof document !== 'undefined') {
-        const cache = (this.altarFieldCache ??= new Map());
-        let spr = cache.get(color);
-        if (!spr) {
-          spr = document.createElement('canvas');
-          spr.width = 128;
-          spr.height = 128;
-          const sctx = spr.getContext('2d')!;
-          const fg = sctx.createRadialGradient(64, 64, 64 * 0.4, 64, 64, 64);
-          fg.addColorStop(0, withAlpha(color, 0.025));
-          fg.addColorStop(0.85, withAlpha(color, 0.08));
+      if (!fieldObject(ctx,al.def.id,x,y,t,{radius,color,mendPhase:al.def.mend && al.mendTimer !== undefined ? clamp(1-al.mendTimer/al.def.mend.every,0,1) : undefined})) {
+        if (typeof document !== 'undefined') {
+          const cache = (this.altarFieldCache ??= new Map());
+          let spr = cache.get(color);
+          if (!spr) {
+            spr = document.createElement('canvas');
+            spr.width = 128;
+            spr.height = 128;
+            const sctx = spr.getContext('2d')!;
+            const fg = sctx.createRadialGradient(64, 64, 64 * 0.4, 64, 64, 64);
+            fg.addColorStop(0, withAlpha(color, 0.025));
+            fg.addColorStop(0.85, withAlpha(color, 0.08));
+            fg.addColorStop(1, withAlpha(color, 0));
+            sctx.fillStyle = fg;
+            sctx.beginPath();
+            sctx.arc(64, 64, 64, 0, Math.PI * 2);
+            sctx.fill();
+            cache.set(color, spr);
+          }
+          ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2);
+          ctx.drawImage(spr, x - radius, y - radius, radius * 2, radius * 2);
+          ctx.globalAlpha = 1;
+        } else {
+          const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
+          fg.addColorStop(0, withAlpha(color, 0.02));
+          fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
           fg.addColorStop(1, withAlpha(color, 0));
-          sctx.fillStyle = fg;
-          sctx.beginPath();
-          sctx.arc(64, 64, 64, 0, Math.PI * 2);
-          sctx.fill();
-          cache.set(color, spr);
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2);
-        ctx.drawImage(spr, x - radius, y - radius, radius * 2, radius * 2);
-        ctx.globalAlpha = 1;
-      } else {
-        const fg = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius);
-        fg.addColorStop(0, withAlpha(color, 0.02));
-        fg.addColorStop(0.85, withAlpha(color, 0.06 + 0.02 * Math.sin(t * 2)));
-        fg.addColorStop(1, withAlpha(color, 0));
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = kind ? .26 + .31*power : .4;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = kind ? 1.4 + .55*power : 2;
-      if (!kind) ctx.setLineDash([8, 10]);
-      ctx.beginPath();
-      ctx.arc(x, y, radius, t * 0.15, t * 0.15 + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
-      // Warden stones at the field's quarters, each holding a spark.
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.6 + (hash01(i, seed) - 0.5) * 0.3;
-        const sx = x + Math.cos(a) * radius * 0.94, sy = y + Math.sin(a) * radius * 0.94;
-        ctx.fillStyle = wardenFill;
+        ctx.globalAlpha = kind ? .26 + .31*power : .4;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = kind ? 1.4 + .55*power : 2;
+        if (!kind) ctx.setLineDash([8, 10]);
         ctx.beginPath();
-        ctx.ellipse(sx, sy, 4.5, 5.5, a, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = wardenStroke;
-        ctx.lineWidth = 1;
+        ctx.arc(x, y, radius, t * 0.15, t * 0.15 + Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = withAlpha(color, 0.5 + 0.3 * Math.sin(t * 2.4 + i));
-        ctx.beginPath(); ctx.arc(sx, sy, 1.4 + 1.05*power, 0, Math.PI * 2); ctx.fill();
-        if (kind && power > 0) {
-          ctx.save();
-          ctx.translate(sx,sy); ctx.rotate(a);
-          ctx.strokeStyle=withAlpha(color,power*.84); ctx.lineWidth=1.6;
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        // Warden stones at the field's quarters, each holding a spark.
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.6 + (hash01(i, seed) - 0.5) * 0.3;
+          const sx = x + Math.cos(a) * radius * 0.94, sy = y + Math.sin(a) * radius * 0.94;
+          ctx.fillStyle = wardenFill;
           ctx.beginPath();
-          ctx.moveTo(-4,-4);ctx.lineTo(-4-7*power,0);ctx.lineTo(-4,4);ctx.stroke();
-          ctx.restore();
+          ctx.ellipse(sx, sy, 4.5, 5.5, a, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = wardenStroke;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = withAlpha(color, 0.5 + 0.3 * Math.sin(t * 2.4 + i));
+          ctx.beginPath(); ctx.arc(sx, sy, 1.4 + 1.05*power, 0, Math.PI * 2); ctx.fill();
+          if (kind && power > 0) {
+            ctx.save();
+            ctx.translate(sx,sy); ctx.rotate(a);
+            ctx.strokeStyle=withAlpha(color,power*.84); ctx.lineWidth=1.6;
+            ctx.beginPath();
+            ctx.moveTo(-4,-4);ctx.lineTo(-4-7*power,0);ctx.lineTo(-4,4);ctx.stroke();
+            ctx.restore();
+          }
         }
+        // The altar itself: foot course, slab, chisel light.
+        drawShadow(ctx, x, y + 3, 15, 0.5);
+        drawSlabCourse(ctx, x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
+          ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, footFill);
+        drawSlabCourse(ctx, x - 12, y - 11, 24, 14, 2.6, ramp.base);
+        // The runner: the god's color laid across the stone.
+        ctx.fillStyle = withAlpha(shade(color, -0.25), 0.9);
+        ctx.beginPath(); ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 4, y - 12);
+        ctx.lineTo(x + 4.5, y + 7); ctx.lineTo(x + 0.5, y + 5);
+        ctx.lineTo(x - 3.5, y + 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = withAlpha(shade(color, 0.15), 0.8);
+        ctx.fillRect(x - 4, y - 13, 8, 2);
+        // The sigil burning over the runner.
+        const mendPhase=al.def.mend&&al.mendTimer!==undefined?clamp(1-al.mendTimer/al.def.mend.every,0,1):undefined;
+        const pulse = mendPhase===undefined?0.55+0.3*Math.sin(t*2.2+seed):.35+.65*mendPhase;
+        if(mendPhase!==undefined){
+          const cue=VIS_CFG.altar;
+          ctx.strokeStyle=withAlpha(color,cue.mendRuneAlpha);ctx.lineWidth=cue.mendRuneWidth;
+          ctx.beginPath();ctx.arc(x,y-4,cue.mendRuneRadius,-Math.PI/2,-Math.PI/2+Math.PI*2*mendPhase);ctx.stroke();
+        }
+        ctx.strokeStyle = withAlpha(color, pulse);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(x, y - 4, 4.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y - 8.2); ctx.lineTo(x + 3.8, y - 1.4); ctx.lineTo(x - 3.8, y - 1.4);
+        ctx.closePath();
+        ctx.stroke();
+        if (kind) drawVotiveAltar(ctx,kind,al,t,!!this.quietHud?.matches,power);
+      } else if (kind && power > 0) {
+        drawVotiveAltar(ctx,kind,al,t,!!this.quietHud?.matches,power);
       }
-      // The altar itself: foot course, slab, chisel light.
-      drawShadow(ctx, x, y + 3, 15, 0.5);
-      drawSlabCourse(ctx, x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
-        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, footFill);
-      drawSlabCourse(ctx, x - 12, y - 11, 24, 14, 2.6, ramp.base);
-      // The runner: the god's color laid across the stone.
-      ctx.fillStyle = withAlpha(shade(color, -0.25), 0.9);
-      ctx.beginPath(); ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 4, y - 12);
-      ctx.lineTo(x + 4.5, y + 7); ctx.lineTo(x + 0.5, y + 5);
-      ctx.lineTo(x - 3.5, y + 8); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = withAlpha(shade(color, 0.15), 0.8);
-      ctx.fillRect(x - 4, y - 13, 8, 2);
-      // The sigil burning over the runner.
-      const mendPhase=al.def.mend&&al.mendTimer!==undefined?clamp(1-al.mendTimer/al.def.mend.every,0,1):undefined;
-      const pulse = mendPhase===undefined?0.55+0.3*Math.sin(t*2.2+seed):.35+.65*mendPhase;
-      if(mendPhase!==undefined){
-        const cue=VIS_CFG.altar;
-        ctx.strokeStyle=withAlpha(color,cue.mendRuneAlpha);ctx.lineWidth=cue.mendRuneWidth;
-        ctx.beginPath();ctx.arc(x,y-4,cue.mendRuneRadius,-Math.PI/2,-Math.PI/2+Math.PI*2*mendPhase);ctx.stroke();
-      }
-      ctx.strokeStyle = withAlpha(color, pulse);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(x, y - 4, 4.6, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x, y - 8.2); ctx.lineTo(x + 3.8, y - 1.4); ctx.lineTo(x - 3.8, y - 1.4);
-      ctx.closePath();
-      ctx.stroke();
-      if (kind) drawVotiveAltar(ctx,kind,al,t,!!this.quietHud?.matches,power);
       if (this.worldOnly || (kind && !inspectionGestureHeld())) continue;
       ctx.textAlign = 'center';
       ctx.font = 'bold 10px Verdana';
@@ -5500,22 +5557,25 @@ export class Renderer {
       if (ringKindle > 0.02) {
         drawGlow(ctx, e.pos.x, e.pos.y, e.radius * RG.hiGlowScale, accent, RG.hiGlowAlpha * ringKindle);
       }
-      // Disc + double ring
-      ctx.globalAlpha = 0.3;
-      ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y, e.radius * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y, e.radius * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y, e.radius * 0.62 * pulse, t, t + Math.PI * 1.4);
-      ctx.stroke();
+      if (bg || !fieldObject(ctx, locked ? 'locked_exit' : 'exit', e.pos.x, e.pos.y, t, {scale:e.radius*pulse/26,color:accent})) {
+        // Disc + double ring
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, e.pos.y, e.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, e.pos.y, e.radius * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, e.pos.y, e.radius * 0.62 * pulse, t, t + Math.PI * 1.4);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.globalAlpha = 1;
       // THE RUNE BAND (vis/runeRing.ts): carved glyphs between the two
       // rings — turning slowly while the way stands open, standing STILL
@@ -7666,7 +7726,9 @@ export class Renderer {
     // containers. The LOOK carries it — never a defId compare — so any new
     // container def joins by wearing (or declaring) a banded look.
     const banding = lookDef?.banding;
-    if (banding === 'hoops') {
+    if (banding && lookDef?.parts?.length === 1 && (lookDef.parts[0].kind === 'keg' || lookDef.parts[0].kind === 'crateBox')) {
+      stores(ctx, a.radius, banding === 'hoops', a.id);
+    } else if (banding === 'hoops') {
       ctx.strokeStyle = '#c8a87a';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -7965,6 +8027,7 @@ export class Renderer {
     const bob = Math.sin(world.time * 2.1 + a.id * 1.7) * 1.6;
     ctx.translate(0, bob);
     ctx.rotate(a.facing + Math.PI / 2);
+    if (fieldObject(ctx,ship.id,0,0,world.time,{hull:ship.hullScale,scale:a.radius/16})) { ctx.restore(); return; }
     const L = a.radius * 2.4 * ship.hullScale, W = a.radius * 1.35 * ship.hullScale;
     // (The wake is no longer painted here — the moving hull seeds the SAME
     // water-ripple motion FX walking bodies make, trailing real expanding
@@ -8696,7 +8759,8 @@ export class Renderer {
         const pose=passageOpenPose(p.opening);
         ctx.scale(pose.width,pose.height);ctx.globalAlpha*=pose.alpha;
       }
-      drawCosmeticPortal(ctx, p.cosmeticLoadout, world.time);
+      if (activeCosmetic(p.cosmeticLoadout, 'portalSkin') || !fieldObject(ctx,'town_portal',0,0,world.time))
+        drawCosmeticPortal(ctx, p.cosmeticLoadout, world.time);
       ctx.restore();
       ctx.strokeStyle = cosmeticColor; ctx.lineWidth = v.lineWidth;
       this.queueDestinationLabel(p, p.pos, p.pos.x, p.pos.y - v.height / 2 - v.labelLift,
@@ -8716,6 +8780,7 @@ export class Renderer {
     const t = world.time;
     for (const f of world.fonts) {
       if (!this.inWorldView(f.pos.x, f.pos.y, 80)) continue;
+      if (fieldObject(ctx,'font',f.pos.x,f.pos.y,t)) continue;
       const seed = ((f.pos.x * 13 + f.pos.y * 7) | 0) >>> 0;
       const ramp = FONT_STONE_RAMP;
       const x = f.pos.x, y = f.pos.y;
@@ -8810,9 +8875,11 @@ export class Renderer {
     }
     if (!this.inWorldView(wp.x, wp.y, 140)) return;
     const color = besieged ? '#8a5aa8' : attuned ? '#5ad8d8' : '#3a6a72';
-    ctx.save(); ctx.translate(wp.x, wp.y);
-    drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
-    ctx.restore();
+      if (besieged || !fieldObject(ctx,attuned ? 'attuned_waypoint' : 'waypoint',wp.x,wp.y,t)) {
+      ctx.save(); ctx.translate(wp.x, wp.y);
+      drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
+      ctx.restore();
+      }
     const RG = VIS_CFG.rings;
     // THE KINDLE (ringKindle, VIS_CFG.rings): the stone warms to the
     // player's approach or a resting aim point (reveal-gated like the

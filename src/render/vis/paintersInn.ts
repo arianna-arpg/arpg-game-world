@@ -1,3 +1,4 @@
+import { basinWater } from './waterSurface';
 // ---------------------------------------------------------------------------
 // INN PAINTERS — THE INN KIT's brushes (the inn wave, 2026-09-05): the
 // hearth-and-bed kit grown into a public house's furniture, registered into
@@ -259,7 +260,6 @@ const washstand: GroupPainter = (env, group, def) => {
   const { ctx, theme } = env;
   const wood = resolveColor(p.wood, theme, '#6a5438');
   const basin = resolveColor(p.basin, theme, '#d8d0c0');
-  const water = resolveColor(p.water, theme, '#5a86a0');
   const ewer = resolveColor(p.ewer, theme, '#c8c0b0');
   for (const o of group) {
     const r = o.radius;
@@ -273,8 +273,9 @@ const washstand: GroupPainter = (env, group, def) => {
     // The basin, offset a touch west; the water within.
     ctx.fillStyle = basin;
     ctx.beginPath(); ctx.arc(-r * 0.12, 0, r * 0.46, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = withAlpha(water, 0.85);
-    ctx.beginPath(); ctx.arc(-r * 0.12, 0, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(-r*.12,0);
+    basinWater(ctx, {x:o.pos.x-r*.12, y:o.pos.y}, env.time, r*.34);
+    ctx.restore();
     ctx.fillStyle = withAlpha('#ffffff', 0.35);
     ctx.beginPath(); ctx.ellipse(-r * 0.22, -r * 0.1, r * 0.12, r * 0.06, -0.6, 0, Math.PI * 2); ctx.fill();
     // The ewer: a small jug and its handle.

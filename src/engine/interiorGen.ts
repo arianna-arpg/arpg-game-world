@@ -257,6 +257,7 @@ function interiorLayout(ctx: GenCtx, def: ZoneDef, preset?: Record<string, unkno
   const breakChance = P('doorBreakChance', 0.45);
   const placedDoors: PlacedDoor[] = [];
   const doorCellKeys = new Set<string>();
+  let doorOrdinal = 0;
   const sid = 'interior#0';
   const doorAt = (cells: { x: number; y: number; w: number; h: number }, normal: Vec2, roll: IntDoorRoll): void => {
     if (!roll.open) return;
@@ -265,8 +266,31 @@ function interiorLayout(ctx: GenCtx, def: ZoneDef, preset?: Record<string, unkno
     if (doorCellKeys.has(key)) return;
     doorCellKeys.add(key);
     const pos = vec(cells.x + cells.w / 2, cells.y + cells.h / 2);
+    // Keep the original saved id even when a neighbouring roll is discarded.
+    const id = sid + '/d' + doorOrdinal++;
+    // Validate the finished carve, including other corridors and portal spurs.
+    // A leaf needs two stone jambs, clear space through the whole opening,
+    // and a clear lane on both sides. Never put a gate across a junction.
+    const along = normal.x ? cells.h : cells.w;
+    const seat = (u: number, v: number) => vec(pos.x - normal.y * u + normal.x * v, pos.y + normal.x * u + normal.y * v);
+    for (const side of [-1, 1]) {
+      const jamb = seat(side * (along + CELL) / 2, 0);
+      if (grid.kindAt(jamb.x, jamb.y) !== wallKind) return;
+    }
+    for (let u = (CELL - along) / 2; u < along / 2; u += CELL) {
+      for (const v of [-CELL, 0, CELL]) {
+        const p = seat(u, v);
+        if (!grid.isWalkable(p.x, p.y)) return;
+      }
+    }
+    // At most one threshold per short neck. This also rejects crossed leaves.
+    for (const other of placedDoors) {
+      const r = other.door.cells!;
+      if (Math.abs(pos.x - other.pos.x) < (cells.w + r.w) / 2 + 2 * CELL &&
+          Math.abs(pos.y - other.pos.y) < (cells.h + r.h) / 2 + 2 * CELL) return;
+    }
     const door: DoodadDoor = {
-      id: `${sid}/d${placedDoors.length}`,
+      id,
       mode: roll.breakable ? 'both' : 'dwell',
       cells,
     };

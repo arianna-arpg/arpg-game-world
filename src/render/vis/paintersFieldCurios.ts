@@ -1,3 +1,4 @@
+import { basinWater } from './waterSurface';
 // ---------------------------------------------------------------------------
 // FIELD CURIO & BIOME WELL PAINTERS — pure visual storytelling (Show, Don't Tell).
 //
@@ -57,6 +58,7 @@ function paintBasinLiquid(
   waterCol: string,
   gleamCol: string,
   emptyCol: string,
+  pos: {x: number; y: number}, rot: number,
 ): void {
   ctx.fillStyle = propSurface(ctx, shade(emptyCol,.13), 'stone', r*.72);
   ctx.beginPath();
@@ -88,14 +90,7 @@ function paintBasinLiquid(
     ctx.stroke();
   }
 
-  const g = ctx.createRadialGradient(-wr * 0.2, -wr * 0.2, wr * 0.05, 0, 0, wr);
-  g.addColorStop(0, shade(waterCol, 0.28));
-  g.addColorStop(0.68, waterCol);
-  g.addColorStop(1, shade(waterCol, -0.38));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(0, 0, wr, 0, Math.PI * 2);
-  ctx.fill();
+  basinWater(ctx, pos, time, wr, wr, rot);
 
   const rippleCount = full ? 2 : 1;
   ctx.strokeStyle = gleamCol;
@@ -164,7 +159,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.arc(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, r * 0.19, 0, Math.PI * 2);
         ctx.fill();
       }
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
     } else if (style === 'pitcher') {
       const scale = fillState === 'dry' ? 0.9 : 1;
       ctx.fillStyle = propSurface(ctx, fillState === 'dry' ? shade(rim, -0.25) : rim, p.material ?? 'verdant', r);
@@ -186,14 +181,14 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.lineTo(Math.cos(a) * r * 0.92 * scale, Math.sin(a) * r * 0.92 * scale);
         ctx.stroke();
       }
-      paintBasinLiquid(ctx, r * scale, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r * scale, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
     } else if (style === 'cistern') {
       ctx.fillStyle = propSurface(ctx, rim, p.material ?? 'stone', r);
       ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = shade(rim, -0.35);
       ctx.lineWidth = 1.8;
       ctx.stroke();
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
       ctx.fillStyle = trim;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.03, -Math.PI * 0.78, Math.PI * 0.12);
@@ -222,7 +217,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.fillStyle = withAlpha(trim, 0.58);
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
       } else {
-        paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+        paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
         // Separate curling vents leave the waterline readable as the bowl empties.
         for (let k = 0; k < (fillState === 'full' ? 3 : 1); k++) {
           const u = (time * .49 + (seed % 11) * .07 + k / 3) % 1;
@@ -240,7 +235,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
       ctx.beginPath(); ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = propSurface(ctx, rim, p.material ?? 'stone', r);
       ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2 + 0.3;
         const bx = Math.cos(a) * r * 0.74, by = Math.sin(a) * r * 0.74;
@@ -263,7 +258,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
       ctx.strokeStyle = trim;
       ctx.lineWidth = 1.6;
       ctx.stroke();
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
     } else if (style === 'condenser') {
       ctx.fillStyle = propSurface(ctx, rim, p.material ?? 'stone', r);
       ctx.beginPath(); ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2); ctx.fill();
@@ -277,7 +272,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.arc(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86, 1.5, 0, Math.PI * 2);
         ctx.fill();
       }
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
     } else if (style === 'spring') {
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.15;
@@ -286,7 +281,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.arc(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, r * 0.34, 0, Math.PI * 2);
         ctx.fill();
       }
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
       ctx.fillStyle = trim;
       for (let i = 0; i < 3; i++) {
         const a = i * 2.1 + 0.5;
@@ -310,7 +305,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
       ctx.strokeStyle = trim;
       ctx.lineWidth = 1.6;
       ctx.stroke();
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
     } else {
       // 'crank' — Classic fieldstone crank-well & universal fallback.
       ctx.scale(1,.84);
@@ -336,7 +331,7 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         ctx.stroke();
       }
-      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
+      paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner, o.pos, o.rot ?? 0);
       // Two upright cheeks carry the timber windlass above the opening.
       for (const side of [-1,1]) {
         ctx.fillStyle=propSurface(ctx,trim,'wood',r);

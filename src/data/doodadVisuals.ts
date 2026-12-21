@@ -1,4 +1,4 @@
-import { WATER_SURFACE } from './waterSurface';
+import { WATER_LOOK } from './waterSurface';
 // ---------------------------------------------------------------------------
 // DOODAD VISUALS — every doodad kind's look, as data. Each entry names a
 // painter from the render library (render/vis/painters.ts) plus its params;
@@ -16,7 +16,7 @@ import type { DoodadVisualDef } from '../render/vis/painters';
 import { ARENA_BOSS_DOORS } from './arenaBossTilesets';
 import { TITAN_DOODAD_VISUALS } from './titans';
 import { SWARM_RISES, swarmHabitatKind } from './worldMoments';
-import { WELL_DOODAD_VISUALS } from './wells';
+import { FALLBACK_WELL_FAMILY, WELL_DOODAD_VISUALS } from './wells';
 import { FIELD_CURIO_DOODAD_VISUALS, GLITTER_HOARD_FORMS } from './fieldCurios';
 import { ACTIVITY_COVER_POOLS, activityCoverKind } from './activityDisguises';
 import { BREAKABLE_DOODAD_VISUALS } from './breakables';
@@ -27,13 +27,7 @@ import { BREAKABLE_DOODAD_VISUALS } from './breakables';
 // can never drift apart as water is retuned. (Lily pads stay on water's own
 // row: the pad pass is coastline-derived and lush-biome-gated, so a desert
 // pool grows none either way — the fake stays faithful where it matters.)
-const WATER_LOOK = {
-  rim: { color: WATER_SURFACE.rim, alpha: 0.5, grow: 4 },
-  core: { color: WATER_SURFACE.deep, alpha: 0.95 },
-  fords: { lighten: 0.3, alpha: 0.55 },
-  sheen: { color: WATER_SURFACE.highlight },
-  waterMotion: true,
-};
+
 
 // The seed-independent ridge on the shared shard body is at (-.18,-.28)R.
 const mineralGlint = {kind:'glint', rhythm:'mineral', anchors:[[-.18,-.38]], size:.23, color:'#fff5e7'} as const;
@@ -65,6 +59,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   ...TITAN_DOODAD_VISUALS,
   ...ARENA_BOSS_DOORS,
   ...WELL_DOODAD_VISUALS,
+  commons_well: WELL_DOODAD_VISUALS[FALLBACK_WELL_FAMILY.kindHalf],
+  commons_well_dry: WELL_DOODAD_VISUALS[FALLBACK_WELL_FAMILY.kindDry],
   ...FIELD_CURIO_DOODAD_VISUALS,
   ...BREAKABLE_DOODAD_VISUALS,
   ashen_kennel_gate: {
@@ -314,11 +310,9 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -1.2, color: '#ff7a2a', intensity: 0.16, flicker: 1.8 },
   },
   // --- The hell-steppes kit (the Underworld's scorched marches) ------------
-  // TITAN CHAINS lie flat on the crust (ground order, under standing objects).
-  hell_chain: {
-    painter: 'groundChain', order: 36,
-    params: { iron: '#3c3a40', rust: '#7a3a1e', plate: '#2c2a30' },
-  },
+  // Iron sockets stay grounded while the overhead links sway.
+  hell_chain: { painter:'ironSocket', order:36, canopy:{ painter:'titanChain', live:true } },
+  hell_chain_pin: { painter: 'ironSocket', order: 36 },
   // ABYSSAL RENTS: the steppes' bottomless tears — the chasmPit drop in hell's
   // palette: warm-black wells, ember mist, a fire-glow breathing from below.
   abyssal_rent: {
@@ -1022,7 +1016,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   drained_husk: { painter: 'drainedHusk', order: 51, params: { skin: '#cfc4bd', shade: '#8a7a80' } },
   // The mantid school's shed skins (data/garden.ts) — the drainedHusk brush
   // in chitin: a standing empty molt, pale green-tan and split up the back.
-  molt_husk: { painter: 'drainedHusk', order: 51, shadow: 0.35, params: { skin: '#c2cc96', shade: '#79865a' } },
+  molt_husk: { painter:'castShell',order:51,shadow:.35 },
   // --- The HALLOW COUNTRY kit (vis/paintersHallow.ts): the harvest rim, the
   // estate deeps, and the manor's rooms. Every brush is time-free by
   // construction, so the whole kit BAKES; candle glows live on the light
@@ -1170,9 +1164,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'liquid', order: 24,
     blend: { strength: 0.3, feather: 16, color: '#2a6a72' },
     params: {
-      rim: { color: '#bfe0d8', alpha: 0.55, grow: 3 },
-      core: { color: 'theme:water|#1d5a6a', alpha: 0.8 },
-      sheen: { color: '#eafff8' },
+      ...WATER_LOOK,
     },
   },
   // The pan's caustic heart: milk-teal brine ringed in salt crust.
@@ -1180,6 +1172,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'liquid', order: 22,
     blend: { strength: 0.4, feather: 22, color: '#7aa89a' },
     params: {
+      waterMotion: true, mineralWash: true,
       rim: { color: '#e8e2c8', alpha: 0.7, grow: 5 },
       core: { color: '#5a9a8e', alpha: 0.75 },
       heart: { color: '#8fc8b8', alpha: 0.35 },
@@ -1515,7 +1508,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'liquid', order: 46,
     blend: { strength: 0.26, feather: 18, color: '#5aa8b8' },
     params: {
-      core: { color: '#4a98ac', alpha: 0.3 },
+      ...WATER_LOOK,
       tufts: { color: '#7ac8d8', flower: '#d8f4f8' },
     },
     light: { radius: -2.2, color: '#a8e8f0', intensity: 0.22 },
@@ -1856,9 +1849,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   rimstone_pool: {
     painter: 'liquid', order: 28,
     params: {
-      rim: { color: '#8fa8b8', alpha: 0.6, grow: 3 },
-      core: { color: '#16303c', alpha: 0.65 },
-      sheen: { color: '#cfe8f0' },
+      ...WATER_LOOK,
     },
   },
   glowworm_veil: {
@@ -2060,8 +2051,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   weep_spring: {
     painter: 'liquid', order: 26,
     params: {
-      rim: { color: '#2a3438', alpha: 0.55, grow: 2 },
-      core: { color: '#3e5258', alpha: 0.72 },
+      ...WATER_LOOK,
       glisten: { color: '#cfe6ea' },
     },
   },
@@ -2546,12 +2536,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The Pit's maw (the pit package's furnish): bottomless dark ringed in
   // tumbled home-stone, torchlight licking up from somewhere far below.
   pit_entrance: {
-    painter: 'caveMouth', order: 55,
-    params: {
-      color: 'theme:obstacle', edge: 'theme:obstacleEdge', material: 'stone',
-      glow: '#c8a84b', throat: '#050507', tumble: 1, teeth: {}, rubble: {},
-    },
-    light: { radius: -2, color: '#c8a84b', intensity: 0.4, flicker: 4 },
+    painter: 'sunkStair', order: 55,
+    surfaceMotion:{kind:'wisp',anchors:[[0,-.53]],size:.53,color:'#9997c6',rhythm:'stir'},
   },
   // --- THE LAIR MOUTHS (the lair fabric, data/lairs.ts) --------------------
   // Every den door rides the parameterized caveMouth: same geology grammar,
@@ -3264,11 +3250,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   soul_water: {
     painter: 'liquid', order: 10,
     params: {
-      rim: { color: '#bfe8ff', alpha: 0.55, grow: 4 },
-      core: { color: 'theme:water|#16384e', alpha: 0.85 },
-      fords: { lighten: 0.3, alpha: 0.55 },
+      ...WATER_LOOK,
       heart: { color: '#3f88ac', alpha: 0.32 },
-      sheen: { color: '#eafaff' },
     },
   },
   bone_pier: { painter: 'bonePier', order: 44, params: { bone: '#cfc8b4', lash: '#5a5040' } },

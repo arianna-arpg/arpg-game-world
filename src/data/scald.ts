@@ -280,6 +280,7 @@ DOODAD_VISUALS['sulphur_pool'] = {
   painter: 'liquid', order: 22,
   blend: { strength: 0.42, feather: 22, color: '#8a9a4a' },
   params: {
+    waterMotion: true, mineralWash: true,
     rim: { color: '#e8e0a0', alpha: 0.7, grow: 5 },
     core: { color: '#9ab83c', alpha: 0.8 },
     heart: { color: '#5ea8a0', alpha: 0.35 },
@@ -293,6 +294,7 @@ DOODAD_VISUALS['prism_pool'] = {
   painter: 'liquid', order: 23,
   blend: { strength: 0.36, feather: 18, color: '#9ab8b0' },
   params: {
+    waterMotion: true, mineralWash: true,
     rim: { color: '#f0ead8', alpha: 0.75, grow: 5 },
     core: { color: '#2f97a4', alpha: 0.78 },
     heart: { color: '#e0a050', alpha: 0.38 },

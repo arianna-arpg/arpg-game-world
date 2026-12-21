@@ -27,6 +27,7 @@ import { withAlpha } from './color';
 import { qFrac } from './overlays';
 import { baked } from './sprites';
 import { VIS_CFG } from './visConfig';
+import { drawWeatherMarks } from './weatherMarks';
 
 /** Both wind layers integrate the same local force as updateWindPush. Changing
  * gust strength may change speed, never distance already travelled. Keep the
@@ -133,6 +134,14 @@ export interface WeatherFxDef {
 }
 
 export const WEATHER_FX: Partial<Record<WeatherKind, WeatherFxDef>> = {
+  // Ambient traces only. Actual strikes, spoor, temporary structures
+  // and the conditions under which they appear stay with their owners.
+  starfall: { form: 'streak', count: 33, drift: 26, fall: 211, len: 39, alpha: .71, color: '#a5e4ff' },
+  hellsear: { form: 'mote', count: 38, drift: 26, fall: -32, size: 2.4, alpha: .65, color: '#b1ed74' },
+  spored_air: { form: 'mote', count: 64, drift: 30, fall: -14, size: 3.5, alpha: .73, color: '#d7b9ff' },
+  quickened_air: { form: 'mote', count: 53, drift: 26, fall: -54, size: 2.3, alpha: .76, color: '#ffdc84' },
+  hunt_spoor: { form: 'flake', count: 40, drift: 51, fall: 9, size: 3, alpha: .62, color: '#ddbf8a' },
+  hunt_nest: { form: 'mote', count: 38, drift: 12, fall: -3, size: 2.4, alpha: .7, color: '#edce88' },
   rain:      { form: 'streak', count: 90, drift: 140, fall: 620, len: 14, alpha: 0.38, color: '#8fb8e8', fadeIn: 4 },
   storm:     { form: 'streak', count: 130, drift: 320, fall: 760, len: 20, alpha: 0.45, color: '#a8b8f0', fadeIn: 0.6 },
   fog:       { form: 'bank', count: 9, drift: 18, fall: 2, size: 220, alpha: 0.16, fadeIn: 9 },
@@ -284,22 +293,23 @@ export function drawSkyField(ctx: CanvasRenderingContext2D, sky: SkyFieldView,
  *  camera (`sky`), the sheet is ANCHORED: the wrap phase counter-rides the
  *  pan at the kind's parallax, so the air hangs in the world. */
 export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
-  intensity: number, w: number, h: number, t: number, wind: WindFlow, sky?: SkyFieldView): void {
+  intensity: number, w: number, h: number, t: number, wind: WindFlow, sky?: SkyFieldView,
+  exposed?: (x: number, y: number) => boolean,
+  scrollX = sky?.ox ?? 0, scrollY = sky?.oy ?? 0): void {
   const def = WEATHER_FX[kind];
   if (!def || intensity <= 0.02) return;
   const n = Math.min(VIS_CFG.weather.maxParticles, Math.round(def.count * (0.4 + 0.6 * intensity)));
   const color = def.color ?? WEATHER_DEFS[kind].color;
-  const a = def.alpha * (0.5 + 0.5 * intensity);
+  // Ease the last few percent out, including while entering shelter.
+  const a = def.alpha * Math.sqrt(intensity) * Math.min(1, (intensity - .02) * 9);
   const vx = def.drift * wind.vx, vy = def.drift * wind.vy + def.fall;
   const dx = def.drift * wind.x, dy = def.drift * wind.y + t * def.fall;
-  const W = w + 80, H = h + 80; // wrap margin so particles enter off-screen
   // THE ANCHORED SHEET: the camera's scroll (screen px), scaled by the
   // kind's parallax — 1 pins the particle field to the WORLD (it counter-
   // scrolls the pan exactly), 0 restores the view-glued sheet. Cam-less
   // callers (previews, sims) drift in pure screen space as before.
   const par = def.parallax ?? VIS_CFG.weather.anchor.parallax;
-  const ox = (sky?.ox ?? 0) * par, oy = (sky?.oy ?? 0) * par;
-  const wrap = (v: number, span: number): number => ((v % span) + span) % span;
+  const ox = scrollX * par, oy = scrollY * par;
   ctx.save();
   // THE VEIL first (under the particles), breathing at pulse depth and scaled
   // by the same displayed intensity, so it rides the ordinary crossfade.
@@ -325,50 +335,6 @@ export function drawWeatherFx(ctx: CanvasRenderingContext2D, kind: WeatherKind,
       ctx.fillRect(0, 0, w, h);
     }
   }
-  if (def.form === 'streak' && (vx || vy)) {
-    ctx.strokeStyle = withAlpha(color, a);
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    const len = def.len ?? 14;
-    const dl = Math.hypot(vx, vy) || 1;
-    const lx = (vx / dl) * len, ly = (vy / dl) * len;
-    for (let i = 0; i < n; i++) {
-      const px = wrap(i * 379 + 91 + dx - ox, W) - 40;
-      const py = wrap(i * 811 + 37 + dy - oy, H) - 40;
-      ctx.moveTo(px - lx, py - ly);
-      ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-  } else if (def.form === 'flake' || def.form === 'mote') {
-    ctx.fillStyle = withAlpha(color, a);
-    const size = def.size ?? 2;
-    for (let i = 0; i < n; i++) {
-      const sway = Math.sin(t * 1.4 + i * 1.7) * 22;
-      const px = wrap(i * 379 + 91 + dx + sway - ox, W) - 40;
-      const py = wrap(i * 811 + 37 + dy - oy, H) - 40;
-      const r = size * (0.7 + 0.6 * (((i * 7) % 5) / 4));
-      ctx.globalAlpha = a * (0.55 + 0.45 * Math.sin(t * 2 + i));
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (def.form === 'bank') {
-    // Drifting fog banks: big soft radial blobs hanging in the air (world-
-    // anchored through the same offsets — walk INTO a bank, not under one
-    // glued to your view).
-    const size = def.size ?? 200;
-    for (let i = 0; i < n; i++) {
-      const spanX = W + size * 2;
-      const px = wrap(i * 611 + 53 + dx - ox, spanX) - size;
-      const py = wrap(i * 149 + dy + Math.sin(t * 0.22 + i) * 40 - oy, H);
-      const r = size * (0.7 + 0.5 * (((i * 11) % 6) / 5));
-      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, withAlpha(color, a));
-      g.addColorStop(1, withAlpha(color, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(px - r, py - r, r * 2, r * 2);
-    }
-  }
+  drawWeatherMarks(ctx, kind, def, color, n, a, w, h, t, dx, dy, vx, vy, ox, oy, exposed);
   ctx.restore();
-  ctx.globalAlpha = 1;
 }

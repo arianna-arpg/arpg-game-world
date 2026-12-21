@@ -133,6 +133,7 @@ import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
 
 import { DeedTracker, type DeedEvent } from './deeds';
+import { populateSteadings } from './steading';
 import { ensureMovementTether, landMovementTether, updateMovementTethers, refreshMovementTether, movementTetherLimit, movementTetherDistance,
   savedMovementTether, restoreMovementTether, type MovementTetherState } from './movementTether';
 import { CompanionBonds } from './companionBonds';
@@ -8324,6 +8325,7 @@ export class World {
         this.actors.push(m);
       }
     }
+    if (!def.special && o.kind !== 'safe' && o.kind !== 'waves') populateSteadings(this, def.level);
     // LANDMARK dwellers (pit spawns): positions + ids resolved AT GEN
     // (deterministic per seed) — spawned raw at their sampled cells (a pocket
     // dweller must stay ON its jump-only island; clampPos would snap it off).
