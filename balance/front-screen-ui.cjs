@@ -20,6 +20,44 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', e => { if (e.level === 'error') report.errors.push(e.message); });
   const run = (fn, ...args) => win.webContents.executeJavaScript('(' + fn + ')(' + args.map(v => JSON.stringify(v)).join(',') + ')');
   const click = async sel => { await run(s => { const el=document.querySelector(s); if (!el) throw Error('Missing control: '+s); el.click(); }, sel); await pause(100); };
+  const checkVaultRibbon = async () => {
+    const ribbon = await run(() => {
+      const head = document.querySelector('#account-screen .side-content > .vault-header-bar');
+      const title = head.querySelector('h1'), essence = head.querySelector('#vault-essence');
+      const body = head.parentElement.querySelector('.vault-body'), foot = head.parentElement.querySelector('.vault-foot');
+      const saved = body.scrollTop, savedFoot = foot.scrollTop;
+      const style = getComputedStyle(head), rect = el => el.getBoundingClientRect();
+      const h = rect(head), t = rect(title), e = rect(essence);
+      const fits = el => {
+        const r = rect(el);
+        return r.width > 0 && r.height > 0 && r.left >= h.left - 1 && r.right <= h.right + 1
+          && r.top >= h.top - 1 && r.bottom <= h.bottom + 1
+          && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+      };
+      // Overlay scrollbars can be invisible until input. Exercise both axes,
+      // including programmatic scrolling, and move the actual shelf as well.
+      head.scrollTo(head.scrollWidth, head.scrollHeight);
+      body.scrollTop = body.scrollHeight;
+      const close = foot.querySelector('#acct-close');
+      close.scrollIntoView({ block: 'nearest' });
+      const button = rect(close);
+      const reachable = close.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2));
+      const needsWrap = title.offsetWidth + essence.offsetWidth + parseFloat(style.columnGap)
+        + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) >= head.clientWidth - 1;
+      const fixed = !head.scrollTop && !head.scrollLeft && rect(title).top === t.top
+        && rect(title).left === t.left && rect(essence).top === e.top && rect(essence).right === e.right;
+      body.scrollTop = saved;
+      foot.scrollTop = savedFoot;
+      return { title: title.textContent, credits: essence.querySelector('#vault-cred').textContent,
+        screen: [innerWidth, innerHeight, style.getPropertyValue('--ui-scale')],
+        overflow: [style.overflowX, style.overflowY], shrink: style.flexShrink, fixed, reachable,
+        fits: [head, title, essence, essence.querySelector('#vault-cred')].every(fits) && rect(body).height > 24,
+        aligned: (e.top >= t.bottom && needsWrap)
+          || (t.right <= e.left && Math.abs(t.top + t.bottom - e.top - e.bottom) <= 2) };
+    });
+    assert(ribbon.fixed && ribbon.fits && ribbon.aligned && ribbon.reachable && ribbon.shrink === '0'
+      && ribbon.overflow.every(axis => axis === 'clip'), 'Vault title and Essence must never scroll, overlap or clip: ' + JSON.stringify(ribbon));
+  };
   const escape = async () => {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
@@ -211,9 +249,16 @@ app.whenReady().then(async () => {
     // The same surface survives purchases, nested views and real sealing rules.
     await run(() => { __game.account().credits=120; });
     await click('#sm-vault');
+    await checkVaultRibbon();
     assert.equal(await run(() => document.querySelector('#account-screen .side-screen').dataset.context), 'entrance');
     assert.equal(await run(() => getComputedStyle(document.querySelector('#front-backdrop')).display), 'block');
     await shot('side-vault-1600');
+    for (const [w,h,scale] of [[1280,720,2],[1024,600,1.75],[640,360,2],[320,568,2],[1600,1000,1]]) {
+      win.setContentSize(w,h);
+      await run(s => document.documentElement.style.setProperty('--ui-scale', String(s)), scale);
+      await pause(150);
+      await checkVaultRibbon();
+    }
     await click('[data-vtab="town"]');
     await click('[data-invest="feat_bounty_board"]');
     assert.equal(await run(() => __game.account().credits), 120, 'The free claim must retain the essence pool');
@@ -246,6 +291,7 @@ app.whenReady().then(async () => {
     await click('#acct-codex'); await click('[data-cx-back]');
     assert.equal(await run(() => __game.account().credits),120);
     await click('#acct-wardrobe'); await escape();
+    await checkVaultRibbon();
     assert.equal(await run(() => document.querySelector('#account-screen .side-screen').dataset.context), 'entrance');
     await click('#acct-close');
     assert(await run(() => !!document.querySelector('#seal-go')));
@@ -315,8 +361,9 @@ app.whenReady().then(async () => {
           assert(shelves.length > 1, 'Fixture has multiple Vault shelves');
           for (const shelf of shelves) {
             await click(`[data-vtab="${shelf}"]`);
+            await checkVaultRibbon();
             const navigation = await run(() => {
-              const head = document.querySelector('.vault-head'), body = document.querySelector('.vault-body');
+              const body = document.querySelector('.vault-body');
               const read = () => [...document.querySelectorAll('[data-vtab]')].map(button => {
                 const rect = button.getBoundingClientRect(), x = rect.left + rect.width / 2;
                 const visible = rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
@@ -324,8 +371,8 @@ app.whenReady().then(async () => {
                 return { label: button.textContent, top: rect.top, visible };
               });
               const before = read(), savedScroll = body.scrollTop;
-              head.scrollTop = head.scrollHeight; body.scrollTop = body.scrollHeight;
-              const after = read(); head.scrollTop = 0; body.scrollTop = savedScroll;
+              body.scrollTop = body.scrollHeight;
+              const after = read(); body.scrollTop = savedScroll;
               return { before, after, fits: body.scrollWidth <= body.clientWidth + 1, active: document.querySelector('.vault-tabs .active')?.dataset.vtab };
             });
             assert.equal(navigation.active, shelf, 'Every shelf is selectable');
@@ -378,6 +425,7 @@ app.whenReady().then(async () => {
     assert.equal(await run(() => document.activeElement.id),'opt-inspectionAlways');
     await click('#start-menu #esc-back');
     await run(() => { __game.ui.hideAll(); __game.ui.showAccountScreen(() => __frontShow()); });
+    await checkVaultRibbon();
     assert.equal(await run(() => document.querySelector('#account-screen .side-screen').dataset.context),'world');
     assert.equal(await run(() => getComputedStyle(document.querySelector('#front-backdrop')).display),'none');
     await click('#acct-close');

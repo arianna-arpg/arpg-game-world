@@ -54,22 +54,27 @@
 }
 #start-menu .side-screen .options-heading.side-head { flex:none; max-height:none; overflow:visible; }
 #start-menu .side-screen .options-body.side-scroll { flex:1 1 0; }
-.side-screen[data-screen="vault"] .vault-header-bar.side-head {
-  flex: none; max-height: none; overflow: visible;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: nowrap;
+/* The Vault and Reckoning ribbon must outrank the ID-scoped .side-head and
+   h1 defaults, including at narrow widths. Unlike hidden, clip also prevents
+   focus or script from scrolling this row. */
+.side-screen[data-screen="vault"] { container: vault / size; }
+.side-screen[data-screen="vault"] .side-content { overflow: clip; }
+#account-screen .side-screen[data-screen="vault"] .vault-header-bar {
+  flex: none; max-height: none; overflow: clip;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 18px;
   padding: 16px 28px 6px; text-align: left;
 }
-.side-screen[data-screen="vault"] .vault-header-bar > h1 {
+#account-screen .side-screen[data-screen="vault"] .vault-header-bar > h1 {
   margin: 0; font-size: clamp(20px, 3cqw, 26px); line-height: 1.15;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .side-screen[data-screen="vault"] .vault-header-bar > h1::after { display: none; }
 .side-screen .vault-essence {
-  display: inline-flex; align-items: baseline; gap: 6px; flex-shrink: 0;
+  display: inline-flex; align-items: baseline; gap: 6px; margin-inline-start: auto;
+  max-width: 100%; min-width: 0;
   padding: 5px 12px; border: 1px solid var(--side-line); border-radius: 2px;
   background: #0c171ab8; color: var(--side-muted);
   font: 12px/1.3 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
-  white-space: nowrap; cursor: var(--cursor-default, default);
+  overflow-wrap: anywhere; cursor: var(--cursor-default, default);
   transition: border-color .18s, color .18s, background .18s;
 }
 .side-screen .vault-essence-gem { color: var(--side-accent); font-size: 11px; }
@@ -194,8 +199,7 @@
 }
 @container side-pane (max-width: 480px) {
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-head { padding: 16px 16px 0; }
-  .side-screen[data-screen="vault"] .vault-header-bar.side-head { padding: 10px 16px 4px; gap: 8px; }
-  .side-screen[data-screen="vault"] .vault-header-bar > h1 { font-size: 20px; }
+  #account-screen .side-screen[data-screen="vault"] .vault-header-bar { padding: 10px 16px 4px; column-gap: 8px; }
   .side-screen .vault-essence { padding: 4px 8px; font-size: 11px; }
   .side-screen .vault-essence b { font-size: 12px; }
   .side-screen .vault-essence-note { display: none; }
@@ -218,8 +222,8 @@
   #start-menu .side-screen .options-heading.side-head { padding: 4px 8px 0; }
   #start-menu .side-screen .options-heading h1 { margin-bottom: 4px; font-size: 22px; }
   #start-menu .side-screen .options-heading h1::after { display: none; }
-  .side-screen[data-screen="vault"] .vault-header-bar.side-head { padding: 3px 8px 1px; gap: 4px; }
-  .side-screen[data-screen="vault"] .vault-header-bar > h1 { font-size: 14px; }
+  #account-screen .side-screen[data-screen="vault"] .vault-header-bar { padding: 3px 8px 1px; column-gap: 4px; }
+  #account-screen .side-screen[data-screen="vault"] .vault-header-bar > h1 { font-size: 14px; }
   .side-screen .vault-essence { padding: 1px 5px; gap: 3px; font-size: 10px; }
   .side-screen .vault-essence b { font-size: 10.5px; }
   .side-screen .vault-essence-label, .side-screen .vault-essence-note { display: none; }
@@ -236,6 +240,25 @@
   .side-screen .vault-foot-reveal select { padding: 1px 3px; font-size: 10px; line-height: 1.1; }
   /* Counts are supplemental; keep every shelf name and action visible. */
   .side-screen .side-nav .cnt { display: none; }
+}
+/* Use the space left after UI scaling and outer padding. Keep the footer
+   inside the pane even when its actions wrap onto several lines. */
+@container vault (max-height: 400px) {
+  .side-masthead { padding-block: 2px; }
+  #account-screen .side-screen[data-screen="vault"] .vault-header-bar { padding-block: 4px 2px; }
+  #account-screen .side-screen .vault-tabs { padding-block: 3px; }
+  #account-screen .side-screen .vault-body { flex-basis: 0; min-height: min(25%, 56px); padding-block: 6px; }
+  #account-screen .side-screen .vault-foot { flex-shrink: 1; padding-block: 4px; }
+}
+@container vault (max-height: 220px) {
+  .side-masthead .side-brand-line { flex-basis: auto; }
+  .side-masthead .side-brand-line > .hw-brand { width: 50px; }
+  .side-masthead .side-brand-line > :is(i, span), .vault-tabs .cnt { display: none; }
+  #account-screen .side-screen .vault-tabs { display: flex; gap: 2px; padding-inline: 4px; }
+  #account-screen .side-screen :is(.vault-tabs, .vault-foot) button { padding: 3px 5px; }
+}
+@container vault (max-height: 220px) and (max-width: 400px) {
+  .vault-essence-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .side-pane { animation: none; } .side-screen * { transition: none !important; } }
 @media (forced-colors: active) {
