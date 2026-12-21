@@ -81,14 +81,20 @@ link returns through its existing sealed visit; release still requires the
 existing confirmation, clears that vessel’s invested resurrection and save slot,
 and returns to the main menu when the last vessel is released.
 
-Headers can shrink and scroll when space is tight. Profiles can declare an optional
-`regions.nav` sibling to reserve a fixed, wrapping navigation row outside both
-scrolling regions. The Vault uses it for its shelf tabs: every visible shelf stays
-reachable without scrolling the heading or unlock list. The Vault title/account
-summary, Memory preferences, receipt/pool tools and the longer Bounty Board lesson
-live in the scrolling body below navigation. Very narrow panes use a compact
-two-column tab layout. Every label remains visible. Supplemental counts give way
-to room for the unlock list and return controls.
+The Vault and Reckoning share a fixed `.vault-header-bar` above the shelf tabs.
+The title and Mortal Essence balance stay aligned as the shelf scrolls. The
+ribbon must never shrink or scroll on either axis, even on a short screen or
+with enlarged text. If the two labels cannot fit on one line, the balance
+wraps to the right on its own line. The ribbon rules take precedence over the shared `.side-head`
+and `h1` defaults, which include a host ID. The front-screen test checks the
+computed styles, visible bounds and scroll offsets after changing shelves
+and bringing the footer controls into view.
+
+Profiles can declare a `regions.nav` sibling for a fixed, wrapping navigation row.
+The Vault keeps its shelf tabs there. Very narrow panes use two columns and omit
+supplemental counts to keep each shelf reachable. Receipt and pool tools and
+the Bounty Board lesson scroll with the shelf. Memory reveal preferences live
+in the footer.
 `SIDE_SCREEN.footerMaxHeightPercent`
 caps the fixed footer within its content area; wrapped controls scroll inside
 that region instead of pushing Back below the viewport. This shared rule applies
