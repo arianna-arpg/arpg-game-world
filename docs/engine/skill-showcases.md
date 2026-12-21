@@ -137,10 +137,14 @@ targeting:
   and signals `data-showcase-empty`. Retry can also replace a stalled boot
   after the Codex delay. A slow frame can still finish if left alone, and
   late callbacks from replaced frames cannot claim the player.
-- The Codex keeps the header, reading area and results list on stable layers
-  while it is mounted. This prevents Chromium from repainting the surrounding
-  gradients when a canvas enters or leaves the viewport, especially at
-  fractional UI scales.
+- The mounted Codex requests stable layers for the header, ribbons, reading
+  area and results list. The pixel check below covers Chromium's offscreen
+  output when the preview enters or leaves the reading pane.
+- The Codex demonstration uses solid surfaces and transparent borders that
+  retain the stage dimensions. Only the media layer uses 85% opacity.
+  This combination kept the screen stable during a Firefox scroll test on
+  the affected display. The controls remain visible and the simulation runs
+  normally. The playback check verifies these styles before and after scrolling.
 - Automatic world resolution holds its current setting on the front screen,
   in the pause menu and during live demonstrations. Diagnostics keep recording.
   The next scale decision uses only fresh gameplay samples. Manual settings
@@ -171,3 +175,11 @@ the one-time boot. A visible showcase costs a few milliseconds per frame.
   retry with a real worker, automatic fallback, pixels outside the scrolling
   reader, zero-area edge contact, and the return to automatic scaling after
   visiting the Codex. Set `HOLLOW_WAKE_QA_DIST` to use an isolated build.
+  The desktop case scrolls Apotheosis of the Stolen Crown down and back,
+  then jumps to the same passage with the demonstration still running.
+  It checks the world scale, preview resolution and pixels outside the
+  reader with the atmosphere paused.
+  For a Firefox display check, watch the title, unselected cards and
+  archway. If the browser toolbar changes too, compare the same positions
+  on a second display or at a lower refresh rate. A physical display
+  can show changes that an offscreen capture misses.
