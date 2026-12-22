@@ -423,6 +423,7 @@ export class AffordanceBlackboard {
 
     for (let i = 0; i < cands.length; i++) {
       const aff = cands[i];
+      if (world && !world.seamlessSurfaceActive && aff.regionId && aff.regionId !== world.zone.id) continue;
       if (aff.charges <= 0 && aff.regenPerSec <= 0 && aff.kind !== 'campfire'
         && aff.kind !== 'basking_stone' && aff.kind !== 'shelter_den'
         && aff.kind !== 'stash_chest' && aff.kind !== 'alarm_gong'
@@ -567,12 +568,11 @@ export class AffordanceBlackboard {
       const d = doodads[i];
       if (d.gone || (d.regionId && d.regionId !== regionId)) continue;
       const k = d.kind;
-      const key = `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`;
 
       if (forageCount < 14 && (k.includes('bush') || k.includes('shrub') || k.includes('fern') || k.includes('herb') || k.includes('mushroom') || k.includes('crop'))) {
         forageCount++;
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'forage_patch',
           pos: d.pos,
           regionId,
@@ -586,7 +586,7 @@ export class AffordanceBlackboard {
       } else if (waterCount < 10 && (k.includes('well') || k.includes('pond') || k.includes('pool') || k.includes('trough') || k.includes('fountain') || k.includes('spring'))) {
         waterCount++;
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'water_edge',
           pos: d.pos,
           regionId,
@@ -600,7 +600,7 @@ export class AffordanceBlackboard {
       } else if (fireCount < 10 && (k.includes('campfire') || k.includes('firepit') || k.includes('hearth') || k.includes('cookfire'))) {
         fireCount++;
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'campfire',
           pos: d.pos,
           regionId,
@@ -614,7 +614,7 @@ export class AffordanceBlackboard {
         this.emitStimulus('heat', d.pos.x, d.pos.y, 1.0, 280, 9999, 0, undefined, now);
       } else if (k.includes('brazier') || k.includes('torch')) {
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'watch_brazier',
           pos: d.pos,
           regionId,
@@ -628,7 +628,7 @@ export class AffordanceBlackboard {
       } else if (supplyCount < 12 && (k.includes('crate') || k.includes('scrap') || k.includes('timber') || k.includes('bone_pile') || k.includes('cart') || k.includes('barrel'))) {
         supplyCount++;
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'supply_pile',
           pos: d.pos,
           regionId,
@@ -642,7 +642,7 @@ export class AffordanceBlackboard {
       } else if (baskCount < 10 && (k === 'boulder' || k === 'rock' || k.includes('sunstone') || k.includes('vent'))) {
         baskCount++;
         this.register({
-          sourceKey: key,
+          sourceKey: `prop:${regionId}:${k}:${Math.round(d.pos.x)},${Math.round(d.pos.y)}`,
           kind: 'basking_stone',
           pos: d.pos,
           regionId,

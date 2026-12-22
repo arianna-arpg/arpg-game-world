@@ -40,9 +40,13 @@ export const SECONDARY_BODY_LOOKS: Record<string, LookDef> = {
   object_goad_effigy: body([part('effigyFork'), part('deviceFractures', { x: .5, scale: .35 })], .6),
   object_burrowing_pursuer: { parts: [part('burrowRidge')], shadowScale: .15, binding: [], untargetableAlpha: .9 },
   device_sky_lattice_anchor: body([
-    ...CONDUCTIVE_ARROW, part('gem', { x: .12, scale: .32, role: 'glow' }),
+    ...CONDUCTIVE_ARROW,
+    part('deviceFork', { x: -.06, scale: .76 }),
+    part('gem', { x: .16, scale: .44, role: 'glow' }),
   ], .34),
   device_iron_crux_lance: body([
-    ...BARBED_LANCE, part('boltCrest', { x: .18, scale: .42 }),
+    ...BARBED_LANCE,
+    part('deviceFuseCrown', { x: -.12, scale: .48 }),
+    part('boltCrest', { x: .18, scale: .54 }),
   ], .36),
 };

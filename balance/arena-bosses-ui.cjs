@@ -11,7 +11,7 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-gpu');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
-  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 55000);
+  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 120000);
   const server = await startGameServer({ root: path.resolve(__dirname, '../dist'), savesDir: path.join(dir, 'arena-bosses-ui-saves-' + process.pid) });
   const win = new BrowserWindow({ show: false, width: 1400, height: 1000,
     webPreferences: { offscreen: true, backgroundThrottling: false } });

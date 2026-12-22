@@ -160,16 +160,16 @@ export function deriveDefCognitiveProfile(def: MonsterDef): CognitiveProfile {
     || (faction === 'construct' && !isCommander && !def.brain?.script && fallbackArchetype === 'basic')
     || (def.squish && !isCommander && !SAPIENT_SETTLEMENT_FACTIONS.has(faction))
     || TROPISM_ID_RE.test(def.id)
-    || (norm?.base.move?.pathing === 'none' && !isCommander && fallbackArchetype !== 'caster')
   ) {
     tier = 'tropism';
   } else if (ont?.undeadUniversal) {
-    // Mindless risen thralls respond via tropism/tactical soldiery; binders, shamans,
-    // and disciplined officers exercise Radiant corpse-harvest & crypt agendas.
+    // Mindless risen thralls hold Tier-2 tactical infantry conduct (while carrion
+    // feeders use MonsterDef.carrion); binders, shamans, and disciplined officers
+    // exercise Tier-3 Radiant corpse-harvest & crypt agendas.
     if (isCommander || fallbackArchetype === 'caster' || fallbackArchetype === 'protector' || def.brain?.squad?.formation === 'line') {
       tier = 'radiant';
     } else {
-      tier = norm?.base.move?.pathing === 'none' ? 'tropism' : 'tactical';
+      tier = 'tactical';
     }
   } else if (SAPIENT_SETTLEMENT_FACTIONS.has(faction)) {
     tier = 'radiant';

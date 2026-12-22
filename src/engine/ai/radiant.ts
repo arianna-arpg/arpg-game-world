@@ -85,6 +85,16 @@ export const RADIANT_CFG = {
 
 const radiantNearScratch: Actor[] = [];
 
+/** Stateless deterministic `[0, 1)` cadence jitter so passive Radiant polls
+ *  never consume draws from `actor.aiMotorRng` or `Math.random()`. */
+function radiantJitter01(actorId: number, worldTime: number, salt: number): number {
+  let h = (Math.imul(actorId + 1, 0x85ebca6b) ^ Math.imul(Math.trunc(worldTime * 8) + salt, 0xc2b2ae35)) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x27d4eb2f) >>> 0;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
 function haulTrackForFaction(faction: string | undefined): QuarryTrack {
   switch (faction) {
     case 'gnoll': return 'barghestDrag';
@@ -401,7 +411,7 @@ export function evaluateRadiantIdle(
   // 2. Throttle Utility Goal evaluation to ~1.6 Hz per actor via relative countdown timer (MassDormancy-safe!).
   actor.aiRadiantEvalTimer -= dt;
   if (actor.aiRadiantEvalTimer > 0) return false;
-  actor.aiRadiantEvalTimer = RADIANT_CFG.evalCadenceSec + aiMotorRange(actor, world, 0, 0.25);
+  actor.aiRadiantEvalTimer = RADIANT_CFG.evalCadenceSec + radiantJitter01(actor.id, world.time, 43) * 0.25;
 
   const faction = actor.faction ?? 'wild';
   const ont = FACTION_ONTOLOGY[faction];

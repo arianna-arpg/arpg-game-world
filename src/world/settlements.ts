@@ -303,8 +303,10 @@ export class SettlementManager {
       hit.center = this.resolveWorldPos(world, regionId, hit.localCenter);
       return hit;
     }
-    // Only establish a camp when on a valid surface region (never inside tiny pocket caves).
+    // Only establish a camp when on a valid surface region (never inside tiny pocket caves
+    // or for unanchored ad-hoc test spawns).
     if (!world.zoneMap[regionId]) return undefined;
+    if (!actor.aiAnchor && !actor.homeRegionId && !actor.fromZoneGen) return undefined;
     return this.ensureSiteForFaction(world, regionId, actor.faction, actor.aiAnchor ?? actor.pos);
   }
 
@@ -599,7 +601,6 @@ export class SettlementManager {
     }
 
     // 5. Physical `WorldWork` doodads, walk-grid blockers, and destructible guard-bodies!
-    let doodadsChanged = false;
     for (let i = 0; i < site.works.length; i++) {
       const w = site.works[i];
       if (w.destroyed) continue;
@@ -618,7 +619,7 @@ export class SettlementManager {
         world.doodads.push(doodad);
         if (liveSeamless) world.seamless!.tagObject(doodad, site.regionId);
         this.workDoodads.set(w.id, doodad);
-        doodadsChanged = true;
+        world.markDoodadsChanged(doodad);
       }
 
       if (meta.destructible && !world.actors.some(a => !a.dead && a.worldWorkId === w.id)) {
@@ -680,16 +681,11 @@ export class SettlementManager {
         world.doodads.push(mouthDoodad);
         if (liveSeamless) world.seamless!.tagObject(mouthDoodad, site.regionId);
         this.lairDoodads.set(site.id, mouthDoodad);
-        doodadsChanged = true;
+        world.markDoodadsChanged(mouthDoodad);
 
         const seed = hashSettlementSeed(`${site.regionId}:${site.lairEntranceKind}:${Math.round(localMouth.x)},${Math.round(localMouth.y)}`);
         world.registerDynamicSidezoneMouth(site.regionId, mouthDoodad, seed);
       }
-    }
-
-    if (doodadsChanged) {
-      world.markDoodadsChanged();
-      world.rebuildClientTerrain();
     }
   }
 
@@ -743,7 +739,6 @@ export class SettlementManager {
       if (idx >= 0) world.doodads.splice(idx, 1);
       this.workDoodads.delete(workId);
       world.markDoodadsChanged(d);
-      world.rebuildClientTerrain();
     }
 
     if (targetWork.affordanceId !== undefined) {
@@ -799,7 +794,6 @@ export class SettlementManager {
       world.seamless.tagObject(rubble, site.regionId);
     }
     world.markDoodadsChanged(rubble);
-    world.rebuildClientTerrain();
     world.flashes.push(combatCueFlash(collapsePos, 'ward_break', 76, 0, '#b89664'));
   }
 

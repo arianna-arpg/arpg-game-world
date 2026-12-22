@@ -990,6 +990,8 @@ export class Actor {
   aiRadiantEvalTimer = 0;
   aiRadiantPayload?: { kind: string; amount: number; sourcePos: Vec2 };
   aiRadiantAlarmRun?: boolean;
+  /** True once `updateAI`'s fallback idle wander has completed its initial spawn roll. */
+  aiIdleRolled = false;
   encounterGroup?: EncounterGroupState;
   /** Transient, attributable tactical assignment; normal AI executes it. */
   encounterOrder?: EncounterOrder;

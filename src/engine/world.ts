@@ -11877,8 +11877,11 @@ export class World {
     // above — generation, memory restore, package dressing — has finished).
     if (!staging) {
       this.attachZoneWells();
-      if (!isCave && (def.dimension ?? 'surface') === 'surface' && !this.seamlessSurfaceActive) {
-        reconcileMountedRegionAutonomy(this, def.id, this.doodads);
+      if (!this.seamlessSurfaceActive) {
+        this.affordanceBoard().clear();
+        if (!isCave && (def.dimension ?? 'surface') === 'surface') {
+          reconcileMountedRegionAutonomy(this, def.id, this.doodads);
+        }
       }
     }
   }

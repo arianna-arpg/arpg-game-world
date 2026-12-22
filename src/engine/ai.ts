@@ -1425,7 +1425,8 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
           // An AIRBORNE FLOCK BODY never parks (a locust can't hover-stand), and
           // a grounded body that JUST finished a rest beat strolls next rather than
           // chaining dead-stops into a 20-second statue.
-          const wasResting = actor.wanderDir === undefined && actor.aiMotorRng !== undefined;
+          const wasResting = actor.wanderDir === undefined && actor.aiIdleRolled;
+          actor.aiIdleRolled = true;
           actor.aiTimer = rand(1.5, wasResting ? 3.2 : 4.5);
           const restless = (actor.aiFlock && actor.flying) || wasResting;
           if (!restless && Math.random() < 0.35) {

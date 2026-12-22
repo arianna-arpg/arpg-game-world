@@ -12,12 +12,22 @@ import { angleTo, clamp, dist, vec, type Vec2 } from '../../core/math';
 import { FACTION_ONTOLOGY } from '../../data/diplomacy';
 import { dayCycle } from '../../world/daynight';
 import type { Actor } from '../actor';
-import { aiMotorRange } from '../aiRng';
 import type { BrainTuning } from '../brain';
 import { areActorsAllied } from '../diplomacy';
 import { paidRecovery } from '../mendCue';
 import type { World } from '../world';
 import type { CognitiveProfile } from './profiles';
+
+/** Stateless deterministic `[0, 1)` jitter from `(actorId, tickBucket, salt)` so
+ *  passive homeostatic / cadence evaluations NEVER consume draws from either
+ *  `Math.random()` or `actor.aiMotorRng` (`squadIdle` stream-neutral!). */
+function instinctJitter01(actorId: number, worldTime: number, salt: number): number {
+  let h = (Math.imul(actorId + 1, 0x9e3779b1) ^ Math.imul(Math.trunc(worldTime * 8) + salt, 0x85ebca6b)) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d) >>> 0;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
 
 export const INSTINCT_CFG = {
   evalCadenceSec: 0.45,
@@ -72,7 +82,7 @@ export function tickInstinctDrives(
   let hunger = actor.drives.get('hunger');
   if (hunger === undefined) {
     if (profile.tier === 'instinct') {
-      hunger = aiMotorRange(actor, world, 0.22, 0.48);
+      hunger = 0.22 + instinctJitter01(actor.id, world.time, 11) * 0.26;
     }
   }
   if (hunger !== undefined) {
@@ -175,7 +185,7 @@ export function evaluateInstinctIdle(
   // Throttle new goal selection to ~2 Hz per creature via relative countdown timer (MassDormancy-safe!).
   actor.aiInstinctEvalTimer -= dt;
   if (actor.aiInstinctEvalTimer > 0) return false;
-  actor.aiInstinctEvalTimer = INSTINCT_CFG.evalCadenceSec + aiMotorRange(actor, world, 0, 0.18);
+  actor.aiInstinctEvalTimer = INSTINCT_CFG.evalCadenceSec + instinctJitter01(actor.id, world.time, 29) * 0.18;
 
   // 1. Herbivore herd awareness: drift cohesively away from nearby prowling carnivores!
   if (isHerb) {
