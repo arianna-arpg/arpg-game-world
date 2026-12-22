@@ -1,7 +1,14 @@
 import {study} from './passEighteen';
+import {footfall,gripPoint,pulseAt,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const blue='#384763',ivory='#f7edcf',red='#b53f34',steel='#acbcc9',wood='#865335';
+// A single pace for the line and its officers, with the heel tucked on recovery.
+export function crusadeBoot(d:Brush,s:number,color:string,x:number,y:number,angle:number){
+  if(d.stride===undefined)return d.oval(color,x,y,25,14,angle);
+  const {reach,lift}=footfall(d.stride,s,0);
+  d.oval(color,-45+34*reach,42-10*lift,25,14,angle-.3*lift);
+}
 export function sunburst(d:Brush,x:number,y:number,k=1){
   const {gold,glow,at,oval,hook,fleck}=d;
   at(x,y,0,()=>{
@@ -12,28 +19,42 @@ export function sunburst(d:Brush,x:number,y:number,k=1){
 function march(d:Brush,kind:number){
   const {t,dark,bone,gold,at,pair,layer,e,oval,ring,p,b,l,cord,hook,gem}=d;
   const zeal=kind===1,bow=kind===2;
+  const check=bow?pulseAt(d.phase,2.78,5):0;
+  const active=bow&&(d.phase!==undefined||d.stride!==undefined);
+  const brace=69+5*t+18*check+4*swayAt(d.stride,1.56);
+  const tilt=.13*swayAt(d.phase,2.7)+.07*swayAt(d.stride,.7);
+  const tip=-8-7*check,span=73-5*check;
   pair(s=>{
-    oval('#6e4c3d',-55+s*t*13,25,25,14,.2);
+    if(active)crusadeBoot(d,s,'#6e4c3d',-55+s*t*13,25,.2);
+    else oval('#6e4c3d',-55+s*t*13,25,25,14,.2);
     if(zeal)hook(ivory,24,7,32,-37,59,-103,47+s*t*17);
   });
   oval(blue,-13,0,55,44);
   p(ivory,9,27,-61,34,-83,21,-75,0,-83,-21,-61,-34,9,-27);
   pair(s=>{
-    const x=bow?68+5*t:43+s*11*t;
+    const grip=gripPoint(brace,0,tilt,tip+9,s*(span-9));
+    const x=active?grip.x:bow?68+5*t:43+s*11*t,y=active?s*grip.y:64;
     l(gold,3,-76,20,-62,28,-21,23);
-    cord(zeal?'#a3684a':steel,18,-7,36,14,62,x,64);
-    oval(blue,x,64,16,15);
+    cord(zeal?'#a3684a':steel,18,-7,36,14,62,x,y);
+    oval(blue,x,y,16,15);
     oval(zeal?red:steel,-5,45,26,20,.37);
     ring(zeal?gold:ivory,5,-5,45,22,17,.37,.31,3.53);
   });
   sunburst(d,-44,0,.96);
   if(bow){
-    at(69+t*5,0,0,()=>{
-      cord(wood,12,-13,0,42,0);
-      cord('#a96e45',9,-8,-73,36,-41,42,0,36,41,-8,73);
-      l(bone,3,-8,-73,-20,0,-8,73);
-      l(steel,4,-18,0,48,0);gem(steel,54,0,12);
-      pair(()=>l(gold,6,15,54,22,47));
+    at(brace,0,tilt,()=>{
+      cord(wood,12,active?-33:-13,0,42,0);
+      cord('#a96e45',9,tip,-span,36,-41,42,0,36,41,tip,span);
+      const nock=-20-18*check;
+      if(active){
+        // A taut string has a sharp corner at the bolt. The brush's usual
+        // smoothed stroke would round it away from the nock.
+        l(bone,3,tip,-span,nock,0);l(bone,3,nock,0,tip,span);
+      }else l(bone,3,-8,-73,-20,0,-8,73);
+      // Leave the head beyond the limbs even at full draw.
+      const head=nock+(active?94:74);
+      l(steel,4,nock+(active?0:2),0,head-6,0);gem(steel,head,0,12);
+      pair(()=>l(gold,6,15-4*check,54-2.5*check,22-3*check,47-2*check));
     });
   }else{
     at(43+11*t,-64,.1*t,()=>{

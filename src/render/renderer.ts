@@ -87,7 +87,9 @@ import { fieldDesign, framePose } from './fieldbook/art';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import { applyBodyActionPose } from './vis/bodyActionLayer';
 import { drawActionParts } from './vis/actionParts';
-import { applyCreatureMotion, motionKind, MOTION, postRecoil } from './vis/bodyMotion';
+import { applyCreatureMotion, applyMountedStep, hasBoundingGait, hasHoverLift, motionKind, MOTION, postRecoil } from './vis/bodyMotion';
+import { flexPlate, livingBeat, paintSpineJoint, strideFrame, trailBeat } from './fieldbook/livingMotion';
+import { bodySeedOf, bodySocketOf, resolveBodyPose } from './vis/creaturePose';
 import { bodyWalkPoseOf } from '../engine/bodyWalk';
 import { drawWalkParts, applyWalkBodyPose } from './vis/walkParts';
 import { drawBodyContrast } from './vis/bodyContrast';
@@ -7018,6 +7020,20 @@ export class Renderer {
     // the tail segments read one color, one sky.
     const rootLook = lookOf(a.look);
     if (rootLook?.drift) baseLook.color = driftColor(rootLook.drift, baseLook.color, timeSec, a.id);
+    // A living trail shares one clock, even when its head is attacking.
+    // Its links keep the simulation's positions, scale and wound feedback.
+    const moving = !this.quietHud?.matches && !a.downed;
+    const beat = moving && segmented && def ? livingBeat(def.id, timeSec, bodySeedOf(a)) : undefined;
+    const pose = moving && segmented && beat === undefined ? framePose(timeSec, bodySeedOf(a)) : 0;
+    // These two trails are files of separate animals. Pass the same distance
+    // as the leader so each follower can offset its own step or leap.
+    let step: number | undefined;
+    if (moving && segmented && (def?.id === 'ant_trail' || def?.id === 'mudpot_skipper')
+      && !world.sailing && !bodyActionPoseOf(a, world.time)) {
+      const walk = bodyWalkPoseOf(a, world.time);
+      const cycle = MOTION[motionKind(def.id, segmented.family, false)].cycle;
+      if (walk && cycle) step = strideFrame(def.id, walk.travel * 2 * Math.PI / cycle, walk.weight);
+    }
     for (let i = w.segments.length - 1; i >= 0; i--) {
       // (radius shrinks front-to-back; iterate display back-to-front)
       const seg = w.segments[i];
@@ -7026,7 +7042,8 @@ export class Renderer {
       const k = r / a.radius;
       const lookId = segLook(w, i);
       const look: BodyLook = segmented && def ? {
-        ...baseLook, field: { id: def.id, pose: framePose(timeSec, a.id), segment: i, count: w.segments.length },
+        ...baseLook, field: { id: def.id, pose, step, segment: i, count: w.segments.length,
+          beat: step === undefined ? trailBeat(def.id, beat, i === w.segments.length - 1) : undefined },
       } : lookId ? { ...baseLook, look: lookId } : baseLook;
       // Feedback: the STRUCK segment flashes (damage-funnel stamped); a
       // fabric-less worm keeps the legacy whole-spine flash off the head.
@@ -7043,6 +7060,10 @@ export class Renderer {
         ctx.save();
         ctx.translate(seg.x, seg.y);
         ctx.rotate(Math.atan2(ahead.y - seg.y, ahead.x - seg.x));
+        if (segmented && def) {
+          paintSpineJoint(ctx, def.id, bodyR * k, ahead.x - seg.x, ahead.y - seg.y);
+          flexPlate(ctx, def.id, i + 1, beat);
+        }
         if(this.bodyFocus.has(seg)){
           ctx.save();ctx.scale(k,k);this.drawCombatBodyEdge(seg,look);ctx.restore();
         }
@@ -7518,13 +7539,14 @@ export class Renderer {
     // TRUE FLIGHT reads at a glance: the body rides LIFTED and bobbing
     // above its grounded shadow (drawn at the true position before this).
     if (a.flying) {
-      ctx.translate(0, -(7 + (this.quietHud?.matches ? 0 : Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2)));
+      ctx.translate(0, -(7 + (this.quietHud?.matches ? 0 : Math.sin(world.time * 3.1 + bodySeedOf(a) * 1.7) * 2.2)));
     }
     // Airborne leapers swell along the arc.
     const saddle = a.caparisonSteed ? a : a.mountId !== undefined ? world.riddenMountOf(a) : null;
-    if (saddle?.caparisonSteed && (saddle.caparisonSteed.phase === 'approaching' || saddle.caparisonSteed.speed > 5)) {
+    if (!this.quietHud?.matches && !a.downed && saddle?.caparisonSteed &&
+        (saddle.caparisonSteed.phase === 'approaching' || saddle.caparisonSteed.speed > 5)) {
       const heavy = saddle.defId === 'cinder_howdah';
-      const beat = Math.sin(world.time * (heavy ? 8 : 15) + saddle.id);
+      const beat = Math.sin(world.time * (heavy ? 8 : 15) + bodySeedOf(saddle));
       const weight = saddle.caparisonSteed.phase === 'approaching' ? 1 : Math.min(1, saddle.caparisonSteed.speed / 150);
       ctx.translate(0, -(heavy ? 1.5 : 3.4) * weight * Math.max(0, beat));
     }
@@ -7663,27 +7685,26 @@ export class Renderer {
     const playerModel = isSeatedActor && a.cosmeticKind !== 'wisp' ? classModelFor(look.look) : undefined;
     const model = playerModel ?? (!isSeatedActor && a.defId ? MONSTERS[a.defId] : undefined);
     const design = model && model.look === look.look ? fieldDesign(model.id) : undefined;
-    const actionPose = !tpose && !epose ? bodyActionPoseOf(a, world.time) : undefined;
     const sourceLook = lookOf(look.look);
     const gait = !design || playerModel ? sourceLook?.walk : undefined;
     const motion = design && model && !playerModel
       ? motionKind(model.id, design.family, a.flying || a.levitates || !!model.levitates) : 'default';
     const profile = MOTION[motion];
-    const idlePhase = world.time * profile.rate + a.id * 1.53;
-    const animate = !this.quietHud?.matches && !a.downed;
+    // Floating components share the same vertical displacement as their
+    // carrier. A chord also shares its pulse so each facet can answer in turn.
+    const socket = bodySocketOf(a);
+    const chord = socket?.root.defId === 'first_chord';
+    const carrier = motion === 'suspend' || chord ? socket?.root : undefined;
+    const idlePhase = world.time * profile.rate + bodySeedOf(carrier ?? a) * 1.53;
+    const animate = !this.quietHud?.matches && !a.downed && !a.dead;
     const cycle = gait?.cycle ?? profile.cycle;
-    const walkPose = cycle && animate && !tpose && !epose && !world.sailing ? bodyWalkPoseOf(a, world.time) : undefined;
+    const { actionPose, walkPose, mountedWalk, field } = resolveBodyPose(a, world.time, {
+      id: design && model ? model.id : undefined, kind: motion, cycle, idlePhase,
+      animate, traversal: !!(tpose || epose), sailing: !!world.sailing, player: !!playerModel, saddle,
+    });
     if (design && model) {
       look.radius = a.radius * design.radius / model.radius;
-      // The painting already has legs and weapons. Phase the brush with
-      // actual travel, settling into Mu's idle cadence between steps.
-      const stride = walkPose && !actionPose
-        ? { phase: walkPose.travel * 2 * Math.PI / Math.max(.1, cycle), weight: walkPose.weight } : undefined;
-      look.field = {
-        id: model.id, pose: a.downed || motion === 'post' ? 0
-          : framePose(world.time, a.id, actionPose, stride, animate ? profile.idle * Math.sin(idlePhase) : 0),
-        mirror: (a.partLink?.def.dy ?? 0) < 0,
-      };
+      look.field = field;
     }
     const half = spriteHalf(look.radius, look.field);
     // THE HIT FLASH (vis/hitFlash.ts): the landed blow's composed overlay,
@@ -7704,7 +7725,10 @@ export class Renderer {
       look.field.tint = look.color;
       look.field.strength = tdress?.tint ? Math.round(tdress.tint.f * 12) / 12 : 0.36;
     }
-    const rot = design || bodyTracksFacing(a.shape,lookDef) ? a.facing : 0;
+    // The rear bell hangs from its yoke facing away from the mausoleum.
+    // Keep the part's combat facing and the standalone bell study unchanged.
+    const rearBell = socket?.root.defId === 'primeval_ironbell' && model?.id === 'primeval_ironbell_bell';
+    const rot = rearBell ? a.facing + Math.PI : design || bodyTracksFacing(a.shape,lookDef) ? a.facing : 0;
     // SURFACE MIRROR (RegionKind.surfaceMirror — ice today): a faded, flipped
     // ghost of the body beneath it — the frozen sheet reflects its crossers.
     // (The mirror reflects the CALM base look even mid-flash — the overlay
@@ -7780,9 +7804,9 @@ export class Renderer {
     }
     // Idle breathing — a live transform over the static bake. Scenery
     // (barrels, spawners) holds still; living things never quite do.
-    if (!a.passive && animate && profile.breath) {
+    if (!a.passive && animate && profile.breath && look.field?.beat === undefined) {
       const breathe = 1 + VIS_CFG.body.breatheAmp * profile.breath
-        * Math.sin(world.time * VIS_CFG.body.breatheRate + a.id * 1.31);
+        * Math.sin(world.time * VIS_CFG.body.breatheRate + bodySeedOf(a) * 1.31);
       ctx.scale(breathe, breathe);
     }
     // TELL POSTURE: the swell channel scales the DRAW (the breathe law —
@@ -7829,7 +7853,11 @@ export class Renderer {
     // Cast/strike posture owns the torso; mobile skills may still take steps.
     if (gait && !actionPose) applyWalkBodyPose(ctx, a.radius, gait, walkPose);
     if (animate && !tpose && !epose && !a.leap && !a.passive && a.mountId === undefined && !a.caparisonSteed && motion !== 'default') {
-      applyCreatureMotion(ctx, motion, a.radius, idlePhase, a.flying, actionPose, walkPose);
+      applyCreatureMotion(ctx, motion, carrier?.radius ?? a.radius, idlePhase, carrier?.flying ?? a.flying, actionPose, walkPose);
+    }
+    if (mountedWalk && socket && model) {
+      const { root, def } = socket;
+      applyMountedStep(ctx, model.id, root.defId, root.radius, root.facing, def.dx, def.dy, mountedWalk);
     }
     applyBodyActionPose(ctx, actionPose, a.radius);
     const ownCastPreparation = a.casting && (a === world.localSeat.actor || (isSeatedActor && world.seats.some(s => s.couch && s.actor === a)))
@@ -9000,7 +9028,8 @@ export class Renderer {
     const look: BodyLook = { ...fall };
     const kind = design && def ? motionKind(def.id, design.family, !!fall.flight || !!def.levitates) : 'default';
     const vapor = deathVoiceOf(fall.material) === 'wisp';
-    const low = kind === 'bound' || kind === 'scuttle' || kind === 'coil';
+    const low = hasBoundingGait(kind) || kind === 'spring' || kind === 'march' || kind === 'scuttle' || kind === 'heavyScuttle'
+      || kind === 'coil' || kind === 'hop' || kind === 'crawl';
     // Brief recoil, an accelerating drop and a short compression on landing.
     const kick = Math.sin(Math.min(1, t / .42) * Math.PI);
     const drop = Math.min(1, t / .62) ** 2;
@@ -9016,7 +9045,7 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = 1 - reveal;
     ctx.translate(pos.x, pos.y);
-    const lift = fall.flight ? 7 : kind === 'hover' ? Math.min(5, fall.radius * .25) : 0;
+    const lift = fall.flight ? 7 : hasHoverLift(kind) ? Math.min(5, fall.radius * .25) : 0;
     ctx.translate(0, -lift * (1 - drop) + fall.radius * (vapor ? -t * .8 : drop * .18 - kick * .08));
     ctx.translate(-Math.cos(fall.facing) * kick * fall.radius * .14, -Math.sin(fall.facing) * kick * fall.radius * .14);
     if (vapor) ctx.scale(1 - .7 * t, 1 + .32 * t);

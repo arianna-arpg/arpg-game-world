@@ -1,4 +1,5 @@
 import {study} from './passTwentyOne';
+import {cycleProgress,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const pale='#fff1ca',cream='#efd291',drip='#d29e59',cup='#986335',char='#593837';
@@ -82,12 +83,28 @@ function shrine(d:Brush){
 }
 function pool(d:Brush){
   const {t,b,wash,oval,l,e,hook}=d;
-  b(drip,-106,-7,-71,-42,-76,-74,-12,-59,47,-81,79,-22,108,8+13*t,54,47,35,86,-19,54,-102,67);
-  wash(cream,-103,-9,-63,-42,-70,-72,-12,-54,43,-77,74,-22,104,6+13*t,51,42,29,78,-21,49,-94,63);
+  const a=9*swayAt(d.phase),bump=12*swayAt(d.phase,2),c=10*swayAt(d.phase,4);
+  b(drip,-106-a,-7,-71,-42,-76,-74-a,-12,-59,47,-81-bump,79,-22,108+bump,8+13*t,54,47,35,86+c,-19,54,-102-a,67);
+  wash(cream,-103-a,-9,-63,-42,-70,-72-a,-12,-54,43,-77-bump,74,-22,104+bump,6+13*t,51,42,29,78+c,-21,49,-94-a,63);
   oval(pale,4,-11,49,41,.35);oval(drip,4,-12,24,17);
   l(char,6,7,-9,-4,-14,-17,-6);
-  for(let i=0;i<3;i++)e(pale,20-21*i,36+7*i,7+i+2*t);
-  hook('#b1a6a377',6,-18,-7,-51,-28,-76,-17+9*t);
+  for(let i=0;i<3;i++){
+    const x=20-21*i,y=36+7*i;
+    if(d.phase===undefined){e(pale,x,y,7+i+2*t);continue}
+    const u=cycleProgress(d.phase,2.094*i);
+    if(u<.62){
+      const r=11*Math.sin(u/.62*Math.PI)**.55;
+      d.fleck(pale,x,y,r);
+    }else{
+      const v=(u-.62)/.38;
+      d.ring(pale,3.6*(1-v),x,y,3+17*v,2+12*v);
+    }
+  }
+  hook('#b1a6a377',6,-18,-7,-51,-28+2*bump,-76,-17+9*t+2*c);
+  if(d.phase!==undefined){
+    const u=cycleProgress(d.phase);
+    d.ring('#d6cfd488',3*Math.sin(Math.PI*u)+.01,-76-35*u,-17+9*t+2*c,2+10*u,1+6*u,.3,0,5.9);
+  }
 }
 study('wax_footman','Wax','guttering sentry','a thick tallow helm and a blunt brass club',21,footman);
 study('wickling','Wax','scuttling candle','a single lit stub on four wax legs',12,wick);

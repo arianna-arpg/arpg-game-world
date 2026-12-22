@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 
 import { fieldDesign, paintFieldPortrait } from '../fieldbook/art';
+import { livingBeat, livingPeriods } from '../fieldbook/livingMotion';
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import {
   adornSprite, bodySprite, drawLiveParts, drawPartSpecs, lookOf, bodyTracksFacing, spriteHalf,
@@ -170,7 +171,7 @@ function segLookId(s: PortraitSubject, i: number, shown: number): string | undef
  *  `facing`, pose clock `t`. Everything routes through the SAME bakes the
  *  world draws. `shadows` off for silhouette work. */
 function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
-  r: number, facing: number, t: number, shadows: boolean, breatheScale = 1): void {
+  r: number, facing: number, t: number, shadows: boolean, breatheScale = 1, live = false): void {
   const k = r / s.radius; // world px → portrait px
   const bodyLook: BodyLook = {
     shape: s.shape, radius: r, color: s.color,
@@ -182,9 +183,10 @@ function composeSubject(ctx: CanvasRenderingContext2D, s: PortraitSubject,
     if (shadows) drawShadow(ctx, 0, 0, r, 1);
     ctx.save();
     const post = design.family === 'Training';
-    if (!post) ctx.scale(breatheScale, breatheScale);
+    const beat = live && s.id ? livingBeat(s.id, t) : undefined;
+    if (!post && beat === undefined) ctx.scale(breatheScale, breatheScale);
     const pose = post ? 0 : Math.sin((t - VIS_CFG.portrait.poseT) * 3.4);
-    paintFieldPortrait(ctx, s, r, facing, pose);
+    paintFieldPortrait(ctx, s, r, facing, pose, beat);
     if (s.extraParts?.length) {
       ctx.rotate(facing);
       drawPartSpecs(ctx, bodyLook, s.extraParts, t);
@@ -290,8 +292,9 @@ let probeCtx: CanvasRenderingContext2D | null = null;
 /** Measure the composition's opaque bounding box once per geometry: compose
  *  at a probe radius, scan alpha, remember center + half-extent in UNITS OF
  *  THE PROBE RADIUS. Tiles then bake at exactly the radius that fills them. */
-function measureFit(s: PortraitSubject, facing: number): Fit {
-  const key = fitKey(s, facing);
+function measureFit(s: PortraitSubject, facing: number, live: boolean): Fit {
+  const period = live && s.id ? livingPeriods.get(s.id) : undefined;
+  const key = fitKey(s, facing) + (period ? '|loop' : '');
   const hit = fitCache.get(key);
   if (hit) return hit;
   const cfg = VIS_CFG.portrait;
@@ -316,7 +319,11 @@ function measureFit(s: PortraitSubject, facing: number): Fit {
     ctx.clearRect(0, 0, side, side);
     ctx.save();
     ctx.translate(side / 2, side / 2);
-    composeSubject(ctx, s, probeR, facing, s.tune?.t ?? cfg.poseT, false);
+    if (period) {
+      // Fit the moving silhouette once. The picture stays centered when a
+      // lure swings out or a puff of spores leaves the resting silhouette.
+      for (let i = 0; i < 8; i++) composeSubject(ctx, s, probeR, facing, period * i / 8, false, 1, true);
+    } else composeSubject(ctx, s, probeR, facing, s.tune?.t ?? cfg.poseT, false);
     ctx.restore();
     const img = ctx.getImageData(0, 0, side, side).data;
     let minX = side, minY = side, maxX = -1, maxY = -1;
@@ -384,10 +391,10 @@ let scratch: HTMLCanvasElement | null = null;
 /** Draw the subject fitted into a size×size box centered on (0,0) of `ctx`.
  *  The live path under animated portraits and the tile mint both land here. */
 function drawFitted(ctx: CanvasRenderingContext2D, s: PortraitSubject,
-  sizePx: number, mode: 'full' | 'silhouette', t: number, breatheScale: number): void {
+  sizePx: number, mode: 'full' | 'silhouette', t: number, breatheScale: number, live = false): void {
   const cfg = VIS_CFG.portrait;
   const facing = s.tune?.facing ?? cfg.facing;
-  const fit = measureFit(s, facing);
+  const fit = measureFit(s, facing, live);
   const zoom = s.tune?.zoom ?? 1;
   let r = (sizePx / 2) * cfg.fill / fit.halfExtent * zoom;
   r = Math.min(r, cfg.maxRenderR);
@@ -414,7 +421,7 @@ function drawFitted(ctx: CanvasRenderingContext2D, s: PortraitSubject,
   }
   ctx.save();
   ctx.translate(ox, oy);
-  composeSubject(ctx, s, r, facing, t, cfg.shadow, breatheScale);
+  composeSubject(ctx, s, r, facing, t, cfg.shadow, breatheScale, live);
   ctx.restore();
 }
 
@@ -451,7 +458,7 @@ export function drawPortraitInto(canvas: HTMLCanvasElement, s: PortraitSubject, 
   const breathe = cfg.breathe
     ? 1 + VIS_CFG.body.breatheAmp * Math.sin(t * VIS_CFG.body.breatheRate)
     : 1;
-  drawFitted(ctx, s, px, 'full', t, breathe);
+  drawFitted(ctx, s, px, 'full', t, breathe, true);
 }
 
 /** Blit a subject's cached tile into a square target canvas (the list-row /

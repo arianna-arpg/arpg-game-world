@@ -54,12 +54,21 @@ function chime(d:Brush){
   base(d,'#cea263',0,-58,78,9);
   for(let j=0;j<3;j++){
     const x=36*j-31,h=[58,87,68][j];
-    at(x,-52,t*[.19,.27,.15][j],()=>{
+    // Each length takes a slightly different arc. All three return
+    // to vertical at both edges of the puzzle's note window.
+    const a=d.phase;
+    const swing=a===undefined?t*[.19,.27,.15][j]:
+      (10*Math.sin(a)+(j-1)*3.4*(1-Math.cos(a))+1.5*Math.sin(2*a))/h;
+    at(x,-52,swing,()=>{
       l(bone,3,0,0,0,h);
       ring(gold,4,0,1,6);
       prism(d,'#ffe59e',0,h,35+j*6,11);
       l('#fff4d0',4,-8,h-11,7,h-11);
-      if(j===1){l(gold,3,0,4,0,28);fleck(glow,0,29,9)}
+      if(j===1){
+        const x=a===undefined?0:9*Math.sin(2*a);
+        const y=4+Math.sqrt(25**2-x*x);
+        l(gold,3,0,4,x,y-1);fleck(glow,x,y,9);
+      }
     });
   }
   base(d,iron,-56,64,19,9);
@@ -82,10 +91,15 @@ function tempo(d:Brush){
   p('#715787',-56,41,-14,-74,14,-74,56,41);
   p('#382e50',-36,36,0,-54,36,36);
   for(let j=-2;j<=2;j++)l(lilac,4,j*21,50,j*21,54+(j%2?0:4));
-  at(0,-53,-.64*t,()=>{
-    cord('#c3a2d9',6,0,0,0,83);
-    oval('#e7b8fa',0,78,19);
-    e('#fff0ff',-6,72,5);
+  const a=d.phase;
+  const tilt=a===undefined?-.64*t:-.43*Math.sin(a)*(1+.25*Math.sin(a));
+  // The live arm extends up to the brass axle. Leave the original
+  // three signed portraits in their own coordinate frame.
+  const extension=a===undefined?0:7;
+  at(0,-53-extension,tilt,()=>{
+    cord('#c3a2d9',6,0,0,0,83+extension);
+    oval('#e7b8fa',0,78+extension,19);
+    e('#fff0ff',-6,72+extension,5);
   });
   fleck(gold,0,-60,10);
 }

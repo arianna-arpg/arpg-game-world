@@ -1,5 +1,6 @@
-import './roadArt';
+import {paintLivingKit} from './retainedMotion';
 import {atlas,ink,type Brush,type Ctx,type Plate} from './portraitInk';
+import {RADIANS_PER_BEAT,RADIANS_PER_STEP} from './livingMotion';
 import './riftPaint';
 import './grovePaint';
 import './fleshPaint';
@@ -264,11 +265,13 @@ include(packAndTribes);
 
 export function fieldDesign(id?:string){return id ? plates.get(id) : undefined}
 
-function paintBody(c:Ctx,id:string,design:Design,r:number,t:number,portrait?:PortraitSubject){
+function paintBody(c:Ctx,id:string,design:Design,r:number,t:number,portrait?:PortraitSubject,beat?:number,step?:number){
   c.save();
   if(design.kit){
     // These use native pixel-weight strokes, so draw at the destination radius.
-    paintKit(c,id,r,t);
+    const idle=beat===undefined?undefined:beat*RADIANS_PER_BEAT;
+    const walk=step===undefined?undefined:step*RADIANS_PER_STEP;
+    if(!paintLivingKit(c,id,r,idle,walk))paintKit(c,id,r,t);
     c.restore();
     return;
   }
@@ -288,7 +291,10 @@ function paintBody(c:Ctx,id:string,design:Design,r:number,t:number,portrait?:Por
   }
   c.scale(r/100,r/100);
   const sockets=portrait?.parts?.map(p=>({monster:p.sub.id!,dx:p.dx,dy:p.dy,rot:p.rot,scale:p.sub.radius/portrait.radius}));
-  const brush=ink(c,t,'art',sockets,!portrait);
+  const phase=beat===undefined?undefined:beat*RADIANS_PER_BEAT;
+  const stride=step===undefined?undefined:step*RADIANS_PER_STEP;
+  const pose=stride!==undefined?Math.sin(stride):phase===undefined?t:.68*Math.sin(phase);
+  const brush=ink(c,pose,'art',sockets,!portrait,phase,stride);
   // These two carriers put their appendages below the body. Other carriers
   // choose the layer inside their painting. In play each mount is a real actor.
   if(portrait&&passNineteen.get(id)===design){
@@ -303,33 +309,38 @@ function paintBody(c:Ctx,id:string,design:Design,r:number,t:number,portrait?:Por
   c.restore();
 }
 
-function section(c:Ctx,design:Design,r:number,t:number,i:number,count:number,end:boolean){
+function section(c:Ctx,design:Design,r:number,t:number,i:number,count:number,end:boolean,beat?:number,step?:number){
   c.save();
   c.scale(r/100,r/100);
-  design.section!(ink(c,t),design.reverseIndex?count-i:i,end);
+  const phase=beat===undefined?undefined:beat*RADIANS_PER_BEAT;
+  const stride=step===undefined?undefined:step*RADIANS_PER_STEP;
+  design.section!(ink(c,t,'art',[],false,phase,stride),design.reverseIndex?count-i:i,end);
   c.restore();
 }
 
 /** Static tiles, animated panes and the website database use the same vector originals.
  * The fitted portrait owns its trail and mounts. In play those have independent positions. */
-export function paintFieldPortrait(c:Ctx,s:PortraitSubject,r:number,facing:number,t:number){
+export function paintFieldPortrait(c:Ctx,s:PortraitSubject,r:number,facing:number,t:number,beat?:number){
   const id=s.id!,design=plates.get(id)!;
   if(s.worm&&design.section){
     const count=Math.min(s.worm.length,s.tune?.trail??4);
     let i=count;
-    spine(c,s,r,facing,t,false,(type,size)=>{
-      section(c,design,size,t,i--,count,type==='tail'&&(!design.continuous||count===s.worm!.length));
+    const sway=beat===undefined?t:.68*Math.sin(beat*RADIANS_PER_BEAT);
+    spine(c,s,r,facing,sway,false,(type,size)=>{
+      section(c,design,size,sway,i--,count,type==='tail'&&(!design.continuous||count===s.worm!.length),beat);
     });
   }
   c.save();
   c.rotate(facing);
-  paintBody(c,id,design,r,t,s);
+  paintBody(c,id,design,r,t,s,beat);
   c.restore();
 }
 
 export interface FieldFrame {
   id:string;
   pose:number;
+  beat?:number;
+  step?:number;
   segment?:number;
   count?:number;
   mirror?:boolean;
@@ -351,8 +362,8 @@ export function paintFieldFrame(c:Ctx,frame:FieldFrame,r:number){
   c.save();
   if(frame.mirror)c.scale(1,-1);
   if(frame.segment!==undefined){
-    section(c,design,r,frame.pose,frame.segment+1,frame.count!,frame.segment===frame.count!-1);
-  }else paintBody(c,frame.id,design,r,frame.pose);
+    section(c,design,r,frame.pose,frame.segment+1,frame.count!,frame.segment===frame.count!-1,frame.beat,frame.step);
+  }else paintBody(c,frame.id,design,r,frame.pose,undefined,frame.beat,frame.step);
   if(frame.tint && frame.strength){
     c.globalCompositeOperation='source-atop';
     c.globalAlpha=frame.strength;

@@ -46,6 +46,47 @@ maps the painting family and flight state to a gait. The Beast family includes
 snakes, plants and snails, so add a four-legged creature to `quadrupeds` only
 when its anatomy fits the bounding stride. An unclassified painting keeps its
 authored movement. The six practice posts hold still between hits.
+Hares, jerboas and frogs extend their legs together at the top of a hop.
+Low reptiles roll from foot to foot. Segmented snakes and worms turn their
+heads with travel while their sections still follow the simulation path.
+
+For a painting that needs a full cycle, register its period in seconds in
+`src/render/fieldbook/livingMotion.ts`. Use the brush's optional `phase`
+in radians for delayed joints, orbits and pulses. With neither phase nor stride the original
+signed `t` owns the drawing, including resting tiles, attacks and falls.
+Keep the two ends of a cycle continuous. The game shares 24 frames per
+design and look, independent of actor count. The Bestiary detail canvas
+draws fractional frames and measures the moving silhouette once. Static
+tiles keep their own framing. Reduced motion skips the living loops.
+
+For walking insects, spiders and burrowers with separate recovery and
+stance poses, put the idle period in `articulated`. This also registers
+the living loop. Use the brush's `stride` angle for the 12 travel frames.
+The angle follows displacement in body radii. Only one cycle runs at a
+time, so cache cost is additive. `footfall` alternates the front and rear
+feet on one side with the middle foot on the other. Delay successive legs
+for spiders and longer rows. Render the original signed pose when both
+angles are absent so attacks and reduced motion retain their usual art.
+
+For a flying creature with no ground stride, the living cycle continues
+in motion. The Rookery Condor keeps its nest fixed and folds the wings
+at the shoulders. The Zephyr Eel rotates each ring with the local spine
+tangent. For a quadruped with a living cycle, plant the feet while idle
+and keep the signed stride for travel, as on the Star Grazer and Comet
+Hound. Check both the moving and resting states in the game renderer.
+
+The Gauntlet Swarm is three haunted pieces of armor. Each empty cuff
+drifts near a fixed position and twitches independently. Leave the gap
+between them open. The motion check samples the three paths at fractional
+frames to catch spinning or synchronized movement. The Helm Choir keeps
+its own musical cues.
+
+For a segmented living study, the section painter gets the same phase as
+the head. Offset individual links by index in the brush, keeping the shared
+beat in the cache key. Living Blades demonstrates alternating rotation.
+The trail keeps turning when an attack takes over the head. Preserve the
+ordinary signed pose when phase is absent, including the static tile.
+The parity check covers all moving links as well as the leading body.
 
 Skills select sweep, thrust, cast or pulse through `src/engine/bodyAction.ts`.
 Body profiles interpret that windup and release without changing combat timing.
@@ -77,7 +118,9 @@ npm run smoke
 
 The parity check runs in an isolated hidden window. It paints the website
 bundle and game tiles, checks sprite edges and empty frames at three poses,
-and exercises every worm segment. Pass a trusted local path to the approved
+renders each idle beat in the game and detail pane, checks each registered
+travel frame for clipping and duplication, and exercises
+every worm segment. Pass a trusted local path to the approved
 `review.html` as the last argument to also compare the original scale and
 three reference frames per entry. The reference check allows 1% normalized
 pixel difference for rasterization. The test removes its profile on exit.

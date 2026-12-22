@@ -1,8 +1,10 @@
+import {cycleProgress,pulseAt,swayAt} from './livingMotion';
 import {study as plate} from './pageForty';
 import type {Brush} from './portraitInk';
 
 import {CANINE_LOOKS} from '../../data/canineLooks';
-import {paintLook,lookPalette} from '../vis/parts';
+import {lookPalette} from '../vis/parts';
+import {canineParts} from './canineMotion';
 
 // Stout feet sit under the outer contour of the shoulder, even at full stride.
 function herd(d:Brush,boar:boolean){
@@ -57,21 +59,35 @@ function herd(d:Brush,boar:boolean){
 
 type Canine='infernal'|'matron'|'pup'|'dire'|'howler'|'rime';
 function pack(d:Brush,kind:Canine){
-  const {c,t,dark,bone,glow,at,pair,tint,shade,e,oval,ring,b,wash,l,cord,hook,halo}=d;
+  const {t,dark,bone,glow,at,pair,tint,shade,e,oval,ring,b,wash,l,cord,hook,halo}=d;
   const pup=kind==='pup',hot=kind==='infernal',ice=kind==='rime',dire=kind==='dire',moon=kind==='howler',mother=kind==='matron';
   const coat={infernal:'#9e3026',matron:'#9b7251',pup:'#b48c69',dire:'#584943',howler:'#b4a589',rime:'#8daec1'}[kind];
   const base=pup||mother?CANINE_LOOKS.hound_drover:CANINE_LOOKS.wolf_coursing;
-  const stride=pup?.09:dire?.18:.145;
-  const parts=base.parts.filter(v=>!['droverCollar','prickedEar','foldedEar','canineMuzzle'].includes(v.kind)).map(v=>{
+  const motion=d.phase??d.stride;
+  const call=moon?pulseAt(d.phase,2.6,3):0;
+  const sniff=pulseAt(d.phase,1.25,9)+.68*pulseAt(d.phase,2.1,11);
+  const wag=pup?swayAt(motion===undefined?undefined:motion*3,.3):swayAt(motion,1.3);
+  const stance=motion===undefined?t:0;
+  const tail=(pup?.84:moon?-.53:hot?.22:.08)+t*.31+.23*wag;
+  // The pup's slim tail replaces the adult brush during its wag.
+  if(pup&&motion!==undefined)at(-58,0,.18+.64*wag,()=>{
+    cord(coat,12,0,0,-29,10,-52,1);
+    hook('#f7d39e',10,-44,3,-53,0,-61,-8);
+  });
+  const parts=base.parts.filter(v=>!(pup&&motion!==undefined&&v.kind==='brushTail')&&
+    !['droverCollar','prickedEar','foldedEar','canineMuzzle'].includes(v.kind)).map(v=>{
     const u=v.kind;
-    if(u==='brushTail')return {...v,rot:(pup?.84:moon?-.53:hot?.22:.08)+t*.31,scale:pup?.41:dire?.88:.68};
-    if(u==='runningHaunch'||u==='reachingPaw')return {...v,x:v.x!+t*stride*(u==='runningHaunch'?-1:1),scale:dire?.96:pup?.74:v.scale};
+    if(u==='brushTail')return {...v,rot:tail,scale:pup?.41:dire?.88:.68};
+    if(u==='runningHaunch'||u==='reachingPaw')return {...v,x:v.x!+stance*(pup?.09:dire?.18:.145)*(u==='runningHaunch'?-1:1),scale:dire?.96:pup?.74:v.scale};
     if(u==='shaggyRuff')return {...v,scale:pup?.51:dire?.88:.69};
     return v;
   });
-  at(-6,0,0,()=>paintLook(c,83,{parts},lookPalette(coat,'fur')),pup?.82:1,1);
-  if(pup)cord(coat,10,-51,0,-84,27,-111,3+t*19);
-  if(ice)hook('#e4f8fa',19,-76,0,-127,31,-152,-19+t*12);
+  at(-6,0,0,()=>canineParts(d,83,parts,lookPalette(coat,'fur'),pup?.68:dire?.42:.24),pup?.82:1,1);
+  if(pup&&motion===undefined)cord(coat,10,-51,0,-84,27,-111,3+t*19);
+  if(ice){
+    if(motion===undefined)hook('#e4f8fa',19,-76,0,-127,31,-152,-19+t*12);
+    else at(-6-.88*83,0,tail,()=>hook('#e4f8fa',14,0,0,-35,5,-66,-14));
+  }
   if(hot){
     pair(s=>{
       cord('#722331',14,11,28,12,53,56+t*10*s,56);
@@ -87,17 +103,19 @@ function pack(d:Brush,kind:Canine){
   if(mother)for(const [x,y,r] of [[-47,-18,10],[-26,9,8],[0,-17,6],[-42,16,4],[-17,-27,5]])e('#634736',x,y,r,r*.7,-.24);
   pair(()=>{
     if(ice)for(let i=0;i<3;i++)hook(i===1?'#b7ebf6':'#e1faf8',17,32-i*17,24,8-i*21,49,-17-i*22,60-7*i);
-    if(dire)for(let i=0;i<3;i++)hook(i===1?'#786254':'#413742',16,37,13+i*8,-19,61-i*6,-54+i*20,49+i*4);
+    if(dire)for(let i=0;i<3;i++)hook(i===1?'#786254':'#413742',16,37,13+i*8,-19,61-i*6,-54+i*20,49+i*4+12*pulseAt(d.phase,1.1+i*.59,5));
     if(moon)hook('#eee5cf',16,35,22,-13,63,-65,39);
   });
-  at(pup?46:56,0,moon?.19+.08*t:.056*t,()=>{
+  const lead=moon?12*call:mother?8*pulseAt(d.phase,3,4):6*sniff;
+  at((pup?46:56)+lead,0,moon?.19+.08*t-.26*call:.056*t+.12*swayAt(d.phase,1),()=>{
     const snout=pup?40:moon?66:hot?78:61;
-    pair(()=>{
-      if(mother){hook('#583d33',27,-2,18,-8,38,-17,59);hook('#dbab8a',14,1,18,-6,33,-14,49)}else if(pup){
-        oval(shade(coat),-6,26,15,18,.59);oval('#dbab8a',-7,31,7,12,.56);
+    pair(s=>{
+      const ear=pulseAt(d.phase,3+s*.68,12);
+      if(mother){hook('#583d33',27,-2,18,-8,38,-17-14*ear,59);hook('#dbab8a',14,1,18,-6,33,-14-12*ear,49)}else if(pup){
+        oval(shade(coat),-6,26,15,18,.59+.55*ear);oval('#dbab8a',-7-3*ear,31,7,12,.56+.55*ear);
       }else{
-        hook(shade(coat),25,0,16,-10,33,dire?-41:-23,dire?44:52);
-        hook(hot?'#ed7247':ice?'#d5f8fc':'#bd9281',11,0,19,-12,34,-21,41);
+        hook(shade(coat),25,0,16,-10,33,(dire?-41:-23)-10*ear,dire?44:52);
+        hook(hot?'#ed7247':ice?'#d5f8fc':'#bd9281',11,0,19,-12,34,-21-7*ear,41);
       }
     });
     b(coat,-32,0,-9,-32,24,-28,snout,-9,snout,9,24,28,-10,32);
@@ -109,8 +127,27 @@ function pack(d:Brush,kind:Canine){
     });
     wash(tint(coat,.43),0,0,38,-7,snout,0,38,7);
     oval('#261c25',snout-4,0,pup?9:11,pup?10:12);
-    if(moon){ring('#e0fcfa',3,46,0,36,40,0,-.83,.83);ring('#9bdddc',3,46,0,47+5*t,55,0,-.68,.68)}
-    if(ice){halo('#a6edf9',snout+6,0,32);for(let i=0;i<3;i++)e('#e1faff',snout+14+i*10,i*8-7+t*7,6-i)}
+    if(moon){
+      if(motion===undefined){
+        ring('#e0fcfa',3,46,0,36,40,0,-.83,.83);ring('#9bdddc',3,46,0,47+5*t,55,0,-.68,.68);
+      }else if(d.phase!==undefined){
+        // A single call sends two widening arcs out past the muzzle.
+        for(let i=0;i<2;i++){
+          const u=cycleProgress(d.phase,1.48+i*.51)*2.25;
+          if(u>0&&u<1)ring(i?'#9bdddc':'#e0fcfa',4*Math.sin(Math.PI*u),46,0,23+53*u,25+56*u,0,-.78,.78);
+        }
+      }
+    }
+    if(ice){
+      halo('#a6edf9',snout+6,0,32+16*pulseAt(d.phase,2,3));
+      for(let i=0;i<3;i++){
+        if(motion===undefined)e('#e1faff',snout+14+i*10,i*8-7+t*7,6-i);
+        else{
+          const puff=cycleProgress(motion,1.1+i*.63);
+          e('#e1faff',snout+9+45*puff,(i-1)*15*puff+t*6,(8-i)*Math.sin(Math.PI*puff)**2);
+        }
+      }
+    }
   });
 }
 function bedsheet(d:Brush){

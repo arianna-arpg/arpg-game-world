@@ -1,4 +1,5 @@
 import {study} from './passTwentyOne';
+import {pulseAt,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const iron='#45546c',nickel='#91a6b3',steel='#d9e5e9',night='#19263b',ice='#9af7ff';
@@ -41,7 +42,8 @@ function harness(d:Brush,grand:boolean){
 function vanguard(d:Brush){harness(d,false)}
 function train(d:Brush,i:number,tip:boolean){
   const {at,t,halo,ring}=d;
-  at(0,0,(i%2?1:-1)*(.38+.36*t),()=>{
+  const swivel=d.phase===undefined?.38+.36*t:d.phase-i*Math.PI/4;
+  at(0,0,(i%2?1:-1)*swivel,()=>{
     halo(ice,0,0,64);
     if(tip)ring(nickel,7,-9,0,36);
     blade(d,-29,0,1.02,0);
@@ -49,17 +51,27 @@ function train(d:Brush,i:number,tip:boolean){
 }
 function swarm(d:Brush){
   const {t,pair,halo}=d;
-  pair(()=>blade(d,14,44+12*t,.94,.19*t));halo(ice,0,0,39);
+  pair(s=>{
+    const fan=d.phase===undefined?0:Math.cos(d.phase)*s;
+    blade(d,14+19*fan,44+12*t,.94,.19*t-.21*fan);
+  });
+  halo(ice,0,0,39);
   blade(d,37+10*t,0,1.12,0);
 }
 function shield(d:Brush){
   const {t,pair,oval,p,l,e,halo}=d;
-  pair(s=>oval(nickel,8+9*s*t,73,24,17));
+  const glance=swayAt(d.phase,1.3),blink=pulseAt(d.phase,1.25,20);
+  pair(s=>oval(nickel,8+9*s*t,73+7*swayAt(d.phase,.9*s),24,17));
   p(iron,-124,0,-45,-62,35,-78,76,-45,82,39,39,76,-41,63);
   p(steel,-110,0,-33,-58,29,-65,67,-38,69,37,31,64,-34,52);
   p('#687e94',-94,0,-28,-47,30,-55,55,-31,58,32,32,54,-28,44);
-  pair(()=>{l(iron,6,-38,9,42,39);e(night,34,18,14,6,-.31);halo(ice,34,18,15);e(ice,34,18,8,4,-.31)});
-  oval(nickel,-30,0,25);l(steel,5,-2,0,51,0);
+  pair(s=>{
+    l(iron,6,-38,9,42,39);
+    const x=34+s*5*glance,y=18-s*1.5*glance;
+    e(night,34,18,14,6,-.31);halo(ice,x,y,15-11*blink);
+    e(ice,x,y,8,4-3.6*blink,-.31);
+  });
+  oval(nickel,-30,0,25+4*pulseAt(d.phase,2.4));l(steel,5,-2,0,51,0);
 }
 function unworn(d:Brush){harness(d,true)}
 study('hollow_vanguard','Hollowborn','empty harness','a blue ember suspended between loose steel plates',21,vanguard);

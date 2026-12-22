@@ -1,4 +1,5 @@
 import {study} from './passEleven';
+import {pulseAt,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const plum='#723850',sinew='#ac5069',marrow='#d5ae8b',rift='#381e3c',iris='#e89ae0';
@@ -15,7 +16,12 @@ function remnant(d:Brush,x:number,y:number,a:number,k:number){
 }
 function leviathan(d:Brush){
   const {t,bone,at,pair,e,oval,p,b,l,cord,hook,fleck}=d;
-  const knots=Array.from({length:12},(_,i)=>[-214+i*21,29*Math.sin(i*.62-.35+t*.87)*(1-i*.063),.29+i*.063]);
+  // This is a single painted spine. Send the bend back from the skull,
+  // keeping each pair of ribs on its own vertebra as the tail whips.
+  const phase=d.stride??d.phase;
+  const bend=(i:number)=>phase===undefined?29*Math.sin(i*.62-.35+t*.87)
+    :(d.stride===undefined?18:39)*Math.sin(phase+i*.51-.35);
+  const knots=Array.from({length:12},(_,i)=>[-214+i*21,bend(i)*(1-i*.063),.29+i*.063]);
   for(let i=0;i<11;i++){
     const [x,y,k]=knots[i],[X,Y]=knots[i+1];
     cord(plum,47*k,x,y,X,Y);
@@ -30,26 +36,29 @@ function leviathan(d:Brush){
   function rake(x:number,y:number,X:number,Y:number,s:number){
     cord(sinew,15,x,y,(x+X)*.5-25,Y,X,Y);
     hook(marrow,12,x,y,(x+X)*.5-25,Y,X,Y);
-    at(X,Y,.23*t,()=>{
+    at(X,Y,.23*t+.32*swayAt(phase,x*.02),()=>{
       oval(bone,0,0,10,13);
       for(let j=-1;j<=1;j++)hook(bone,7,4,j*6,22,15*j,34-j*j*5,9*j-6*s);
     },s>0?1:.78);
   }
-  rake(-84,-15,-56+12*t,-82,-1);rake(-24,23,52+12*t,89,1);
-  rake(32,-33,93-14*t,-86,1);
+  const reach=(delay:number)=>22*swayAt(d.stride,delay);
+  rake(-84,-15,-56+12*t+reach(1.3),-82,-1);rake(-24,23,52+12*t+reach(3.7),89,1);
+  rake(32,-33,93-14*t+reach(.1),-86,1);
   b(plum,-120,0,-47,-39,-9,-62,62,-58,106,0,47,69,-18,42);
   pair(s=>{
     hook(sinew,23,-71,10,8,85,83,22);
     for(let i=0;i<4;i++){
       const x=-75+25*i;
-      hook(i%2?marrow:bone,14,x,0,x-29,45+i*15,x+19,39+i*9+t*5*s);
+      hook(i%2?marrow:bone,14,x,0,x-29,45+i*15,x+19,39+i*9+t*5*s+11*pulseAt(phase,3.1-i*.52,5));
     }
     hook(bone,18,4,26,-8,80,-73,95+7*t*s);
   });
   for(let j=0;j<5;j++)oval(bone,-86+j*23,5*Math.sin(j+.5*t),15,12);
-  remnant(d,-44,-37,-.82,.71);remnant(d,3,42,.39,.83);remnant(d,-16,-51,-.43,.57);
+  remnant(d,-44,-37,-.82+.27*swayAt(phase,1.6),.71);
+  remnant(d,3,42,.39+.23*swayAt(phase,.4),.83);
+  remnant(d,-16,-51,-.43+.21*swayAt(phase,1),.57);
   at(55,0,.09*t,()=>{
-    const gap=32+t*9;
+    const gap=32+t*9+17*pulseAt(phase,2.2,5);
     b(rift,-37,-32,40,-gap-10,102,0,40,gap+10,-36,38);
     l(sinew,10,-17,1,19,2,46,1,77,-9,113,9+17*t);
     pair(s=>{

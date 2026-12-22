@@ -1810,6 +1810,9 @@ export class Actor {
   /** Post-collision voluntary walking; cosmetic and deliberately unsaved. */
   bodyWalk?: import('./bodyWalk').BodyWalkStamp;
   bodyWalkPose?: import('./bodyWalk').BodyWalkPose | null;
+  /** Presentation only. The pooled client's own id and live partLink stay untouched. */
+  mirrorBodyId?: number;
+  mirrorSocket?: { root: Actor; def: Pick<MonsterPartDef, 'dx' | 'dy'> };
 
   /** Role axis (player / minion / mercenary / monster). undefined ⇒ 'monster'.
    *  Orthogonal to `team`; see UnitKind. Set only at spawn, never per-frame. */

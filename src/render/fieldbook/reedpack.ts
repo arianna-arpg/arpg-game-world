@@ -1,3 +1,5 @@
+import {hoofPose} from './herdMotion';
+import {footfall,pulseAt,swayAt} from './livingMotion';
 import {study} from './passSixteen';
 import type {Brush} from './portraitInk';
 import {muzzle,paws} from './meadowFur';
@@ -6,20 +8,25 @@ const oat='#c4ae81',rush='#9a895f',wheat='#f2d493',umber='#784332',red='#ad5237'
 function coursing(d:Brush,alpha=false){
   const {t,dark,bone,gold,at,pair,oval,p,b,cord,hook,fleck}=d;
   const col=alpha?wheat:oat,base=alpha?'#ab7f52':rush;
+  const flick=swayAt(d.phase??d.stride,1.32);
   if(alpha){
-    hook(base,9,-60,0,-155,52*t,-137,-46);
+    hook(base,9,-60,0,-155,52*t,-137,-46+27*flick);
     pair(s=>{
-      const u=48+21*s*t;
-      cord(base,22,-9,18,2,68,u,63);
-      oval(col,u,63,24,17,.13);
-      for(let j=-1;j<=1;j++)hook(bone,8,u+12,63+8*j,u+26,64+10*j,u+36,59+j*9);
-      cord(base,14,-42,20,-91,48,-73-19*s*t,74);
-      oval(col,-73-19*s*t,74,14,8);
+      const fore=d.stride===undefined?undefined:footfall(d.stride,s,0);
+      const rear=d.stride===undefined?undefined:footfall(d.stride,s,1,.35);
+      const rest=d.phase===undefined?s*t:0;
+      const u=48+21*(fore?.reach??rest),v=63-17*(fore?.lift??0);
+      cord(base,22,-9,18,2,68,u,v);
+      oval(col,u,v,24,17,.13);
+      for(let j=-1;j<=1;j++)hook(bone,8,u+12,v+8*j,u+26,v+1+10*j,u+36,v-4+j*9);
+      const x=-73+19*(rear?.reach??-rest),y=74-14*(rear?.lift??0);
+      cord(base,14,-42,20,-91,48,x,y);
+      oval(col,x,y,14,8);
     });
   }else{
-    hook(base,20,-52,0,-126,-10,-163,27*t);
-    hook(col,11,-107,-1,-129,7,-163,27*t);
-    paws(d,base,col,.78,25);
+    hook(base,20,-52,0,-126,-10,-163,27*t+20*flick);
+    hook(col,11,-107,-1,-129,7,-163,27*t+20*flick);
+    paws(d,base,col,d.phase===undefined&&d.stride===undefined?.78:1.08,25);
   }
   b(base,-106,0,-66,-36,19,-39,57,-22,41,29,-36,39,-81,25);
   pair(()=>{
@@ -29,7 +36,10 @@ function coursing(d:Brush,alpha=false){
   });
   p(col,29,0,-15,-17,-92,-3,-52,10,-73,15,-17,19);
   if(alpha){
-    for(let j=0;j<3;j++)p('#e9dfbc',8-21*j,0,-13-21*j,-16,-35-21*j,0,-13-21*j,16);
+    for(let j=0;j<3;j++){
+      const flare=16+8*pulseAt(d.phase,1.8+j*.54,6);
+      p('#e9dfbc',8-21*j,0,-13-21*j,-flare,-35-21*j,0,-13-21*j,flare);
+    }
     at(40+9*t,0,.12*t,()=>{
       pair(()=>{
         p(col,2,27,-48,43,-27,3);
@@ -37,22 +47,28 @@ function coursing(d:Brush,alpha=false){
         p(dark,-9,28,18,10,26,13,21,23);fleck('#ffad53',17,18,4.8);
       });
       b(dark,18,0,35,-19,81,-12,76,12,35,19);
-      pair(()=>{for(let j=0;j<3;j++)p(bone,31+13*j,12,39+13*j,12,38+13*j,1+j)});
+      pair(()=>{for(let j=0;j<3;j++)p(bone,31+13*j,12,39+13*j,12,38+13*j,1+j+7*pulseAt(d.phase,1.25,6))});
     });
   }else at(48+12*t,0,.1*t,()=>{
     muzzle(d,oat,'#e1c59a',gold,false);
-    pair(()=>{b(base,4,21,-8,46,-52,51,-24,11);hook(oat,8,-11,22,-16,35,-40,44)});
+    pair(s=>{
+      const swing=14*pulseAt(d.phase,2+s*.6,7)+6*swayAt(d.stride,1.1);
+      b(base,4,21,-8,46,-52,51+swing,-24,11);hook(oat,8,-11,22,-16,35,-40,44+swing);
+    });
   },.9);
 }
 function gore(d:Brush){
   const {t,dark,bone,at,pair,e,oval,p,b,l,cord,hook,fleck}=d;
-  hook(umber,9,-57,0,-117,-3,-124,-32+t*23);
-  hook(red,12,-122,-30+t*23,-132,-45+t*23,-125,-60+t*23);
+  const phase=d.stride??d.phase,tail=t*23+21*swayAt(phase,1.6);
+  hook(umber,9,-57,0,-117,-3+12*swayAt(phase,.8),-124,-32+tail);
+  hook(red,12,-122,-30+tail,-132,-45+tail,-125,-60+tail+9*swayAt(phase,2.2));
   pair(s=>{
     for(const j of [-1,1]){
-      const x=-17+49*j,u=x+j*(17+13*t*s);
-      cord(umber,27,x,24,u,49);oval(hoof,u,51,15,12);
-      l('#a86b51',3,u+5,41,u+11,49,u+8,57);
+      const step=hoofPose(d,s,j,24,13*t*s*j);
+      const x=-17+49*j,u=x+17*j+step.reach;
+      const y=phase===undefined?51:61-14*step.lift;
+      cord(umber,27,x,24,u,y-2);oval(hoof,u,y,15,12);
+      l('#a86b51',3,u+5,y-10,u+11,y-2,u+8,y+6);
       oval(red,x,35,28,22,-j*.27);
     }
   });
@@ -64,8 +80,8 @@ function gore(d:Brush){
   });
   hook(clay,12,-90,0,-63,-9,-17,0);
   at(47+6*t,0,.11*t,()=>{
-    pair(()=>{
-      p(umber,-18,12,-46,60,-4,50,17,22);
+    pair(s=>{
+      p(umber,-18,12,-46+13*pulseAt(phase,s*.58,7),60,-4,50,17,22);
       hook('#d9af77',23,10,28,9,95,91,75);
       hook('#ffeece',16,24,64,56,95,98,71);
       for(let i=0;i<3;i++)l('#896443',3,3+4*i,42+8*i,22+3*i,39+6*i);
@@ -77,7 +93,7 @@ function gore(d:Brush){
       hook(bone,8,35,15,53,36,69,19);
     });
     p(clay,-36,0,-8,-10,35,0,-8,10);
-    oval('#813b34',48,0,15,21);pair(()=>e(dark,54,10,5,4));
+    oval('#813b34',48,0,15,21);pair(()=>e(dark,54,10,5,4+3*pulseAt(phase,2.8)));
   });
 }
 study('fen_hound','Beast','reed coursing hound','folded ears and trailing locks',14,d=>coursing(d));

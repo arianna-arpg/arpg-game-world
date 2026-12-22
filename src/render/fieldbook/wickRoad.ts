@@ -1,3 +1,5 @@
+import {footfall,pulseAt,swayAt} from './livingMotion';
+import {wheelBands} from './vigilMotion';
 import {study} from './passTwenty';
 import type {Brush} from './portraitInk';
 
@@ -15,18 +17,24 @@ export function lamp(d:Brush,x:number,y:number,a:number,size:number,hue:string){
 }
 function coach(d:Brush){
   const {t,pair,at,cord,b,e,p,oval,l,bone,dark}=d;
+  const heave=swayAt(d.stride===undefined?undefined:4*d.stride);
+  const swing=swayAt(d.phase??d.stride,.9),gaze=pulseAt(d.phase,2.8,6);
   pair(s=>{
     cord(trim,6,-74,53,88,53);
     for(const x of [-67,57]){
       const r=x<0?40:29;
       b(iron,x-r,52,x+r,52,x+r,76,x-r,76);
       l('#c6a283',3,x-r+7,63,x+r-6,63);
-      for(let i=-1;i<=1;i++)l('#735547',3,x+14*i+5*t,55,x+14*i+5*t,70);
+      if(d.stride!==undefined)wheelBands(d,x,63,r-7,x<0?2:3,'#d49e65');
+      else for(let i=-1;i<=1;i++){
+        const u=x+14*i+(d.phase===undefined?5*t:0);
+        l('#735547',3,u,55,u,70);
+      }
     }
     cord(iron,7,74,30,108,29);
-    lamp(d,91,49,.21*t*s,.9,'#a6edff');
+    at(91,29,.33*s*swing+.08*heave,()=>lamp(d,0,20,.21*t*s,.9,'#a6edff'));
   });
-  at(0,2*t,0,()=>{
+  at(0,2*t+1.8*heave,.02*heave,()=>{
     p(iron,-113,-39,-79,-57,64,-57,91,-32,91,32,64,57,-79,57,-113,39);
     p(plum,-106,-34,-71,-48,42,-48,76,-29,76,29,42,48,-71,48,-106,34);
     pair(()=>{
@@ -39,7 +47,7 @@ function coach(d:Brush){
     l('#c69e75',3,-56,0,-8,0);
     pair(()=>{l(trim,3,-69,34,12,34);e(trim,-67,32,4);e(trim,12,32,4)});
     oval(bone,46,0,23,23);p(bone,57,-13,77,-11,77,11,57,13);
-    pair(()=>{e(dark,54,10,8,6);l(dark,3,69,5,78,5)});
+    pair(()=>{e(dark,54,10,8,6);if(gaze>.02)d.e('#a6edff',55,10,5*gaze);l(dark,3,69,5,78,5)});
   });
 }
 export function cowl(d:Brush,x:number,y:number,r:number,col=night){
@@ -53,52 +61,69 @@ export function cowl(d:Brush,x:number,y:number,r:number,col=night){
 function bearer(d:Brush){
   const {t,pair,at,cord,p,oval,l,gold}=d;
   pair(s=>{
-    cord(iron,20,-10,27,-79+12*s*t,38);
+    const foot=d.stride===undefined?undefined:footfall(d.stride,s,0);
+    cord(iron,20,-10,27,-79+(foot?18*foot.reach:d.phase===undefined?12*s*t:0),38-10*(foot?.lift??0));
     cord(plum,22,22,33,18,73,58+s*9*t,61);
     oval('#d1b6ab',58+s*9*t,61,11);
   });
   cowl(d,53,0,.87,plum);
-  at(-39,0,.055*t,()=>{
+  const load=swayAt(d.stride,.55);
+  at(-39,6*load,.055*t-.13*load,()=>{
     p(iron,-79,-31,27,-50,67,-28,67,28,27,50,-79,31);
     p('#7c4e3e',-71,-25,27,-43,59,-23,59,23,27,43,-71,25);
     p('#583133',-61,-19,24,-34,50,-17,50,17,24,34,-61,19);
+    const knock=pulseAt(d.phase,2.25,16)+.6*pulseAt(d.phase,2.87,38);
+    if(knock>.02)d.halo('#ffc27a',17,0,33*knock);
     l(gold,6,-40,0,42,0);l(gold,6,17,-20,17,20);
     pair(()=>{for(const x of [-55,22])oval(trim,x,x<0?22:37,5)});
   });
 }
 function snuff(d:Brush){
   const {t,pair,hook,oval,b,e,halo,fleck,cord}=d;
-  for(let j=0;j<3;j++)oval('#463850',-43-24*j,Math.sin(j+t)*23,29-j*6);
+  const ember=pulseAt(d.phase,.9,9)+.65*pulseAt(d.phase,1.74,19);
+  for(let j=0;j<3;j++){
+    const drift=swayAt(d.phase,j*.9);
+    oval('#463850',-43-24*j-10*drift,Math.sin(j+t)*23+15*swayAt(d.phase,j*1.2+1),29-j*6+5*drift);
+  }
   pair(()=>hook('#927490',9,-9,21,-17,63,-55,74+14*t));
   oval(night,6,0,58,49);
   b(iron,12,0,45,-49,81,-2,46,50);
-  pair(()=>e('#e0ccff',47,15,7));
-  cord('#b88e86',6,10,-33,47,-76,81,-59+t*13);
-  halo('#fb8349',81,-59+t*13,26);fleck('#ff9e61',81,-59+t*13,9);
+  pair(()=>e('#e0ccff',47,15,7,7-4*ember));
+  const tip=-59+t*13+8*swayAt(d.phase,1.1);
+  cord('#b88e86',6,10,-33,47,-76,81,tip);
+  halo('#fb8349',81,tip,26+27*ember);fleck('#ff9e61',81,tip,9+5*ember);
 }
 function prowler(d:Brush){
   const {t,pair,b,cord,hook,oval,p,e,bone}=d;
-  hook('#52415e',16,-44,0,-121,22,-153,-25+45*t);
+  hook('#52415e',16,-44,0,-121,22,-153,-25+45*t+26*swayAt(d.phase??d.stride,.95));
   oval(night,-19,0,72,31);
   pair(s=>{
-    const x=68+s*18*t;
-    cord(night,18,-31,17,-84,55,-41+s*13*t,63);
-    cord('#53405f',16,18,21,19,58,x,54);
-    for(let j=-1;j<=1;j++)hook(bone,5,x,54+4*j,x+21,55+10*j,x+29,48+10*j);
+    const front=d.stride===undefined?undefined:footfall(d.stride,s,0);
+    const back=d.stride===undefined?undefined:footfall(d.stride,s,1,.86);
+    const stance=d.phase===undefined?s*t:0;
+    const x=68+18*(front?.reach??stance),y=54-13*(front?.lift??0);
+    cord(night,18,-31,17,-84,55,-41+13*(back?.reach??stance),63-14*(back?.lift??0));
+    cord('#53405f',16,18,21,19,58,x,y);
+    for(let j=-1;j<=1;j++)hook(bone,5,x,y+4*j,x+21,y+1+10*j,x+29,y-6+10*j);
     p(iron,51,10,9,44,11,6);
   });
   b('#594665',4,-2,53,-43,96,-19,94,20,49,38);
-  pair(()=>{e('#dfc9ff',63,14,9,4,-.4);hook('#9983ad',7,51,21,31,13,-16,30)});
+  pair(()=>{
+    const focus=pulseAt(d.phase,4,12);
+    e('#dfc9ff',63,14,9,4-3.4*focus,-.4);hook('#9983ad',7,51,21,31,13,-16,30+9*swayAt(d.phase,1.1));
+  });
   oval(iron,91,0,9,12);
 }
 function keeper(d:Brush){
-  const {t,pair,p,hook,oval,cord}=d;
-  p(night,27,-42,-97,-55,-86,1,-106,49,32,42);
+  const {t,at,pair,p,hook,oval,cord}=d;
+  const hem=12*swayAt(d.phase??d.stride,1.3);
+  p(night,27,-42,-97,-55+hem,-86,1+hem,-106,49+hem,32,42);
   pair(s=>{
-    hook('#867090',6,8,28,-42,19,-91,42);
+    hook('#867090',6,8,28,-42,19,-91,42+s*hem);
     cord('#5b4766',14,10,28,-6,70,43+s*t*10,67);oval('#b69ba8',43+s*t*10,67,9);
   });
-  lamp(d,74+10*t,74,.18*t,1.09,'#ddc4ff');cowl(d,22,0,1.08);
+  at(43+10*t,67,.34*swayAt(d.phase??d.stride,.7),()=>lamp(d,31,7,.18*t,1.09,'#ddc4ff'));
+  cowl(d,22,0,1.08);
 }
 study('gloom_coach','Nightkin','funeral coach','a skull on the roof between two blue carriage lamps',36,coach);
 study('pallbearer','Nightkin','coffin bearer','an iron bound casket rides behind the hood',24,bearer);

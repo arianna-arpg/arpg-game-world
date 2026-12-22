@@ -1,3 +1,5 @@
+import {hoofPose} from './herdMotion';
+import {footfall,pulseAt,swayAt} from './livingMotion';
 import {study} from './passTwentyOne';
 import type {Brush} from './portraitInk';
 
@@ -5,17 +7,27 @@ const hide='#794333',fur='#aa7050',horn='#edd4a6',soot='#3a292c';
 export function cattle(d:Brush,wild:boolean){
   const {t,pair,b,wash,hook,cord,oval,fleck,e,at,ring,l,dark}=d;
   const coat=wild?hide:'#b88453';
-  const y=12+15*t;
-  cord(coat,6,-83,0,-134,-14,-125,y);
-  hook(soot,10,-125,y,-129,y+8,-112,y+23);
+  const phase=wild?d.stride??d.phase:undefined;
+  const lash=swayAt(phase,1.38),toss=wild?pulseAt(d.phase,2.7,7):0;
+  const y=12+15*t+27*lash;
+  cord(coat,6,-83,0,-134,-14+18*lash,-125,y);
+  hook(soot,10,-125,y,-129,y+8,-112-14*lash,y+23);
   pair(s=>{
-    for(const x of [-57,26])oval(soot,x+s*t*13,48,21,12,.21*s*t);
+    for(const x of [-57,26]){
+      if(phase===undefined){
+        oval(soot,x+s*t*13,48,21,12,.21*s*t);
+        continue;
+      }
+      const {reach,lift}=hoofPose(d,s,Math.sign(x),27,0);
+      cord(coat,18,x,21,x+reach,61-12*lift);
+      oval(soot,x+reach,61-12*lift,21,12,.4*lift);
+    }
   });
   b(coat,-119,2,-84,-58,-29,-54,22,-71,61,-23,54,48,3,63,-97,48);
   wash(wild?'#92523d':'#d2a16c',-97,-14,-56,-61,33,-48,21,-13,-71,-5);
   pair(s=>{
     if(wild){
-      for(let j=0;j<5;j++)hook(j%2?fur:'#4e2d2d',18,45,7+j*9,-24,5+j*11,-69+j*9,13+j*13+5*t*s);
+      for(let j=0;j<5;j++)hook(j%2?fur:'#4e2d2d',18,45,7+j*9,-24,5+j*11,-69+j*9,13+j*13+5*t*s+7*swayAt(phase,j*.37));
     }else hook('#946739',8,5,32,-56,63,-86,31);
   });
   if(!wild){
@@ -23,7 +35,7 @@ export function cattle(d:Brush,wild:boolean){
     l('#e1b67e',6,-3,-74,-19,-2,-4,74);
     pair(()=>{ring('#463432',4,0,68,11,8);l('#714427',5,-4,46,-47,40)});
   }
-  at(58+5*t,0,.08*t,()=>{
+  at(58+5*t+10*toss,0,.08*t+.23*toss-.1*lash,()=>{
     pair(()=>{
       hook(soot,19,-15,18,-13,53,-39,52);
       if(wild){
@@ -34,29 +46,42 @@ export function cattle(d:Brush,wild:boolean){
     b(wild?'#693130':'#c69962',-40,-6,-8,-39,25,-29,60,-22,62,23,2,39,-37,19);
     oval(wild?soot:'#654035',52,0,17,26);
     pair(()=>{e('#231721',56,11,5);fleck(wild?'#f8a346':dark,24,21,6);hook(wild?fur:'#e6be83',6,24,15,-6,30,-23,21)});
-    if(wild)hook(fur,10,14,0,-5,0,-32,6);
+    if(wild)hook(fur,10,14,0,-5,0,-32,6+11*swayAt(phase,1.95));
   });
 }
 export function hen(d:Brush,wild:boolean){
   const {t,pair,hook,b,at,oval,e,p,l,dark,cord}=d;
   const tan=wild?'#bb844a':'#d39b64',pale=wild?'#f5d294':'#efcc94';
-  for(let j=-2;j<=2;j++)hook(j%2?tan:pale,wild?26:19,-42,j*8,-90,19*j+t*7,wild?-124:-106,j*(wild?30:15)+7*t);
+  const beat=d.stride??d.phase;
+  const peck=pulseAt(d.phase,1.65,24)+.83*pulseAt(d.phase,wild?2.42:2.68,28);
+  const alert=pulseAt(d.phase,4.77,7);
+  for(let j=-2;j<=2;j++){
+    const fan=j*(wild?8:4)*alert+9*swayAt(beat,.4*j+.72);
+    hook(j%2?tan:pale,wild?26:19,-42,j*8,-90,19*j+t*7,wild?-124:-106,j*(wild?30:15)+7*t+fan);
+  }
   pair(s=>{
-    if(!wild)return;
-    cord('#e8b367',6,11,21,31+12*t*s,64);
-    for(let j=-1;j<=1;j++)hook(horn,5,31+12*t*s,64,48,68+j*8,52+10*t*s,67+11*j);
+    if(!wild&&d.stride===undefined)return;
+    const step=d.stride===undefined?undefined:footfall(d.stride,s,0);
+    const reach=step?(wild?28:21)*step.reach:0;
+    const foot=beat===undefined?12*t*s:reach;
+    const y=(wild?64:54)-13*(step?.lift??0);
+    cord('#e8b367',6,11,21,31+foot,y);
+    for(let j=-1;j<=1;j++)hook(horn,5,31+foot,y,48+reach,y+4+j*8,52+(beat===undefined?10*t*s:reach),y+3+11*j);
   });
   oval(tan,-16,0,74,49);
-  pair(()=>at(11,34,wild?-.39-.25*t:-.06*t,()=>{
+  const flush=.37*alert+.22*swayAt(d.stride,1.05);
+  pair(()=>at(11,34,wild?-.39-.25*t-flush:-.06*t-.14*alert-.08*swayAt(d.stride,.84),()=>{
     b(pale,22,0,-13,wild?33:21,-87,2,-45,-14);
     l('#ae7241',5,-69,3,-34,13,2,9);
     if(wild)for(let j=0;j<3;j++)hook('#ecb967',9,-14,j*5,-59,3+j*7,-93,12*j);
   }));
-  at(47+7*t,3*t,-.09*t,()=>{
+  // Hold the gaze between little forward thrusts, two per running cycle.
+  const bob=7*(pulseAt(d.stride,.45,7)+pulseAt(d.stride,Math.PI+.45,7));
+  at(47+7*t+15*peck-6*alert+bob,3*t,-.09*t+.35*alert+.12*swayAt(d.phase,.95),()=>{
     oval(pale,0,0,35,33);p('#edb344',29,-11,62,0,29,11);
     for(let j=0;j<3;j++)oval(wild?'#a73425':'#bd4934',-17+j*14,0,11,j*3+9);
     pair(()=>e(wild?soot:dark,16,19,wild?6:5));
-  });
+  },1-.09*peck);
 }
 function aurochs(d:Brush){cattle(d,true)}
 function feral(d:Brush){hen(d,true)}

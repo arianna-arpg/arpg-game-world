@@ -1,11 +1,12 @@
 import {study} from './passSixteen';
+import {pulseAt,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const black='#221f30',slate='#423954',amethyst='#77678b',iris='#cdb5ff',wood='#a76a3d',honey='#d49353',brown='#6b3b2b',iron='#625b5d',steel='#969096';
 function vacant(d:Brush,usher=false){
   const {t,bone,at,pair,e,oval,ring,p,l,cord,hook,fleck,gem,halo}=d;
   pair(s=>{
-    const y=16*s*t;
+    const y=16*s*t+12*swayAt(d.phase,1.2*s);
     p(black,26,7,-12,52,-56,39,-123,82+y,-87,39,-134,46+y,-36,0);
     p(slate,-7,23,-34,45,-100,58+y,-54,37);
     cord(usher?amethyst:slate,13,-21,25,-18,56,33+s*t*13,52);
@@ -19,10 +20,11 @@ function vacant(d:Brush,usher=false){
   if(usher){
     p(slate,29,-31,-67,-37,-131,4*t,-90,13,-114,35,32,30);
     for(let i=0;i<3;i++)l(amethyst,5,-12-i*14,-36,-33-i*15,0,-18-i*14,36);
-    at(33+t*13,52,-.25*t,()=>{
-      cord('#907755',4,0,0,40,9);halo(iris,47,10,44);
+    const swing=swayAt(d.phase,.83);
+    at(33+t*13,52,-.25*t-.34*swing,()=>{
+      cord('#907755',4,0,0,40,9);halo(iris,47,10,44+15*swing);
       p('#957953',22,10,34,-8,57,-7,70,11,56,25,30,24);
-      gem('#f3e5ff',47,10,18);
+      gem('#f3e5ff',47,10,18+4*swing);
     });
     at(23,0,.14*t,()=>{
       p(black,-63,0,-5,-36,33,-29,47,0,30,26,-12,33);
@@ -31,10 +33,12 @@ function vacant(d:Brush,usher=false){
     });
   }else{
     p(slate,-71,0,-26,-40,6,-34,28,0,0,32,-33,38);
-    at(26+4*t,0,.17*t,()=>{
+    const peek=pulseAt(d.phase,2.7,4);
+    at(26+4*t+12*peek,0,.17*t,()=>{
       oval(slate,0,0,47,43);
       e(black,5,0,37,35);ring(amethyst,4,5,0,38,36,0,-2.38,1.1);
-      halo(iris,14,0,24);fleck(iris,14,0,8);
+      const x=14+10*peek,y=15*swayAt(d.phase,.23);
+      halo(iris,x,y,24+11*peek);fleck(iris,x,y,8+3*peek);
     });
   }
 }

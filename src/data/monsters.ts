@@ -9165,7 +9165,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 160, moveSpeed: 120, accuracy: 105, armor: 15, mana: 60, manaRegen: 6 },
     mods: [mod('chaosRes', 'flat', 0.4)],
     skills: ['claw', 'emetic_lob'], xp: 44, faction: 'flesh',
-    worm: { length: 5, spacing: 0.6 },
+    // The tract_worm trail takes world units. Keep adjacent folds 60% of a head radius apart.
+    worm: { length: 5, spacing: 9 },
     ambush: { radius: 140 },
     detection: 1.1, brain: { type: 'basic' },
   },
@@ -15325,7 +15326,8 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 150, moveSpeed: 105, accuracy: 92, armor: 14, mana: 25, manaRegen: 2, poise: 40 },
     skills: ['claw', 'fissure'], xp: 34,
     faction: 'sirocco',
-    worm: { length: 5, spacing: 0.6 },
+    // The five overlapping plates sit 60% of a head radius apart in world units.
+    worm: { length: 5, spacing: 9.6 },
     gemBias: ['physical'],
     presence: { from: 8, fadeIn: 4 },
     scaleVariance: [0.85, 1.35], scaleStats: true,

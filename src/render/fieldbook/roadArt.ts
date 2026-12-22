@@ -1,6 +1,7 @@
 // Fieldbook snapshot of the December combat art session. Only the freight
 // cart and the pasture bodies are needed here. No event state or live imports.
 // Adapted from data/convoyArt.ts, render/vis/convoy.ts and parts.ts (pastureCoat).
+import {footfall,hoofStep,pulseAt,swayAt} from './livingMotion';
 import {PART_PAINTERS,type PartPainter} from '../vis/parts';
 export const CONVOY_LOADS = {
   freight: { look:'procession_freight', cloth:'#ba9359', fold:'#705839', hem:'#e1c79a' },
@@ -87,11 +88,11 @@ function wagon(c:Brush,load:ConvoyLoad,split=0,turn=0):void {
   cargo(c,load,split,turn);
 }
 
-export function freight(c:Brush,r:number,pose:number){
+export function freight(c:Brush,r:number,pose:number,turn=pose*1.3){
   c.save();c.scale(r/15,r/15);c.lineJoin='round';c.lineCap='round';
-  wagon(c,'freight',0,pose*1.3);c.restore();
+  wagon(c,'freight',0,turn);c.restore();
 }
-function pasture(animal:'feather'|'wool'|'yoke',changed=false):PartPainter{
+export function pasture(animal:'feather'|'wool'|'yoke',changed=false,phase?:number,stride?:number):PartPainter{
   return (c,r,spec,pal)=>{
     c.save();c.translate(r*(spec.x??0),r*(spec.y??0));c.rotate(spec.rot??0);
     const R=r*(spec.scale??1),coat=pal.base;
@@ -103,7 +104,19 @@ function pasture(animal:'feather'|'wool'|'yoke',changed=false):PartPainter{
     const curve=(x:number,y:number,cx:number,cy:number,ex:number,ey:number,color:string,width:number)=>{
       c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(cx,cy,ex,ey);c.strokeStyle=color;c.lineWidth=width;c.stroke();
     };
-    const variant=animal;
+    const variant=animal,beat=stride??phase;
+    const graze=pulseAt(phase,changed?4.31:2.32,changed?5:3);
+    const turn=.2*swayAt(phase,.46)+.07*swayAt(stride,.45);
+    if(stride!==undefined){
+      for(const side of [-1,1])for(const fore of [true,false]){
+        const step=variant==='yoke'?hoofStep(stride,side,fore):footfall(stride,side,fore?0:1,changed?.59:.25);
+        const hip=fore?.32:-.64;
+        const x=hip+(changed?.22:.3)*step.reach;
+        const y=side*((variant==='yoke'?.75:.8)-.19*step.lift);
+        curve(hip,side*.36,hip,side*.6,x,y,coat.shadow,.15);
+        oval(x,y,.15,.09,-side*.37*step.lift,coat.outline);
+      }
+    }
     if(variant==='feather'){
       for(let i=-1;i<=1;i++)oval(-.73,i*.16,.52,.13,-i*.33,coat.shadow,coat.outline);
       oval(-.08,0,.94,.69,0,coat.base,coat.outline);
@@ -116,41 +129,70 @@ function pasture(animal:'feather'|'wool'|'yoke',changed=false):PartPainter{
       for(let i=0;i<3;i++)oval(.47+i*.16,-.04,.14,.12+i*.022,0,'#a74733');
       oval(.83,-.22,.075,.075,0,'#342a25');
     }else if(variant==='yoke'){
-      for(const side of [-1,1]){
+      // Same neck pivot for the horns, muzzle, ears and eyes.
+      const neck=()=>{
+        if(beat===undefined)return;
+        c.translate(.4-.12*graze,0);c.rotate(turn);c.translate(-.4,0);
+      };
+      if(stride===undefined)for(const side of [-1,1]){
         oval(-.52,side*.57,.22,.12,0,coat.shadow);oval(.48,side*.58,.20,.12,0,coat.shadow);
+      }
+      c.save();neck();
+      for(const side of [-1,1]){
         curve(.64,side*.26,.65,side*.95,1.10,side*.94,'#695b45',.16);
         curve(.67,side*.35,.68,side*.91,1.08,side*.93,'#dfc998',.10);
       }
+      c.restore();
       oval(-.19,0,1.02,.67,0,coat.base,coat.outline);oval(.16,0,.61,.71,0,coat.light);
+      c.save();neck();
       oval(.72,.01,.48,.43,0,coat.base,coat.shadow);oval(1.02,.01,.25,.32,0,coat.shadow);
       for(const side of [-1,1]){
         oval(.57,side*.47,.25,.115,side*.32,coat.outline);
         oval(.81,side*.25,.062,.067,0,'#30271f');
       }
+      c.restore();
+      c.save();
+      if(beat!==undefined){
+        c.translate(-1.05,.1);c.rotate(.68*swayAt(beat,1.36));c.translate(1.05,-.1);
+      }
       curve(-1.05,.1,-1.38,.18,-1.30,.48,coat.shadow,.09);oval(-1.3,.51,.1,.14,-.34,coat.outline);
+      c.restore();
+      c.save();c.rotate(.095*swayAt(stride,.92)+.05*graze);
       curve(.09,-.73,-.04,0,.14,.75,'#594035',.20);curve(.09,-.73,-.04,0,.14,.75,'#b78d5c',.13);
+      c.restore();
     }else{
       oval(-.2,0,.95,.71,0,coat.shadow,coat.outline);
       // Overlap the curls, so the outer edge reads as fleece at actual gameplay scale.
       for(let i=0;i<11;i++){
-        const a=i*2*Math.PI/11;oval(-.22+.67*Math.cos(a),.47*Math.sin(a),.32,.28,a*.16,coat.base);
+        const a=i*2*Math.PI/11;
+        const puff=.035*swayAt(beat,Math.cos(a)*1.6);
+        oval(-.22+.67*Math.cos(a),.47*Math.sin(a),.32+puff,.28+puff,a*.16,coat.base);
       }
       oval(-.18,-.05,.66,.47,0,coat.light);
       for(let i=0;i<4;i++){const x=-.68+i*.29;curve(x,-.05+(i%2)*.14,x+.04,-.2,x+.18,-.11,coat.base,.075);}
-      oval(.60,-.35,.32,.12,-.43,'#ada18a');oval(.61,.34,.32,.12,.45,'#a29780');
+      if(changed)for(const side of [-1,1]){
+        curve(-.79,side*.45,-.38,side*.67,-.12,side*.35,'#81786c',.17);
+      }
+      c.save();
+      if(beat!==undefined){
+        c.translate(.39+(changed?-.12:.16)*graze,0);
+        c.rotate(turn+(changed?.19*graze:0));c.translate(-.39,0);
+      }
+      oval(.60,-.35,.32,.12,-.43+.54*pulseAt(phase,1.25,14),'#ada18a');
+      oval(.61,.34,.32,.12,.45-.47*pulseAt(phase,3.36,17),'#a29780');
       oval(.72,0,.39,.31,0,'#827765','#635d52');oval(.95,.01,.21,.22,0,'#665f54');
       oval(.77,-.19,.055,.06,0,'#302d27');oval(.76,.19,.055,.06,0,'#302d27');
       if(changed){
         // The court's ewe still has its fleece. A split in the coat and two
         // weathered horn curls make the changed shape readable from either side.
         for(const side of [-1,1]){
-          curve(-.79,side*.45,-.38,side*.67,-.12,side*.35,'#81786c',.17);
           curve(.53,side*.21,.40,side*.88,.82,side*.90,'#655345',.25);
           curve(.82,side*.90,1.24,side*.84,.99,side*.57,'#ab9377',.17);
           curve(.49,side*.33,.49,side*.67,.71,side*.77,'#d5bea1',.095);
           oval(.78,side*.19,.077,.065,0,'#cc9d66');
         }
       }
+      c.restore();
     }
     c.restore();
   };

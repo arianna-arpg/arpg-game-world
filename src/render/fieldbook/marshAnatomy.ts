@@ -1,4 +1,5 @@
 import {study} from './passNineteen';
+import {pulseAt,swayAt} from './livingMotion';
 import type {Brush} from './portraitInk';
 
 const reed='#749b71',hide='#416f62',wet='#24494c',lit='#bfd296',ivory='#f1d8a2';
@@ -23,16 +24,16 @@ function trunk(d:Brush){
   pair(()=>{
     cord(wet,37,-2,52,12,97,45,113);
     hook(lit,7,-19,48,5,105,39,112);
-    hook(reed,20,-41,47,-79,95,-146,87+7*t);
-    hook(lit,8,-39,55,-95,79,-122,98+8*t);
+    hook(reed,20,-41,47,-79,95,-146,87+7*t+26*swayAt(d.phase,1.28));
+    hook(lit,8,-39,55,-95,79,-122,98+8*t+24*swayAt(d.phase,1.39));
   });
   oval(wet,-5,0,119,86+2*t);
-  for(let j=0;j<5;j++)carapace(d,83-41*j,0,1.45-.24*Math.abs(j-2)+.03*t);
+  for(let j=0;j<5;j++)carapace(d,83-41*j+8*swayAt(d.phase,.8*j),0,1.45-.24*Math.abs(j-2)+.03*t+.15*pulseAt(d.phase,.74*j));
   pair(()=>hook(lit,6,87,52,52,82,-55,68));
 }
 function head(d:Brush){
   const {t,dark,glow,pair,e,b,cord,hook,fleck}=d;
-  const jaw=15+8*t;
+  const jaw=15+8*t+28*pulseAt(d.phase,2.5,5)-10*pulseAt(d.phase,3.4,28);
   cord(hide,50,-94,0,-7,0);
   b(wet,-60,-23,-3,-55,32,-44,106,-29,115,0,106,29,32,44,-3,55,-60,23);
   pair(()=>{
@@ -54,7 +55,7 @@ function claw(d:Brush){
   cord(wet,58,-95,-54,-86,-9,-45,6,10,0);
   for(let i=0;i<3;i++)oval(i===1?reed:hide,-85+i*26,-24+i*13,24,35,-.59+i*.17);
   oval(hide,18,0,55,45);
-  pair(()=>at(31,0,.15*t,()=>{
+  pair(()=>at(31,0,.15*t+.38*pulseAt(d.phase,2,4)-.13*pulseAt(d.phase,3.3,14),()=>{
     hook(ivory,23,17,25,80,53,113,8);
     p(reed,-31,1,2,38,39,38,25,19,30,1);
     hook(lit,6,-18,9,17,24,34,29);
@@ -63,12 +64,13 @@ function claw(d:Brush){
 }
 function tail(d:Brush){
   const {t,at,pair,cord,hook}=d;
-  cord(hide,58,-105,0,-20,0,63,t*14);
-  at(35,0,.29*t,()=>{
+  const rudder=12*swayAt(d.phase,1.8);
+  cord(hide,58,-105,0,-20,0,63,t*14+rudder);
+  at(35,rudder,.29*t+.44*swayAt(d.phase,2.35),()=>{
     pair(()=>{hook(hide,26,0,5,51,23,117,49);hook(lit,9,11,6,77,26,115,48)});
     hook(reed,24,-1,0,64,7,115,0);
   });
-  for(let i=0;i<4;i++)carapace(d,45-37*i,0,.45+i*.14);
+  for(let i=0;i<4;i++)carapace(d,45-37*i,(1-.3*i)*rudder,.45+i*.14);
 }
 study('marsh_leviathan','Fen','armoured leviathan','a single long keel between four breakable parts',60,trunk);
 study('leviathan_head','Fen','venomous head','broad snout and an opening lower jaw',38,head);

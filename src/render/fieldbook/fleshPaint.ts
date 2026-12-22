@@ -1,3 +1,4 @@
+import {pulseAt,swayAt} from './livingMotion';
 import {plate,type Brush} from './portraitInk';
 
 const meat='#b45c58',pale='#dfa48e',clot='#812c3e',caul='#946388',nerve='#edc7d6';
@@ -15,10 +16,10 @@ function leg(d:Brush,x:number,y:number,a:number,size:number,hue=meat){
     for(let j=-1;j<2;j++)hook(j===0?bone:pale,9,51,j*7+3,74,j*13,84,j*9-9);
   },size);
 }
-function hair(d:Brush,n:number,r:number){
+function hair(d:Brush,n:number,r:number,phase?:number){
   const {t,at,hook,fleck}=d;
   for(let j=0;j<n;j++)at(0,0,j*6.283/n+.06*Math.cos(j*4),()=>{
-    const h=26+15*Math.sin(j*9)+t*6;
+    const h=26+15*Math.sin(j*9)+t*6+13*swayAt(phase,j*4*Math.PI/n);
     hook('#573347',5,r,0,r+h,-37,r+h+9,j%2?2:-31);
     fleck('#ac7068',r,0,5);
   });
@@ -301,26 +302,43 @@ function glut(d:Brush,n:number){
     e(dark,74,0,9,6);return;
   }
   if(n===2||n===3){
-    leg(d,-32,28,1.27,n===3?1.13:.8);leg(d,11,-29,-.66,.98);
+    const step=n===2?19*swayAt(d.stride,-Math.PI/2):0;
+    leg(d,-32+step,28,1.27,n===3?1.13:.8);leg(d,11-step,-29,-.66,.98);
     oval(meat,-22,29,48,47);oval(pale,-54,-36,33,29);
   }
   oval(n===4?'#8f4244':meat,-8,0,76,n===2?62:87);
   for(let j=0;j<(n===0?6:4);j++){
-    const x=-58+j*17;
+    const x=-58+j*17+(n===2?8*swayAt(d.stride??d.phase,j*.85):0);
     ring(n===0?'#e4a088':'#763543',n===0?9:6,x,0,18,62-j*3,-.25,1.6,4.75);
   }
-  if(n===3)for(const [x,y,r] of [[-28,-58,24],[-57,-18,31],[-34,26,21]])oval('#da8164',x,y,r);
-  if(n===4)hair(d,30,71);
+  if(n===3)for(const [x,y,r] of [[-28,-58,24],[-57,-18,31],[-34,26,21]]){
+    const swell=d.phase===undefined?0:Math.sin(d.phase-y*.04);
+    oval('#da8164',x-6*swell,y,r+7*swell);
+  }
+  if(n===4)hair(d,30,71,d.phase);
   seam(d,-42,34,.41,6);
   for(let j=0;j<3;j++)gaze(7+j*19,-45-j%2*14,6+j,'#d18639');
-  at(47,13,.11*t,()=>{
+  const swallow=n===4?pulseAt(d.phase,3,2):0;
+  at(47,13,.11*t+.24*swallow,()=>{
     const r=[20,0,31,40,50][n];
     oval('#c27468',0,0,r,r+7);e('#521b30',6,2,r*.7,r*.89);
     if(n===0||n===3){
       pair(()=>{for(let j=0;j<4;j++)hook(pale,8,1+j*6,r*.71,4+j*6,r*.48,6+j*6,j%2*6)});
-      hook('#e37e89',11,3,0,36,15,57,-12);
-    }else if(n===2)for(let j=0;j<5;j++)hook(bone,9,16,-22+j*12,50,-33+j*18,54,-18+j*10);
-    else for(let j=0;j<6;j++)at(0,0,j*1.047,()=>hook(pale,19,39,0,22,30,2,5));
+      const reach=d.phase===undefined?0:Math.cos(d.phase);
+      hook('#e37e89',11,3,0,36,15,57+21*reach,-12+14*t*reach);
+    }else if(n===2){
+      for(let j=0;j<5;j++){
+        const bite=pulseAt(d.phase??d.stride,2+j*.26,5);
+        hook(bone,9,16,-22+j*12,50,-33+j*18,54+12*bite,(-18+j*10)*(1-.57*bite));
+      }
+    }else{
+      // The six valves peel back in sequence, then seal together.
+      if(swallow)e('#330f23',3,1,28*swallow,31*swallow);
+      for(let j=0;j<6;j++)at(0,0,j*1.047,()=>{
+        const open=swallow*(.82+.18*swayAt(d.phase,j*1.047));
+        hook(pale,19,39,0,22+14*open,30,2+26*open,5+16*open);
+      });
+    }
   });
 }
 

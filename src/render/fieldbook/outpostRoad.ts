@@ -4,6 +4,7 @@ import {watch} from './quayStreet';
 import {oak,nut,bronze} from './townTrades';
 import {prism} from './crystalScore';
 import {freight} from './roadArt';
+import {swayAt} from './livingMotion';
 
 function cache(d:Brush){
   const {t,dark,gold,p,l,cord,gem}=d;
@@ -26,8 +27,12 @@ function cache(d:Brush){
 }
 function caravan(d:Brush){
   const {c,t,gold,at,pair,e,oval,ring,p,l,cord,hook,fleck}=d;
-  // Retain the convoy's wheel motion, timber rails and lash points.
-  freight(c,100,t);
+  // Three whole turns per distance cycle. Wind tugs the loose tie at
+  // rest but never turns the wheels or rocks the loaded kegs.
+  const beat=d.stride??d.phase;
+  const roll=d.stride===undefined?0:d.stride*3;
+  const bump=Math.sin(roll);
+  freight(c,100,t,beat===undefined?undefined:roll);
   pair(()=>{
     l('#e2b268',4,75,39,125,39);
     l(oak,7,116,33,116,46);
@@ -35,7 +40,7 @@ function caravan(d:Brush){
       fleck('#744d39',axle,73,10);fleck(gold,axle,73,6);
     }
   });
-  at(21,0,.032*t,()=>{
+  at(21+3*bump,0,beat===undefined?.032*t:.051*bump+.018*swayAt(d.phase,1.1),()=>{
     p('#a76e3d',-43,-33,20,-45,72,-35,77,37,31,48,-39,41);
     p('#d8ac65',-33,-30,24,-40,66,-32,71,31,28,39,-34,32);
     l('#ffe2a5',5,-28,-25,15,-34,57,-27);
@@ -46,12 +51,13 @@ function caravan(d:Brush){
     l(oak,6,-37,-2,66,-2);
   });
   for(const s of [-1,1]){
-    const x=-55+s*6,y=s*25;
+    const x=-55+s*6+(d.stride===undefined?0:4*Math.sin(roll-s*.7)),y=s*25;
     oval(nut,x,y,24);ring('#49414a',5,x,y,21);ring(bronze,3,x,y,16);
     l(oak,3,x-16,y+3,x+16,y+4);fleck(oak,x+6,y-7,4);
   }
-  hook('#993d3a',13,-67,-41,-98,-57,-130,-26+t*13);
-  hook(gold,4,-77,-41,-99,-46,-122,-30+t*13);
+  const fold=11*swayAt(beat,.6),tail=t*13+17*swayAt(beat,1.75);
+  hook('#993d3a',13,-67,-41,-98,-57+fold,-130,-26+tail);
+  hook(gold,4,-77,-41,-99,-46+fold,-122,-30+tail);
 }
 study('merc_captain','Townsfolk','outpost quartermaster','red plume and copper fittings',20,d=>watch(d,true),'watch staff');
 study('gem_cache','Supply','fractured geode','loose jewels and a brass catch',20,cache);
