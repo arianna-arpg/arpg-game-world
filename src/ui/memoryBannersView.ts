@@ -18,10 +18,8 @@ import {
 } from '../meta/memoryBanners';
 import { memoryKey, memoryUnlockCandidates } from '../meta/memoryUnlocks';
 import { skillIconSvg } from '../render/skillIcons';
+import { esc } from './dom';
 import { memoryChanceLabel, memoryPoolOdds, memoryPresentation } from './memoryRevealModel';
-
-const esc = (s: string | number): string => String(s).replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Pure inline SVG sacred-geometry / celestial insignia per Banner motif (zero `<img>` tags). */
 export function memoryBannerMotifSvg(motif: MemoryBannerMotif, size = 64, className = 'mb-motif-svg'): string {

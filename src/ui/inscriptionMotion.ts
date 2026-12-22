@@ -1,5 +1,6 @@
 import { PanelMotion } from './panelMotion';
 import { refusalShakeX } from '../render/vis/skillRefusal';
+import { uiScaleNow } from './uiScale';
 import { type Brush, bone, brass, dusk, ember, glint, oval, panel, pose, ramp, sides, sin, thread } from '../render/vis/callingBrush';
 
 import type { BindingAddress, InscriptionBlock } from '../engine/inscriptionReply';
@@ -139,10 +140,12 @@ export class InscriptionMotion extends PanelMotion {
     const offset = beside ? { x: contact.width/2+27, y: 0 } : undefined;
     const ink = this.play('inscriptionRefusal',root,contact,valid,1280,(c,ms,quiet)=>{
       const alpha = ramp(ms,0,130)*(1-ramp(ms,790,1280));
-      if (!quiet) tile.style.translate = ms<420 ? refusalShakeX(ms/1000)+'px' : translate;
+      const scale = uiScaleNow() || 1;
+      const grow = Math.max(1, scale);
+      if (!quiet) tile.style.translate = ms<420 ? (refusalShakeX(ms/1000)/scale)+'px' : translate;
       c.globalAlpha *= alpha;
-      const h = Math.min(54,contact.height+4);
-      if (stored || contact.width>131) {
+      const h = Math.min(54*grow,contact.height+4);
+      if (stored || contact.width>131*grow) {
         button.style.boxShadow = `0 0 0 2px rgba(255,121,100,${alpha}), inset 0 0 15px rgba(206,56,39,${alpha*.53})`;
       } else {
         const w = contact.width+4;

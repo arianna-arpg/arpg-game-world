@@ -57,7 +57,12 @@ function itemSig(it: ItemInstance): string {
   } else if (gp) {
     gemPart = `G:${gp.supportId}:${gp.level}`;
   }
-  return `${it.uid}@${it.x ?? -1},${it.y ?? -1}:${it.rarity}:${it.locked ? 1 : 0}:${it.craftedSockets ?? 0}:${it.sockets?.join(',') ?? ''}:${it.mem?.length ?? 0}:${gemPart}:${grantStateSig(it.grantState)}`;
+  let affixPart = `${it.affixes.length}`;
+  for (let i = 0; i < it.affixes.length; i++) {
+    const a = it.affixes[i];
+    affixPart += `,${a.id}:${a.tier}:${a.rolls.join('/')}${a.crafted ? 'c' : ''}${a.locked ? 'l' : ''}${a.sealed ? 's' : ''}${a.exalted ? 'e' : ''}`;
+  }
+  return `${it.uid}@${it.x ?? -1},${it.y ?? -1}:${it.rarity}:${it.locked ? 1 : 0}:${it.baseRoll}:${it.superior ?? ''}:${it.implicitRolls.join('/')}:${it.uniqueRolls?.join('/') ?? ''}:${it.craftedSockets ?? 0}:${it.sockets?.join(',') ?? ''}:${it.mem?.length ?? 0}:${affixPart}:${gemPart}:${grantStateSig(it.grantState)}`;
 }
 
 function skillInstSig(inst: SkillInstance): string {
@@ -70,7 +75,8 @@ function skillInstSig(inst: SkillInstance): string {
   return `${inst.def.id}:${inst.level}:${inst.bonusLevels ?? 0}:${inst.rarity ?? ''}:${empowermentRank(inst)}:${inst.grantedBy ?? ''}:${inst.attunedForm ?? ''}:${inst.replenishmentPaused ? 1 : 0}:${inst.summonSchools?.join(',') ?? ''}:${inst.treeNodes?.join('+') ?? ''}[${socks}]`;
 }
 
-function recordSig(rec: Record<string, number>): string {
+function recordSig(rec: Record<string, number | undefined> | object | undefined): string {
+  if (!rec) return '';
   let out = '';
   for (const [k, v] of Object.entries(rec)) {
     if (v) out += `${k}:${v},`;
@@ -386,7 +392,7 @@ export class LiveRefreshGuard {
       seat.id,
       m.classDef.id,
       p.level,
-      m.allocated.size,
+      `${m.allocated.size}:${treeOpen ? [...m.allocated].join(',') + '|' + recordSig(m.ringRotations) : ''}`,
       m.passivePoints,
       m.vocationPoints,
       m.vocations.join(','),

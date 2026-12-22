@@ -3,10 +3,9 @@ import { FRONT_ACTIONS, FRONT_SCREEN, type FrontScreenState } from './frontScree
 import { memoryBannerMotifSvg } from './memoryBannersView';
 import { memoryPresentation } from './memoryRevealModel';
 import { skillIconSvg } from '../render/skillIcons';
+import { esc as text } from './dom';
 import { Z_LADDER } from './zorder';
 
-const text = (s: string | number): string => String(s).replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 let atmospherePaused = false;
 
 
@@ -53,7 +52,7 @@ export function ensureFrontAtmosphere(): void {
   const el = document.createElement('div');
   el.id = 'front-backdrop';
   el.setAttribute('aria-hidden', 'true');
-  el.style.zIndex = String(Z_LADDER.panel - 1);
+  el.style.zIndex = String(Z_LADDER.frontBackdrop);
   el.style.setProperty('--front-drift', `${FRONT_SCREEN.atmosphere.driftSeconds}s`);
   el.dataset.paused = String(atmospherePaused || !FRONT_SCREEN.atmosphere.enabled);
   // Lights sit above the darkening wash so their colors survive the vignette,

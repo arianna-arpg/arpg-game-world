@@ -1,7 +1,9 @@
 import { pageSealMs,paintPageSeal } from '../render/vis/pageSeal';
 import { PanelMotion } from './panelMotion';
+import { Z_LADDER } from './zorder';
 
 export class PageSealMotion extends PanelMotion {
+  protected override readonly zIndex = Z_LADDER.menuCue;
   show(entry:string,tint:string,panel:HTMLElement,anchor:Element,follow:()=>Element|null,valid:()=>boolean){
     const box=anchor.getBoundingClientRect();
     const folded=anchor.classList.contains('menu-btn'),row=anchor.classList.contains('menu-row');

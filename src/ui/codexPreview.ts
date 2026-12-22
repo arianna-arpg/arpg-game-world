@@ -2,8 +2,7 @@ import { CODEX_CFG } from '../data/codex';
 import { SKILLS } from '../data/skills';
 import type { CodexEntry } from '../meta/codex';
 import { retryShowcaseBoot, SHOWCASE_VISIBILITY, skillShowcaseMarkup } from '../showcase/host';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './dom';
 export interface CodexPreview {
   element: HTMLElement;
   updateHosts(hosts: string[]): void;

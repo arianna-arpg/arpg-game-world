@@ -6,9 +6,10 @@ import type { BoardDims } from '../engine/inventory';
 import type { World, Seat } from '../engine/world';
 import { STASH_DEFS } from '../data/stashes';
 import { emptyStash, personalStashEntries, stashOverflow, stashPage } from '../engine/stash';
+import { esc } from './dom';
 
 export const STASH_CELL_PX = 34;
-export const stashEsc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const stashEsc = esc;
 
 const stashCellsByBoard = new WeakMap<BoardDims, Map<string, string>>();
 const plainStashCellsCache = new Map<string, string>();

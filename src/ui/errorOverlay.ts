@@ -78,7 +78,7 @@ export function showErrorOverlay(fatal: CrashEntry, report: () => string, retain
 
   const panel = document.createElement('div');
   panel.className = 'panel'; // the shared panel skin (index.html)
-  panel.style.cssText = 'position:relative;width:min(680px,92vw);max-height:86vh;'
+  panel.style.cssText = 'position:relative;width:min(680px,calc(92vw / var(--ui-scale, 1)));max-height:calc(86dvh / var(--ui-scale, 1));'
     + 'display:flex;flex-direction:column;user-select:text;-webkit-user-select:text;';
   panel.innerHTML = `
     <h2 style="color:#c03030;border-bottom-color:#5a2a2a;">The run hit an error</h2>

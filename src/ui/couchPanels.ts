@@ -52,6 +52,7 @@ import {
 import type { MetaAction } from '../net/intent';
 import { esc } from './dom';
 import { BagSearch, bagSearchHtml, bagSearchToggleHtml } from './bagSearch';
+import { uiPressHeld } from './uiPressGuard';
 import { UI_SCALE_CFG } from './uiScale';
 import { Z_LADDER } from './zorder';
 
@@ -75,7 +76,7 @@ export function installCouchPanelStyles(): void {
   el.textContent = `
 .couch-dock-panel {
   position: fixed;
-  z-index: ${Z_LADDER.panel + 4};
+  z-index: ${Z_LADDER.couchDock};
   width: min(468px, calc(${sideFrac}vw / ${scale}));
   background: rgba(14, 12, 22, 0.95);
   border: 1.5px solid #4d4366;
@@ -336,7 +337,6 @@ class CouchSeatPanel {
   private selectedSkillId: string | null = null;
   private selectedNodeId: string | null = null;
   private starZoom = 1;
-  private pointerDownDepth = 0;
   private lastHeadSig = '';
   private lastTabsSig = '';
   private lastBodySig = '';
@@ -349,13 +349,6 @@ class CouchSeatPanel {
     this.root = document.createElement('div');
     this.root.className = `${UI_SCALE_CFG.markerClass} couch-dock-panel`;
     this.root.dataset.couchSeat = seatId;
-
-    this.root.addEventListener('pointerdown', () => { this.pointerDownDepth++; }, true);
-    const release = (): void => {
-      if (this.pointerDownDepth > 0) this.pointerDownDepth--;
-    };
-    this.root.addEventListener('pointerup', release, true);
-    this.root.addEventListener('pointercancel', release, true);
 
     this.headEl = document.createElement('div');
     this.headEl.className = 'cdp-head';
@@ -387,7 +380,6 @@ class CouchSeatPanel {
   }
 
   unmount(): void {
-    this.pointerDownDepth = 0;
     this.root.remove();
   }
 
@@ -426,7 +418,7 @@ class CouchSeatPanel {
   }
 
   render(force = false): void {
-    if (!force && this.pointerDownDepth > 0) return;
+    if (!force && uiPressHeld(this.root)) return;
     const ctx = this.resolveSeat();
     if (!ctx) {
       this.onCloseSelf(this.seatId);

@@ -19,8 +19,10 @@
 //   'zoom'  — CSS-anchored frames (panels, the hint bar, fullscreen overlay
 //             roots). zoom scales the element's own px lengths INCLUDING its
 //             top/right offsets, so the frame grows away from its screen
-//             edge proportionally — while %-and-viewport units keep their
-//             real meaning (a max-width: 94vw cap still caps at the screen).
+//             edge proportionally. Under standardized CSS zoom (Chromium 128+),
+//             viewport units (vw/vh/dvh) inside a zoomed box ALSO multiply by
+//             zoom, so screen-fraction caps inside zoomed roots must divide the
+//             dial back out: `calc(94vw / var(--ui-scale, 1))`.
 //   'scale' — JS-positioned floaters (tooltip, choice popup) whose left/top
 //             are written in viewport px at runtime. zoom would multiply
 //             those coordinates out from under the code that wrote them;
@@ -63,12 +65,14 @@ export type UiScaleMode = 'zoom' | 'scale' | 'self';
  *  commented with what they are, not what they look like. */
 export const UI_SCALE_SURFACES: ReadonlyArray<{ sel: string; mode: UiScaleMode }> = [
   { sel: '.panel', mode: 'zoom' },                        // every static panel root (index.html)
+  { sel: '.memory-reveal', mode: 'zoom' },                // Vault Memory discovery reel, Pool & Odds, and Banner dialogs
   { sel: 'body > .inspection-tooltip', mode: 'zoom' },    // body-mounted inspection popovers (from #tooltip / .choice-popup)
   { sel: '#hint-bar', mode: 'zoom' },                     // bottom keybind strip (its own translateX(-50%) is untouched — zoom ≠ transform)
   { sel: `.${UI_SCALE_CFG.markerClass}`, mode: 'zoom' },  // dynamic overlay roots that opted in
   { sel: '#tooltip', mode: 'self' },                      // main hover card — composes its own translate3d + scale() on GPU (ui/tooltip.ts)
   { sel: '.tooltip:not(#tooltip)', mode: 'scale' },       // fixed-seat hover cards (e.g. #hotbar-tooltip) — scaled from top-left
   { sel: '.choice-popup', mode: 'scale' },                // passive choice-node deals — placed over the node's rect (ui/panels.ts)
+  // (.kit-pop stays unscaled so it + its besidePicker #tooltip both fit on 320x568 at scale 2)
   { sel: '.folio-strip', mode: 'scale' },                 // THE FOLIO's thumb index — seated at the front leaf's measured viewport rect (ui/folio.ts)
   { sel: '.dnd-ghost', mode: 'self' },                    // the drag ghost — composes its own scale into its translate (ui/dnd.ts)
 ];

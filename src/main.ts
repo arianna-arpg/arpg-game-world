@@ -1578,21 +1578,9 @@ function handleLocalPanels(): void {
     // THE FOLIO (ui/folio.ts): a book closes its FRONT leaf first — the one
     // on screen — through that leaf's own close; the fixed list below stays
     // as the belt for any dialog not enrolled.
+    if (ui.dismissTopPopup()) return;
     if (ui.folioCloseFront()) return;
-    if (ui.caravanOpen) { ui.closeCaravan(); return; }
-    if (ui.vendorOpen) { ui.closeVendor(); return; }
-    if (ui.salvageOpen) { ui.closeSalvage(); return; }
-    if (ui.fontOpen) { ui.closeFont(); return; }
-    if (ui.oracleOpen) { ui.closeOracle(); return; }
-    if (ui.bestiaryOpen) { ui.closeBestiary(); return; }
-    if (ui.sailOpen) { ui.closeSail(); return; }
-    if (ui.bountiesOpen) { ui.closeBounties(); return; }
-    if (ui.mercOpen) { ui.closeMercMenu(); return; }
-    if (ui.boroughOpen) { ui.closeBorough(); return; }
-    // The vocation choice menu closes through its OWN close (not hideAll):
-    // closeVocationMenu also DECLINES the offer, else the dwell re-pops the
-    // menu the instant the pause menu comes down.
-    if (ui.vocationOpen) { ui.closeVocationMenu(); return; }
+    if (ui.escStepFallback(world.localSeat.id)) return;
     if (ui.anyPanelOpen()) { ui.hideAll(); return; }
     ui.hideAll();
     ui.showEscapeMenu();

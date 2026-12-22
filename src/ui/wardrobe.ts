@@ -14,8 +14,7 @@ import { hollowWakeMenuHeader } from './brand';
 import { renderWardrobeInterface, type WardrobeInterfaceOptions } from './wardrobeInterface';
 import { renderWardrobeCursor, type WardrobeHudOptions } from './wardrobeCursor';
 import { renderInterfacePage } from './interfacePage';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './dom';
 interface WardrobeOptions {
   account: Account; save: () => void; back: () => void; body: BodyLook;
   skills: readonly { id: string; name: string }[];
@@ -442,7 +441,9 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
     syncAnimationLoop();
   };
 
+  let subviewDispose: (() => void) | undefined;
   const draw = (): void => {
+    subviewDispose?.(); subviewDispose = undefined;
     const existingShell = root.querySelector<HTMLElement>(':scope > [data-interface-page="wardrobe"]');
     if (existingShell && existingShell === shellEl) {
       const searchEl = existingShell.querySelector<HTMLInputElement>('[data-wd-search]');
@@ -495,7 +496,8 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
     root.querySelectorAll<HTMLElement>('[data-wd-slot]').forEach(btn => btn.addEventListener('click', () => {
       if(btn.dataset.wdSlot==='combatSymbol'){
         stopAnimation(true);
-        renderWardrobeSymbols(root,account,opts.skills,opts.floatKinds,save,draw);
+        subviewDispose?.();
+        subviewDispose = renderWardrobeSymbols(root,account,opts.skills,opts.floatKinds,save,draw);
         return;
       }
       slot = btn.dataset.wdSlot as CosmeticSlot;
@@ -534,6 +536,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => 
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    subviewDispose?.(); subviewDispose = undefined;
     stopAnimation(true);
     for (const c of tileCanvasCache.values()) { c.width = 0; c.height = 0; }
     tileCanvasCache.clear();

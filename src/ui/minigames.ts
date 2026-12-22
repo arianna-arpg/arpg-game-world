@@ -33,7 +33,7 @@ function overlay(title: string, hint: string): { box: HTMLElement; close: () => 
   const root = document.createElement('div');
   root.className = UI_SCALE_CFG.markerClass; // dynamically-built root — opts into the UI-scale dial
   root.style.cssText = `position:fixed;inset:0;z-index:${Z_LADDER.minigame};background:rgba(6,4,10,0.72);display:flex;align-items:center;justify-content:center`;
-  for (const ev of ['mousedown', 'mouseup', 'click', 'contextmenu', 'wheel']) {
+  for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'contextmenu', 'wheel']) {
     root.addEventListener(ev, e => e.stopPropagation());
   }
   const box = document.createElement('div');
@@ -91,9 +91,10 @@ export function runSmithMinigame(onDone: (r: MinigameResult) => void): void {
       box.animate([{ boxShadow: '0 0 18px #d05050' }, { boxShadow: 'none' }], { duration: 240 });
     }
   };
-  box.addEventListener('mousedown', strike);
+  box.addEventListener('pointerdown', strike);
 
   const timer = window.setInterval(() => {
+    if (!box.isConnected) { window.clearInterval(timer); return; }
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -151,7 +152,7 @@ export function runRuneMinigame(onDone: (r: MinigameResult) => void): void {
     idx++;
   };
 
-  field.addEventListener('mousemove', (e) => {
+  field.addEventListener('pointermove', (e) => {
     if (!runeEl) return;
     const r = field.getBoundingClientRect();
     // rect ÷ layout = the field's effective on-screen scale (the UI-scale
@@ -175,6 +176,7 @@ export function runRuneMinigame(onDone: (r: MinigameResult) => void): void {
   });
 
   timer = window.setInterval(() => {
+    if (!box.isConnected) { window.clearInterval(timer); return; }
     if (runeEl && performance.now() > deadline) nextRune(); // guttered — no credit
   }, 40);
   nextRune();

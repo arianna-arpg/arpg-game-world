@@ -58,7 +58,7 @@ export const OPTIONS_TABS = {
       <div class="rebind-row">
         <span>Gear Pickup</span>
         <button id="opt-gearpickup">${s.gearPickup === 'key'
-          ? `PRESS ${keyDisplay(s.keybinds.pickup)}` : 'WALK OVER'}</button>
+          ? `PRESS ${esc(keyDisplay(s.keybinds.pickup))}` : 'WALK OVER'}</button>
       </div>
       <div class="rebind-row">
         <span>Confirm Memory Sales</span>
@@ -86,9 +86,7 @@ IN LASTLIGHT: the sanctuary; the world stays explored, only you walk home
       </div>
       <div class="rebind-row">
         <span>Map Zone Names</span>
-        <button id="opt-maplabels" title="How the world map wears its name cards:
-${MAP_LABEL_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}
-Towns keep their card in every mode, and cards never block a waypoint's click.">${(MAP_LABEL_MODES.find(m => m.id === s.mapLabels) ?? MAP_LABEL_MODES[0]).name}</button>
+        <button id="opt-maplabels" title="${esc(`How the world map wears its name cards:\n${MAP_LABEL_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}\nTowns keep their card in every mode, and cards never block a waypoint's click.`)}">${esc((MAP_LABEL_MODES.find(m => m.id === s.mapLabels) ?? MAP_LABEL_MODES[0]).name)}</button>
       </div>
       </section>`,
   },
@@ -182,8 +180,7 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       </div>
       <div class="rebind-row">
         <span>Escape closes</span>
-        <button id="opt-escapecloses" title="What one Esc press clears, once the pause menu and the menu tray are down:
-${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.escapeCloses).name}</button>
+        <button id="opt-escapecloses" title="${esc(`What one Esc press clears, once the pause menu and the menu tray are down:\n${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}`)}">${esc(escapeModeOf(s.escapeCloses).name)}</button>
       </div>
       <div class="rebind-row">
         <span>Movable UI</span>
@@ -198,7 +195,7 @@ ${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.e
       <section class="options-section"><h2>Menu bar & Town Portal</h2>
       <div class="rebind-row">
         <span>Menu Bar Seat</span>
-        <button id="opt-menuanchor" title="Where the Menu button stands by default. ${MENU_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join(' ')} With Movable UI on, drag it by its grip anywhere; a dragged seat wins until the layout is reset.">${esc(MENU_ANCHORS.find(a => a.id === s.menuBar.anchor)?.label ?? s.menuBar.anchor)}</button>
+        <button id="opt-menuanchor" title="${esc(`Where the Menu button stands by default. ${MENU_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join(' ')} With Movable UI on, drag it by its grip anywhere; a dragged seat wins until the layout is reset.`)}">${esc(MENU_ANCHORS.find(a => a.id === s.menuBar.anchor)?.label ?? s.menuBar.anchor)}</button>
       </div>
       <div class="rebind-row">
         <span>Page Icons</span>
@@ -206,7 +203,7 @@ ${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.e
       </div>
       <div class="rebind-row">
         <span>Town Portal Seat</span>
-        <button id="opt-portalanchor" title="Where the Town Portal button stands. ${PORTAL_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join(' ')}">${esc(PORTAL_ANCHORS.find(a => a.id === s.portalButton.anchor)?.label ?? s.portalButton.anchor)}</button>
+        <button id="opt-portalanchor" title="${esc(`Where the Town Portal button stands. ${PORTAL_ANCHORS.map(a => `${a.label}: ${a.blurb}`).join(' ')}`)}">${esc(PORTAL_ANCHORS.find(a => a.id === s.portalButton.anchor)?.label ?? s.portalButton.anchor)}</button>
       </div>
       <div class="rebind-row">
         <span>Town Portal Visibility</span>
@@ -317,7 +314,7 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
       <section class="options-section"><h2>World view</h2>
       <div class="rebind-row">
         <span>Camera</span>
-        <button id="opt-cameramode" title="${CAMERA_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${cameraModeOf(s.cameraMode).name}</button>
+        <button id="opt-cameramode" title="${esc(CAMERA_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n'))}">${esc(cameraModeOf(s.cameraMode).name)}</button>
       </div>
       <div class="rebind-row">
         <span>Art Camera Return</span>

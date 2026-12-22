@@ -1298,13 +1298,13 @@ seedGlobalRandom(0x5ea7);
   // THE TEAR-OFF is the panel's law — pinned at its source (the folio
   // probe's idiom): the accept marks the reach, and the repaint closes the
   // board only on the IN-HAND read, never on a refusal.
-  const panels = readFileSync(resolve('src/ui/panels.ts'), 'utf8');
+  const panels = readFileSync(resolve('src/ui/panels/bountyBoardPanel.ts'), 'utf8');
   check('S: THE TEAR-OFF — the accept marks the reach and the repaint closes the board on the in-hand read',
     panels.includes('this.bountyPendingTake = btn.dataset.bountyAccept!')
     && /v\.hands\.some\(h => h\.id === id\)[\s\S]{0,160}closeOnAccept[\s\S]{0,60}this\.closeBounties\(\)/.test(panels));
   check('S: a struck card drops the reach without closing (the refusal stays open)',
     /!v\.offers\.some\(o => o\.id === id\)[\s\S]{0,80}bountyPendingTake = null/.test(panels));
-  const showBody = panels.slice(panels.indexOf('  showBounties('), panels.indexOf('  closeBounties('));
+  const showBody = panels.slice(panels.indexOf('function showBounties('), panels.indexOf('function closeBounties('));
   check('S: a fresh open clears pending reach before painting',
     showBody.includes('this.bountyPendingTake = null')
     && showBody.indexOf('this.bountyPendingTake = null') < showBody.indexOf('this.refreshBounties()'));
@@ -1413,7 +1413,7 @@ seedGlobalRandom(0x4ead);
     && wT.flashes.some(f => f.fx === 'world:contract_fallen' && f.arrivalActorId === wT.player.id)
     && wT.activeQuests.find(e => e.questId === pF.id)?.fieldDone === true);
   // THE PANEL + THE PINS speak the fold at their source (the folio probe's idiom).
-  const panelsT = readFileSync(resolve('src/ui/panels.ts'), 'utf8');
+  const panelsT = readFileSync(resolve('src/ui/panels/worldMapPanel.ts'), 'utf8');
   const markersT = readFileSync(resolve('src/world/mapMarkers.ts'), 'utf8');
   check('T: the Quests tab renders the standing + THE STANDING\'S WORDS, never a ready flag of its own',
     panelsT.includes("e.standing === 'failed'") && panelsT.includes('esc(e.line)')

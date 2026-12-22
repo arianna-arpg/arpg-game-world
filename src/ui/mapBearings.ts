@@ -1,4 +1,5 @@
 import type { MapMarker } from '../world/mapMarkers';
+import { esc } from './dom';
 
 export interface BearingTarget { marker: MapMarker; x: number; y: number; unknown: boolean }
 export interface BearingView { cx: number; cy: number; side: number }
@@ -18,8 +19,6 @@ export function mapBearing(target: Pick<BearingTarget, 'x' | 'y' | 'unknown'>,
   return { x: view.cx + dx * scale, y: view.cy + dy * scale,
     angle: angle * 180 / Math.PI, sector: (Math.round(angle / (Math.PI / 8)) + 16) % 16 };
 }
-const esc = (s: string): string => s.replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 

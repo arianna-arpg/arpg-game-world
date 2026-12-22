@@ -3,6 +3,7 @@ import { SKILLS } from '../data/skills';
 import type { QuestRewardChoice } from '../quests/types';
 import { itemFaceHtml } from '../render/itemIcons';
 import { skillIconSvg } from '../render/skillIcons';
+import { esc } from './dom';
 
 /** Both reward surfaces reserve the same space for the offer and its answer. */
 export function questRewardFace(choice: QuestRewardChoice): string {
@@ -10,10 +11,6 @@ export function questRewardFace(choice: QuestRewardChoice): string {
   const icon = skill ? skillIconSvg(skill, 32) : itemFaceHtml(choice.baseId);
   return `<span data-reward-face aria-hidden="true" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);width:32px;height:32px;display:grid;place-items:center;pointer-events:none">${icon}</span>`;
 }
-
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, ch =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 
 /** Reward cards live inside the journal and inherit its folio, scroll and input. */
 export function questRewardHtml(world: World): string {

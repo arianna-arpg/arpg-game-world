@@ -3,6 +3,7 @@ import { ESSENCES } from '../data/essences';
 import { type Brush, arc, bone, brass, ember, glint, oval, panel, pearl, pi, pose, ramp, sea, sides, silver, sin, tau, thread } from '../render/vis/callingBrush';
 import { refusalShakeX } from '../render/vis/skillRefusal';
 import { PanelMotion } from './panelMotion';
+import { uiScaleNow } from './uiScale';
 
 const red='#ff8066', shade='#180f1b', iron='#555566', hide='#80422f', lilac='#e2afff';
 
@@ -182,22 +183,38 @@ export class WorkshopBlockMotion extends PanelMotion {
     const left = box.left-57 > Math.max(0,root.getBoundingClientRect().left);
     const side=right?1:left?-1:0;
     const offset=beside ? {x:side*(box.width/2+31),y:side?0:-box.height/2-23} : undefined;
-    const {opacity,boxShadow:shadow,translate}=el.style;
+    const syncMarked = (live: HTMLElement) => {
+      if (this.marked?.el === live) return this.marked;
+      if (this.marked) {
+        this.marked.el.style.opacity = this.marked.opacity;
+        this.marked.el.style.boxShadow = this.marked.shadow;
+        this.marked.el.style.translate = this.marked.translate;
+      }
+      return this.marked = {
+        el: live,
+        opacity: live.style.opacity,
+        shadow: live.style.boxShadow,
+        translate: live.style.translate,
+      };
+    };
+    if (!cell) syncMarked(el);
     const mark=this.play('workshopBlock',root,box,valid,1450,(c,ms,quiet)=>{
       const t=quiet ? .47 : ms/1450;
       const fade=ramp(ms,0,150)*(1-ramp(ms,930,1450));
       c.globalAlpha*=fade;
       c.lineCap=c.lineJoin='round';
       const recoil=quiet?0:refusalShakeX(ms/1000);
+      const scale=uiScaleNow() || 1;
+      const live=find();
+      if(!live)return;
+      const liveBox=live.getBoundingClientRect();
       if (cell) {
         // Only cells inside the board light up, including partial edge fits.
-        const b=find()?.getBoundingClientRect();
-        if(!b)return;
         for(let j=0;j<cue.h;j++)for(let i=0;i<cue.w;i++){
           const tile=root.querySelector(`[data-cell="${cue.x+i}:${cue.y+j}"]`)?.getBoundingClientRect();
           if(!tile)continue;
           const w=tile.width,h=tile.height;
-          pose(c,tile.x-b.x+recoil,tile.y-b.y);
+          pose(c,tile.x-liveBox.x+recoil,tile.y-liveBox.y);
           c.fillStyle='#8e2529ae';c.strokeStyle=red;c.lineWidth=1.8;
           c.beginPath();c.roundRect(-w/2,-h/2,w,h,4);c.fill();c.stroke();
           const r=Math.min(w,h)*.23*ramp(t,.02,.21+(i+j)*.035);
@@ -209,33 +226,33 @@ export class WorkshopBlockMotion extends PanelMotion {
         }
         return;
       }
+      const saved=syncMarked(live);
       if (beside) {
-        if (el.matches(':disabled')) el.style.opacity=String(.42+.58*fade);
-        el.style.boxShadow=el.tagName==='SPAN'
+        if (live.matches(':disabled')) live.style.opacity=String(.42+.58*fade);
+        live.style.boxShadow=live.tagName==='SPAN'
           ? `-4px 0 0 rgba(255,133,96,${fade}), 0 2px 8px rgba(247,100,49,${.26*fade})`
           : `0 0 0 1px rgba(255,133,96,${fade}),0 0 10px rgba(247,100,49,${.36*fade})`;
         if(side)thread(c,-31*side,0,-28*side,0,-19*side,0,red,1.8);
         else thread(c,0,19,0,21,0,23,red,1.8);
       } else {
-        if(!quiet)el.style.translate=recoil ? recoil+'px' : translate;
-        const w=box.width+1,h=box.height+1;
+        if(!quiet)live.style.translate=recoil ? (recoil/scale)+'px' : saved.translate;
+        const w=liveBox.width+1,h=liveBox.height+1;
         c.translate(recoil,0);
         c.beginPath();c.roundRect(-w/2,-h/2,w,h,4);
         c.fillStyle='#791d2d66';c.fill();c.lineWidth=2;c.strokeStyle=red;c.stroke();
         // Pin to the lower part of large pieces, leaving the item face visible.
         c.translate(0,Math.max(0,h/2-18));
       }
-      const size=(beside?1:Math.min(1,(Math.min(box.width,box.height)+3)/40))*(.78+.22*ramp(t,0,.21));
+      const size=(beside?1:Math.min(1,(Math.min(liveBox.width,liveBox.height)+3)/(40*scale)))*(.78+.22*ramp(t,0,.21));
       c.scale(size,size);
       if(beside)c.translate(recoil,0);
       // A single cell has no spare gutter. Keep the backing inside it
       // while retaining the same size for the number and its chevron.
-      oval(c,0,0,!beside && box.width<38 ? 16 : 21,!beside && box.height<38 ? 15.5 : 18,'#160e18f5');
+      oval(c,0,0,!beside && liveBox.width<38*scale ? 16 : 21,!beside && liveBox.height<38*scale ? 15.5 : 18,'#160e18f5');
       motif(c,cue,t);
     },0,find,25,offset);
     if(mark){
       mark.dataset.workshopBlock=cue.kind;
-      if(!cell)this.marked={el,opacity,shadow,translate};
     }
   }
 }

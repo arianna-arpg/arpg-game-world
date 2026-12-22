@@ -41,7 +41,7 @@ import { PAD_CFG, PadState, PadTuning, synthEscape } from '../core/gamepad';
 import type { CouchBerth } from '../data/couch';
 import { menuMouseEvent } from '../core/input';
 import { panelMoveEpoch } from './panelmove';
-import { hideTooltip } from './tooltip';
+import { hideTooltip, tooltipSource } from './tooltip';
 import { Z_LADDER } from './zorder';
 
 /** Base pointerId for P1's pad pointer (guests take PAD_POINTER_ID + 1..3).
@@ -359,6 +359,7 @@ export class PadPointer {
    *  delegated hover state clears, and hide the shared tooltip outright
    *  (its anchor may already be detached and unable to bubble the out). */
   private retire(): void {
+    const prev = this.hovered;
     if (this.dragAnchor) {
       const a = this.dragAnchor;
       this.dragAnchor = null;
@@ -369,7 +370,10 @@ export class PadPointer {
     this.zoomAcc = 0;
     this.underValid = false;
     this.cachedUnder = null;
-    hideTooltip();
+    const src = tooltipSource();
+    if (src && (!src.isConnected || (prev && (prev === src || prev.contains(src) || src.contains(prev))))) {
+      hideTooltip();
+    }
   }
 
   /** Nearest self-or-ancestor that actually scrolls. */

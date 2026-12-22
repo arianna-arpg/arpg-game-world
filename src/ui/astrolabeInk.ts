@@ -132,6 +132,7 @@ export class AstrolabeInk {
       const x = box.x - pad, y = box.y - pad, w = box.width + 2*pad, h = box.height + 2*pad;
       const canvas = document.createElement('canvas');
       const surface = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+      surface.setAttribute('data-star-sheet', '');
       surface.setAttribute('aria-hidden', 'true');
       surface.setAttribute('pointer-events', 'none');
       canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';

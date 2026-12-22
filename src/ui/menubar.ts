@@ -38,6 +38,7 @@ import { hollowWakeMenuHeader } from './brand';
 import { bindTooltips, hideTooltip, type TooltipContent } from './tooltip';
 import { UI_SCALE_CFG, uiScaleNow } from './uiScale';
 import { panelLayoutMovable, panelMoved, panelMoveEpoch } from './panelmove';
+import { esc as escapeHtml } from './dom';
 import { Z_LADDER } from './zorder';
 import { PageSealMotion } from './pageSealMotion';
 
@@ -692,8 +693,4 @@ export class MenuBar {
     this.lastTraySeatKey = '';
     this.btnRectDirty = true;
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
