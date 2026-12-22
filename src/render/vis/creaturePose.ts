@@ -31,6 +31,14 @@ function hostWalk(host: Actor, time: number) {
   return bodyActionPoseOf(host, time) ? undefined : bodyWalkPoseOf(host, time);
 }
 
+export function bodySocketOf(a: Actor) {
+  return a.partLink ?? a.mirrorSocket;
+}
+
+export function bodySeedOf(a: Actor) {
+  return a.mirrorBodyId ?? a.id;
+}
+
 function strideOf(walk: BodyWalkPose, cycle: number, offset = 0) {
   return { phase: walk.travel * 2 * Math.PI / cycle + offset, weight: walk.weight };
 }
@@ -51,7 +59,8 @@ function seatedStride(host: Actor, time: number) {
  * feet, but the signed attack owns the torso and the painted weapon until recovery. */
 export function resolveBodyPose(a: Actor, time: number, input: PoseInput): BodyPose {
   const { id, kind, cycle, idlePhase, player, saddle } = input;
-  const field: FieldFrame | undefined = id ? { id, pose: 0, mirror: (a.partLink?.def.dy ?? 0) < 0 } : undefined;
+  const socket = bodySocketOf(a);
+  const field: FieldFrame | undefined = id ? { id, pose: 0, mirror: (socket?.def.dy ?? 0) < 0 } : undefined;
   const pose: BodyPose = { field };
   if (a.dead || a.downed || input.traversal) return pose;
 
@@ -63,7 +72,7 @@ export function resolveBodyPose(a: Actor, time: number, input: PoseInput): BodyP
   pose.walkPose = walk;
   if (!field || !id || kind === 'post') return pose;
   if (action) {
-    field.pose = framePose(time, a.id, action);
+    field.pose = framePose(time, bodySeedOf(a), action);
     return pose;
   }
   if (!input.animate) return pose;
@@ -72,8 +81,8 @@ export function resolveBodyPose(a: Actor, time: number, input: PoseInput): BodyP
   let stride = walk && strideOf(walk, cycle);
   if (canWalk && !player) {
     if (seated) stride = seatedStride(saddle, time);
-    else if (a.partLink) {
-      const { root, def } = a.partLink;
+    else if (socket) {
+      const { root, def } = socket;
       const host = hostWalk(root, time);
       pose.mountedWalk = host;
       const offset = carrierOffset(id, def.dx, def.dy);
@@ -87,16 +96,16 @@ export function resolveBodyPose(a: Actor, time: number, input: PoseInput): BodyP
   if (stride) {
     if (!player) field.step = strideFrame(strideId, stride.phase, stride.weight);
   } else if (!player) {
-    const root = a.partLink?.root;
+    const root = socket?.root;
     const leader = root && (root.defId === 'first_chord' || sharesPulse(id)) ? root : a;
     field.beat = id === 'chime_crystal' || id === 'tempo_crystal'
       ? puzzleNoteBeat(a.statuses.find(s => s.id === 'kindled'))
-      : livingBeat(id, time, leader.id);
+      : livingBeat(id, time, bodySeedOf(leader));
   }
   // Shared family gaits, partially settled steps and class models use the
   // original signed poses. Zero is also a valid first frame in either loop.
   if (field.step === undefined && field.beat === undefined) {
-    field.pose = framePose(time, a.id, undefined, stride, MOTION[kind].idle * Math.sin(idlePhase));
+    field.pose = framePose(time, bodySeedOf(a), undefined, stride, MOTION[kind].idle * Math.sin(idlePhase));
   }
   return pose;
 }

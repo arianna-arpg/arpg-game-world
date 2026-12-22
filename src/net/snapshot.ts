@@ -132,6 +132,9 @@ export interface ActorW {
   summonArts?: Record<string, import('../engine/summonArtsSpec').SummonArtView>;
   bodyActionPose?: import('../engine/bodyAction').BodyActionPose;
   bodyWalkPose?: import('../engine/bodyWalk').BodyWalkPose;
+  /** Host id + offsets in root radii, independent of break cues and anatomy UI. */
+  bodySocket?: [root: number, dx: number, dy: number];
+  airborne?: 1;
   selfBankCues?: SelfBankCue[];
   presenceBadge?: import('../data/skillPresenceVisuals').PresenceBadge;
   movementTether?: Actor['movementTether'];
@@ -947,6 +950,11 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.wane > 0) w.wn = Math.round(a.wane * 100) / 100;
   w.bodyActionPose = bodyActionPoseOf(a, world.time);
   w.bodyWalkPose = bodyWalkPoseOf(a, world.time);
+  if (a.partLink && !a.partLink.root.dead) {
+    const { root, def } = a.partLink;
+    w.bodySocket = [root.id, def.dx, def.dy];
+  }
+  if (a.flying) w.airborne = 1;
   if (a.kind === 'player') { const s = SEAT_OF(a); if (s) w.seat = s; }
   if (a.adorn) w.adorn = a.adorn;
   if (a.material) w.mat = a.material;
@@ -2116,6 +2124,9 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     // so renderer.ts stays untouched). Absent → cleared → that FX simply skips.
     a.bodyActionPose = aw.bodyActionPose ? { ...aw.bodyActionPose } : null;
     a.bodyWalkPose = aw.bodyWalkPose ? { ...aw.bodyWalkPose } : null;
+    a.mirrorBodyId = aw.id;
+    a.flying = !!aw.airborne;
+    a.levitates = !!(aw.defId && MONSTERS[aw.defId]?.levitates);
     a.statuses.length = 0;
     if (aw.st) for (const s of aw.st) a.statuses.push({ ruptureFuse: s.ruptureFuse, visual: s.visual, visualStep: s.visualStep, id: s.id, remaining: Number.isFinite(s.rem) ? s.rem! : 99, remainingKnown: Number.isFinite(s.rem), statusDuration: s.statusDuration, stacks: s.stacks, dps: 0, screenDot: s.dot ? true : undefined, screenArmed: s.armed ? true : undefined, visualStackCap: s.cap, sourceName: '', bankFrac: s.bk, breakaway: s.breakaway });
     const cast = castPose(pa?.cast, aw.cast, alpha);
@@ -2216,6 +2227,12 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     const held = aw.bl !== undefined;
     a.bondHeld = held;
     a.bondFrom = held ? POOL.get(aw.bl!) : undefined;
+    // Resolve after the pool sweep so a removed parent cannot drive another
+    // frame. Never reconstruct a live combat link, even for runtime grafts.
+    const socket = aw.bodySocket;
+    const root = socket && POOL.get(socket[0]);
+    a.mirrorSocket = socket && root && root !== a && !root.dead
+      ? { root, def: { dx: socket[1], dy: socket[2] } } : undefined;
     const steed = aw.mt !== undefined ? POOL.get(aw.mt) : undefined;
     const prevMount = a.mountId;
     a.mountId = steed?.id;

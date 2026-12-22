@@ -70,6 +70,52 @@ checkStudies();
   }
   console.log('PASS pose selection for', livingPeriods.size, 'models,', walks, 'strides and', attacks, 'action recoveries');
 }
+// A remote body is a pooled render shell, with its own actor id. Carry the
+// motion of the correct parent across JSON, including parts with no break cue.
+{
+  const host = makeSimWorld('warrior', 4470), guest = makeSimWorld('warrior', 4471);
+  const root = host.createMonster('primeval_ironbell', 3, 'enemy');
+  const twin = host.createMonster('twinmaw_ettin', 3, 'enemy');
+  const bat = host.createMonster('cave_bat', 3, 'enemy');
+  host.actors = [host.player, root, twin, bat];
+  for (const a of [root, twin]) for (const def of MONSTERS[a.defId!].parts!) host.graftPart(a, def);
+  const graft = host.graftPart(twin, { monster: 'pavise_board', dx: .4, dy: -.7, breakCue: false })!;
+  host.time = 5;
+  markBodyWalk(root, 30, 4, host.time);
+  const snap = JSON.parse(JSON.stringify(serializeSnapshot(host, 1))) as ReturnType<typeof serializeSnapshot>;
+  snap.actors.reverse(); // child may precede parent
+  applySnapshot(guest, snap);
+  const copyOf = (a: typeof root) => guest.actors[snap.actors.findIndex(row => row.id === a.id)];
+  const pose = (a: typeof root) => {
+    const id = a.defId!, kind = motionKind(id, fieldDesign(id)!.family, a.flying || a.levitates);
+    return resolveBodyPose(a, host.time, { id, kind, cycle: MOTION[kind].cycle, idlePhase: .3,
+      player: false, animate: true, traversal: false, sailing: false });
+  };
+  for (const part of [...root.partActors!, ...twin.partActors!]) {
+    const remote = copyOf(part);
+    assert.equal(remote.partLink, undefined, 'no simulation links on a mirror');
+    assert.deepEqual(pose(remote).mountedWalk, pose(part).mountedWalk, part.defId + ' carrier');
+    assert.deepEqual(pose(remote).field, pose(part).field, part.defId + ' mirrored frame');
+  }
+  assert.equal(copyOf(bat).flying, true);
+  const oldPart = copyOf(graft), oldBat = copyOf(bat);
+  const head = twin.partActors![0];
+  head.life = 0;
+  host.kill(head, false, host.player);
+  applySnapshot(guest, serializeSnapshot(host, 2), snap, .5);
+  assert.ok(!guest.actors.some(a => a.defId === head.defId), 'broken head must not linger');
+  assert.ok(guest.actors.some(a => a.defId === 'ogre_maw_rime' && pose(a).field?.mirror),
+    'surviving head retains its side');
+  bat.flying = false;
+  graft.partLink = undefined;
+  host.actors = host.actors.filter(a => a !== root);
+  applySnapshot(guest, serializeSnapshot(host, 3));
+  assert.equal(oldBat.flying, false, 'a landed flier stays grounded');
+  assert.equal(pose(oldPart).field?.mirror, false, 'pooled shell lost its socket');
+  const orphan = guest.actors.find(a => a.defId === 'primeval_ironbell_leg')!;
+  assert.equal(pose(orphan).mountedWalk, undefined, 'no motion from a missing parent');
+  console.log('PASS remote carrier stride, mirrored heads, breakage, graft removal, missing parents and landing');
+}
 const w = makeSimWorld('warrior', 447);
 const p = w.player;
 w.actors = [p];
