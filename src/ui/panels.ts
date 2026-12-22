@@ -1906,13 +1906,6 @@ export class UI {
       refresh: fronted(() => this.refreshMercMenu()) }));
     enroll(this.folioLeaf('vocation', this.vocationMenu, () => 'A Calling', () => this.vocationOpen, () => this.closeVocationMenu(), {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
-    this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
-      width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
-      presented: visible => {
-        if (!visible) this.artsEngraving.hideArts();
-        this.artsEntrance.present(this.buildPanel, visible);
-      },
-      refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
       available: () => !w().panelSealed('character'),
@@ -1938,6 +1931,13 @@ export class UI {
         this.closeTreePopup();
       },
       refresh: () => this.refreshTree() });
+    this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
+      width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
+      presented: visible => {
+        if (!visible) this.artsEngraving.hideArts();
+        this.artsEntrance.present(this.buildPanel, visible);
+      },
+      refresh: () => this.refreshInventory() });
 
     // THE SUITE (data/suites.ts): a counter's dialog SUMMONS the station
     // dialogs that stand genuinely unlocked in this zone. The world folds
@@ -6280,15 +6280,15 @@ export class UI {
     const flapGlow = (world.mireilleGiftLesson() !== null
       || world.hasSkillTreeFirstOpenGlow(invSeat)) && !this.skillsOpen;
     const ribbonsInnerHtml = `
-        <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
-          aria-expanded="${this.skillsOpen}" aria-controls="${this.buildPanel.id}" title="Manage your learned arts and Memory Essences">
-          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span>
+        <button data-characterflap class="build-ribbon" aria-expanded="${this.charSheetOpen}" aria-controls="char-sheet" title="Open your character sheet">
+          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} <span class="build-ribbon-name">CHARACTER</span></span>
         </button>
         <button data-passiveflap class="build-ribbon" aria-expanded="${this.treeOpen}" aria-controls="passive-tree" title="Open your passive tree">
           <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} <span class="build-ribbon-name">PASSIVES</span></span>
         </button>
-        <button data-characterflap class="build-ribbon" aria-expanded="${this.charSheetOpen}" aria-controls="char-sheet" title="Open your character sheet">
-          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} <span class="build-ribbon-name">CHARACTER</span></span>
+        <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
+          aria-expanded="${this.skillsOpen}" aria-controls="${this.buildPanel.id}" title="Manage your learned arts and Memory Essences">
+          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span>
         </button>
         ${this.containerPane.ribbonsHtml()}`;
     if (this.setPanelHtml(dom.ribbons, ribbonsInnerHtml)) {

@@ -96,7 +96,7 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   if (reduce.matches || document.hidden)
     return;
-  const deep = pane.dataset.uiEngraving !== 'silver';
+  const paneDeep = pane.dataset.uiEngraving !== 'silver';
   for (const e of events) {
     let layer: SVGElement | HTMLSpanElement;
     let restore = () => { };
@@ -114,6 +114,8 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       const tree = node.ownerSVGElement;
       if (!tree)
         continue;
+      const surfaceEngraving = root?.closest<HTMLElement>('[data-ui-engraving]')?.dataset.uiEngraving;
+      const deep = surfaceEngraving ? surfaceEngraving !== 'silver' : paneDeep;
       const x = Number(node.getAttribute('cx')), y = Number(node.getAttribute('cy')), r = Number(node.getAttribute('r'));
       const ctm = node.getScreenCTM();
       const pixel = passive && ctm ? 1 / Math.max(.05, Math.hypot(ctm.a, ctm.b)) : 1;
@@ -186,7 +188,10 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       const emblem = e.kind !== 'awaken' && e.kind !== 'rank' ? host.querySelector(':scope > .arts-sup-icon,:scope > svg') : null;
       const inkRect = emblem?.getBoundingClientRect();
       const hostRect = e.kind !== 'awaken' ? host.getBoundingClientRect() : undefined;
-      const hostClientLeft = e.kind !== 'awaken' && e.kind !== 'rank' ? host.clientLeft : 0;
+      const hostClientLeft = e.kind !== 'awaken' ? host.clientLeft : 0;
+      const hostClientTop = e.kind !== 'awaken' ? host.clientTop : 0;
+      const hostScale = hostRect && host.offsetWidth > 0 ? hostRect.width / host.offsetWidth : 1;
+      const deep = paneDeep;
       layer = document.createElement('span');
       layer.className = 'arts-cue';
       hidden(layer);
@@ -194,7 +199,7 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       host.append(layer);
       restore = () => { if (!layer.isConnected) {
         const next = getHost();
-        if (next?.getClientRects().length)
+        if (next?.getClientRects().length && (e.kind === 'awaken' || (Math.abs(next.clientWidth - w) <= 2 && Math.abs(next.clientHeight - h) <= 2)))
           next.append(layer);
       } };
       const art = svg('svg', { viewBox: '0 0 ' + w + ' ' + h });
@@ -210,7 +215,10 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       else if (e.kind === 'rank') {
         const b = rankIconRect ?? host.querySelector('.arts-art-icon')!.getBoundingClientRect();
         const c = hostRect ?? host.getBoundingClientRect();
-        const x = b.x - c.x + b.width / 2, y = b.y - c.y + b.height / 2;
+        const scale = host.offsetWidth > 0 ? c.width / host.offsetWidth : hostScale;
+        const iconW = b.width / scale;
+        const x = (b.x - c.x + b.width / 2) / scale - hostClientLeft;
+        const y = (b.y - c.y + b.height / 2) / scale - hostClientTop;
         const frame = svg('rect', { x: 2, y: 2, width: w - 4, height: h - 4, rx: 4, class: 'cue-etch cue-lamp', 'stroke-width': 1.4, pathLength: 1, 'stroke-dasharray': 1 });
         art.append(frame);
         motion(frame, [{ strokeDashoffset: '1', opacity: .6 }, { strokeDashoffset: '0', opacity: .95, offset: .54 }, { strokeDashoffset: '0', opacity: 0 }], 890);
@@ -218,7 +226,7 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
         art.append(at);
         const ring = svg('g', { class: 'cue-etch cue-lamp', 'stroke-width': 1 });
         at.append(ring);
-        ring.append(svg('circle', { r: b.width * .54 }), svg('circle', { r: b.width * .64, 'stroke-dasharray': '2 6' }));
+        ring.append(svg('circle', { r: iconW * .54 }), svg('circle', { r: iconW * .64, 'stroke-dasharray': '2 6' }));
         motion(ring, [{ opacity: 0, transform: 'scale(.76)' }, { opacity: .95, transform: 'scale(1.03)', offset: .30 }, { opacity: 0, transform: 'scale(1.45)' }], 760);
         const lv = host.querySelector('.arts-lv-inline,.arts-expanded-sub > span');
         if (lv)
@@ -227,7 +235,9 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       else {
         const on = e.kind === 'inscribe';
         const well = hostRect ?? host.getBoundingClientRect();
-        const x = inkRect ? inkRect.left + inkRect.width / 2 - well.left - hostClientLeft : w / 2, y = h / 2;
+        const scale = host.offsetWidth > 0 ? well.width / host.offsetWidth : hostScale;
+        const x = inkRect ? (inkRect.left + inkRect.width / 2 - well.left) / scale - hostClientLeft : w / 2;
+        const y = inkRect ? (inkRect.top + inkRect.height / 2 - well.top) / scale - hostClientTop : h / 2;
         const origin = svg('g', { transform: 'translate(' + x + ' ' + y + ')' });
         art.append(origin);
         const ring = svg('g', { class: 'cue-etch cue-lamp', 'stroke-width': 1.2 });

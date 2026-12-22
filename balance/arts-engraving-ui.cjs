@@ -110,6 +110,36 @@ app.whenReady().then(async()=>{
    await js("document.querySelector(cardSel+' [data-unsocket=\"cleave:1\"]').click();void 0");
    await perform('release',()=>js("document.querySelector(cardSel+' [data-unsocket]').click();void 0"));
    await perform('rank',()=>js("document.querySelector(cardSel+' [data-levelup]').click();void 0"));
+   await js(`(()=>{
+     document.documentElement.style.setProperty('--ui-scale','1.5');
+     for(const el of document.querySelectorAll('[data-art-cue]')) for(const a of el.getAnimations({subtree:true})) a.finish();
+   })()`);
+   try {
+     const rankErr = await js(`(()=>{
+       document.querySelector(cardSel+' [data-levelup]').click();
+       const icon = document.querySelector(cardSel+' .arts-art-icon').getBoundingClientRect();
+       const ring = document.querySelector(cardSel+' [data-art-cue="rank"] circle').getBoundingClientRect();
+       return Math.hypot((icon.left + icon.width / 2) - (ring.left + ring.width / 2), (icon.top + icon.height / 2) - (ring.top + ring.height / 2));
+     })()`);
+     assert(rankErr < 2, 'Scaled rank cue drifted from Art icon center: ' + rankErr);
+     await js(`(()=>{
+       const w=__game.world(),seat=w.localSeat,pool=w.supportDropPool(100);
+       const item=w.grantSupportGemItem(seat,{def:pool.find(d=>d.id==='brutality'),level:2});
+       if(!w.socketSupport(item.uid,'cleave',seat,0))throw Error('Scaled socket failed');
+       __game.ui.refreshInventory();
+     })()`);
+     const insErr = await js(`(()=>{
+       const slot = document.querySelector(cardSel+' [data-drop="gemSlot:cleave:0"]');
+       const badge = slot.querySelector(':scope > .arts-sup-icon,:scope > svg').getBoundingClientRect();
+       const ring = slot.querySelector('[data-art-cue="inscribe"] circle').getBoundingClientRect();
+       return Math.hypot((badge.left + badge.width / 2) - (ring.left + ring.width / 2), (badge.top + badge.height / 2) - (ring.top + ring.height / 2));
+     })()`);
+     assert(insErr < 2, 'Scaled inscribe cue drifted from Inscription emblem center: ' + insErr);
+     await js("document.querySelector(cardSel+' [data-unsocket=\"cleave:0\"]').click();void 0");
+     console.log('Confirmed scaled rank and inscribe cue centers');
+   } finally {
+     await js("document.documentElement.style.removeProperty('--ui-scale');for(const el of document.querySelectorAll('[data-art-cue]')) for(const a of el.getAnimations({subtree:true})) a.finish();void 0");
+   }
    await perform('node',()=>js(`document.querySelector('#skill-tree-cleave .st-node.available').dispatchEvent(new MouseEvent('click',{bubbles:true}));void 0`),`(()=>{
     __game.ui.openSkillTree('cleave');const p=document.getElementById('skill-tree-cleave');
     for(let i=0;i<3;i++){

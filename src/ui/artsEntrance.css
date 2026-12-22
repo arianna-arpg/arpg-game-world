@@ -45,43 +45,58 @@
     position:absolute;inset:0;z-index:6;overflow:hidden;pointer-events:none;
     opacity:var(--arts-ornament);
     container:arts-paper / size;
-    --written:calc(1 - pow(clamp(0, (1 - var(--folio-reveal)) / .86, 1), .72));
-    --ink-opacity:clamp(0,min(calc(var(--written) * 16),calc((1 - var(--written)) * 12)),1);
+    --written:clamp(0,calc((var(--folio-reveal) - .13) / .87),1);
+    --scribe-front:calc(.05 + .85 * var(--written) + .22 * clamp(0,calc((var(--written) - .88) / .12),1));
+    --ink-opacity:clamp(0,min(calc(var(--written) * 18),calc((1 - var(--written)) * 14)),1);
   }
-  /* A thin wash lifts from the freshly unrolled paper as the nib passes.
-     The cards underneath remain in place and accept input immediately. */
+  /* Freshly unrolled parchment stays unwritten below the scribe's active line,
+     so socketed Arts and expanded cards materialize as the nib passes over them
+     while remaining in place and interactive underneath. */
   .arts-scroll-ornament::before {
-    content:'';position:absolute;inset:0;
-    transform:translateY(calc(88% * var(--written) - 4%));
-    background:linear-gradient(transparent,
-      color-mix(in srgb,var(--scroll-fold) 10%,transparent) 8%,
-      color-mix(in srgb,var(--inv-surface) 48%,transparent) 21%);
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:var(--inv-panel-fill);
+    clip-path:inset(6px 7px);
+    -webkit-mask-image:linear-gradient(to bottom,transparent 48%,rgba(0,0,0,.76) 49.8%,#000 51.2%);
+    mask-image:linear-gradient(to bottom,transparent 48%,rgba(0,0,0,.76) 49.8%,#000 51.2%);
+    -webkit-mask-size:100% 300%;
+    mask-size:100% 300%;
+    -webkit-mask-position:0 calc((.75 - .5 * var(--scribe-front)) * 100%);
+    mask-position:0 calc((.75 - .5 * var(--scribe-front)) * 100%);
+    -webkit-mask-repeat:no-repeat;
+    mask-repeat:no-repeat;
+    opacity:clamp(0,calc(var(--arts-ink) * 2),1);
+  }
+  .arts-scroll-ornament::after {
+    content:'';position:absolute;left:8px;right:8px;top:0;height:28px;pointer-events:none;
+    transform:translateY(calc(var(--scribe-front) * 100cqh - 16px));
+    background:radial-gradient(56% 100% at 50% 58%,
+      color-mix(in srgb,var(--ce-ivory) 16%,transparent),
+      color-mix(in srgb,var(--scroll-fold) 9%,transparent) 56%,transparent);
     opacity:var(--ink-opacity);
   }
   /* Follow the persistent page clock, including seek, interruption and
      redraw. The pen touches down after the spindle has crossed the tab. */
   .arts-writing {
-    position:absolute;inset:0;width:100%;height:calc(100% - 30px);pointer-events:none;
+    position:absolute;inset:0 0 auto;width:100%;height:calc(100% - 30px);pointer-events:none;
     opacity:var(--ink-opacity);
   }
   .arts-ink-trail use {
-    stroke-dasharray:var(--trail, .14) 1;
-    stroke-dashoffset:calc(var(--trail, .14) - var(--written));
+    stroke-dasharray:var(--trail, .105) 1;
+    stroke-dashoffset:calc(var(--trail, .105) - var(--written));
   }
-  .arts-ink-trail use:first-child { --trail:.08; }
-  .arts-ink-trail use:last-child { --trail:.18; }
+  .arts-ink-trail use:first-child { --trail:.07; }
+  .arts-ink-trail use:last-child { --trail:.135; }
+  /* Counter-scale the non-uniform viewBox stretch around the nib origin (0,0)
+     so the feather, glow and wrist rotation stay 1:1 at every panel height. */
   .arts-quill {
     offset-distance:calc(100% * var(--written));
     offset-rotate:0deg;
     offset-anchor:0px 0px;
     transform-origin:0 0;
-    transform:scale(.88,1.2) rotate(calc(6deg * sin(var(--written) * 4turn)));
-  }
-  @container arts-paper (aspect-ratio < 4/5) {
-    .arts-quill { transform:scale(1,.9); }
-  }
-  @container arts-paper (aspect-ratio > 7/5) {
-    .arts-quill { transform:scale(.75,1.55); }
+    --quill-sx:tan(atan2(376px,max(24px,100cqw)));
+    --quill-sy:tan(atan2(620.4px,max(24px,calc(100cqh - 30px))));
+    transform:scale(var(--quill-sx,.94),var(--quill-sy,.94))
+      rotate(calc(5.5deg * sin(var(--written) * 12turn) - 2deg));
   }
   .arts-scroll-tooling {
     position:absolute;inset:3px;pointer-events:none;

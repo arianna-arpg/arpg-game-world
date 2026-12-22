@@ -4,8 +4,55 @@ import { uiScaleNow } from './uiScale';
 
 let nextArtsOrnamentSeq = 0;
 
-/** The nib and the wet ink share one curve in page space. Only a short
- * length of the flourish stays lit, leaving the real controls legible. */
+const GLYPHS: Record<string, readonly [number, string]> = {
+  L: [14, 'c10 -22 -5 -22 -1 0 c3 6 10 3 15 0'],
+  r: [18, 'c3 -14 7 -14 9 0 c3 -9 6 -9 9 0'],
+  m: [17, 'c3 -8 6 -8 8 0 c3 -8 6 -8 9 0'],
+  n: [15, 'c3 -10 6 -10 9 0 c2 2 4 1 6 0'],
+  g: [18, 'c3 -8 7 -8 9 0 c4 16 -6 16 -1 0 c3 -3 7 -1 10 0'],
+  f: [16, 'c7 -20 0 -20 4 0 c2 8 7 -4 12 0'],
+  e: [15, 'c7 -3 8 -11 2 -11 c-5 0 -4 11 5 11 c3 1 5 1 8 0'],
+  ' ': [18, 'c6 2 12 -1 18 0'],
+};
+
+const LINES: readonly [number, number, string][] = [
+  [48, 46, 'Lme rnf gmL ner'],
+  [36, 152, 'Lmne rmg Lfe mnr ge'],
+  [38, 260, 'Lrg mne Lfm ngr fe'],
+  [36, 368, 'Lfem nrg Lmn efr mge'],
+  [40, 476, 'Lnm erg Lfe mnr Lf'],
+  [48, 584, 'Lme rfg Lmn erg'],
+];
+
+function scribeDuctus(): { path: string; bands: string } {
+  const segs: string[] = [];
+  const bands: string[] = [];
+  let endX = 0;
+  for (let i = 0; i < LINES.length; i++) {
+    const [x0, y, text] = LINES[i];
+    if (i === 0) segs.push(`M${x0} ${y}`);
+    else {
+      const prevY = LINES[i - 1][1];
+      segs.push(`q6 2 8 18 C${endX - 40} ${prevY + 46} ${x0 + 40} ${y - 46} ${x0 - 8} ${y - 20} q-2 17 8 20`);
+    }
+    let dx = 0;
+    for (const ch of text) {
+      const [w, curve] = GLYPHS[ch] ?? GLYPHS.n;
+      segs.push(curve);
+      dx += w;
+    }
+    const last = i === LINES.length - 1;
+    bands.push(`<rect x="${x0 - 2}" y="${y - 19}" width="${dx + (last ? 50 : 4)}" height="${last ? 42 : 34}"/>`);
+    endX = x0 + dx;
+  }
+  segs.push('c12 -8 28 14 42 4 q14 -6 -6 14');
+  return { path: segs.join(' '), bands: bands.join('') };
+}
+
+const SCRIBE = scribeDuctus();
+
+/** The nib and the wet ink share one curve in page space. Clipping the ink
+ * trail to the ruled lines lifts the stroke cleanly across carriage returns. */
 function quill(uid: number): string {
   return `
     <svg class="arts-writing" viewBox="0 0 400 660" preserveAspectRatio="none" focusable="false">
@@ -15,20 +62,13 @@ function quill(uid: number): string {
           <stop stop-color="var(--ce-ivory)"/><stop offset=".18" stop-color="var(--ce-silver)" stop-opacity=".75"/>
           <stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/>
         </radialGradient>
-        <path id="arts-ductus-${uid}" pathLength="1" d="
-          M36 44 C81 10 103 96 147 65 S130 41 141 79
-          C156 129 228 80 261 98 S242 144 249 116
-          C263 74 340 123 322 161 C301 211 193 177 170 232
-          C156 265 215 233 178 219 C134 201 59 266 55 298
-          C50 333 110 328 151 311 C208 287 147 264 150 317
-          C154 374 277 349 291 403 C303 446 339 399 297 399
-          C244 399 112 463 91 504 C71 548 135 524 114 501
-          C93 474 70 558 153 564 S273 522 320 582 Q343 610 285 601"/>
+        <clipPath id="arts-lines-${uid}">${SCRIBE.bands}</clipPath>
+        <path id="arts-ductus-${uid}" pathLength="1" d="${SCRIBE.path}"/>
       </defs>
-      <g class="arts-ink-trail" fill="none" stroke-linecap="round">
-        <use href="#arts-ductus-${uid}" stroke="var(--inv-surface)" stroke-width="6" opacity=".54"/>
-        <use href="#arts-ductus-${uid}" stroke="var(--ce-edge)" stroke-width="3.4" opacity=".86"/>
-        <use href="#arts-ductus-${uid}" stroke="var(--ce-silver)" stroke-width="1.35"/>
+      <g class="arts-ink-trail" clip-path="url(#arts-lines-${uid})" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <use href="#arts-ductus-${uid}" vector-effect="non-scaling-stroke" stroke="var(--inv-surface)" stroke-width="5" opacity=".56"/>
+        <use href="#arts-ductus-${uid}" vector-effect="non-scaling-stroke" stroke="var(--ce-edge)" stroke-width="2.7" opacity=".88"/>
+        <use href="#arts-ductus-${uid}" vector-effect="non-scaling-stroke" stroke="var(--ce-silver)" stroke-width="1.3"/>
       </g>
       <g class="arts-quill" style="offset-path:url(#arts-ductus-${uid})">
         <circle r="26" fill="url(#arts-ink-light-${uid})"/>

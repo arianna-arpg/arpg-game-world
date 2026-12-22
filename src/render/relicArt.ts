@@ -140,7 +140,7 @@ export function reliquaryBackdropHtml(): string {
   // Two mirrored engravings carry light from the crest, around the hinges, to the foot.
   const channel = 'M120 12H81l-6-5H15l-7 7v45l5 5v19l-5 5v43l5 5v19l-5 5v65l7 7h60l6-5h23l5 4h6l5-4';
   const winding = `<svg class="relic-case-winding" viewBox="0 0 240 240" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    ${['relic-channel','relic-channel-tip'].map(layer => `<g class="${layer}"><path pathLength="100" d="${channel}"/><path pathLength="100" transform="translate(240 0) scale(-1 1)" d="${channel}"/></g>`).join('')}
+    ${['relic-channel','relic-channel-tip'].map(layer => `<g class="${layer}"><path vector-effect="non-scaling-stroke" pathLength="100" d="${channel}"/><path vector-effect="non-scaling-stroke" pathLength="100" transform="translate(240 0) scale(-1 1)" d="${channel}"/></g>`).join('')}
   </svg>`;
   if (!RELIC_ART.ambience.enabled) return winding;
   return backdropMarkup = winding + `<div class="relic-casket-ambience" aria-hidden="true"><div class="relic-depth-well"></div>

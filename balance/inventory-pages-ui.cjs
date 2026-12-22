@@ -60,12 +60,15 @@ app.whenReady().then(async () => {
       check('Unknown page requests are harmless', !ui.inventoryPages.request('missing-page', w.localSeat.id) && closed());
       w.panelSealed = panelSealed;
       const ribbons = [
-        ['skills', '[data-buildflap]'],
-        ['passives', '[data-passiveflap]'],
         ['character', '[data-characterflap]'],
+        ['passives', '[data-passiveflap]'],
+        ['skills', '[data-buildflap]'],
         ['container:reliquary', '[data-containerflap="reliquary"]'],
       ];
       key('i');
+      check('Inventory ribbons list Character, Passives, Arts then owned containers',
+        [...document.querySelectorAll('#inventory .build-ribbons .build-ribbon')].map(b => b.getAttribute('aria-controls')).join(',')
+          === 'char-sheet,passive-tree,skills-panel,container-panel-reliquary');
       for (const [id, selector] of ribbons) {
         click(selector); check(id + ' ribbon opens its page', front(id));
         click(selector);
@@ -188,8 +191,8 @@ app.whenReady().then(async () => {
       for (const page of ui.inventoryPages.entries()) ui.inventoryPages.close(page.id);
       ui.folioSync();
     });
-    for (const [id, selector] of [['skills', '[data-buildflap]'], ['passives', '[data-passiveflap]'],
-      ['character', '[data-characterflap]'],
+    for (const [id, selector] of [['character', '[data-characterflap]'], ['passives', '[data-passiveflap]'],
+      ['skills', '[data-buildflap]'],
       ['container:reliquary', '[data-containerflap="reliquary"]']]) {
       for (const opened of [true, false]) {
         const point = await win.webContents.executeJavaScript(`(() => {
