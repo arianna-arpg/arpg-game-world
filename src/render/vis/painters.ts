@@ -42,7 +42,7 @@ import { hash01, mix, shade, withAlpha } from './color';
 import { materialOf, rampOf, type Ramp } from './materials';
 import { LightSightCache, polygonPath } from './sight';
 import { musterHorn as drawMusterHorn } from './harborGate';
-import { baked, drawGlow, drawGroupShadows, BAKE_SCALE, releaseCanvas } from './sprites';
+import { baked, drawGlow, drawGroupShadows, BAKE_SCALE, releaseCanvas, touchBaked } from './sprites';
 import { paintBoneGrave } from './bonework';
 import { registerVisCache } from './caches';
 import { VIS_CFG } from './visConfig';
@@ -11142,7 +11142,7 @@ const wholeBatchArrayPool: Doodad[][] = [];
 function resolveWholeBlit(o: Doodad, def: DoodadVisualDef, theme: ZoneTheme): CachedWholeBlit {
   const bs = BAKE_SCALE.value;
   let m = wholeBlitMemo.get(o);
-  if (!m || m.theme !== theme || m.bakeScale !== bs || m.radius !== o.radius || m.spr.width === 0) {
+  if (!m || m.theme !== theme || m.bakeScale !== bs || m.radius !== o.radius || !touchBaked(m.spr)) {
     const spr = wholeKindSprite(def, theme, o.radius, wholeVariantOf(o));
     const rq = Math.max(6, Math.round(o.radius / 4) * 4);
     const scale = o.radius / rq;
@@ -11180,10 +11180,20 @@ function paintStaticWholeUnrotated(ctx: CanvasRenderingContext2D, group: readonl
   for (let bi = 0; bi < wholeBatchActive.length; bi++) {
     const spr = wholeBatchActive[bi];
     const arr = wholeBatchBuckets.get(spr)!;
-    for (let i = 0; i < arr.length; i++) {
-      const o = arr[i];
-      const m = wholeBlitMemo.get(o)!;
-      ctx.drawImage(spr, o.pos.x - m.half, o.pos.y - m.half, m.w, m.h);
+    if (spr.width > 0 && spr.height > 0) {
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        const m = wholeBlitMemo.get(o)!;
+        ctx.drawImage(spr, o.pos.x - m.half, o.pos.y - m.half, m.w, m.h);
+      }
+    } else {
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        const m = resolveWholeBlit(o, def, theme);
+        if (m.spr.width > 0 && m.spr.height > 0) {
+          ctx.drawImage(m.spr, o.pos.x - m.half, o.pos.y - m.half, m.w, m.h);
+        }
+      }
     }
     arr.length = 0;
     if (wholeBatchArrayPool.length < 64) wholeBatchArrayPool.push(arr);

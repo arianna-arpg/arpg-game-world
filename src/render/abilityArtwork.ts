@@ -227,8 +227,12 @@ function iconNodes(root: Element): HTMLElement[] {
   return [...(root.matches(selector) ? [root as HTMLElement] : []), ...root.querySelectorAll<HTMLElement>(selector)];
 }
 function paintIcon(icon: HTMLElement, image: HTMLCanvasElement): void {
-  for (const canvas of icon.querySelectorAll<HTMLCanvasElement>('canvas'))
-    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if (image.width === 0 || image.height === 0) return;
+  for (const canvas of icon.querySelectorAll<HTMLCanvasElement>('canvas')) {
+    if (canvas.width > 0 && canvas.height > 0) {
+      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    }
+  }
   icon.setAttribute('data-art-ready', '');
 }
 const MAX_COLD_ICON_PAINTS_PER_FRAME = 8;
@@ -244,6 +248,10 @@ function drainColdIconPaints(): void {
     const next = pendingColdPaints.shift()!;
     const target = next.ref.deref();
     if (!target || !target.isConnected || target.hasAttribute('data-art-ready')) continue;
+    if (next.image.width === 0 || next.image.height === 0) {
+      prepareIcon(target);
+      continue;
+    }
     paintIcon(target, next.image);
     coldPaintsInFrame++;
   }

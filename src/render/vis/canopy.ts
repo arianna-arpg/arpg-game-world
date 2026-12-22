@@ -36,7 +36,7 @@ import type { ZoneTheme } from '../../data/zones';
 import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { CANOPY_PAINTERS, CANOPY_STATIC, crownSprite, crownVariantOf } from './painters';
 import { registerVisCache } from './caches';
-import { releaseCanvas } from './sprites';
+import { releaseCanvas, touchBaked } from './sprites';
 import { acquireTileCanvas, releaseTileCanvas } from './tileCanvasPool';
 import { frameBakeBudgetLeft, noteFrameBakeMs } from './bakeGovernor';
 import { VIS_CFG } from './visConfig';
@@ -136,7 +136,7 @@ function warmCrownExact(theme: ZoneTheme, o: Doodad, name: string, params: Recor
   const sk = `${name}|${paramToken(params)}`;
   const ek = `${sk}|${rq}|${v}`;
   const hit = wt.exact.get(ek);
-  if (hit && hit.width > 0) return hit;
+  if (hit && touchBaked(hit)) return hit;
   const painter = CANOPY_PAINTERS[name] ?? CANOPY_PAINTERS.discCrown;
   const spr = crownSprite(name, painter, theme, params, o.radius, v);
   wt.exact.set(ek, spr);
@@ -168,7 +168,7 @@ function ensureMembersWarm(theme: ZoneTheme, members: readonly Doodad[],
     const v = crownVariantOf(o);
     const sk = `${meta.name}|${paramToken(meta.params)}`;
     const cur = wt.exact.get(`${sk}|${rq}|${v}`);
-    if (cur && cur.width > 0) continue;
+    if (cur && touchBaked(cur)) continue;
     if (budgetState.coldLeft <= 0) return false;
     budgetState.coldLeft--;
     warmCrownExact(oTheme, o, meta.name, meta.params);
@@ -189,7 +189,7 @@ export function blitBudgetedCrown(ctx: CanvasRenderingContext2D, theme: ZoneThem
   const rq = Math.max(8, Math.round(o.radius / 5) * 5);
   const v = crownVariantOf(o);
   const exact = wt.exact.get(`${sk}|${rq}|${v}`);
-  if (exact && exact.width > 0) {
+  if (exact && touchBaked(exact)) {
     drawCrownCanvas(ctx, exact, o, o.radius / rq, alpha);
     return;
   }
@@ -199,7 +199,7 @@ export function blitBudgetedCrown(ctx: CanvasRenderingContext2D, theme: ZoneThem
     return;
   }
   const sample = wt.sample.get(sk);
-  if (sample && sample.spr.width > 0) {
+  if (sample && touchBaked(sample.spr)) {
     drawCrownCanvas(ctx, sample.spr, o, o.radius / sample.rq, alpha);
     return;
   }

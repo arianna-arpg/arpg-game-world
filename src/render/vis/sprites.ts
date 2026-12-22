@@ -16,6 +16,7 @@ import { registerVisCache } from './caches';
 // (bodies bake through vis/body.ts; this module owns the cache + primitives)
 
 const cache = new Map<string, HTMLCanvasElement>();
+const canvasKeys = new WeakMap<HTMLCanvasElement, string>();
 let totalBytes = 0;
 
 /** THE BAKE SCALE (capture rigs only — render/vis/bakeScale.ts): bakes made
@@ -91,7 +92,7 @@ registerVisCache({
 export function baked(key: string, w: number, h: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): HTMLCanvasElement {
   const hit = cache.get(key);
-  if (hit) {
+  if (hit && hit.width > 0 && hit.height > 0) {
     // Maintain LRU order once past half the swap floor so trimBakes(512 | 960)
     // never evicts the oldest-inserted hot sprites (shadow, hero parts, HUD).
     if (cache.size > (VIS_CFG.memory.spriteFloorOnSwap >> 1)) {
@@ -100,19 +101,23 @@ export function baked(key: string, w: number, h: number,
     }
     return hit;
   }
+  if (hit) cache.delete(key);
+  const cw = Math.max(2, Math.ceil(Number.isFinite(w) ? w : 2));
+  const ch = Math.max(2, Math.ceil(Number.isFinite(h) ? h : 2));
   const s = BAKE_SCALE.value;
   let c: HTMLCanvasElement;
-  if (s > 1) c = scaledCanvas(Math.max(2, Math.ceil(w)), Math.max(2, Math.ceil(h)), s);
+  if (s > 1) c = scaledCanvas(cw, ch, s);
   else {
     c = document.createElement('canvas');
-    c.width = Math.max(2, Math.ceil(w));
-    c.height = Math.max(2, Math.ceil(h));
+    c.width = cw;
+    c.height = ch;
   }
   const ctx = c.getContext('2d')!;
   if (s > 1) ctx.scale(s, s);   // BAKE_SCALE: painters keep drawing in logical units
   ctx.translate(c.width / 2, c.height / 2);
   paint(ctx, c.width, c.height);
   cache.set(key, c);
+  canvasKeys.set(c, key);
   totalBytes += c.width * c.height * 4;
   while (cache.size > VIS_CFG.sprite.maxEntries || totalBytes > VIS_CFG.sprite.maxBytes) {
     if (cache.size <= 1) break;
@@ -127,6 +132,20 @@ export function baked(key: string, w: number, h: number,
   }
   if (!cache.has('shadow')) shadowCanvas = null;
   return c;
+}
+
+/** Validate and LRU-promote a memo-held baked sprite (`wholeBlitMemo`,
+ *  `warmCrowns`, `dissolveLayer`). Returns false when the canvas was evicted
+ *  and zeroed, so callers re-bake instead of blitting an empty canvas or
+ *  letting active on-screen terrain drift to the LRU eviction head. */
+export function touchBaked(c: HTMLCanvasElement): boolean {
+  if (c.width === 0 || c.height === 0) return false;
+  const key = canvasKeys.get(c);
+  if (key !== undefined && cache.get(key) === c && cache.size > (VIS_CFG.memory.spriteFloorOnSwap >> 1)) {
+    cache.delete(key);
+    cache.set(key, c);
+  }
+  return true;
 }
 
 /** Drop every bake (dev/HMR hook; zone loads do NOT need this). Entries are

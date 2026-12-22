@@ -37,7 +37,7 @@ import {
 } from './painters';
 import { VIS_CFG } from './visConfig';
 import { registerVisCache } from './caches';
-import { releaseCanvas } from './sprites';
+import { releaseCanvas, touchBaked } from './sprites';
 import { registerEffectVoice } from './effectVoice';
 import { hash01, shade, withAlpha } from './color';
 
@@ -166,8 +166,17 @@ export function drawDissolves(ctx: CanvasRenderingContext2D, world: World,
     const reach = rec.radius * (rec.spec.scope + rec.spec.fling * rec.spec.life + 0.5);
     if (rec.pos.x + reach < L || rec.pos.x - reach > R || rec.pos.y + reach < T || rec.pos.y - reach > B) continue;
     let fs = frags.get(rec);
-    if (!fs) { fs = build(world, rec); frags.set(rec, fs); }
-    if (!fs.bmp) continue;
+    if (!fs) {
+      fs = build(world, rec);
+      frags.set(rec, fs);
+    } else if (fs.bmp && (fs.owned ? (fs.bmp.width === 0 || fs.bmp.height === 0) : !touchBaked(fs.bmp))) {
+      const got = acquire(world, rec);
+      fs.bmp = got?.bmp ?? null;
+      fs.half = got?.half ?? 0;
+      fs.rot = got?.rot ?? 0;
+      fs.owned = got?.owned ?? false;
+    }
+    if (!fs.bmp || fs.bmp.width === 0 || fs.bmp.height === 0) continue;
     const age = Math.max(0, rec.maxLife - rec.life);
     const r = rec.radius;
     const cells = fs.cells;
