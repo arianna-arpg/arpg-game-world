@@ -1,6 +1,7 @@
 import type { InlayReceipt } from '../engine/inlay';
 import type { PlayerMeta } from '../engine/world';
 import { paintInlay, inlayLifetime } from '../render/vis/inlayArt';
+import { Z_LADDER } from './zorder';
 
 const width = 136, height = 96;
 type Playing = {
@@ -23,7 +24,7 @@ export class InlayMotion {
     const canvas = document.createElement('canvas');
     canvas.dataset.inlayMotion = '';
     canvas.setAttribute('aria-hidden', 'true');
-    canvas.style.cssText = `position:fixed;z-index:10000;pointer-events:none;width:${width}px;height:${height}px`;
+    canvas.style.cssText = `position:fixed;z-index:${Z_LADDER.panelCue};pointer-events:none;width:${width}px;height:${height}px`;
     canvas.width = width * 2;
     canvas.height = height * 2;
     const brush = canvas.getContext('2d');

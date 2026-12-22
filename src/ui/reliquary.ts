@@ -9,8 +9,7 @@ import type { Seat, World } from '../engine/world';
 import { RELIC_STASH } from '../data/stashes';
 import { stashGridHtml } from './stash';
 import { RELIC_COPY as copy } from './reliquaryPresentation';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './dom';
 
 /** Presentation derives every number from the live owner and shared folds. */
 export function reliquarySummaryHtml(w: World, seat: Seat, held: readonly ItemInstance[], cells: number): string {

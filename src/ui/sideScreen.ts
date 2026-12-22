@@ -1,11 +1,10 @@
 import { hollowWakeBrand } from './brand';
 import { bindFrontAtmosphere, ensureFrontAtmosphere } from './frontScreen';
 import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
+import { esc } from './dom';
 import { SIDE_SCREEN, type SideScreenProfile } from './sideScreenConfig';
 
 export type SideScreenContext = 'entrance' | 'world';
-const esc = (value: string): string => value.replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Capture BEFORE hideAll. Hidden menu markup cannot turn an in-world visit
  * into a trip to the entrance. Nested readers may pass this context onward. */

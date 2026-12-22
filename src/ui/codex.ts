@@ -14,8 +14,7 @@ import { InspectableTooltips, inspectionOpen, type InspectionReader } from './in
 import { syncInspectHost } from './inspectionMode';
 import { mechanicLinks, mechanicProse, mechanicText, mechanicTooltip } from './mechanicReference';
 import { mountWindowedGrid, type WindowedGrid, type GridAnchor } from './windowedGrid';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './dom';
 const STATIC_CODEX_PAGES = new Set(['magic', 'affixes', 'rarities', 'reference', 'attributes', 'stats', 'conversions']);
 const staticCodexCache = new Map<string, { stamp: string; entries: CodexEntry[] }>();
 let cachedCodexRegistryCounts: string | null = null;

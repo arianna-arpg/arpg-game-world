@@ -16,8 +16,7 @@ import { bodySprite, spriteHalf } from '../render/vis/body';
 import { MONSTERS } from '../data/monsters';
 import type { Actor } from '../engine/actor';
 import type { SkillDef } from '../engine/skills';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './dom';
 export interface WardrobeInterfaceOptions {
   get(): InterfaceStyle;
   rank?(): EnemyRankStyle;

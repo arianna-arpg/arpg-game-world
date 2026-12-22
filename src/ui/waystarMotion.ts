@@ -1,6 +1,7 @@
 import type { World } from '../engine/world';
 import type { Waystar } from '../engine/waystar';
 import { paintWaystar } from '../render/vis/waystar';
+import { Z_LADDER } from './zorder';
 
 /** Share the menu clock. A draggable dock or an opening tray can move the
  *  target during a receipt. Never keep a reference to a rebuilt tile. */
@@ -11,6 +12,10 @@ export class WaystarMotion {
   private rim?: HTMLDivElement;
   private elapsed = 0;
   private reduced = false;
+
+  stop(): void {
+    this.clear();
+  }
 
   private clear(): void {
     this.canvas?.remove();
@@ -37,9 +42,9 @@ export class WaystarMotion {
       c.height = 336;
       c.dataset.waystar = this.receipt.entry;
       c.setAttribute('aria-hidden', 'true');
-      c.style.cssText = 'position:fixed;width:168px;height:168px;pointer-events:none;z-index:10000';
+      c.style.cssText = `position:fixed;width:168px;height:168px;pointer-events:none;z-index:${Z_LADDER.menuCue}`;
       const rim = this.rim = document.createElement('div');
-      rim.style.cssText = 'position:fixed;pointer-events:none;z-index:10000;box-sizing:border-box;border-radius:8px;border:2px solid currentColor;box-shadow:0 0 12px currentColor,inset 0 0 9px currentColor';
+      rim.style.cssText = `position:fixed;pointer-events:none;z-index:${Z_LADDER.menuCue};box-sizing:border-box;border-radius:8px;border:2px solid currentColor;box-shadow:0 0 12px currentColor,inset 0 0 9px currentColor`;
       document.body.append(rim,c);
     }
     this.elapsed += dt;

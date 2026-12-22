@@ -53,7 +53,7 @@ function buildBorderTemplate(script: string): SVGSVGElement {
 function buildRailTemplate(): SVGSVGElement {
   if (railTemplate) return railTemplate;
   railTemplate = hidden(svg('svg', { viewBox: '0 0 90 8', preserveAspectRatio: 'none', class: 'engraved-rail' }));
-  railTemplate.append(svg('path', { d: 'M0 4h53l4 -2 4 2-4 2-4-2m8 0h20l3-2 3 2-3 2-3-2', fill: 'none', stroke: 'currentColor', 'stroke-width': '.75' }));
+  railTemplate.append(svg('path', { d: 'M0 4h53l4 -2 4 2-4 2-4-2m8 0h20l3-2 3 2-3 2-3-2', fill: 'none', stroke: 'currentColor', 'stroke-width': '.75', 'vector-effect': 'non-scaling-stroke' }));
   return railTemplate;
 }
 

@@ -33,6 +33,7 @@ import {
 } from '../net/localRoster';
 import { esc } from './dom';
 import type { LobbyCallbacks } from './lobby';
+import { uiPressHeld } from './uiPressGuard';
 import { UI_SCALE_CFG } from './uiScale';
 import { Z_LADDER } from './zorder';
 
@@ -327,7 +328,6 @@ export class CoopSetupController {
   private prevDown = new Map<string, boolean>();
   private navCooldown = new Map<number, number>();
   private lastNavDir = new Map<number, -1 | 0 | 1>();
-  private pointerDownDepth = 0;
   private lastLocalSig = '';
   private lastNavSig = '';
   private onlineSelectedClassId = '';
@@ -349,7 +349,6 @@ export class CoopSetupController {
     if (!this.overlay) return;
     this.capturingBind = null;
     this.p1AwaitingPad = false;
-    this.pointerDownDepth = 0;
     const el = this.overlay;
     this.overlay = null;
     this.navEl = null;
@@ -429,12 +428,6 @@ export class CoopSetupController {
 
     const overlay = document.createElement('div');
     overlay.className = `${UI_SCALE_CFG.markerClass} coop-hub-overlay`;
-    overlay.addEventListener('pointerdown', () => { this.pointerDownDepth++; }, true);
-    const releasePtr = (): void => {
-      if (this.pointerDownDepth > 0) this.pointerDownDepth--;
-    };
-    overlay.addEventListener('pointerup', releasePtr, true);
-    overlay.addEventListener('pointercancel', releasePtr, true);
 
     const panel = document.createElement('div');
     panel.className = 'interface-dialog coop-hub-panel';
@@ -810,7 +803,7 @@ export class CoopSetupController {
       }
     }
 
-    if (this.pointerDownDepth === 0) {
+    if (!this.overlay || !uiPressHeld(this.overlay)) {
       this.renderLocalStage(false);
     }
   }

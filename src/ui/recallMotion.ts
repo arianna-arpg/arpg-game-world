@@ -73,7 +73,8 @@ export class RecallMotion {
       this.currentGroup?'reveal':facet?'facet':'rough');
     menu.dataset.recallPhase=phase;
     control.classList.toggle('recall-paused',!!gate&&active);
-    if(gate)control.title+=' '+MEMORY_CFG.strings[gate];
+    const baseTitle = control.dataset.baseTitle ?? (control.dataset.baseTitle = control.title);
+    control.title = gate ? `${baseTitle} ${MEMORY_CFG.strings[gate]}`.trim() : baseTitle;
     const status=gate?(active?'Paused — ':'')+MEMORY_CFG.strings[gate]:
       phase==='noFacet'?MEMORY_CFG.strings.noFacet:active?'Opening…':this.stopped?'Stopped':
       this.passages.get(this.currentGroup??'')?.grant.face.name??memoryFacets().find(f=>f.id===facet)?.label??'';

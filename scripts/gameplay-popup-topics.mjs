@@ -43,8 +43,10 @@ const otherTopics = {
 
 export function popupTopic(row) {
   if (row.category === 'floater') {
-    return (row.file === 'src/engine/world.ts'
-      ? byOwner.get(row.context.split(' / ')[1]) : otherTopics[row.file]) ?? 'New field-text owners to review';
+    const mapped = row.file === 'src/engine/world.ts'
+      ? byOwner.get(row.context.split(' / ')[1])
+      : row.file?.startsWith('src/ui/panels/') ? 'Items, crafting, dialogue and transactions' : otherTopics[row.file];
+    return mapped ?? 'New field-text owners to review';
   }
   switch (row.category) {
     case 'notice': return 'Notice feed · ' + row.kind;

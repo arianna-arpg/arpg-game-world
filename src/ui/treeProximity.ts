@@ -1,3 +1,5 @@
+import { panelMoveEpoch } from './panelmove';
+
 /** Project each band once per pointer scan, bucketed into a 160-unit 2D spatial
  * hash in frame-local coordinates. Inverting the band's screen CTM visits only
  * the 4–8 nearby circles instead of scanning all 3,160 passive nodes. */
@@ -138,7 +140,7 @@ export function nearestTreeTarget(svg: SVGSVGElement, selector: string, point: {
     const uiScale = docRoot ? docRoot.style.getPropertyValue('--ui-scale') : '';
     const panelCls = svg.parentElement?.parentElement?.className ?? '';
     const winDims = typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : '';
-    const svgStamp = `${resizeRev}|${winDims}|${uiScale}|${panelCls}|${svg.getAttribute('viewBox') ?? ''}|${svg.style.transform}`;
+    const svgStamp = `${resizeRev}|${panelMoveEpoch()}|${winDims}|${uiScale}|${panelCls}|${svg.getAttribute('viewBox') ?? ''}|${svg.style.transform}`;
     for (const [frame, bucket] of index) {
       const m = getFrameScreenCTM(svg, frame, svgStamp);
       if (!m) continue;

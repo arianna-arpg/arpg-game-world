@@ -4,9 +4,7 @@ import type { DialogueWorkspace } from './dialogue';
 import { PledgeMotion } from './pledgeMotion';
 import { questRewardFace } from './questRewards';
 import { hydrateAbilityIcons } from '../render/abilityArtwork';
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+import { esc } from './dom';
 
 /** The giver and the reader must be the same live actor. A nearby NPC cannot
  * lend this panel another player's or another giver's choices. */

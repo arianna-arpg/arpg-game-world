@@ -530,15 +530,20 @@ check('A: the purchase stamps the market ledger',
   // spoke "click to buy — price". Now EVERY ware tile wears its price tag
   // (VENDOR_CFG.glass.priceTag) and names its ware (data-vware) so the item
   // card ends on the ONE counter footer the gem card also speaks.
-  const panelsSrc = readFileSync(resolve(process.cwd(), 'src/ui/panels.ts'), 'utf8');
+  const panelsSrc = [
+    'src/ui/panels.ts',
+    'src/ui/panels/tooltipBuilders.ts',
+    'src/ui/panels/craftingStationsPanel.ts',
+  ].map(f => readFileSync(resolve(process.cwd(), f), 'utf8')).join('\n');
   const wareTags = panelsSrc.split('data-vware="').length - 1;
   check('E: every counter item tile names its ware for the card (the tile + the overflow row)',
     wareTags >= 2, `data-vware×${wareTags}`);
   check('E: the item card at the counter ends on THE COUNTER FOOTER',
     panelsSrc.includes('this.vendorWareTooltip(Number(el.dataset.itemUid), ext, el.dataset.vware)')
-    && panelsSrc.includes('this.vendorWareFooter(wareKey)'));
+    && (panelsSrc.includes('this.vendorWareFooter(wareKey)') || panelsSrc.includes('vendorWareFooter.call(this, wareKey)')));
   check('E: the gem card speaks the SAME footer (one helper, one set of words)',
-    panelsSrc.includes('lines.push(...this.vendorWareFooter(key));'));
+    panelsSrc.includes('lines.push(...this.vendorWareFooter(key));')
+    || panelsSrc.includes('lines.push(...vendorWareFooter.call(this, key));'));
   check('E: the price tag rides the glass dial, worn by gem and item tiles alike',
     (['always', 'hover'] as readonly string[]).includes(VENDOR_CFG.glass.priceTag)
     && panelsSrc.includes("VENDOR_CFG.glass.priceTag === 'always'")

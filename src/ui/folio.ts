@@ -81,6 +81,7 @@
 // Dials in FOLIO_CFG; docs in docs/ui/folio.md; probe balance/probe_folio.ts.
 // ---------------------------------------------------------------------------
 
+import { esc } from './dom';
 import { Z_LADDER } from './zorder';
 import { uiScaleNow } from './uiScale';
 
@@ -628,9 +629,6 @@ export class FolioCore {
 }
 
 // --- THE THUMB INDEX (DOM) ---------------------------------------------------
-
-const esc = (s: string): string =>
-  s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 interface StripSeatState {
   w: number;

@@ -77,7 +77,7 @@
 //
 //   npx tsx balance/probe_folio.ts
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   FolioCore, FOLIO_CFG, rectOverlapFrac,
@@ -438,7 +438,12 @@ console.log('N. THE DIALS');
 console.log('O. THE ENROLLMENT CENSUS');
 {
   const source = (file: string): string => readFileSync(resolve(process.cwd(), file), 'utf8').replace(/\r\n/g, '\n');
-  const panels = source('src/ui/panels.ts'), main = source('src/main.ts');
+  const panelsDir = resolve(process.cwd(), 'src/ui/panels');
+  const panels = [
+    source('src/ui/panels.ts'),
+    ...(existsSync(panelsDir) ? readdirSync(panelsDir).filter(f => f.endsWith('.ts')).sort().map(f => source(`src/ui/panels/${f}`)) : []),
+  ].join('\n');
+  const main = source('src/main.ts');
   const pages = source('src/ui/inventoryPages.ts'), containers = source('src/ui/containerPane.ts');
   const EXPECTED = ['vendor', 'salvage', 'font', 'recall', 'oracle', 'bestiary', 'borough',
     'bounties', 'caravan', 'sail', 'hold', 'merc', 'vocation'];

@@ -177,8 +177,11 @@ export class TitanRuntime {
         this.ground = g;
         this.scarGround = GridWalkField.unpack(g.pack());
         const toLoc = (p: Vec2): Vec2 => ({ x: p.x - box.ox, y: p.y - box.oy });
-        this.anchors = [w.player.pos, ...this.activeExits().map(e => e.pos),
-          ...journeys.map(j => this.route(j).point(0.6))].map(p => g.snapToWalkable(toLoc(p)));
+        const heroInBox = w.player.pos.x >= box.ox && w.player.pos.x <= box.ox + box.w
+          && w.player.pos.y >= box.oy && w.player.pos.y <= box.oy + box.h;
+        const rawAnchors = [...(heroInBox ? [w.player.pos] : []), ...this.activeExits().map(e => e.pos),
+          ...journeys.map(j => this.route(j).point(0.6))];
+        this.anchors = rawAnchors.map(p => g.snapToWalkable(toLoc(p)));
       }
     }
     for (const j of journeys) {
@@ -232,9 +235,12 @@ export class TitanRuntime {
             if (key.includes(':wake:') && doodadRuleOf(kind).blocksMove) {
               const locPos = { x: pos.x - this.groundOrigin.x, y: pos.y - this.groundOrigin.y };
               const locHero = { x: w.player.pos.x - this.groundOrigin.x, y: w.player.pos.y - this.groundOrigin.y };
+              const box = this.activeSeatBox();
+              const heroInGround = locHero.x >= 0 && locHero.x <= box.w
+                && locHero.y >= 0 && locHero.y <= box.h;
               const trial = this.ground && this.scarGround && titanScarAdmitted(this.ground,
                 this.scarGround, locPos, radius + w.player.radius + 12,
-                [...this.anchors, this.ground.snapToWalkable(locHero)]);
+                heroInGround ? [...this.anchors, this.ground.snapToWalkable(locHero)] : this.anchors);
               // A field without connectivity answers cannot promise a safe
               // permanent wall. Keep its wake's other layers and crossings.
               if (!trial) { this.crossings.add(key); wanted.delete(key); return; }

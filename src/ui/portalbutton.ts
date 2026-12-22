@@ -6,6 +6,7 @@ import { paintPassage } from '../render/vis/passage';
 import { refusalShakeX } from '../render/vis/skillRefusal';
 import { iconSvg } from './icons';
 import { PORTAL_BUTTON_CFG, portalButtonVisible } from './portalConfig';
+import { uiScaleNow } from './uiScale';
 import { Z_LADDER } from './zorder';
 
 /** A small independent HUD control. Size is authored in the portal config
@@ -65,14 +66,14 @@ export class PortalButton {
         Object.assign(b.style, { position: 'fixed', flexShrink: '0',
           width: `${c.size}px`, height: `${c.size}px`, placeItems: 'center' });
       } else {
-        Object.assign(b.style, { position: 'relative',
+        Object.assign(b.style, { position: 'relative', transform: '', transformOrigin: '',
           left: 'auto', top: 'auto', right: 'auto', bottom: 'auto', flexShrink: '0',
           width: `${c.size}px`, height: `${c.size}px`, placeItems: 'center' });
       }
     }
     if(!visible){this.paintRefusal(undefined,0);return;}
     const world=this.world();
-    let stamp=world.localSeat.actor.portalRefusal;
+    let stamp=world.localSeat?.actor.portalRefusal;
     for(const seat of world.seats){
       const guest=seat.couch && seat.actor.portalRefusal;
       if(guest && (!stamp || guest.at>stamp.at))stamp=guest;
@@ -139,30 +140,36 @@ export class PortalButton {
     if (!this.lastVisible || b.parentElement !== document.body) return;
     const anchor = this.settings().portalButton.anchor;
     const m = anchor === 'menu' ? this.menuRect() : null;
+    const scale = uiScaleNow();
     const vw = window.innerWidth, vh = window.innerHeight;
     const inputKey = m
-      ? `m|${anchor}|${m.x}|${m.y}|${m.w}|${m.h}|${vw}|${vh}|${c.size}`
-      : `c|${anchor}|${vw}|${vh}|${c.size}`;
+      ? `m|${anchor}|${scale}|${m.x}|${m.y}|${m.w}|${m.h}|${vw}|${vh}|${c.size}`
+      : `c|${anchor}|${scale}|${vw}|${vh}|${c.size}`;
     if (inputKey === this.lastSeatInput) return;
     this.lastSeatInput = inputKey;
+    const xform = scale !== 1 ? `scale(${scale})` : '';
     if (m) {
       // ABOVE THE MENU: centred over the glyph button, a gap above it, in
-      // screen px (the button is position:fixed and unzoomed); THE KEEP
-      // holds it on screen.
+      // screen px; transform: scale grows the drawn box from top-left without
+      // multiplying left/top, while THE KEEP holds the scaled box on screen.
       const k = PORTAL_BUTTON_CFG.keepPx;
-      const left = Math.round(Math.max(k, Math.min(m.x + (m.w - c.size) / 2, vw - c.size - k)));
-      const top = Math.round(Math.max(k, m.y - PORTAL_BUTTON_CFG.menuGapPx - c.size));
-      const applied = `m:${left}:${top}:${c.size}`;
+      const sz = c.size * scale;
+      const gap = PORTAL_BUTTON_CFG.menuGapPx * scale;
+      const left = Math.round(Math.max(k, Math.min(m.x + (m.w - sz) / 2, vw - sz - k)));
+      const top = Math.round(Math.max(k, m.y - gap - sz));
+      const applied = `m:${left}:${top}:${c.size}:${scale}`;
       if (applied === this.lastSeatApplied) return;
       this.lastSeatApplied = applied;
       Object.assign(b.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto',
-        width: `${c.size}px`, height: `${c.size}px`, placeItems: 'center' });
+        width: `${c.size}px`, height: `${c.size}px`, transformOrigin: 'top left', transform: xform, placeItems: 'center' });
     } else {
-      const applied = `c:${c.right}:${c.bottom}:${c.size}`;
+      const right = Math.round(c.right * scale);
+      const bottom = Math.round(c.bottom * scale);
+      const applied = `c:${right}:${bottom}:${c.size}:${scale}`;
       if (applied === this.lastSeatApplied) return;
       this.lastSeatApplied = applied;
-      Object.assign(b.style, { right: `${c.right}px`, bottom: `${c.bottom}px`, left: 'auto', top: 'auto',
-        width: `${c.size}px`, height: `${c.size}px`, placeItems: 'center' });
+      Object.assign(b.style, { right: `${right}px`, bottom: `${bottom}px`, left: 'auto', top: 'auto',
+        width: `${c.size}px`, height: `${c.size}px`, transformOrigin: 'bottom right', transform: xform, placeItems: 'center' });
     }
   }
 }

@@ -4,6 +4,8 @@ import { empowermentPassive, treeInstanceNodeRanks, treePointBudget } from '../e
 import { BRANCH_CUE, paintTreeBlock, paintBranchContact, isFieldBlock, isBranchLock, type BranchPoint } from '../render/vis/branchArt';
 import { refusalShakeX } from '../render/vis/skillRefusal';
 import { makeVeilRenderer } from './passiveEntrance';
+import { uiScaleNow } from './uiScale';
+import { Z_LADDER } from './zorder';
 
 /** Work in node ids, never labels. The same Art can be panned, redrawn or
  * reopened for another seat during the animation. */
@@ -57,7 +59,7 @@ export class BranchMotion {
     this.stop();
     const canvas=document.createElement('canvas');
     canvas.dataset.branchMotion=block.reason;
-    canvas.style.cssText='position:fixed;pointer-events:none;z-index:10000';
+    canvas.style.cssText=`position:fixed;pointer-events:none;z-index:${Z_LADDER.panelCue}`;
     canvas.setAttribute('aria-hidden','true');
     const brush=canvas.getContext('2d');
     if(!brush)return;
@@ -94,7 +96,7 @@ export class BranchMotion {
         this.active.moved={tile,translate:tile.style.translate};
       }
       const dx=refusalShakeX(ms/1000);
-      const scale=tile instanceof SVGGraphicsElement?tile.getScreenCTM()?.a:1;
+      const scale=tile instanceof SVGGraphicsElement?tile.getScreenCTM()?.a:uiScaleNow();
       tile.style.translate=dx?(dx/(scale||1))+'px 0':this.active.moved!.translate;
     }
     const bounds=panel.getBoundingClientRect(),b=tile.getBoundingClientRect();

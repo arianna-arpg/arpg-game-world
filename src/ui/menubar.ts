@@ -38,6 +38,7 @@ import { hollowWakeMenuHeader } from './brand';
 import { bindTooltips, hideTooltip, type TooltipContent } from './tooltip';
 import { UI_SCALE_CFG, uiScaleNow } from './uiScale';
 import { panelLayoutMovable, panelMoved, panelMoveEpoch } from './panelmove';
+import { esc as escapeHtml } from './dom';
 import { Z_LADDER } from './zorder';
 import { PageSealMotion } from './pageSealMotion';
 
@@ -90,8 +91,8 @@ export function installMenuBarStyles(): void {
     .menu-btn, .menu-tile { position: relative; width: ${T}px; height: ${T}px; padding: 0; display: flex; align-items: center; justify-content: center;
       background: var(--panel-bg); color: var(--gold); border: 1px solid var(--panel-border); border-radius: 8px;
       cursor: var(--cursor-point, pointer); box-shadow: 0 2px 10px rgba(0,0,0,0.6); }
-    .menu-btn:hover, .menu-tile:hover:not(.sealed) { border-color: var(--gold); background: #1e1e2c; }
-    .menu-btn.lit { background: #2a2a3e; border-color: var(--gold); }
+    .menu-btn:hover, .menu-tile:hover:not(.sealed) { border-color: var(--gold); background: linear-gradient(#1e1e2c, #1e1e2c); }
+    .menu-btn.lit { background: linear-gradient(#2a2a3e, #2a2a3e); border-color: var(--gold); }
     .menu-tile.sealed { color: var(--text-dim); opacity: 0.4; cursor: var(--cursor-default, default); }
     .menu-bar svg { width: 24px; height: 24px; display: block; }
     .menu-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
@@ -692,8 +693,4 @@ export class MenuBar {
     this.lastTraySeatKey = '';
     this.btnRectDirty = true;
   }
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

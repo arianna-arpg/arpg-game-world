@@ -23,8 +23,9 @@ app.whenReady().then(async () => {
         if ('${mode}' === 'rimeheart' || '${mode}' === 'stormcrown') {
           const z = v.nodes.find(z => z.objective.kind !== 'safe' && !z.special && z.size.w >= 1400);
           w.loadZone(z.id); w.actors = [w.player];
+          const rbox = w.activeRegionBox();
           const b = boss = w.createMonster('sovereign_${mode}', 1, 'enemy');
-          b.pos = w.clearTransitSpot({x:w.arena.w/2,y:w.arena.h/2},230); b.facing = Math.PI / 2;
+          b.pos = w.clearTransitSpot({x:rbox.cx,y:rbox.cy},230); b.facing = Math.PI / 2;
           w.actors.push(b); w.player.pos = {x:b.pos.x,y:b.pos.y+270}; __game.step(60);
         } else {
           let j;
@@ -35,10 +36,11 @@ app.whenReady().then(async () => {
           j.head = '${mode}' === 'body' ? 2.6 : j.path.length - .4;
           j.tail = '${mode}' === 'body' ? .7 : j.head - .35;
           w.loadZone(j.path[1]); w.actors = [w.player];
-          w.player.pos = w.clampPos({x:w.arena.w/2+250,y:w.arena.h/2+180}, w.player.radius);
+          const rbox = w.activeRegionBox();
+          w.player.pos = w.clampPos({x:rbox.cx+250,y:rbox.cy+180}, w.player.radius);
           __game.step(200);
           const pieces = w.titans.scene() || [];
-          const middle = pieces.filter(p=>p.kind !== 'titan_warning').sort((a,b)=>Math.hypot(a.x-w.arena.w/2,a.y-w.arena.h/2)-Math.hypot(b.x-w.arena.w/2,b.y-w.arena.h/2))[0];
+          const middle = pieces.filter(p=>p.kind !== 'titan_warning').sort((a,b)=>Math.hypot(a.x-rbox.cx,a.y-rbox.cy)-Math.hypot(b.x-rbox.cx,b.y-rbox.cy))[0];
           if (middle) w.player.pos = w.clampPos({x:middle.x+190,y:middle.y+160},w.player.radius);
           __game.step(2);
           if ('${mode}' === 'map') {

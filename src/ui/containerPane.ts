@@ -56,12 +56,11 @@ export interface ContainerPaneHost {
   beginLockHold(ev: PointerEvent, uid: number, pad: boolean): void;
 }
 
+import { esc } from './dom';
+
 /** A container landing with the payload's ORIGIN word — the shape the bag's
  *  preview box paints (verdict / footprint / from / with). */
 export interface ContainerLandingView extends ContainerLanding { from: string }
-
-const esc = (s: string): string => s.replace(/[&<>"']/g, ch =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] ?? ch));
 
 /** The drawer root's DOM id for a container. */
 export const containerPanelId = (id: string): string => `container-panel-${id}`;
@@ -193,7 +192,11 @@ export class ContainerPane {
     this.host.pages.register({ id: `container:${id}`, el,
       title: () => def?.label ?? id, width: BUILD_PANEL_CFG.containerWidth,
       available: () => !!CONTAINERS[id] && containerBoard(CONTAINERS[id]) !== null,
-      leave: id === 'reliquary' ? () => this.inscription.reset() : undefined,
+      leave: id === 'reliquary' ? () => {
+        this.stopAmbience?.();
+        this.stopAmbience = undefined;
+        this.inscription.reset();
+      } : undefined,
       refresh: () => { hideTooltip(); this.render(id); } });
     return el;
   }

@@ -36,7 +36,7 @@ const css=`
 `;
 
 export function renderWardrobeSymbols(root:HTMLElement,account:Account,known:readonly {id:string}[],
-    kinds:Record<string,boolean>|undefined,save:()=>void,back:()=>void){
+    kinds:Record<string,boolean>|undefined,save:()=>void,back:()=>void):()=>void{
   const state=account.cosmetics;
   const looks=Object.values(COSMETICS).filter(d=>d.slot==='combatSymbol');
   const ready=new Set(known.map(s=>s.id));
@@ -164,7 +164,11 @@ export function renderWardrobeSymbols(root:HTMLElement,account:Account,known:rea
       save();if(group.value==='saved')filter();else choose();get('note').textContent='Restored.';
     }
   };
+  const onReduced=()=>{cancelAnimationFrame(frame);draw(performance.now());if(!reduced.matches)frame=requestAnimationFrame(tick)};
+  reduced.addEventListener('change',onReduced);
+  const cleanup=()=>{cancelAnimationFrame(frame);reduced.removeEventListener('change',onReduced)};
   group.onchange=filter;find.oninput=filter;select.onchange=choose;
-  get('back').onclick=()=>{cancelAnimationFrame(frame);back()};
+  get('back').onclick=()=>{cleanup();back()};
   load('healing');
+  return cleanup;
 }

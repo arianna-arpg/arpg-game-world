@@ -16,6 +16,7 @@
 // mouse and the pad pointer alike (both speak pointermove).
 // ---------------------------------------------------------------------------
 
+import { esc as hintEscape } from './dom';
 import { nearestTreeTarget } from './treeProximity';
 import { TooltipReadingIdle } from './tooltipReading';
 import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
@@ -253,8 +254,6 @@ export function tooltipSweep(): void {
 }
 /** Read the preference only when a new card opens, so a displayed card stays steady. */
 export function configureTooltipDetail(read: typeof tooltipDetail): void { tooltipDetail = read; }
-const hintEscape = (s: string): string => s.replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 const HINT_SKIP_CLASSES = [
   'tree-viewport', 'dnd-ghost', 'bag-landing', 'rune-field', 'rune-field-mote',

@@ -1,8 +1,7 @@
 import type { ItemInstance } from '../engine/items';
 import { bagSkillSupport, skillGemPayloadOf } from '../engine/gemitems';
 import { skillIconSvg, supportIconFace } from '../render/skillIcons';
-const escape = (s: string): string => s.replace(/[&<>"']/g,
-  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+import { esc as escape } from './dom';
 
 /** Bag-owned sockets stay addressable without replacing the active skill. */
 export function storedSupportsHtml(items: readonly ItemInstance[], refusal: string | null): string {

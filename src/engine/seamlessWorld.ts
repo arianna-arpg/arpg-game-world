@@ -598,7 +598,8 @@ export class SeamlessCoordinator {
       }
       if (rt.def.tiers) plane.hasMountedTiers = true;
       if ((rt.def.theme.heat ?? 0.5) <= 0.08) plane.hasMountedColdBiome = true;
-      if (this.activeZ === 0 && (id === START_ZONE || rt.def.objective.kind === 'safe')) {
+      if (this.activeZ === 0 && (id === START_ZONE || rt.def.kind === 'town'
+        || (rt.def.objective.kind === 'safe' && (rt.def.exits.length > 0 || rt.def.layout.length > 0 || !!rt.def.port)))) {
         this.mountedSanctuarySeats.push(rt.seat);
       }
       const seams = this.atlas.seamsFor(id);

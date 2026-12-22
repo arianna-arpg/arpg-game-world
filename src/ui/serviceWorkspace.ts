@@ -24,7 +24,7 @@ export class ServiceWorkspace {
         width:var(--service-width) !important; max-width:var(--service-width) !important;
       }
       .panel.service-workspace { max-height:var(--service-height) !important;
-        overflow-y:auto; scrollbar-gutter:stable; z-index:${Z_LADDER.panel + 1}; }
+        overflow-y:auto; scrollbar-gutter:stable; z-index:${Z_LADDER.serviceWorkspace}; }
     `;
     document.head.appendChild(style);
   }

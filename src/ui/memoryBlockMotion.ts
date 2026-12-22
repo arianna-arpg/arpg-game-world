@@ -6,6 +6,7 @@ import { type Brush, arc, bone, brass, glint, oval, panel, pearl, pi, pose, ramp
 import { refusalShakeX } from '../render/vis/skillRefusal';
 import { clasp } from './inscriptionMotion';
 import { PanelMotion } from './panelMotion';
+import { uiScaleNow } from './uiScale';
 
 const red='#ff816d', night='#130e1c', violet='#e2b8ff';
 
@@ -189,19 +190,31 @@ export class MemoryBlockMotion extends PanelMotion {
     // replace the entire rack while the hand is releasing the Memory.
     const faceOf=(live:HTMLElement)=>rack?live.querySelector('.arts-rack-icon'):
       gem?live.closest('.arts-sup-capsule')?.querySelector('.arts-sup-icon'):null;
-    const accent=el.matches('button')?el:el.querySelector<HTMLButtonElement>('button');
-    const faded=accent?.matches(':disabled')?accent:null;
-    const alpha=faded?Number(getComputedStyle(faded).opacity):1;
+    const fadedOf=(live:HTMLElement)=>{
+      const accent=live.matches('button')?live:live.querySelector<HTMLButtonElement>('button');
+      return accent?.matches(':disabled')?accent:null;
+    };
+    const initialFaded=fadedOf(el);
+    const alpha=initialFaded?Number(getComputedStyle(initialFaded).opacity):1;
+    if (initialFaded) this.marked = { el: initialFaded, opacity: initialFaded.style.opacity };
     const mark=this.play('memoryBlock',root,b,valid,1380,(c,ms,quiet)=>{
       const t=quiet ? .43 : ms/1380;
       const fade=ramp(ms,0,135)*(1-ramp(ms,845,1380));
       const recoil=quiet?0:refusalShakeX(ms/1000);
-      if(faded)faded.style.opacity=String(alpha+(1-alpha)*fade);
-      c.globalAlpha*=fade;c.lineJoin=c.lineCap='round';
       const current=find();
       if(!current)return;
+      const liveFaded=fadedOf(current);
+      if (liveFaded) {
+        if (this.marked?.el !== liveFaded) {
+          if (this.marked) this.marked.el.style.opacity = this.marked.opacity;
+          this.marked = { el: liveFaded, opacity: liveFaded.style.opacity };
+        }
+        liveFaded.style.opacity=String(alpha+(1-alpha)*fade);
+      }
+      c.globalAlpha*=fade;c.lineJoin=c.lineCap='round';
       const box=current.getBoundingClientRect(),face=faceOf(current);
-      const w=Math.min(127,box.width+1),h=Math.min(60,box.height+1);
+      const grow=Math.max(1,uiScaleNow());
+      const w=Math.min(127*grow,box.width+1),h=Math.min(60*grow,box.height+1);
       c.translate(recoil,0);
       c.beginPath();c.roundRect(-w/2,-h/2,w,h,Math.min(5,h*.25));
       c.strokeStyle=red;c.lineWidth=1.8;c.stroke();
@@ -227,7 +240,6 @@ export class MemoryBlockMotion extends PanelMotion {
     },0,find,24);
     if(mark){
       mark.dataset.memoryBlock=cue.kind;
-      if(faded)this.marked={el:faded,opacity:faded.style.opacity};
     }
   }
 }

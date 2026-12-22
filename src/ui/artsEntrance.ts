@@ -153,9 +153,9 @@ function wrappedScroll(): HTMLElement {
       </svg>
     </div>
     <svg class="arts-scroll-socket" viewBox="0 0 24 40" preserveAspectRatio="none" focusable="false">
-      <path d="M24,1H11L3,7V33L11,39H24Z" fill="var(--inv-raised)" stroke="var(--inv-edge)"/>
-      <path d="M23,4H12L7,9V31L12,36H23" fill="none" stroke="var(--scroll-fold)"/>
-      <ellipse cx="9" cy="20" rx="5" ry="13" fill="var(--inv-surface)" stroke="var(--inv-edge)" stroke-width="2"/>
+      <path vector-effect="non-scaling-stroke" d="M24,1H11L3,7V33L11,39H24Z" fill="var(--inv-raised)" stroke="var(--inv-edge)"/>
+      <path vector-effect="non-scaling-stroke" d="M23,4H12L7,9V31L12,36H23" fill="none" stroke="var(--scroll-fold)"/>
+      <ellipse vector-effect="non-scaling-stroke" cx="9" cy="20" rx="5" ry="13" fill="var(--inv-surface)" stroke="var(--inv-edge)" stroke-width="2"/>
       <path d="m17,6 2,2 -2,2 -2,-2Z m0,24 2,2 -2,2 -2,-2Z" fill="var(--inv-light)"/>
     </svg>`;
   return ornament;

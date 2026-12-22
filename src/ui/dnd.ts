@@ -147,6 +147,9 @@ let armed: { el: HTMLElement; kind: string; arg: string; x: number; y: number; p
 let carried: DragPayload | null = null;
 /** Pointer ID owning the active carry so other local players' cursors cannot hijack or drop it. */
 let carriedPointerId: number | null = null;
+/** Pointer ID from the immediately preceding pointerup so click-lift and lifted drops stay seat-owned. */
+let lastUpPointerId: number | null = null;
+let lastUpTimer = 0;
 /** 'drag' = press-glide-release; 'lift' = click-lift (drops on click). */
 let mode: 'drag' | 'lift' = 'drag';
 let ghost: HTMLDivElement | null = null;
@@ -541,6 +544,9 @@ function install(): void {
   }, true);
 
   document.addEventListener('pointerup', (e) => {
+    if (lastUpTimer) window.clearTimeout(lastUpTimer);
+    lastUpPointerId = e.pointerId;
+    lastUpTimer = window.setTimeout(() => { lastUpTimer = 0; lastUpPointerId = null; }, 0);
     if (armed && e.pointerId === armed.pointerId) armed = null;
     if (!carried || mode !== 'drag') return;
     if (carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
@@ -570,6 +576,10 @@ function install(): void {
   // CLICK, capture-phase: the post-drag swallow, the click-lift twin, and the
   // lifted drop all resolve here — before any panel's own click handlers.
   document.addEventListener('click', (e) => {
+    const rawPid = (e as PointerEvent).pointerId;
+    const clickPid = typeof rawPid === 'number' && rawPid >= 0 ? rawPid : lastUpPointerId;
+    if (lastUpTimer) { window.clearTimeout(lastUpTimer); lastUpTimer = 0; }
+    lastUpPointerId = null;
     if (swallowClick) {
       if (swallowClickTimer) { window.clearTimeout(swallowClickTimer); swallowClickTimer = 0; }
       swallowClick = false;
@@ -578,6 +588,7 @@ function install(): void {
       return;
     }
     if (carried && mode === 'lift') {
+      if (carriedPointerId !== null && clickPid !== null && clickPid !== carriedPointerId) return;
       const { hit, refused } = landingAt(e.clientX, e.clientY);
       if (refused) { e.preventDefault(); e.stopPropagation(); return; }
       if (hit) { drop(hit); e.preventDefault(); e.stopPropagation(); return; }
@@ -598,7 +609,7 @@ function install(): void {
       const src = s && SOURCES.get(s.kind);
       if (src?.clickLift && !ownedByInnerControl(e.target, s!.el)) {
         const p = src.payload(s!.arg, s!.el, { x: e.clientX, y: e.clientY });
-        if (p) lift(p, 'lift', e.clientX, e.clientY);
+        if (p) lift(p, 'lift', e.clientX, e.clientY, clickPid);
         // No swallow: the source's ordinary click verb (select, open) still runs.
       }
     }

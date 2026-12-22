@@ -18,19 +18,21 @@ export function showWaypointBlock(map:HTMLElement,node:SVGElement,id:string,bloc
   const c=canvas.getContext('2d');if(!c)return;
   map.appendChild(canvas);
   const born=performance.now(),life=PASSAGE_STYLES[block].seconds;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const glow=document.createElementNS('http://www.w3.org/2000/svg','circle');
   glow.dataset.waypointPulse=block;
   glow.setAttribute('pointer-events','none');
   glow.setAttribute('fill',WAYPOINT_REFUSAL_INK.fill);glow.setAttribute('stroke',WAYPOINT_REFUSAL_INK.rim);
   glow.setAttribute('stroke-width','1.7');
   let pending=0;
-  const clear=()=>{cancelAnimationFrame(pending);canvas.remove();glow.remove();if(clearPrevious===clear)clearPrevious=undefined;};
+  let timer=0;
+  const clear=()=>{cancelAnimationFrame(pending);window.clearTimeout(timer);canvas.remove();glow.remove();if(clearPrevious===clear)clearPrevious=undefined;};
   clearPrevious=clear;
   const draw=(now:number)=>{
-    const t=(now-born)/(1000*life);
+    const t=reduced ? .35 : (now-born)/(1000*life);
     const anchor=map.contains(node)?node:map.querySelectorAll<SVGElement>(selector)[index];
     const rect=anchor?.getBoundingClientRect(),panel=map.getBoundingClientRect();
-    if(!rect?.width||!rect.height||!panel.width||t>=1){clear();return;}
+    if(!rect?.width||!rect.height||!panel.width||(!reduced&&t>=1)){clear();return;}
     if(canvas.parentNode!==map)map.appendChild(canvas);
     const group=anchor?.closest<SVGGElement>('g[data-zone]'),parent=group?.getScreenCTM();
     if(group&&parent){
@@ -50,7 +52,8 @@ export function showWaypointBlock(map:HTMLElement,node:SVGElement,id:string,bloc
     c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);
     c.setTransform(pixels*1.65,0,0,pixels*1.65,canvas.width/2,canvas.height/2);
     paintPassage(c,{pos:{x:0,y:0},radius:20,color:PASSAGE_STYLES[block].color,life:(1-t)*life,maxLife:life},t,block);
-    pending=requestAnimationFrame(draw);
+    if (reduced) timer=window.setTimeout(clear, Math.round(life * 550));
+    else pending=requestAnimationFrame(draw);
   };
   draw(born);
 }

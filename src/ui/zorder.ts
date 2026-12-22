@@ -88,11 +88,16 @@
 export const Z_LADDER = {
   world: 0,          // documentation-only: the #game canvas stays unpositioned
   crest: 10,         // renderer.ts — the crest overlay (word layer + HUD, scale < 1)
+  frontBackdrop: 39, // ui/frontScreen.ts — passive front-menu atmosphere backdrop behind .panel
   panel: 40,         // every activatable .panel root (via the injected sheet)
+  serviceWorkspace: 41, // ui/serviceWorkspace.ts — active NPC service drawer seated over plain panels
+  couchDock: 44,     // ui/couchPanels.ts — simultaneous per-player co-op docked drawers
   folio: 50,         // ui/folio.ts — the thumb index (a TS-built root; reads the rung)
   independentPanel: 52, // standalone decisions remain reachable above neighboring books
+  panelCue: 54,      // ui/panelMotion.ts + branch/inlay cues — above panels/folios, below menubar/navigation/tooltips
   menubar: 55,       // ui/menubar.ts — THE MENU BAR's button + tray (TS-built; reads the rung)
   fullWindowPage: 56, // maximized development page, under system navigation and floating choices
+  menuCue: 57,       // ui/waystarMotion.ts + pageSealMotion.ts — above menubar, below navigation/tooltips
   navigation: 58,    // navigation roots cover Menu/Portal without changing ordinary books
   popup: 60,         // .choice-popup floaters
   minigame: 900,     // ui/minigames.ts cover
@@ -117,6 +122,7 @@ export const UI_STACK_SURFACES: ReadonlyArray<{ sel: string; z: number }> = [
   { sel: '#escape-menu, #start-menu, #account-screen, #class-select, #expedition-setup, #mu-card, #story-card, #death-screen', z: Z_LADDER.navigation },
   { sel: '.choice-popup', z: Z_LADDER.popup }, // passive choice-node deals (ui/panels.ts)
   { sel: '.kit-pop', z: Z_LADDER.popup },     // opening skill choices sit below their descriptions
+  { sel: '#memory-sell-popup, #tree-milestone-popup', z: Z_LADDER.popup }, // transient modal confirmation/milestone prompts
   { sel: '.tooltip', z: Z_LADDER.tooltip },    // the hover card (ui/tooltip.ts)
   { sel: '.dnd-ghost', z: Z_LADDER.drag },     // the drag ghost (ui/dnd.ts)
 ];

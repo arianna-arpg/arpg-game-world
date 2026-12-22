@@ -1,5 +1,6 @@
 import { ICON_SUBJECTS, type IconLayer } from '../render/skillIconArt';
 import { PASSIVE_EMBLEM_MOTIFS } from '../data/passiveMajorEmblems';
+import { esc } from './dom';
 import { PASSIVE_NODE_SILHOUETTES, PASSIVE_NODE_STATE_STYLES, PASSIVE_RIM_INLAYS, passiveNodeTint, type PassiveNodeStyle, type PassiveNodeVisual } from './passiveNodeConfig';
 
 export interface PassiveNodeArtState {
@@ -10,7 +11,6 @@ export interface PassiveNodeArtState {
   refund?: boolean;
   keystone?: boolean;
 }
-const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const fmt = (n: number): number => Math.round(n * 1000) / 1000;
 const glyphMarkupCache = new Map<string, string>();
 const nodeTemplateMemo = new WeakMap<PassiveNodeVisual, Map<number, { head: string; tail: string }>>();
