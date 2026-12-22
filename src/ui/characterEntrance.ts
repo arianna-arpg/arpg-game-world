@@ -107,8 +107,8 @@ function engraving(scene: Scene): string {
     `<g transform="rotate(${a})"><path class="ce-spark" style="--reach:${16+i%3*9}px" d="M2,0l${6+i%4},-.8L${14+i%5},0l-7,1Z"/></g>`).join('');
   const impact = scene.impact ? `<g transform="translate(${scene.impact.join(' ')})">${scene.ritual ? rituals[scene.ritual] : ''}<circle class="ce-echo" r="21"/>${sparks}<g class="ce-flare">${star}</g></g>` : '';
   const actors = scene.actors.replaceAll('__CE_VAPOUR__', vapourId);
-  return `<svg class="ce-engraving" viewBox="-110 -80 220 160" aria-hidden="true">
-    <defs>${entranceMetals('ce')}
+  return `<svg class="ce-engraving" viewBox="-110 -80 220 160" aria-hidden="true" style="--ce-steel-paint:url(#ce-${uid}-steel);--ce-metal-paint:url(#ce-${uid}-metal)">
+    <defs>${entranceMetals('ce-' + uid)}
     <radialGradient id="${vapourId}"><stop stop-color="var(--ce-silver)" stop-opacity=".55"/><stop offset=".4" stop-color="var(--ce-edge)" stop-opacity=".72"/><stop offset=".77" stop-color="var(--inv-raised)" stop-opacity=".77"/><stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/></radialGradient></defs>
     <g class="ce-dial"><circle r="52" stroke-dasharray="69 7 2 4"/><circle r="46" stroke-dasharray="34 4 1 5 1 26"/>${compass}</g>
     ${scene.trail ? `<path class="ce-trail" pathLength="1" d="${scene.trail}"/>` : ''}

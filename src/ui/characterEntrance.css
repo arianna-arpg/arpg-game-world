@@ -120,8 +120,8 @@
     opacity:clamp(0,calc(var(--lift) * 4),1);fill:var(--ce-ivory);stroke:var(--ce-ivory);stroke-width:1.2;
     transform:translate(calc(var(--drift) * var(--lift)),calc(-24px * var(--lift)));
   }
-  .ce-blade { fill:url(#ce-steel);stroke:var(--ce-silver); }
-  .ce-gold { fill:url(#ce-metal);stroke:var(--ce-ivory); }
+  .ce-blade { fill:var(--ce-steel-paint);stroke:var(--ce-silver); }
+  .ce-gold { fill:var(--ce-metal-paint);stroke:var(--ce-ivory); }
   .ce-ridge { fill:none;stroke:var(--ce-silver);stroke-width:.9; }
   .ce-grip,.ce-enamel { fill:var(--inv-raised); }
   .ce-veil { fill:color-mix(in srgb,var(--inv-light) 32%,var(--inv-raised)); }

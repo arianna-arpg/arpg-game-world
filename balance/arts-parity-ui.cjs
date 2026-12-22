@@ -92,6 +92,14 @@ app.whenReady().then(async () => {
       if (weapon.length !== 7 || new Set(weapon).size < 3 || colors(writing).join() !== weapon.join()
         || getComputedStyle(writing.querySelector('.arts-ink-trail use:last-child')).stroke !== weapon[0])
         throw Error('Quill and ink no longer share the Character weapon palette');
+      const ornament = page.querySelector('.arts-scroll-ornament');
+      const veilCs = getComputedStyle(ornament, '::before');
+      const mask = veilCs.maskImage || veilCs.webkitMaskImage || '';
+      if (!mask || mask === 'none' || veilCs.pointerEvents !== 'none')
+        throw Error('Unwritten parchment veil missing on Arts ornament');
+      const trailClip = getComputedStyle(writing.querySelector('.arts-ink-trail')).clipPath;
+      if (!trailClip.startsWith('url(') || writing.querySelectorAll('clipPath rect').length < 6)
+        throw Error('Scribe ink trail is missing ruled-line pen-lift clipping');
     });
     await run(() => {
       window.sampleInk = t => {
@@ -100,12 +108,21 @@ app.whenReady().then(async () => {
         const path = ink.querySelector('path[pathLength]');
         const progress = parseFloat(getComputedStyle(pen).offsetDistance) / 100;
         const dest = path.getPointAtLength(path.getTotalLength() * progress).matrixTransform(path.getScreenCTM());
-        const nib = new DOMPoint(0, 0).matrixTransform(pen.getScreenCTM());
+        const penCtm = pen.getScreenCTM();
+        const nib = new DOMPoint(0, 0).matrixTransform(penCtm);
+        const vane = new DOMPoint(59, -71).matrixTransform(penCtm);
+        const ortho = new DOMPoint(-71, -59).matrixTransform(penCtm);
+        const vx = vane.x - nib.x, vy = vane.y - nib.y;
+        const ox = ortho.x - nib.x, oy = ortho.y - nib.y;
+        const vLen = Math.hypot(vx, vy), oLen = Math.hypot(ox, oy);
+        const aspect = vLen / Math.max(1e-3, oLen);
+        const cos = Math.abs((vx * ox + vy * oy) / Math.max(1e-3, vLen * oLen));
+        const angle = Math.atan2(vy, vx) * 180 / Math.PI;
         const edge = page.querySelector('.arts-spindle').getBoundingClientRect().top;
         const error = Math.hypot(nib.x - dest.x, nib.y - dest.y);
-        if (!(progress > 0 && progress < 1 && error < 2 && nib.y < edge))
-          throw Error('Quill alignment ' + JSON.stringify({ t, progress, error, nib, edge }));
-        return error;
+        if (!(progress > 0 && progress < 1 && error < 2 && nib.y < edge && aspect > .94 && aspect < 1.06 && cos < .06))
+          throw Error('Quill alignment ' + JSON.stringify({ t, progress, error, nib, edge, aspect, cos }));
+        return { error, angle };
       };
     });
     // A wide screen can still have a narrow dock. Exercise the scroll's
@@ -118,11 +135,17 @@ app.whenReady().then(async () => {
         if (pw) page.style.setProperty('width', pw + 'px', 'important');
         if (ph) page.style.setProperty('height', ph + 'px', 'important');
         const bounds = paper.getBoundingClientRect();
-        let error = 0;
-        for (let frame = 32; frame <= 86; frame += 2)
-          error = Math.max(error, sampleInk(frame / 100));
+        let error = 0, minAngle = Infinity, maxAngle = -Infinity;
+        for (let frame = 32; frame <= 86; frame += 2) {
+          const sample = sampleInk(frame / 100);
+          error = Math.max(error, sample.error);
+          minAngle = Math.min(minAngle, sample.angle);
+          maxAngle = Math.max(maxAngle, sample.angle);
+        }
         page.style.cssText = initial;
-        return { width: bounds.width, height: bounds.height, error };
+        if (!(maxAngle - minAngle > 5))
+          throw Error('Quill wrist rotation flattened at ' + bounds.width + 'x' + bounds.height);
+        return { width: bounds.width, height: bounds.height, error, swing: +(maxAngle - minAngle).toFixed(2) };
       }, paperWidth, paperHeight);
       console.log('Quill on ' + width + 'x' + height, result);
       if (output && !paperWidth) for (const t of [.36, .49, .62, .76]) {

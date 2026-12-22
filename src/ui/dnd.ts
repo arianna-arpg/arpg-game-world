@@ -161,6 +161,7 @@ const markedCan = new Set<HTMLElement>();
 const markedSrc = new Set<HTMLElement>();
 /** Swallow the click the browser fires after a completed/cancelled drag. */
 let swallowClick = false;
+let swallowClickTimer = 0;
 /** Swallow the contextmenu event that trails a right-click carry cancel. */
 let swallowContext = false;
 let installed = false;
@@ -183,7 +184,10 @@ export function dndCancel(): void { drop(null); }
  *  locking a bag tile), so its trailing click can neither lift nor re-fire
  *  a source verb. Unlike the post-drag swallow this never decays: a pad's
  *  release may come seconds after its press. */
-export function dndSwallowClick(): void { swallowClick = true; }
+export function dndSwallowClick(): void {
+  if (swallowClickTimer) { window.clearTimeout(swallowClickTimer); swallowClickTimer = 0; }
+  swallowClick = true;
+}
 
 // --- the machinery -----------------------------------------------------------
 
@@ -492,6 +496,7 @@ function install(): void {
 
   document.addEventListener('pointerdown', (e) => {
     if (carried && carriedPointerId !== null && e.pointerId !== carriedPointerId) return;
+    if (swallowClickTimer) { window.clearTimeout(swallowClickTimer); swallowClickTimer = 0; }
     swallowClick = false;
     swallowContext = false;
     if (carried) {
@@ -543,8 +548,9 @@ function install(): void {
     // arrives within the same input burst or not at all (release off-window,
     // synthetic ups), so the swallow DECAYS rather than lying in wait for
     // some unrelated later click.
+    if (swallowClickTimer) window.clearTimeout(swallowClickTimer);
     swallowClick = true;
-    window.setTimeout(() => { swallowClick = false; }, 200);
+    swallowClickTimer = window.setTimeout(() => { swallowClickTimer = 0; swallowClick = false; }, 0);
     drop(landingAt(e.clientX, e.clientY).hit);
   }, true);
 
@@ -565,6 +571,7 @@ function install(): void {
   // lifted drop all resolve here — before any panel's own click handlers.
   document.addEventListener('click', (e) => {
     if (swallowClick) {
+      if (swallowClickTimer) { window.clearTimeout(swallowClickTimer); swallowClickTimer = 0; }
       swallowClick = false;
       e.preventDefault();
       e.stopPropagation();

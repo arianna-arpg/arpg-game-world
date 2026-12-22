@@ -1,8 +1,8 @@
 # Inventory pages
 
-Inventory is the parent of Skills, Passives, the existing Character sheet, each learned skill's tree, and every
+Inventory is the parent of the Character sheet, Passives, Arts, each learned skill's tree, and every
 owned container board (including Reliquary). These are pages of one development
-workspace, with Inventory's ribbons and the folio's tabs selecting the page.
+workspace, with Inventory's ribbons (`Character → Passives → Arts`, followed by owned containers) and the folio's tabs selecting the page.
 
 ## Bag search
 
@@ -58,11 +58,13 @@ ends the sequence; later openings, including a new run within the same client,
 show the pack immediately. Character fades in when brought forward. The first time Arts is
 selected after boot, a wrapped runic scroll slides out of a socket beside its Inventory
 ribbon and begins unwinding during the pull. The spindle uncovers the live Wardrobe
-frame, lettering and cards along one moving edge. The quill shares the
-Character sword's steel and shield rim's metal, with a silver trail tinted
-by the current Wardrobe palette. Its tip and the line follow the same
-SVG path on the unroll clock. The finials fade as the last row
-comes into view. Opening Inventory alone leaves that entrance available. Closing
+frame along one moving edge, holding freshly unrolled parchment blank ahead of the
+scribe's active line so socketed Arts, lettering and cards emerge as the nib writes
+across each row. The quill shares the Character sword's steel and shield rim's metal,
+with a silver calligraphic trail tinted by the current Wardrobe palette that lifts
+cleanly across carriage returns while remaining undistorted at any panel height or UI
+scale. Its tip and the line follow the same SVG path on the unroll clock. The finials
+fade as the last row comes into view. Opening Inventory alone leaves that entrance available. Closing
 or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
 The entrance uses the registered page root, the ribbon that names it through
 `aria-controls`, and the pane’s current dimensions. Arts owns the content inside that
