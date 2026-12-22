@@ -64,8 +64,19 @@ if(require.main===module){
  const [cmd,a='',b]=process.argv.slice(2);
  if(cmd==='verify')verify();
  else if(cmd==='extract')unpack(a,b);
+ else if(cmd==='record'||cmd==='save'){
+  let match;
+  records(r=>{if(r.id===a)match=r});
+  if(!match)throw Error('Unknown record '+a);
+  if(cmd==='record') console.log(JSON.stringify(match,null,2));
+  else {
+   if(!b)throw Error('Specify a new output filename');
+   fs.writeFileSync(b,bytes(match.file),{flag:'wx'});
+   console.log(match.id+' '+match.sha+' '+b);
+  }
+ }
  else if(cmd==='list'){for(const n of files.keys())if(n.toLowerCase().includes(a.toLowerCase()))process.stdout.write(n+'\n')}
  else if(cmd==='find')records(r=>{if(JSON.stringify(r).toLowerCase().includes(a.toLowerCase()))process.stdout.write(JSON.stringify(r)+'\n')});
  else if(cmd==='cat')stream(a,b=>fs.writeSync(1,b));
- else console.log('node archive.cjs verify | list [substring] | find [text] | cat <file> | extract <prefix> <new directory>')
+ else console.log('node archive.cjs verify | record <ID> | save <ID> <new file> | list [substring] | find [text] | cat <file> | extract <prefix> <new directory>')
 }

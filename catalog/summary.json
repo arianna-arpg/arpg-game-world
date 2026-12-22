@@ -1,0 +1,26 @@
+{
+  "appearances": 109716,
+  "images": 108312,
+  "imagePaths": 35564,
+  "distinctImageHashes": 31375,
+  "targets": 6486,
+  "files": 37730,
+  "totalOriginalBytes": 4337830896,
+  "parts": 18,
+  "groups": 9394,
+  "categories": {
+    "Inventory reference": 14696,
+    "Illustration or staged scene": 52798,
+    "Isolated or controlled study": 3885,
+    "Historical render or comparison": 20935,
+    "Historical main comparison": 9984,
+    "Reported capture or sample": 570,
+    "Unassigned image": 39,
+    "Proof sheet or detail": 495,
+    "Source and recovery": 1404,
+    "Reported map capture": 3761,
+    "Controlled game route": 927,
+    "Other subject on map": 98,
+    "Intermediate or fallback": 124
+  }
+}

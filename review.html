@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Fieldbook · Visual archive</title>
+<style>
+:root{color-scheme:dark;--bg:#101517;--panel:#192125;--edge:#334047;--paper:#f1ecd9;--muted:#afbebf;--gold:#e2bf81;--aqua:#97d2c6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,sans-serif;color:var(--paper)}
+main{width:min(1760px,95%);margin:auto;padding:28px 0 60px}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(2rem,4vw,3.4rem);letter-spacing:-.035em}h2{font-size:1.6rem}h3{font-size:1.34rem}
+header,.bar,.controls,.pair,.metadata,footer,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.bar,footer,.actions{justify-content:space-between}
+.small,small,header p{color:var(--muted);font-size:13px}
+.eyebrow{font:600 11px/1.5 system-ui;text-transform:uppercase;letter-spacing:.18em;color:var(--gold);margin:0 0 6px}
+.mono,code{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+header p{margin:8px 0}header aside{text-align:right;line-height:1.7;color:var(--aqua)}
+button,a,input,select{color:inherit;accent-color:var(--gold);font:inherit}
+button,a{cursor:pointer}a{color:var(--aqua);text-decoration:underline;text-underline-offset:3px}
+button,input,select{background:#182124;border:1px solid var(--edge);border-radius:6px;padding:8px 12px;min-width:0}
+button:hover,a:hover{color:var(--gold);border-color:var(--gold)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.accent{border-color:#917c58;color:var(--gold)}
+form{display:grid;gap:10px;margin:18px 0;border-block:1px solid var(--edge);padding:16px 0}
+#q{flex:1 1 220px;background:#0c1113}
+.facets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.facets label{color:var(--muted);font-size:12px}.facets select{display:block;width:100%;margin-top:3px;color:var(--paper);font-size:14px}
+#focus:empty,#pair:empty{display:none}
+#focus{color:var(--aqua);overflow-wrap:anywhere}#pair{background:#263335;padding:10px;border-radius:6px;margin-bottom:14px}
+#pair button,.actions button,.nav button{font-size:13px;padding:6px 10px}
+.nav{display:flex;align-items:center;gap:8px}.nav input{padding:5px;font-size:13px;width:68px;text-align:right}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));gap:16px;margin:16px 0}
+.card{display:flex;flex-direction:column;min-width:0;border-radius:9px;border:1px solid var(--edge);background:var(--panel);overflow:hidden}
+.card:hover{border-color:#596869}.card.pinned{border-color:var(--gold)}
+.art,.preview{background:radial-gradient(ellipse at center,#222e31,#0e1315 85%);display:grid;place-items:center;position:relative;overflow:hidden}
+.art{width:100%;height:225px;border:none;border-radius:0;border-bottom:1px solid var(--edge);padding:0}
+.art:focus-visible{outline-offset:-3px}.art img,.preview img{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.art:hover img{filter:brightness(1.04)}
+.caption{padding:15px;flex:1;display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}
+.metadata{font-size:12px;color:var(--muted);gap:6px 10px}
+.tag{color:var(--aqua);font-size:12px}.study{color:var(--gold)}
+.actions{margin-top:auto;padding-top:8px}.actions a{font-size:13px}
+dialog{background:var(--panel);color:inherit;border:1px solid #4e6065;border-radius:10px;width:min(96vw,1500px);max-height:94dvh;padding:0}
+dialog::backdrop{background:#05090bec}dialog>.bar{position:sticky;top:0;z-index:1;background:var(--panel);border-bottom:1px solid var(--edge);padding:10px 18px}
+#inspect{display:grid;grid-template-columns:1fr;gap:14px;padding:14px}
+#inspect.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+#inspect article{min-width:0}.preview{height:55dvh;border-radius:6px}.preview img{object-fit:scale-down}
+#inspect.duo .preview img{object-fit:contain}
+details{padding:12px 15px}summary{cursor:pointer;color:var(--gold)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:16px;border-radius:8px;color:var(--muted);font-size:13px}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:780px){.facets{grid-template-columns:repeat(2,minmax(0,1fr))}header aside{text-align:left}#inspect.duo{grid-template-columns:1fr}.preview{height:40dvh}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><div class="eyebrow">Hollow Wake &nbsp; / &nbsp; Preservation archive</div><h1>World Fieldbook</h1>
+<p>Compare revisions across runs. Illustrations and controls describe studies and do not establish in-game generation.</p></div>
+<aside><div id="stats">Loading archive…</div><div class="small">Publication on hold · No version selected</div></aside>
+</header>
+<form id="filters">
+<div class="controls"><select id="field" aria-label="Search in"><option value="">All fields</option><option value="target">Target</option><option value="family">Family</option><option value="label">Label or name</option><option value="id">Record or image ID</option><option value="source">Source or run</option><option value="related">Related subjects</option></select>
+<input type="search" id="q" maxlength="300" aria-label="Search archive" placeholder="Try kennel hut, harborhold, a record ID or a source path"><button type="submit" class="accent">Search</button><button id="clear" type="button">Clear</button></div>
+<div class="facets"><label>Category<select id="category"></select></label><label>Evidence type<select id="kind"></select></label><label>Original run<select id="run"></select></label><label>Region<select id="region"></select></label><label>Repeated artwork<select id="group"><option value="">Every occurrence</option><option value="bytes">Group identical files by family and region</option></select></label></div>
+<div id="focus"></div>
+</form>
+<div id="pair" class="pair"></div>
+<div class="bar"><span id="count" role="status"></span><div class="nav"></div></div>
+<div id="grid"></div>
+<footer><span class="small">Option letters identify distinct files within each family and region. Dates follow the source basis in each record. Reused images retain separate references.</span><div class="nav"></div></footer>
+</main>
+<dialog aria-labelledby="title"><div class="bar"><span class="eyebrow" id="title">Record</span><button id="close">Close</button></div><div id="inspect"></div></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), dialog=document.querySelector('dialog');
+const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+const button=(text,fn,cls='')=>{const b=el('button',cls,text);b.type='button';b.onclick=fn;return b};
+const link=(text,url)=>{const a=el('a','',text);a.href=url;return a};
+const fmt=n=>n.toLocaleString('en-US');
+const get=async url=>{const r=await fetch(url);if(!r.ok)throw Error(await r.text());return r.json()};
+const fields=['field','q','category','kind','run','region','group'];
+let pins=[],sequence=0,looking=0,search=location.search;
+const params=()=>new URLSearchParams(location.search);
+function goto(p){
+ history.pushState(null,'',p.size?'/?'+p:'/');render();
+}
+function apply(){
+ const p=params();for(const k of fields){if($(k).value)p.set(k,$(k).value);else p.delete(k)}
+ p.delete('page');goto(p);
+}
+function showPage(n){const p=params();p.set('page',n);goto(p);scrollTo(0,0)}
+function navigation(d){
+ for(const nav of document.querySelectorAll('.nav')){
+  const prev=button('‹ Previous',()=>showPage(d.page-1)),next=button('Next ›',()=>showPage(d.page+1));
+  prev.disabled=d.page<=1;next.disabled=d.page>=d.pages;
+  const number=el('input');number.type='number';number.min=1;number.max=d.pages;number.value=d.page;number.setAttribute('aria-label','Page');
+  number.onchange=()=>{if(number.valueAsNumber>=1&&number.valueAsNumber<=d.pages)showPage(Math.floor(number.valueAsNumber));else number.value=d.page};
+  nav.replaceChildren(prev,number,el('span','small','of '+fmt(d.pages)),next)
+ }
+}
+function pin(id){
+ if(pins.includes(id))pins=pins.filter(p=>p!==id);
+ else if(pins.length<2)pins.push(id);
+ updatePins();
+}
+function updatePins(){
+ const tray=$('pair');tray.replaceChildren();
+ if(pins.length){
+  tray.append(el('span','small',pins.length===1?'Select one more record on any page':'Ready to compare'));
+  for(const id of pins)tray.append(button('Remove '+id,()=>pin(id)));
+  if(pins.length===2)tray.append(button('Compare side by side',()=>openRecords(pins),'accent'));
+ }
+ for(const b of document.querySelectorAll('[data-id]')){
+  const selected=pins.includes(b.dataset.id);
+  b.textContent=selected?'Unpin':'Pin to compare';b.disabled=!selected&&pins.length===2;
+  b.setAttribute('aria-pressed',selected?'true':'false');b.closest('article').classList.toggle('pinned',selected)
+ }
+}
+function picture(r,large){
+ const box=large?el('div','preview'):button('',()=>openRecords([r.id]),'art');
+ box.setAttribute('aria-label','View '+r.id+' · '+r.name);
+ if(r.image){
+  const img=el('img');img.alt=r.name+' · '+r.id;
+  img.onerror=()=>box.replaceChildren(el('span','small','Image unavailable · '+r.id));
+  if(!large)img.loading='lazy';img.src='/img/'+r.sha;box.append(img);
+ }else box.append(el('span','mono',r.kind+' · '+r.id));
+ return box;
+}
+function caption(r,full){
+ const box=el('div','caption'),meta=el('div','metadata');
+ meta.append(el('span','mono',r.id),el('span','tag'+(/illustrat|stag|control|study|isolated|unassigned/i.test(r.kind)?' study':''),r.kind));
+ box.append(meta,el('h3','',r.name),el('div','mono',r.target),el('p','small',r.label||r.variant));
+ if(r.variant&&!(r.label||'').includes(r.variant))box.append(el('p','small',r.variant));
+ if(!full)box.append(el('p','small',r.category));
+ if(r.uses>1)box.append(el('p','small',fmt(r.uses)+' matches share these bytes. This card shows the first match.'));
+ if(full){
+  box.append(el('div','small',[r.category,r.region,r.run,r.dateBasis].filter(Boolean).join(' · ')));
+  if(r.context)box.append(el('p','study',r.context));
+  if(r.metadata?.note)box.append(el('p','small',r.metadata.note));
+  box.append(el('div','mono',r.file));
+ }
+ const actions=el('div','actions');
+ if(r.family){
+  const a=link('Family'+(r.familySize?' ('+fmt(r.familySize)+')':''),'/?family='+encodeURIComponent(r.family));
+  a.onclick=e=>{if(e.ctrlKey||e.shiftKey||e.metaKey||e.altKey)return;e.preventDefault();goto(new URLSearchParams({family:r.family}));scrollTo(0,0)};
+  actions.append(a);
+ }
+ if(full&&r.image){
+  const a=link('Full size ↗','/img/'+r.sha);a.target='_blank';a.rel='noopener';actions.append(a);
+ }
+ if(full&&!r.image)actions.append(link('Read archived source','/text/'+r.id));
+ if(r.uses>1||full)actions.append(link('All uses of file','/?field=id&q='+r.sha));
+ if(!full)actions.append(button('Details',()=>openRecords([r.id])));
+ const b=button('Pin to compare',()=>pin(r.id));b.dataset.id=r.id;actions.append(b);box.append(actions);return box;
+}
+function openRecords(ids){location.hash=ids.map(encodeURIComponent).join(',')}
+function closeRecords(){
+ history.replaceState(null,'',location.pathname+location.search);
+ if(dialog.open)dialog.close();looking++;
+}
+async function inspect(){
+ const seq=++looking;
+ if(!location.hash){if(dialog.open)dialog.close();return}
+ const ids=location.hash.slice(1).split(',').slice(0,2);
+ const area=$('inspect');area.classList.toggle('duo',ids.length===2);area.textContent='Loading…';
+ $('title').textContent=ids.length===2?'Side by side':'Record details';
+ if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
+ try{
+  const list=await Promise.all(ids.map(id=>get('/record/'+encodeURIComponent(id))));
+  if(seq!==looking)return;
+  area.replaceChildren();
+  for(const r of list){
+   const pane=el('article'),details=el('details');
+   details.append(el('summary','','Full record · JSON'),el('pre','',JSON.stringify(r,null,2)));
+   pane.append(picture(r,true),caption(r,true),details);area.append(pane);
+  }
+  if(list.length===2&&list[0].sha===list[1].sha)$('title').textContent='Side by side · Identical file bytes';
+  updatePins();
+ }catch(e){if(seq===looking)area.textContent=e.message}
+}
+async function render(){
+ search=location.search;
+ const seq=++sequence,p=params();
+ for(const k of fields)$(k).value=p.get(k)||'';
+ $('focus').replaceChildren();
+ for(const k of ['family','target'])if(p.has(k))$('focus').append(button(k+' · '+p.get(k)+' ×',()=>{p.delete(k);p.delete('page');goto(p)}));
+ $('count').textContent='Searching…';$('grid').replaceChildren();inspect();
+ try{
+  const d=await get('/search?'+p);if(seq!==sequence)return;
+  const start=(d.page-1)*d.limit;
+  $('count').textContent=d.total?fmt(start+1)+'–'+fmt(start+d.rows.length)+' of '+fmt(d.total)+(p.get('group')==='bytes'?' groups':' records'):'No matching records. Try fewer filters.';
+  navigation(d);
+  for(const r of d.rows){
+   const card=el('article','card');card.append(picture(r,false),caption(r,false));$('grid').append(card)
+  }
+  updatePins();
+ }catch(e){if(seq===sequence)$('count').textContent=e.message}
+}
+async function start(){
+ const stat=await get('/stats');
+ $('stats').textContent=fmt(stat.total)+' records · '+fmt(stat.images)+' distinct images';
+ for(const [k,options]of Object.entries(stat.facets)){
+  $(k).append(new Option('All',''));
+  for(const [value,count]of options)$(k).append(new Option(value+' ('+fmt(count)+')',value));
+  $(k).onchange=apply;
+ }
+ $('group').onchange=apply;
+ $('filters').onsubmit=e=>{e.preventDefault();apply()};
+ $('clear').onclick=()=>goto(new URLSearchParams());
+ $('close').onclick=closeRecords;
+ dialog.oncancel=e=>{e.preventDefault();closeRecords()};
+ dialog.onclick=e=>{if(e.target===dialog)closeRecords()};
+ window.onpopstate=()=>{if(search!==location.search)render()};
+ window.onhashchange=inspect;
+ await render();
+}
+start().catch(e=>$('stats').textContent=e.message);
+</script>
+</body>
+</html>
