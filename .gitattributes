@@ -1,0 +1,6 @@
+packs/*.bin binary -delta
+catalog/*.jsonl -text -diff
+*.md text eol=lf
+*.cjs text eol=lf
+*.html text eol=lf
+*.csv -text
