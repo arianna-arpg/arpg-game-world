@@ -1,13 +1,25 @@
+import {wingBeat} from './wingMotion';
 import {study} from './passTwentyOne';
+import {footfall,pulseAt,swayAt} from './livingMotion';
+import {firelight,shedEmber} from './vigilMotion';
 import type {Brush} from './portraitInk';
 
 const soot='#392835',ash='#634352',rust='#9d482d',flare='#ff8729',core='#ffe790';
-function stack(d:Brush,x:number,y:number,a:number,r:number){
+function stack(d:Brush,x:number,y:number,a:number,r:number,offset?:number){
   const {t,at,p,e,oval,hook,halo}=d;
   at(x,y,a,()=>{
     p(rust,6,-22,-49,-15,-53,14,9,17);
     hook('#d88349',6,3,-14,-24,-12,-51,-8);
     oval('#db8752',-46,0,14,17);e(soot,-46,0,10,12);
+    if(offset!==undefined&&(d.phase??d.stride)!==undefined){
+      const {lean,lift,curl}=firelight(d,offset);
+      const puff=pulseAt(d.phase??d.stride,offset,5);
+      halo(flare,-48,0,31+18*puff);
+      hook(flare,13+6*puff,-49,0,-71,-8+9*lean,-87-22*puff-9*lift,23*lean+8*curl);
+      hook(core,6,-49,1,-64,5*lean,-68-15*puff-6*lift,13*lean);
+      shedEmber(d,-81,13*lean,offset,35,5);
+      return;
+    }
     halo(flare,-48,0,31+6*t);
     hook(flare,13,-49,0,-71,-8,-87-13*t,11*t);
     hook(core,6,-49,1,-64,0,-68-6*t,5*t);
@@ -43,25 +55,35 @@ function wretch(d:Brush){
   const {t,pair,cord,oval,hook,l}=d;
   oval(soot,-12,0,63,43);
   pair(s=>{
-    const x=57+12*t*s;
-    cord(ash,16,13,21,-9,60,x,63);
-    for(let j=-1;j<=1;j++)hook(flare,6,x,64+j*7,x+28,67+j*8,x+31,56+j*11);
-    stack(d,-19,24,-.47+.11*t,1.1);
-    stack(d,11,42,-1.27,.66);
+    const step=d.stride===undefined?undefined:footfall(d.stride,s,0);
+    const shrug=swayAt(d.phase??d.stride,s*1.57);
+    const x=57+(step?23*step.reach:12*t*s),y=63-13*(step?.lift??0)+3*shrug;
+    cord(ash,16,13,21,-9,60,x,y);
+    for(let j=-1;j<=1;j++)hook(flare,6,x,y+1+j*7,x+28,y+4+j*8,x+31,y-7+j*11);
+    const offset=s===1?0:Math.PI;
+    stack(d,-19+6*shrug,24,-.47+.11*t+.08*shrug,1.1,offset);
+    stack(d,11+6*shrug,42,-1.27+.13*shrug,.66,offset+.9);
   });
-  l('#c9683e',5,-62,3,-31,-7,-22,6,14,2);furnace(d,47,.83);
+  l('#c9683e',5,-62,3,-31,-7,-22,6,14,2);furnace(d,47+5*swayAt(d.phase??d.stride,.92),.83);
 }
 function shrike(d:Brush){
   const {t,pair,at,p,hook,oval,l,fleck}=d;
-  pair(()=>at(0,13,.15*t,()=>{
-    p(soot,24,0,27,79,-37,120,-57,36,-24,3);
+  const w=wingBeat(d.phase,4,.37);
+  pair(s=>at(0,13,d.phase===undefined ? .15*t : .25*w.sweep+.05*w.bank*s,()=>{
+    p(soot,24,0,27,79,-37+14*w.tip,120-10*w.fold,-57,36,-24,3);
     for(let j=0;j<5;j++){
       const x=21-16*j;
-      hook(j%2?'#543546':soot,21,x,20,x+8,87,x-38,138-j*15);
-      l(j%2?flare:rust,3,x,30,x+2,58,x-16,69,x-25,110-j*11);
+      const dx=(19-2*j)*w.tip,dy=(15-2*j)*w.fold;
+      const u=x-25+dx*.72,v=110-j*11-dy*.72;
+      hook(j%2?'#543546':soot,21,x,20,x+8,87,x-38+dx,138-j*15-dy);
+      l(j%2?flare:rust,3,x,30,x+2,58,x-16,69,u,v);
+      if(d.phase!==undefined){
+        const spark=(.5+.5*Math.cos(2*d.phase-j*.85))**5;
+        d.halo(flare,u,v,3+16*spark);fleck(core,u,v,1+3*spark);
+      }
     }
-  },1,1+.22*t));
-  for(let i=-1;i<=1;i++)hook(soot,13,-23,i*5,-64,13*i,-113,i*19);
+  },1,d.phase===undefined?1+.22*t:1-.39*w.fold));
+  for(let i=-1;i<=1;i++)hook(soot,13,-23,i*5,-64,13*i,-113,i*(19+6*w.fan)+9*w.bank);
   oval(soot,0,0,64,22);hook(ash,16,6,0,-39,10,-88,2);
   oval('#4a303d',52,0,29,22);hook(core,16,71,-3,111,0,97,11);
   pair(()=>{fleck(flare,63,13,6);hook(rust,11,53,14,21,28,1,11)});

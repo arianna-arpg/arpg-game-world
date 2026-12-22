@@ -17,9 +17,12 @@ export function markBodyWalk(a: Actor, dx: number, dy: number, time: number): vo
 /** Transient presentation only. Save/Continue starts a neutral stance; mirrors
  * receive this host pose instead of guessing intent from interpolation. */
 export function bodyWalkPoseOf(a: Actor, time: number): BodyWalkPose | undefined {
-  if (!C.enabled || a.dead || a.downed || a.passive || a.anchored || a.flying
+  if (!C.enabled || a.dead || a.downed || a.anchored || a.flying
     || a.burrow || a.leap || a.dash || a.caromRun || a.push || a.isStunned()) return;
+  // A mirror has the host's resolved pose but no AI controller. Only the
+  // host decides whether a passive actor deliberately walks between seats.
   if (a.bodyWalkPose !== undefined) return a.bodyWalkPose ?? undefined;
+  if (a.passive && !a.brain?.behavior?.haunt) return;
   const stamp = a.bodyWalk;
   if (!stamp || time < stamp.at) return;
   const weight = Math.max(0, 1 - (time - stamp.at) / C.settle);

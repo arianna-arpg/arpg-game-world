@@ -1,10 +1,11 @@
 // Facing space. Each subject is painted in units of 1/100 of its portrait radius.
 // Contours use the material's shadow. Broad lights describe planes at play size.
 import {mix} from '../vis/color';
+import {pulseAt} from './livingMotion';
 export type Socket={monster:string;dx:number;dy:number;rot?:number;scale:number};
 export type Ctx=CanvasRenderingContext2D;
 export type Pass='art'|'head'|'board';
-export function ink(c:Ctx,t:number,pass:Pass='art',sockets:Socket[]=[],world=false){
+export function ink(c:Ctx,t:number,pass:Pass='art',sockets:Socket[]=[],world=false,phase?:number,stride?:number){
   const dark='#251e2a',bone='#f3dfbc',gold='#e6b962',glow='#ffed9c';
   c.lineCap=c.lineJoin='round';
   const tint=(b:string,f=.32)=>mix(b,'#fff1ce',f),shade=(b:string,f=.42)=>mix(b,'#20182a',f);
@@ -62,16 +63,18 @@ export function ink(c:Ctx,t:number,pass:Pass='art',sockets:Socket[]=[],world=fal
   function fleck(col:string,x:number,y:number,r:number){
     e(shade(col),x,y,r);e(col,x-r*.07,y-r*.13,r*.81);e(tint(col,.76),x-r*.22,y-r*.39,r*.27);
   }
-  function gaze(x:number,y:number,r:number,iris:string,slit=false){
+  function gaze(x:number,y:number,r:number,iris:string,slit=false,scan?:number){
+    const open=scan===undefined?1:1-.91*pulseAt(scan,0,19);
     at(x,y,0,()=>{
       e('#682f42',0,0,1.08,1.04,0,.12);e('#edaca1',0,0,.97,.94);
       e('#ffdfc7',.08,-.04,.84,.84);
       for(const a of [-2.91,-1.95,-1.28,.86,1.74,2.52]){
         at(0,0,a,()=>{l('#bd4b54',.065,.96,0,.7,.09,.47,-.02);l('#b93e50',.04,.76,.06,.64,.25)});
       }
+      if(scan!==undefined)c.translate(.17*Math.tanh(3*Math.cos(scan)),.19*Math.sin(scan));
       e(dark,.16,0,.59,.6);e(iris,.16,0,.49,.51);e('#1c1423',.22+.05*t,0,slit?.14:.31,.4);
       e('#fff9ed',.28,-.32,.145);e('#fff2dd',-.12,.24,.06);
-    },r);
+    },r,r*open);
   }
   function gem(col:string,x:number,y:number,r:number,a=0){
     at(x,y,a,()=>{p(shade(col),-r,0,0,-r*.64,r,0,0,r*.64);
@@ -82,7 +85,7 @@ export function ink(c:Ctx,t:number,pass:Pass='art',sockets:Socket[]=[],world=fal
     c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
   }
   if(pass!=='art')c.globalAlpha=0;
-  return {c,t,sockets,world,dark,bone,gold,glow,at,pair,layer,tint,shade,e,oval,ring,p,b,wash,l,cord,hook,fleck,gaze,gem,halo};
+  return {c,t,phase,stride,sockets,world,dark,bone,gold,glow,at,pair,layer,tint,shade,e,oval,ring,p,b,wash,l,cord,hook,fleck,gaze,gem,halo};
 }
 export type Brush=ReturnType<typeof ink>;
 export type Paint=(d:Brush)=>void;

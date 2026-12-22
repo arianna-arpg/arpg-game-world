@@ -229,3 +229,19 @@ export const kits:Record<string,{color:string;material?:string;parts:PartSpec[]}
     {"kind":"baseInk_88","x":0.18,"y":0,"rot":0},
   ]},
 };
+
+// The live Sapper supplies its own stepping boots. The mounted passenger
+// and the stationary figure still use the complete original silhouette.
+const sapper=kits.goblin_sapper_figure;
+kits.goblin_sapper_torso={...sapper,parts:sapper.parts.filter(p=>p.kind!=='baseInk_74')};
+
+// Bind each implement to its own arm. Live feet replace the paired stride
+// glyph, while the portrait and attack poses still use the original kit.
+const bridge=kits.troll_bridgewarden;
+function bridgeParts(...kinds:string[]){
+  return {...bridge,parts:bridge.parts.filter(p=>kinds.includes(p.kind))};
+}
+kits.troll_bridgewarden_guard=bridgeParts('baseInk_38','baseInk_41','baseInk_48');
+kits.troll_bridgewarden_maul=bridgeParts('baseInk_42','baseInk_49');
+kits.troll_bridgewarden_body=bridgeParts('baseInk_40','baseInk_43','baseInk_44','baseInk_45','baseInk_46');
+kits.troll_bridgewarden_face=bridgeParts('baseInk_47');

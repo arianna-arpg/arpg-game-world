@@ -41,6 +41,7 @@ app.whenReady().then(async () => {
       "import './src/data/glyphParts';",
       "export * from './src/render/vis/portrait';",
       "export * from './src/render/fieldbook/art';",
+      "export * from './src/render/fieldbook/livingMotion';",
       "export {bodySprite,bodyFlashSprite} from './src/render/vis/body';",
       "export {trimVisCaches} from './src/render/vis/caches';",
     ].join('\n') },
@@ -76,7 +77,7 @@ app.whenReady().then(async () => {
       return p;
     }
     const failures = [], differences = [], clipped = new Set(), fallback = [];
-    let reviewed = 0, segments = 0, frames = 0;
+    let reviewed = 0, segments = 0, frames = 0, beats = 0, steps = 0;
     for (const row of rows) {
       const { id, raw } = row;
       try {
@@ -115,6 +116,39 @@ app.whenReady().then(async () => {
           }
           if (delta > total*.01) differences.push([id,pose,+(delta/total).toFixed(4)]);
         }
+        const period = game.livingPeriods.get(id);
+        if (period) {
+          const poses = new Set();
+          const links = Array.from({ length: raw.worm?.length ?? 0 }, () => new Set());
+          for (let beat = 0; beat < game.BEATS; beat++) {
+            look.field = { id, pose: 0, beat };
+            const sprite = game.bodySprite(look);
+            check(sprite, 'loop ' + id, true);
+            poses.add(sprite.toDataURL());
+            for (let i = 0; i < links.length; i++) {
+              look.field = { id, pose: 0, beat, segment: i, count: links.length };
+              const link = game.bodySprite(look);
+              check(link, 'moving segment ' + id + ' ' + i, true);
+              links[i].add(link.toDataURL());
+            }
+            game.drawPortraitInto(current, subject, period * beat / game.BEATS);
+            check(current, 'portrait ' + id, true);
+            beats++;
+          }
+          if (poses.size < game.BEATS / 2) throw Error('Loop has only ' + poses.size + ' distinct poses');
+          if (links.some(link => link.size < 2)) throw Error('Frozen living segment');
+          if (game.articulated.has(id)) {
+            const strides = new Set();
+            for (let step = 0; step < game.STRIDE_FRAMES; step++) {
+              look.field = { id, pose: 0, step };
+              const sprite = game.bodySprite(look);
+              check(sprite, 'stride ' + id, true);
+              strides.add(sprite.toDataURL());
+              steps++;
+            }
+            if (strides.size !== game.STRIDE_FRAMES) throw Error('Only ' + strides.size + ' distinct strides');
+          }
+        }
         for (let i=0; i<(raw.worm?.length ?? 0); i++) {
           look.field = { id, pose: 0, segment: i, count: raw.worm.length };
           check(game.bodySprite(look), 'segment ' + id, true);
@@ -126,7 +160,9 @@ app.whenReady().then(async () => {
     if (game.fieldDesign('unknown-fieldbook-id')) failures.push('Missing fallback');
     if (game.fieldDesign('wickling')?.frame !== 'walking taper') failures.push('Wrong Wickling');
     if (compare) for (const id of art.byId.keys()) if (!get(id) || !game.fieldDesign(id)) failures.push('Uncovered '+id);
-    return {reviewed,frames,segments,fallback,clipped:[...clipped],failures,differences};
+    if (steps !== game.STRIDE_FRAMES * game.articulated.size) failures.push('Missing travel study');
+    if (beats !== game.BEATS * game.livingPeriods.size) failures.push('Missing living study');
+    return {reviewed,frames,beats,steps,segments,fallback,clipped:[...clipped],failures,differences};
   }, rows, !!reference);
   console.log(JSON.stringify(result).slice(0,3500));
   assert.equal(result.failures.length + result.differences.length + result.clipped.length, 0);

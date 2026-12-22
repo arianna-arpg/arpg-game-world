@@ -1,3 +1,4 @@
+import {footfall,pulseAt,swayAt} from './livingMotion';
 import {study} from './passTwentyOne';
 import type {Brush} from './portraitInk';
 
@@ -7,14 +8,19 @@ function crab(d:Brush){
   pair(s=>{
     // Three short walking legs behind each of the two reaching limbs.
     for(let j=0;j<3;j++){
-      const x=-84+j*34,y=82-j*6,foot=x-21+8*t*s*(j===1?-1:1);
-      cord(shade,9,x+14,28,x,y);
-      cord(coral,7,x,y,foot,y+15);
-      hook('#53383a',8,foot,y+15,foot-7,y+23,foot-16,y+21);
+      const step=d.stride===undefined?undefined:footfall(d.stride,s,j,.33);
+      const x=-84+j*34,y=82-j*6,k=x+11*(step?.reach??0);
+      const foot=x-21+(step?23*step.reach:d.phase===undefined?8*t*s*(j===1?-1:1):0);
+      const h=y+15-18*(step?.lift??0);
+      cord(shade,9,x+14,28,k,y);
+      cord(coral,7,k,y,foot,h);
+      hook('#53383a',8,foot,h,foot-7,h+8,foot-16,h+6);
     }
     for(const outer of [true,false]){
-      const y=outer?68:33,reach=(outer?73:86)+(outer?1:-1)*s*10*t;
-      const a=(outer ? .11 : -.11)+(outer?1:-1)*t*.12;
+      const gather=pulseAt(d.phase,(s>0?1.4:4.1)+(outer?.32:0),6);
+      const y=(outer?68:33)+(outer?-9:9)*gather;
+      const reach=(outer?73:86)+(outer?1:-1)*s*10*t+18*gather+6*s*swayAt(d.stride,outer?.9:0);
+      const a=(outer ? .11 : -.11)+(outer?1:-1)*(t*.12-.24*gather);
       cord(shade,14,-5,outer?36:18,28,y,reach,y);
       at(reach,y,a,()=>{
         b(coral,-51,-5,-26,-17,6,-14,26,-5,13,11,-12,15,-44,10);

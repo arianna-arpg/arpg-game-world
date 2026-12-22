@@ -8327,7 +8327,7 @@ export class UI {
   private animateBestiaryDetail(): void {
     cancelAnimationFrame(this.bestiaryAnim);
     this.bestiaryAnim = 0;
-    if (!BESTIARY_CFG.portrait.animate) return;
+    if (!BESTIARY_CFG.portrait.animate || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
     const cv = this.bestiaryMenu.querySelector<HTMLCanvasElement>('canvas.b-port-live');
     if (!cv) return;
     const def = MONSTERS[cv.dataset.bport ?? ''];

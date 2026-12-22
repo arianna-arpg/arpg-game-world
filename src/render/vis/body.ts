@@ -459,7 +459,8 @@ export function bodyKey(look: BodyLook): string {
     tack = hit;
   }
   const f = look.field;
-  const frame = f ? `field:${f.id}:${f.pose}:${f.segment ?? ''}:${f.count ?? ''}:${f.mirror ? 1 : 0}:${f.tint ?? ''}:${f.strength ?? ''}|` : '';
+  const pose = f?.step !== undefined ? 's' + f.step : f?.beat !== undefined ? 'b' + f.beat : f?.pose;
+  const frame = f ? `field:${f.id}:${pose}:${f.segment ?? ''}:${f.count ?? ''}:${f.mirror ? 1 : 0}:${f.tint ?? ''}:${f.strength ?? ''}|` : '';
   return `${frame}${look.shape}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.outline ?? ''}|${look.look ?? ''}|${tack}|${look.separateActionParts ? 'joints' : ''}|${look.separateWalkParts ? 'walk' : ''}`;
 }
 
