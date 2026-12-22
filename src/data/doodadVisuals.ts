@@ -3868,6 +3868,92 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     },
     light: { radius: -1.6, color: '#f0c060', intensity: 0.14, flicker: 1.2 },
   },
+
+  // === RADIANT LIVING-LANDSCAPE WORKS & FACTION WARRENS =====================
+  bandit_palisade_wall: {
+    painter: 'palisade', order: 53, shadow: 0.5, longShadow: 0.85,
+    params: { fill: '#7e5a38', edge: '#342416', material: 'wood' },
+  },
+  bandit_toll_chain: {
+    painter: 'palisade', order: 52, shadow: 0.4, longShadow: 0.55,
+    params: { fill: '#88725a', edge: '#362e28', material: 'iron' },
+  },
+  goblin_scrap_barricade: {
+    painter: 'palisade', order: 53, shadow: 0.48, longShadow: 0.75,
+    params: { fill: '#6c5a3c', edge: '#2a2015', material: 'wood' },
+  },
+  gnoll_bone_stake: {
+    painter: 'bonePile', order: 53, shadow: 0.45, longShadow: 0.8,
+    params: { bone: '#d2c29d', dark: '#6a543c', depth: 1, skulls: 1 },
+  },
+  gnoll_bone_totem: {
+    painter: 'bonePile', order: 55, shadow: 0.55, longShadow: 1.25,
+    params: { bone: '#e6d6b4', dark: '#7c3e2a', depth: 2, skulls: 2 },
+    light: { radius: -3.2, color: '#ff5a3a', intensity: 0.42, flicker: 3.4 },
+  },
+  chitin_resin_spire: {
+    painter: 'saltPillar', order: 54, shadow: 0.52, longShadow: 1.15,
+    params: { salt: '#7ba644' },
+    light: { radius: -2.2, color: '#9ad458', intensity: 0.24, flicker: 1.6 },
+  },
+  undead_soul_brazier: {
+    painter: 'campfire', order: 54, shadow: 0.5, longShadow: 0.75,
+    params: { bowl: true },
+    light: { radius: -4.8, color: '#78d8c2', intensity: 0.5, flicker: 4.2 },
+  },
+  bastion_ward_pylon: {
+    painter: 'wayshrine', order: 55, shadow: 0.5, longShadow: 1.1,
+    params: { stone: '#98a6b8', roof: '#526278', flame: '#7ed8f0' },
+    light: { radius: -4.4, color: '#7ed8f0', intensity: 0.46, flicker: 2.0 },
+  },
+  camp_alarm_gong: {
+    painter: 'prayerBell', order: 55, shadow: 0.45, longShadow: 1.35,
+    params: { bronze: '#d6a44c', marble: '#6e583e', cord: '#c88040' },
+  },
+  camp_watch_brazier: {
+    painter: 'campfire', order: 53, shadow: 0.48, longShadow: 0.65,
+    params: { bowl: true },
+    light: { radius: -5.0, color: '#ffad58', intensity: 0.52, flicker: 4.8 },
+  },
+  warren_shoring_prop: {
+    painter: 'gallows', order: 54, shadow: 0.45, longShadow: 1.15,
+    params: { wood: '#7b5c3b', rope: '#a89062' },
+  },
+  collapsed_warren_rubble: {
+    painter: 'rubble', order: 38, shadow: 0.35,
+  },
+  goblin_warren_mouth: {
+    painter: 'caveMouth', order: 55, shadow: 0.5, longShadow: 0.9,
+    params: {
+      color: '#584834', edge: '#967c56', material: 'wood',
+      glow: '#e29848', throat: '#120d08', rubble: {},
+    },
+    light: { radius: -2.0, color: '#e29848', intensity: 0.24, flicker: 2.0 },
+  },
+  trog_underhall_maw: {
+    painter: 'caveMouth', order: 55, shadow: 0.55, longShadow: 1.0,
+    params: {
+      color: '#383d46', edge: '#6d7888', material: 'stone',
+      glow: '#7ab0d8', throat: '#080b10', rubble: {},
+    },
+    light: { radius: -2.0, color: '#7ab0d8', intensity: 0.22, flicker: 1.4 },
+  },
+  chitin_hive_sinkhole: {
+    painter: 'caveMouth', order: 55, shadow: 0.5, longShadow: 0.85,
+    params: {
+      color: '#3e4d26', edge: '#84a448', material: 'stone',
+      glow: '#9ed458', throat: '#0c1208', rubble: {},
+    },
+    light: { radius: -2.0, color: '#9ed458', intensity: 0.24, flicker: 1.8 },
+  },
+  ossuary_crypt_stair: {
+    painter: 'caveMouth', order: 55, shadow: 0.55, longShadow: 1.1,
+    params: {
+      color: '#5c5868', edge: '#9c94b0', material: 'stone',
+      glow: '#7ee0c8', throat: '#08070d',
+    },
+    light: { radius: -1.8, color: '#7ee0c8', intensity: 0.22, flicker: 1.5 },
+  },
 };
 
 // Resolve disguises after the scenery catalog so body, shadow and palette

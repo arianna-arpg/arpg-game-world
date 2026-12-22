@@ -30,6 +30,7 @@ import { ATLAS_CFG, climateWords, featuresAt, featuresInRect } from '../../world
 import { CLIMATE_CFG, climateAt } from '../../world/climate';
 import { elevationAt, riverPathsInRect } from '../../world/relief';
 import { tierMapTell, tierMapTint } from './sharedFormatters';
+import { livingWorldMapSignature, renderLivingWorldMapRingsSvg } from '../../world/livingWorldCartography';
 import type { UI } from '../panels';
 
 /** Open the map panel on a tab — showing that tab already, close it (the
@@ -122,6 +123,7 @@ export function mapLiveSignature(this: UI, world: World): string {
     world.seamlessSurfaceActive && world.seamless
       ? `${world.seamless.activeZ}:${seamlessOffSurfaceHost(world)?.id ?? ''}`
       : '',
+    livingWorldMapSignature(world),
     quests,
   ].join('|');
 }
@@ -568,7 +570,8 @@ export function refreshMap(this: UI): void {
   const simUnder = `<defs><filter id="map-wash-fx"><feComponentTransfer>`
     + `<feFuncA type="linear" slope="${washMul.toFixed(2)}"/></feComponentTransfer></filter></defs>`
     + `<g filter="url(#map-wash-fx)">${layers.map(l => l.under).join('')}</g>`;
-  const simOver = layers.map(l => l.over).join('');
+  const simOver = layers.map(l => l.over).join('')
+    + (dim === 'surface' ? renderLivingWorldMapRingsSvg(world, known) : '');
 
   // NON-SURFACE SUBSTRATE WASH: another dimension's map paints its OWN biome
   // palette over the visible box (hell reads as rift/volcanic/flesh ground).

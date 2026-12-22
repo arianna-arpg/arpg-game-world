@@ -71,6 +71,11 @@ import {
   noteHarmonicCast, noteRetreatDisplacement, slewOrbitSign, stepHarmonicCadence,
   tickCadenceTimers,
 } from './aiCadence';
+import { resolveCognitiveProfile } from './ai/profiles';
+import { evaluateTropismIdle } from './ai/tropism';
+import { evaluateInstinctIdle, tickInstinctDrives } from './ai/instinct';
+import { resolveTacticalCoordination, squadBlackboardWard } from './ai/tactics';
+import { evaluateRadiantIdle, interruptRadiantForCombat, tryCombatAlarmSprint } from './ai/radiant';
 
 /** Scratch for the throng heel-ring offset (single-threaded AI loop). */
 const THRONG_HEEL_OFF = { x: 0, y: 0 };
@@ -798,7 +803,8 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   // script, rules, impulses) — phase transitions, cadences and rule actions
   // all fire in here.
   const norm = normalizeBrain(actor.brain ?? DEFAULT_BRAIN);
-  const tuning = resolveEffectiveTuning(actor, world, norm, encounterOrderTuning(actor, world));
+  const cogProfile = resolveCognitiveProfile(actor);
+  let tuning = resolveEffectiveTuning(actor, world, norm, encounterOrderTuning(actor, world));
   activeRetreatTuning = tuning;
   const defRoutine = actor.defId ? MONSTERS[actor.defId]?.routine : undefined;
   if (defRoutine) {
@@ -876,6 +882,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       actor.drives.set(id, Math.max(0, Math.min(1, v)));
     }
   }
+  tickInstinctDrives(actor, world, cogProfile, dt);
   if (actor.aiKiteAcc > 0 && world.time - actor.aiLastRetreatAt > 0.15) {
     actor.aiKiteAcc = Math.max(0, actor.aiKiteAcc - dt * 0.6);
   }
@@ -1050,6 +1057,26 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       actor.aiTargetId = taunter.id;
       actor.aggroed = true;
     }
+  }
+
+  // TIER-2 SQUAD BLACKBOARD & COMMANDER ORCHESTRATION: live role coordination
+  // (`shield_screen`, `pincer_envelop`, `focus_mark`, `rally_stand`) while a
+  // Commander leads; instant fallback to native `ARCHETYPES` when uncommanded
+  // or when the Commander falls.
+  if (cogProfile.tierRank >= 2 && !actor.isMinion() && actor.team === 'enemy') {
+    const tac = resolveTacticalCoordination(
+      actor,
+      world,
+      cogProfile,
+      tuning,
+      target ?? undefined,
+      best,
+      !!(ordered || actor.aiCommand || actor.standingOrder),
+    );
+    tuning = tac.tuning;
+    activeRetreatTuning = tuning;
+    target = tac.target ?? null;
+    best = tac.bestDist;
   }
 
   // CANDIED SCENT (scent_drawn): every 1.0s, afflicted enemies have a 50%
@@ -1368,6 +1395,16 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       // brain's amble would own every idle tick and the part would never
       // fire on exactly the kinds that pack.
       if (updateCarrion(actor, world, dt)) return;
+      // MODULAR COGNITIVE TIERS (Out-of-Combat World Autonomy):
+      //   Tier 0 (`tropism`): physical stimulus-gradient drift (blood, corpse, heat, clamor, mana)
+      //   Tier 1 (`instinct`): homeostatic grazing, drinking, basking, scavenging & herd evasion
+      //   Tier 3 (`radiant`): utility + HTN-lite faction agendas (hauling, building, digging, rites)
+      if (!actor.isMinion()) {
+        const idlePaceMul = activeRoutine && !activeRoutine.asleep ? activeRoutine.paceMul : 1;
+        if (cogProfile.tier === 'tropism' && evaluateTropismIdle(actor, world, cogProfile, steerMove, dt, idlePaceMul)) return;
+        if (cogProfile.tier === 'instinct' && evaluateInstinctIdle(actor, world, tuning, moveToward, dt, idlePaceMul)) return;
+        if (cogProfile.tier === 'radiant' && evaluateRadiantIdle(actor, world, cogProfile, moveToward, dt, idlePaceMul)) return;
+      }
       if (squadIdle(actor, world, tuning, dt)) return;
       // THE HAUNT (BehaviorSpec.haunt): furniture to drift between outranks
       // the aimless wander — the body has somewhere to be.
@@ -1413,6 +1450,14 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     return;
   }
   actor.wanderDir = undefined; // combat focuses the mind
+  if (actor.aiInstinctGoal) {
+    if (actor.aiInstinctGoal.affordanceId !== undefined) {
+      world.affordanceBoard?.().releaseSlot(actor.aiInstinctGoal.affordanceId, actor.id);
+    }
+    actor.aiInstinctGoal = undefined;
+  }
+  if (tryCombatAlarmSprint(actor, world, cogProfile, target, best, moveToward, dt)) return;
+  if (actor.aiRadiantGoal) interruptRadiantForCombat(actor, world);
 
   // THE GLUTTON'S COMPULSION (carrion.combat): a feeder that keeps feeding
   // UNDER FIRE — mid-fight it noses to the nearest corpse in scent range and
@@ -1542,7 +1587,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   const ctx = makeCtx(actor, world, target, best, dt, tuning, norm, false, tempoPaused, true);
   // THE INTENT LAYER (engine/intent.ts): decide what comes next before the feet move.
   // Only a body that carries an intent reaches it, so every other body is untouched.
-  const intent = intentSpecOf(actor, tuning);
+  const intent = cogProfile.tier === 'tropism' ? undefined : intentSpecOf(actor, tuning);
   if (intent) stepIntent(ctx, intent);
   else if (actor.aiStance) actor.aiStance = undefined;
   // THE SHIFT BEAT: a body whose stance just changed plants and squares up to its prey,
@@ -4605,7 +4650,7 @@ function interposeKernel(ctx: KernelCtx): void {
   // The ward: nearest allied combatant, weighted by how worth guarding it is —
   // MonsterDef.wardPriority when declared, else commanders rank above casters
   // above the line troops (with a modest preference for same-faction charges).
-  const encounterWard = encounterOrderWard(a, world);
+  const encounterWard = encounterOrderWard(a, world) ?? squadBlackboardWard(a, world);
   let ward: Actor | null = encounterWard ?? null;
   if (!encounterWard) {
     let bd = 600;

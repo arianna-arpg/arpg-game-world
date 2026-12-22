@@ -977,6 +977,19 @@ export class Actor {
   /** Circadian slumber & territorial warning flags (pure/timer-free for MassDormancy retirement). */
   aiAsleep = false;
   aiTerritorialWarn = false;
+  /** Modular 4-tier cognitive runtime state (relative timers only — zero MassDormancy retirement block!). */
+  cognitiveTierOverride?: import('./ai/profiles').CognitiveTier;
+  aiTropismState?: { dx: number; dy: number; pace: number; timer: number };
+  aiInstinctGoal?: import('./ai/instinct').InstinctGoalState;
+  aiInstinctEvalTimer = 0;
+  aiDynamicCommanderId?: number;
+  aiSquadPlayKind?: import('./ai/squadBlackboard').SquadPlayKind;
+  aiSquadPlayPhase?: 'telegraph' | 'active';
+  aiSquadWardId?: number;
+  aiRadiantGoal?: import('./ai/radiant').RadiantGoalState;
+  aiRadiantEvalTimer = 0;
+  aiRadiantPayload?: { kind: string; amount: number; sourcePos: Vec2 };
+  aiRadiantAlarmRun?: boolean;
   encounterGroup?: EncounterGroupState;
   /** Transient, attributable tactical assignment; normal AI executes it. */
   encounterOrder?: EncounterOrder;
@@ -1205,6 +1218,8 @@ export class Actor {
   /** VOLATILE OFFERING: temporary minion is anchored stationary & immobile for
    *  its full duration while remaining invulnerable for the owner's recentlyWindow. */
   anchoredImmobile = false;
+  /** Physical settlement `WorldWork` guard-body link (`src/world/settlements.ts`). */
+  worldWorkId?: string;
   recentInvulnLeft = 0;
   /** The actor's LIVE aim point in world space — refreshed per frame for
    *  player seats (input aim), per cast for monsters. Guided projectiles

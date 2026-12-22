@@ -93,6 +93,15 @@ import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptio
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { CompassInscriptions } from './compassInscriptions';
+import { AffordanceBlackboard, type WorldAffordance } from './ai/affordances';
+import { sateActorHunger } from './ai/instinct';
+import { reconcileMountedRegionAutonomy, tickLod2WorldLedgers } from './ai/lod';
+import { interruptRadiantForCombat, RADIANT_CFG } from './ai/radiant';
+import { notifySquadActorDeath } from './ai/squadBlackboard';
+import { FACTION_ONTOLOGY } from '../data/diplomacy';
+import { BastionManager } from '../world/bastions';
+import '../world/livingWorldCartography';
+import { SettlementManager, type SettlementRuntimeView, type WorldSettlementSite } from '../world/settlements';
 import { castMeridian, meridianContains, meridianReach, type Meridian } from './meridian';
 import { MagneticField } from './magneticField';
 import { CavalryStrikes } from './cavalryStrikes';
@@ -840,6 +849,8 @@ export interface Chest {
    *  lid also yields one rolled GEAR piece at exactly this rarity — a tinted
    *  toll's promised answer (pristine gate → a unique). Absent = the selected container list. */
   rarity?: ItemRarity;
+  /** Owning faction settlement id for conserved `stash_chest` / Deep Hoard Vault payout. */
+  settlementId?: string;
 }
 
 /** An activatable one-shot buff pillar. */
@@ -3515,6 +3526,11 @@ export class World {
   private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
   private magneticContacts = new Set<string>();
   readonly martial = new MartialInscriptions(this);
+  /** Living-landscape 4-stage faction settlements, physical works & burrowed warrens. */
+  readonly settlements = new SettlementManager();
+  /** Systemic `BastionSite` soft Sanctuary wards & siege lifecycle (Lastlight, Freehold, Player Homesteads). */
+  readonly bastions = new BastionManager();
+  private readonly affordanceBoards = new Map<number, AffordanceBlackboard>();
   /** Optional browser crash trail. Observes committed actions without retaining engine objects. */
   traceEncounter?: (action: string, actor: Actor | null, skill: string | undefined, at: Vec2, target?: string | number) => void;
   actors: Actor[] = [];
@@ -8553,6 +8569,147 @@ export class World {
     this.attachZoneWells();
   }
 
+  // --- RADIANT AFFORDANCES, SETTLEMENTS & SYSTEMIC BASTION SEAMS ------------
+
+  affordanceBoard(z?: number): AffordanceBlackboard {
+    const planeZ = z ?? (this.seamlessSurfaceActive && this.seamless ? this.seamless.activeZ : 0);
+    let board = this.affordanceBoards.get(planeZ);
+    if (!board) {
+      board = new AffordanceBlackboard();
+      this.affordanceBoards.set(planeZ, board);
+    }
+    return board;
+  }
+
+  settlementForActor(a: Actor): SettlementRuntimeView | undefined {
+    const site = this.settlements.settlementForActor(a, this);
+    return site ? this.settlements.toView(site) : undefined;
+  }
+
+  depositSettlementResources(
+    actor: Actor,
+    siteId: string | undefined,
+    amount: number,
+    aff?: WorldAffordance,
+  ): void {
+    const spoils = aff?.storedItems && aff.storedItems.length > 0 ? aff.storedItems : undefined;
+    this.settlements.depositResources(this, siteId, actor, amount, spoils);
+  }
+
+  advanceSettlementConstruction(
+    actor: Actor,
+    siteId: string | undefined,
+    workUnits: number,
+    _aff?: WorldAffordance,
+  ): void {
+    this.settlements.advanceConstruction(this, siteId, actor, workUnits);
+  }
+
+  advanceSettlementExcavation(
+    actor: Actor,
+    siteId: string | undefined,
+    workUnits: number,
+    _aff?: WorldAffordance,
+  ): void {
+    this.settlements.advanceExcavation(this, siteId, actor, workUnits);
+  }
+
+  syncSettlementBastion(site: WorldSettlementSite): void {
+    this.bastions.syncFromSettlement(site);
+  }
+
+  applyBastionSiegeWork(actor: Actor, atPos: Vec2, units: number): void {
+    let bestRegionId: string | undefined;
+    let bestD = 750;
+    for (const b of this.bastions.all()) {
+      if (b.ownerFaction === actor.faction) continue;
+      const d = dist(atPos, b.hearthPos);
+      if (d < bestD) {
+        bestD = d;
+        bestRegionId = b.regionId;
+      }
+    }
+    if (!bestRegionId && this.bastions.forRegion(START_ZONE)) {
+      const startBox = this.seamlessSurfaceActive && this.seamless ? this.seamless.seatOf(START_ZONE) : undefined;
+      if (startBox) {
+        const cx = startBox.originPx.x + startBox.w * 0.5;
+        const cy = startBox.originPx.y + startBox.h * 0.5;
+        if (Math.hypot(atPos.x - cx, atPos.y - cy) <= Math.max(startBox.w, startBox.h) + 320) {
+          bestRegionId = START_ZONE;
+        }
+      }
+    }
+    if (bestRegionId) {
+      this.bastions.applySiegePressure(bestRegionId, 6.5 * units, actor.faction ?? 'goblin', this, atPos);
+    }
+  }
+
+  onBastionPylonDestroyed(regionId: string, atPos: Vec2): void {
+    this.bastions.onPylonDestroyed(regionId, this, atPos);
+  }
+
+  registerDynamicSidezoneMouth(ownerRegionId: string, mouthDoodad: Doodad, seed: number): void {
+    if (!sidezoneOf(mouthDoodad.kind)) return;
+    if (this.caveEntrances.some(cm => cm.mouth === mouthDoodad)) return;
+    const pos = this.clampPos(vec(mouthDoodad.pos.x, mouthDoodad.pos.y), 28);
+    const ent: World['caveEntrances'][number] = {
+      pos,
+      seed,
+      kind: mouthDoodad.kind,
+      mouth: mouthDoodad,
+      roof: null,
+      mouthTier: mouthDoodad.tier,
+    };
+    const liveSeamless = this.seamlessSurfaceActive && !this.stagingSeamlessMount;
+    if (liveSeamless && this.seamless) {
+      this.pushSeamlessPrivateFixtures([ent], [], [], (obj: object) => {
+        this.seamless!.tagObject(obj, ownerRegionId);
+      });
+    } else {
+      this.caveEntrances.push(ent);
+    }
+  }
+
+  removeDynamicSidezoneMouth(mouthDoodad: Doodad): void {
+    for (let i = this.caveEntrances.length - 1; i >= 0; i--) {
+      if (this.caveEntrances[i].mouth === mouthDoodad) {
+        this.caveEntrances.splice(i, 1);
+      }
+    }
+  }
+
+  hasDynamicSidezoneMouth(kind: string): boolean {
+    return this.caveEntrances.some(cm => cm.kind === kind);
+  }
+
+  raiseRadiantUndeadFromCorpse(binder: Actor, atPos: Vec2): Actor | undefined {
+    const regionId = binder.homeRegionId ?? this.zone.id;
+    let raisedInRegion = 0;
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (!a.dead && a.tag === 'radiant_risen' && (a.homeRegionId ?? this.zone.id) === regionId) {
+        raisedInRegion++;
+      }
+    }
+    if (raisedInRegion >= RADIANT_CFG.maxUndeadRaisesPerRegion) return undefined;
+    const thrallId = MONSTERS.skeleton_warrior ? 'skeleton_warrior' : binder.defId;
+    if (!thrallId || !MONSTERS[thrallId]) return undefined;
+    const thrall = this.createMonster(thrallId, Math.max(1, binder.level), binder.team);
+    thrall.faction = binder.faction ?? 'undead';
+    thrall.tag = 'radiant_risen';
+    thrall.fromZoneGen = false;
+    thrall.homeRegionId = binder.homeRegionId;
+    thrall.tier = binder.tier;
+    thrall.pos = this.clampPos(vec(atPos.x, atPos.y), thrall.radius, undefined, { tier: binder.tier, mover: thrall });
+    this.actors.push(thrall);
+    this.emergeBody(thrall, { host: true });
+    return thrall;
+  }
+
+  layRadiantTrack(actor: Actor, track: QuarryTrack): void {
+    this.quarryPrint(actor, track, actor.facing, (actor.id & 1) ? 1 : -1);
+  }
+
   pushSeamlessPrivateFixtures(
     mouths: World['caveEntrances'],
     sites: World['vocationSites'],
@@ -11720,6 +11877,9 @@ export class World {
     // above — generation, memory restore, package dressing — has finished).
     if (!staging) {
       this.attachZoneWells();
+      if (!isCave && (def.dimension ?? 'surface') === 'surface' && !this.seamlessSurfaceActive) {
+        reconcileMountedRegionAutonomy(this, def.id, this.doodads);
+      }
     }
   }
 
@@ -24126,6 +24286,8 @@ export class World {
               .map(([k, v]) => [k, { armedBeat: v.armedBeat, ...(v.refreshSeq > 0 ? { refreshSeq: v.refreshSeq } : {}) }])) } : {}),
         },
       } : {}),
+      settlements: this.settlements.snapshot(),
+      bastions: this.bastions.snapshot(),
     };
   }
 
@@ -24415,6 +24577,9 @@ export class World {
     const restored = this.sim.restoreOverlays(ws.overlays);
     this.sim.pruneOverlayZones(id => !!healed[id]);
     this.sim.reseedGraph(Object.values(healed), this.simView(), restored);
+    this.settlements.restore(ws.settlements, this);
+    this.bastions.restore(ws.bastions);
+    for (const b of this.affordanceBoards.values()) b.clear();
     this.seamless?.resetAll(this.manifest.seed);
     this.adoptedZonePending = true;
     return true;
@@ -63242,6 +63407,14 @@ export class World {
     // retires the actor itself (splice) + repaints the doorway — nothing else
     // in the death ladder (loot/XP/bursts) applies to a doorway.
     if (actor.doorId) { this.setDoorState(actor.doorId, 'broken'); return; }
+    if (actor.worldWorkId) {
+      actor.dead = true;
+      actor.life = 0;
+      const idx = this.actors.indexOf(actor);
+      if (idx >= 0) this.actors.splice(idx, 1);
+      this.settlements.onWorkDestroyed(actor.worldWorkId, this, killer);
+      return;
+    }
     // THE POSSESSION SEAM's death law (engine/possess.ts): a dying BORROWED
     // body ejects its rider FIRST — the monster then dies as a monster
     // (killer credit intact; a body you merely wore never wipes the party).
@@ -63563,7 +63736,18 @@ export class World {
     }
     // SQUAD & MORALE REACTIONS: a fallen LEADER scatters or enrages its band;
     // any death panics morale-brittle allies who watched it happen.
-    if (!silent) this.onSquadDeath(actor);
+    if (!silent) {
+      this.onSquadDeath(actor);
+      notifySquadActorDeath(actor, this);
+      interruptRadiantForCombat(actor, this);
+      if (actor.team === 'enemy' && !actor.isMinion()) {
+        const regId = actor.homeRegionId ?? this.zone.id;
+        this.affordanceBoard().recordKillAftermath(actor, this, regId);
+        if (killer && killer.team === 'enemy' && killer.faction && FACTION_ONTOLOGY[killer.faction]?.predator) {
+          sateActorHunger(killer, 0.55, 0.12);
+        }
+      }
+    }
     // DEATH RATTLE (BrainDef.onDeath): the corpse authors its last beats —
     // vengeance summons, reward bursts, the arena's restoration.
     if (!silent && (actor.brain || actor.summonDeathActions)) {
@@ -66583,6 +66767,10 @@ export class World {
     this.updateNeutralCooldown(); // roused neutrals lose interest + re-dormant on disengage
     this.pruneEngageTokens();     // stale/dead attack-token holders rotate out
     this.updateLooters();         // scavengers snatch coveted ground drops
+    this.affordanceBoard().update(this.time, dt, this);
+    this.settlements.update(this);
+    this.bastions.update(this, dt);
+    tickLod2WorldLedgers(this);
     this.maybeOpenDemonPortal();
     this.maybeOpenCrusadePortal();
     // WORLD BULLETINS (world/bulletins.ts): every registered source drains its
@@ -66806,6 +66994,10 @@ export class World {
           // without the package, heals within a beat).
           const rid = wid.slice('swarm_roost_'.length);
           if (!this.sim.swarmingField?.hasRoost(rid)) bf.release(wid);
+        } else if (wid.startsWith('settlement_warp:')) {
+          const sid = wid.slice('settlement_warp:'.length);
+          const site = this.settlements.getSite(sid);
+          if (!site || site.stage < 3) bf.release(wid);
         }
       }
       // LIVE INCURSION EPICENTERS KEEP THEIR HALO: re-assert each bound
@@ -71152,7 +71344,7 @@ export class World {
     if (sz.ledgerOnEnter) bumpLedger(this.ledger, sz.ledgerOnEnter);
     if (this.caveReturn) this.caveStack.push(this.caveReturn);
     this.caveReturn = { zoneId: parentZone.id, pos: localPos, entryFrom: this.entryFrom, kind: cm.kind, seed: cm.seed, ...(cm.underSpan ? { underSpan: cm.underSpan } : {}), ...(this.player.tier ? { tier: this.player.tier } : {}) };
-    if (this.seamless?.active && this.seamless.canMountLayeredZone(dest, sz)) {
+      if (this.seamless?.active && this.seamless.canMountLayeredZone(dest, sz)) {
       const stepZ = UPWARD_SIDEZONE_KINDS.has(cm.kind) ? 1 : -1;
       this.seamless.registerLayeredParentLink(dest.id, this.seamless.activeZ + stepZ, {
         parentZoneId: parentZone.id,
@@ -71165,10 +71357,12 @@ export class World {
         entryFrom: this.entryFrom,
       });
       this.seamless.enterLayeredZone(dest, parentZone, cm, sz);
+      this.settlements.furnishEnteredSubterraneanLair(this, parentZone.id, cm.kind);
       this.caveExitGrace = true;
       return;
     }
     this.loadZone(dest.id, parentZone.id); // deliberately NO sim.onNodeCharted — pockets are off-graph
+    this.settlements.furnishEnteredSubterraneanLair(this, parentZone.id, cm.kind);
   }
 
   // --- THE TRAVERSAL FABRIC (engine/traversal.ts): vertical crossings -------
@@ -76318,6 +76512,22 @@ export class World {
         });
         if (item) {
           this.dropGearAt(vec(c.pos.x, c.pos.y + 8), item); // the glyph's own rarity color is the read (M-SPILL: no caption)
+        }
+      }
+      if (c.settlementId) {
+        const conserved = this.settlements.claimConservedSpoils(c.settlementId);
+        for (let ci = 0; ci < conserved.length; ci++) {
+          const ang = (ci / Math.max(1, conserved.length)) * Math.PI * 2;
+          this.drops.push({
+            pos: this.clampPos(vec(c.pos.x + Math.cos(ang) * 24, c.pos.y + Math.sin(ang) * 24), 10, undefined, { tier: c.tier }),
+            item: conserved[ci],
+            bob: (ci * 1.1) % (Math.PI * 2),
+            bornAt: this.time,
+            tier: c.tier,
+          });
+        }
+        if (conserved.length > 0 && !this.spoilsSealed()) {
+          this.dropEssenceAt(c.pos, rollSpillPacket(Math.max(1, this.zone.level), { mul: 1.5 }));
         }
       }
       for (let i = 0; i < 2; i++) {
@@ -85035,6 +85245,7 @@ export class World {
   private objectiveCountableCore(a: Actor): boolean {
     return a.team === 'enemy'
       && !a.fromFieldCurio
+      && !a.worldWorkId
       && !this.isAmbientTag(a.tag)
       && !(a.passive && a.untargetable)
       && !(a.defId && (MONSTERS[a.defId]?.passive || MONSTERS[a.defId]?.noObjective))

@@ -17,6 +17,7 @@ import type { Actor } from './actor';
 import type { BrainTuning, SkillPolicy } from './brain';
 import type { SkillDef, SkillInstance } from './skills';
 import { aiRange, aiRoll } from './aiRng';
+import './ai/squadBlackboard';
 import { registerExtraDefTells, tellSpecsOf, type TellSpec } from './tells';
 import type { World } from './world';
 

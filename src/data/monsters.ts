@@ -560,6 +560,9 @@ export interface MonsterDef {
   groundDevice?: import('../engine/groundDevices').GroundDeviceSpec;
   id: string;
   name: string;
+  /** Optional explicit cognitive tier override (`tropism` | `instinct` | `tactical` | `radiant`);
+   *  when omitted, derived automatically from brain, anatomy, and `FACTION_ONTOLOGY`. */
+  cognitiveTier?: import('../engine/ai/profiles').CognitiveTier;
   color: string;
   shape: ActorShape;
   radius: number;

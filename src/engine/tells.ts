@@ -263,6 +263,10 @@ export interface TellBody {
   /** Circadian slumber & territorial warning flags (drawn == tested). */
   aiAsleep?: boolean;
   aiTerritorialWarn?: boolean;
+  /** Squad set-play & Radiant task physical tells (drawn == tested, zero captions). */
+  aiSquadPlayPhase?: 'telegraph' | 'active';
+  aiRadiantPayload?: unknown;
+  aiRadiantAlarmRun?: boolean;
 }
 
 /** The narrow world view (the clock, the sky's light, the living ground). */

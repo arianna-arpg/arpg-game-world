@@ -1365,6 +1365,7 @@ export class Renderer {
     this.drawDwellTells(world);    // THE DWELL TELL: the base ring on every station/NPC in dwell range
     this.drawCampfireHint(world);  // "linger to refresh" prompt by the town campfire
     this.drawExits(world);
+    this.drawLivingWorldTells(world);
     // THE LIVING FOG, body pass (vis/fogLayer.ts): under actors and combat
     // telegraphs — the terrain mists over, the fight stays readable.
     if (!VIS_ABLATE.has('fog')) {
@@ -4457,6 +4458,107 @@ export class Renderer {
       ctx.globalAlpha *= alpha;
       env.theme = d.regionTheme ?? world.zone.theme;
       (PAINTERS[def.painter] ?? PAINTERS.fallback)(env, [d], def);
+      ctx.restore();
+    }
+  }
+
+  private drawLivingWorldTells(world: World): void {
+    const { ctx } = this;
+    const vx0 = this.cam.x - 160;
+    const vy0 = this.cam.y - 160;
+    const vx1 = this.cam.x + this.viewW + 160;
+    const vy1 = this.cam.y + this.viewH + 160;
+    const t = world.time;
+
+    // 1. Rising diegetic camp smoke wisps over active `WorldSettlementSite` hearths.
+    for (const site of world.settlements.allSites()) {
+      if (site.smokeIntensity <= 0.05) continue;
+      const mounted = world.seamlessSurfaceActive && world.seamless
+        ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+        : world.zone.id === site.regionId;
+      if (!mounted) continue;
+      const cx = site.center.x;
+      const cy = site.center.y;
+      if (cx < vx0 || cx > vx1 || cy < vy0 || cy > vy1) continue;
+
+      const puffs = 3 + site.stage;
+      ctx.save();
+      for (let i = 0; i < puffs; i++) {
+        const cyc = ((t * 0.28 + i / puffs) % 1);
+        const driftX = Math.sin(t * 0.9 + i * 1.7) * (8 + cyc * 18) + cyc * 14;
+        const liftY = -12 - cyc * (34 + site.stage * 11);
+        const rad = (5 + site.stage * 1.5) * (0.65 + cyc * 1.15);
+        const alpha = site.smokeIntensity * 0.24 * Math.sin(cyc * Math.PI);
+        if (alpha <= 0.01) continue;
+        ctx.fillStyle = site.faction === 'undead' ? `rgba(110, 195, 178, ${alpha.toFixed(3)})`
+          : site.faction === 'gnoll' ? `rgba(92, 68, 56, ${alpha.toFixed(3)})`
+            : `rgba(168, 162, 152, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx + driftX, cy + liftY, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Circling carrion-bird ground shadows over active `corpse_field` battlegrounds.
+    const board = world.affordanceBoard();
+    for (const aff of board.all()) {
+      if (aff.kind !== 'corpse_field') continue;
+      if (aff.pos.x < vx0 || aff.pos.x > vx1 || aff.pos.y < vy0 || aff.pos.y > vy1) continue;
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 12, 16, 0.24)';
+      for (let b = 0; b < 2; b++) {
+        const ang = t * (0.85 + b * 0.22) + b * Math.PI;
+        const sx = aff.pos.x + Math.cos(ang) * 38;
+        const sy = aff.pos.y + Math.sin(ang) * 22;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(ang + Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.quadraticCurveTo(9, -1, 12, 4);
+        ctx.quadraticCurveTo(4, 1, 0, 3);
+        ctx.quadraticCurveTo(-4, 1, -12, 4);
+        ctx.quadraticCurveTo(-9, -1, 0, -6);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 3. Systemic `BastionSite` Hearth-Stone ward & liberation rekindle ring (`DRAWN == TESTED`).
+    for (const b of world.bastions.all()) {
+      if (b.state === 'warded' && !b.isPlayerBastion) continue;
+      const hx = b.hearthPos.x;
+      const hy = b.hearthPos.y;
+      if (hx < vx0 || hx > vx1 || hy < vy0 || hy > vy1) continue;
+      ctx.save();
+      if (b.state === 'overrun') {
+        ctx.strokeStyle = 'rgba(232, 88, 68, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(hx, hy, 44, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (b.hearthRekindleProgress > 0) {
+          const frac = Math.min(1, b.hearthRekindleProgress / 2.5);
+          ctx.strokeStyle = 'rgba(255, 224, 132, 0.88)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 44, -Math.PI * 0.5, -Math.PI * 0.5 + frac * Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        const pulse = 0.25 + 0.12 * Math.sin(t * (b.state === 'besieged' ? 5.2 : 2.4));
+        ctx.strokeStyle = b.state === 'besieged'
+          ? `rgba(255, 132, 76, ${pulse.toFixed(3)})`
+          : `rgba(126, 216, 240, ${(pulse * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 52, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

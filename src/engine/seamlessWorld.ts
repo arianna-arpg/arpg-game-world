@@ -47,6 +47,7 @@ import { trapAnchor, type PlacedTrapwork, type TrapEffectRow, type TrapTrigger, 
 import type { SpringWellSite } from './wells';
 import { persistedCurioMemoState } from './zoneActivitiesRuntime';
 import { captureZoneContents, ZONE_MEMORY_CFG, type ZoneContents } from './zonecontents';
+import { reconcileMountedRegionAutonomy, stepLod1OffPlanePatrol } from './ai/lod';
 import type { Chest, GemDrop, World, ZoneExit } from './world';
 
 export interface StagedHoldFixture {
@@ -1078,15 +1079,26 @@ export class SeamlessCoordinator {
     return vec(s.originPx.x + lp.x, s.originPx.y + lp.y);
   }
 
-  /** Sanctuary ward predicate (Ruling A2): hostile wilderness monsters and their
-   *  projectiles cannot cross the gate threshold into Lastlight or any safe settlement. */
+  /** Sanctuary ward predicate (Ruling A2 + systemic `BastionSite` soft wards):
+   *  hostile wilderness monsters and their projectiles cannot cross into a
+   *  Sanctuary seat or Freehold/Player `BastionSite` while its ward stands (`wardIntegrity > 0`).
+   *  When an unchecked Stage-4 Siege Host drains `wardIntegrity` to `0` (`'overrun'`),
+   *  the ward drops until liberated at the Hearth-Stone! */
   isSanctuaryAt(wx: number, wy: number): boolean {
     if (!this.active) return false;
     const sanc = this.mountedSanctuarySeats;
     for (let i = 0; i < sanc.length; i++) {
       const s = sanc[i];
       if (wx >= s.originPx.x && wx <= s.originPx.x + s.w && wy >= s.originPx.y && wy <= s.originPx.y + s.h) {
-        return true;
+        return this.world.bastions.isSanctuaryWarded(s.zoneId);
+      }
+    }
+    if (this.activeZ === 0) {
+      for (const b of this.world.bastions.all()) {
+        if (b.regionId === START_ZONE || b.state === 'overrun' || b.wardIntegrity <= 0) continue;
+        const dx = wx - b.hearthPos.x;
+        const dy = wy - b.hearthPos.y;
+        if (dx * dx + dy * dy <= 220 * 220) return true;
       }
     }
     return false;
@@ -2182,6 +2194,9 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    if (this.activeZ === 0) {
+      this.world.affordanceBoard(0).clearRegion(zoneId);
+    }
     rt.playerVisited = true;
     if (this.activeZ !== 0) {
       this.syncWorldCaveLadderForRegion(zoneId);
@@ -3181,6 +3196,9 @@ export class SeamlessCoordinator {
     this.world.markDoodadsChanged();
     this.reconcileMountedActors(touchedRegions);
     this.world.noteSeamlessActorsCompacted();
+    if (this.activeZ === 0) {
+      reconcileMountedRegionAutonomy(this.world, zoneId, this.world.doodads);
+    }
   }
 
   private seamClearPointsFor(zoneId: string, seat: RegionSeatRect): Vec2[] {
@@ -3430,6 +3448,9 @@ export class SeamlessCoordinator {
   private unmountRegion(zoneId: string, skipMemory = false): void {
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    if (this.activeZ === 0) {
+      this.world.affordanceBoard(0).clearRegion(zoneId);
+    }
     rt.playerVisited = true;
     if (this.activeZ !== 0) {
       this.syncWorldCaveLadderForRegion(zoneId);
@@ -4025,6 +4046,9 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    if (this.activeZ === 0) {
+      this.world.affordanceBoard(0).clearRegion(zoneId);
+    }
     rt.playerVisited = true;
     if (this.activeZ !== 0) {
       this.syncWorldCaveLadderForRegion(zoneId);
@@ -6215,40 +6239,8 @@ export class SeamlessCoordinator {
         }
       }
 
-      // Natural ambient patrol around home anchor:
-      let home = this.offPlaneHomeAnchors.get(a);
-      if (!home) {
-        home = vec(a.pos.x, a.pos.y);
-        this.offPlaneHomeAnchors.set(a, home);
-      }
-      let phase = this.offPlaneWanderPhase.get(a);
-      if (phase === undefined) {
-        phase = ((a.id * 2654435761) >>> 0) % 628 / 100;
-      }
-      phase += stepDt * (0.45 + (a.id % 5) * 0.08);
-      this.offPlaneWanderPhase.set(a, phase);
-      const goalX = home.x + Math.cos(phase) * 72;
-      const goalY = home.y + Math.sin(phase * 0.83) * 72;
-      const gdx = goalX - a.pos.x, gdy = goalY - a.pos.y;
-      const gd = Math.hypot(gdx, gdy);
-      if (gd > 10) {
-        const step = Math.min(gd, spd * 0.36 * stepDt);
-        const nx = a.pos.x + (gdx / gd) * step;
-        const ny = a.pos.y + (gdy / gd) * step;
-        if (plane.walk.isWalkable(nx, ny)) {
-          a.pos.x = nx;
-          a.pos.y = ny;
-          a.facing = Math.atan2(gdy, gdx);
-        } else if (plane.walk.isWalkable(nx, a.pos.y)) {
-          a.pos.x = nx;
-          a.facing = gdx >= 0 ? 0 : Math.PI;
-        } else if (plane.walk.isWalkable(a.pos.x, ny)) {
-          a.pos.y = ny;
-          a.facing = gdy >= 0 ? Math.PI / 2 : -Math.PI / 2;
-        } else {
-          this.offPlaneWanderPhase.set(a, phase + 1.57);
-        }
-      }
+      // LOD-1 biological drives (`hunger`, `fatigue`, `warmth`) + `TiledWalkField.pathStep` patrol:
+      stepLod1OffPlanePatrol(this.world, a, plane.walk, this.offPlaneHomeAnchors, stepDt);
     }
 
     if (hadKilledFodder) {

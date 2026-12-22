@@ -348,6 +348,10 @@ export interface WorldStateSave {
    *  a different hand: the one deliberate divergence from the vendor
    *  shelf's transient stock. Absent = nothing armed (not load-bearing). */
   bountyBoard?: BountyBoardSave;
+  /** Persistent 4-stage faction settlements, physical works, and burrowed warren states. */
+  settlements?: import('../world/settlements').SavedSettlementSnapshot;
+  /** Persistent systemic `BastionSite` ward integrity, siege, and Refugee Caravan states. */
+  bastions?: import('../world/bastions').SavedBastionSnapshot;
 }
 
 /** The bounty board's persisted state. Postings are pure JSON
