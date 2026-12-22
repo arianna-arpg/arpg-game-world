@@ -346,6 +346,8 @@ export interface FieldFrame {
   mirror?:boolean;
   tint?:string;
   strength?:number;
+  /** Compact bitmask of severed CombatAnatomyRig lobe indices (`drawn == tested` amputation). */
+  severedMask?:number;
 }
 
 /** Discrete poses keep the shared game sprite cache bounded. Zero is

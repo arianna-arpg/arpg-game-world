@@ -24437,3 +24437,24 @@ for (const id in MONSTERS) {
   };
   def.tells = def.tells ? [...def.tells, row] : [row];
 }
+
+// --- THE SERPENT SPINE LAW (`drawn == tested` across snake / naga / swimmer tails) --
+// Every continuous single-animal worm/serpent/naga/swimmer trails real hittable
+// body coils (`segR(a, i)` feeding the 1.0x shared life pool with 1-hit-max AoE
+// protection and solid body rendering) unless explicitly opted out (`hittable: false`),
+// untargetable/passive (`primeval_wyrm_passing`), or a multi-animal file/flock.
+const NON_BODY_TRAIL_WORMS = new Set([
+  'primeval_wyrm_passing',
+  'ant_trail',
+  'mudpot_skipper',
+  'blade_swarm',
+]);
+for (const id in MONSTERS) {
+  const def = MONSTERS[id];
+  if (!def.worm || def.untargetable || def.passive || NON_BODY_TRAIL_WORMS.has(id)) continue;
+  if (def.worm.hittable === undefined) {
+    def.worm = { ...def.worm, hittable: true };
+  }
+}
+
+import './combatAnatomyRigs';

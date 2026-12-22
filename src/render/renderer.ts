@@ -160,7 +160,8 @@ import { throngMarkerOf, throngSightSet, wornThrongKindsOf } from '../engine/thr
 import type { GrabVerb } from '../engine/grab';
 import { legacyGripVerb, paintRestraint } from './vis/restraint';
 import { PLY_CFG } from '../engine/plies';
-import { SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
+import { focusBodyOf, SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
+import { actorAnatomyRig, actorHurtBoundR, forEachLiveAnatomyLobe } from '../engine/combatAnatomy';
 import { CHARGE_DEFS, chargeColor } from '../engine/charges';
 import { ELEMENTAL_REMNANT_MARKS, REMNANT_KINDS } from '../data/remnants';
 import { ORB_DEFS } from '../data/orbs';
@@ -1914,8 +1915,9 @@ export class Renderer {
       if(!hero)continue;
       const reveal=(a:Actor,pos=a.pos)=>{
         if(a.team==='enemy'&&!world.hostileTo(hero,a))return 0;
-        if(pos.x<this.cam.x-a.radius||pos.x>this.cam.x+vw/this.zoom+a.radius||
-            pos.y<this.cam.y-a.radius||pos.y>this.cam.y+vh/this.zoom+a.radius||
+        const boundR=actorHurtBoundR(a);
+        if(pos.x<this.cam.x-boundR||pos.x>this.cam.x+vw/this.zoom+boundR||
+            pos.y<this.cam.y-boundR||pos.y>this.cam.y+vh/this.zoom+boundR||
             !this.anatomyCueVisible(a,world)||world.isConcealedFrom(hero,a)||
             !world.lineOfSight(hero.pos,pos,hero.tier,a.tier))return 0;
         return this.labelRevealAt(world,pos);
@@ -1928,12 +1930,17 @@ export class Renderer {
       if(hit&&!hostile)this.focusLabel=hit;
       if(!visible||!cfg.enabled)continue;
       const seatColor=guest?.color;
-      if(hostile)this.bodyFocus.set(hit.pos,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
+      if(hostile){
+        const fKey=focusBodyOf(hit.actor,hit.pos);
+        this.bodyFocus.set(fKey,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
+      }
       visitCastContacts(world,hero,(a,p,strength=1)=>{
-        if(a.team!=='enemy'||!canIdentify(a)||this.bodyFocus.get(p)?.primary)return;
+        if(a.team!=='enemy'||!canIdentify(a))return;
+        const fKey=focusBodyOf(a,p);
+        if(this.bodyFocus.get(fKey)?.primary)return;
         const alpha=reveal(a,p)*strength;
-        if((this.bodyFocus.get(p)?.alpha??0)>=alpha)return;
-        if(alpha>.05)this.bodyFocus.set(p,{primary:false,color:seatColor??cfg.color,alpha});
+        if((this.bodyFocus.get(fKey)?.alpha??0)>=alpha)return;
+        if(alpha>.05)this.bodyFocus.set(fKey,{primary:false,color:seatColor??cfg.color,alpha});
       });
     }
   }
@@ -7066,6 +7073,7 @@ export class Renderer {
     });
     if (design && model) {
       look.radius = a.radius * design.radius / model.radius;
+      if (field && a.anatomyState?.severedMask) field.severedMask = a.anatomyState.severedMask;
       look.field = field;
     }
     const half = spriteHalf(look.radius, look.field);
@@ -9262,16 +9270,36 @@ export class Renderer {
         outlineShape(trackRiderSurface(r.def, pose), pose.x, pose.y);
       }
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     for (const a of world.actors) {
-      if (a.dead || a.pos.x < x0 || a.pos.x > x1 || a.pos.y < y0 || a.pos.y > y1) continue;
-      ctx.beginPath();
-      ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const boundR = actorHurtBoundR(a);
+      if (a.dead || a.pos.x + boundR < x0 || a.pos.x - boundR > x1 || a.pos.y + boundR < y0 || a.pos.y - boundR > y1) continue;
+      const rig = actorAnatomyRig(a);
+      if (rig) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, _seg, lobe) => {
+          ctx.strokeStyle = lobe.sever ? 'rgba(255,155,95,0.92)' : 'rgba(150,255,215,0.82)';
+          ctx.beginPath();
+          ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       // SEGMENT FABRIC truth: a hittable chain shows every tested circle
       // (torn segments show their shrunken truth); render-only tails show
       // nothing — they carry no hit surface, honestly.
       if (segsHittable(a)) {
+        ctx.strokeStyle = 'rgba(150,255,215,0.82)';
         for (let i = 0; i < a.worm!.segments.length; i++) {
           const s = a.worm!.segments[i];
           ctx.beginPath();

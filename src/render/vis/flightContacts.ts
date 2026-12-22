@@ -2,10 +2,11 @@ import { angleTo, dist, type Vec2 } from '../../core/math';
 import type { Actor } from '../../engine/actor';
 import { projFormNose, projFormTouches } from '../../engine/projForms';
 import { projectileArtsCount } from '../../engine/projectileArtsSpec';
-import { segR, segsHittable } from '../../engine/segments';
+import { reachTo, segR, segsHittable } from '../../engine/segments';
+import { actorAnatomyRig, forEachLiveAnatomyLobe, resolveAnatomyCastOrigin } from '../../engine/combatAnatomy';
 import { grantedTags, instanceDelivery, instanceMods, instanceVariance, instanceAim, skillContextTags,
   type Delivery, type ProjectileDelivery, type ProjectileShape, type SkillInstance } from '../../engine/skills';
-import { inAoe, type Projectile, type World } from '../../engine/world';
+import { inAoeBody, type Projectile, type World } from '../../engine/world';
 
 type Visit=(a:Actor,p:Vec2)=>void;
 type Contact={a:Actor;p:Vec2;at:number};
@@ -65,7 +66,16 @@ function trace(world:World,hero:Actor,foes:Actor[],t:Track,visit:Visit){
   for(const a of foes){
     const p=t.live;
     if(p&&(p.age<(p.hits.get(a.id)??-Infinity)||(p.preyId!==undefined&&p.preyId!==a.id)))continue;
-    let point=a.pos,at=firstTouch(t,point.x,point.y,a.radius,cos,sin,bound);
+    let point=a.pos,at=Infinity;
+    const rig=!a.dead?actorAnatomyRig(a):undefined;
+    if(rig){
+      forEachLiveAnatomyLobe(a,rig,(wx,wy,wr)=>{
+        const d=firstTouch(t,wx,wy,wr,cos,sin,bound);
+        if(d<at){at=d;point=a.pos;}
+      });
+    }else{
+      at=firstTouch(t,point.x,point.y,a.radius,cos,sin,bound);
+    }
     if(segsHittable(a)){
       const segs=a.worm!.segments;
       for(let i=0;i<segs.length;i++){
@@ -81,13 +91,17 @@ function trace(world:World,hero:Actor,foes:Actor[],t:Track,visit:Visit){
     const at=(t.live.zapTimer??zap.interval)*t.speed;
     if(at<=bound&&(touches[t.pierce]?.at??Infinity)>at){
       const where=advance(t.from,t.angle,at);
-      for(const a of foes)if(dist(a.pos,where)-a.radius<=zap.radius)visit(a,a.pos);
+      for(const a of foes)if(reachTo(a,where)<=zap.radius)visit(a,a.pos);
     }
   }
   const burst=(at:number,except?:Actor)=>{
     if(!t.blast)return;
     const center=advance(t.from,t.angle,at);
-    for(const a of foes)if(a!==except&&inAoe(center,t.blast,t.sigil,t.angle,a.pos,a.radius))visit(a,a.pos);
+    for(const a of foes){
+      if(a===except)continue;
+      const hit=inAoeBody(center,t.blast,t.sigil,t.angle,a);
+      if(hit)visit(a,hit.pos);
+    }
   };
   for(let i=0;i<touches.length;i++){
     const {a,p,at}=touches[i];
@@ -124,8 +138,9 @@ export function visitLaunch(world:World,hero:Actor,inst:SkillInstance,d:Projecti
   const radius=d.radius*stat('projectileSize');
   const start=d.origin==='cursor'||stat('castAtCursor')>0
     ?world.clampPos(advance(hero.pos,angleTo(hero.pos,aim),Math.min(dist(hero.pos,aim),d.originRange??420)),d.radius,undefined,{tier:hero.tier})
-    :hero.pos;
-  const ray:Track={from:start,angle:facing,speed,radius,limit,phase:world.skillOcclusion(hero,inst)==='free',
+    :resolveAnatomyCastOrigin(hero,inst,facing,(f,t)=>world.lineOfFire(f,t,hero.tier));
+  const launchFacing=(start!==hero.pos&&dist(start,aim)>=2)?angleTo(start,aim):facing;
+  const ray:Track={from:start,angle:launchFacing,speed,radius,limit,phase:world.skillOcclusion(hero,inst)==='free',
     shape:d.hitForm==='circle'?'circle':d.shape??'circle',
     // Catch-and-return rolls a landing point on first contact, even
     // when sockets also grant pierce. Forecast the return once it exists.
@@ -137,11 +152,11 @@ export function visitLaunch(world:World,hero:Actor,inst:SkillInstance,d:Projecti
   const arc=(blend?blend.near+(blend.far-blend.near)*Math.min(1,dist(hero.pos,aim)/Math.max(1,blend.range)):d.spreadDeg??14)*Math.PI/180*stat('spreadAngle');
   const gap=(d.volleySpacing??34)*stat('volleySpacing');
   for(let i=0;i<count;i++){
-    if(nova||d.ring)ray.angle=(nova?facing:0)+i*2*Math.PI/count;
+    if(nova||d.ring)ray.angle=(nova?launchFacing:0)+i*2*Math.PI/count;
     else if(pattern==='volley'){
-      ray.from=world.clampPos(advance(start,facing+Math.PI/2,gap*Math.ceil(i/2)*(i%2?1:-1)),d.radius,undefined,{tier:hero.tier});
+      ray.from=world.clampPos(advance(start,launchFacing+Math.PI/2,gap*Math.ceil(i/2)*(i%2?1:-1)),d.radius,undefined,{tier:hero.tier});
     }else if(pattern==='salvo'){if(i>0)break;}
-    else if(count>1)ray.angle=facing+(i/(count-1)-.5)*arc;
+    else if(count>1)ray.angle=launchFacing+(i/(count-1)-.5)*arc;
     trace(world,hero,foes,ray,visit);
   }
 }

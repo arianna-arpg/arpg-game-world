@@ -28,9 +28,10 @@ import type { Actor, CastingState } from '../engine/actor';
 import { FORESIGHT_FULL_RING, foresightOf, type ForesightGeo } from '../engine/foresight';
 
 /** THE ROW: the kind byte, the aim, the reach; a wedge's inner rim, arc and bearing; a banded
- *  swing's strip. */
+ *  swing's strip; and optional anatomical socket offset `[ox, oy]`. */
 export type ForesightW = [kind: number, ax: number, ay: number, reach: number,
-  inner?: number, arc?: number, ang?: number, standoff?: number, halfWidth?: number];
+  inner?: number, arc?: number, ang?: number, standoff?: number, halfWidth?: number,
+  ox?: number, oy?: number];
 
 /** The row's kind byte: a ground ring, a wedge on its own bearing, a wedge riding the caster's
  *  live facing (a channel's). */
@@ -51,7 +52,13 @@ export function foresightRowOf(a: Actor, cs: CastingState): ForesightW | undefin
   if (g.kind === 'ground') return row;
   // A full ring rides as a whole turn, so the client's full-ring test reads as the host's.
   row.push(r2(g.inner), r3(g.arcRad >= FORESIGHT_FULL_RING ? TAU : g.arcRad), r3(g.ang));
-  if (g.band) row.push(r2(g.band.standoff), r2(g.band.halfWidth));
+  const hasOff = (g.ox !== undefined && Math.abs(g.ox) >= 0.01) || (g.oy !== undefined && Math.abs(g.oy) >= 0.01);
+  if (g.band) {
+    row.push(r2(g.band.standoff), r2(g.band.halfWidth));
+    if (hasOff) row.push(r2(g.ox ?? 0), r2(g.oy ?? 0));
+  } else if (hasOff) {
+    row.push(0, 0, r2(g.ox ?? 0), r2(g.oy ?? 0));
+  }
   return row;
 }
 
@@ -59,10 +66,11 @@ export function foresightRowOf(a: Actor, cs: CastingState): ForesightW | undefin
  *  the cast row's own, the skill's). A row of the wrong shape reads as none. */
 export function foresightOfRow(fg: ForesightW | undefined, color: string): ForesightGeo | null {
   if (!Array.isArray(fg) || fg.length < 4) return null;
-  const [kind, ax, ay, reach, inner = 0, arcRad = TAU, ang = 0, standoff, halfWidth] = fg;
+  const [kind, ax, ay, reach, inner = 0, arcRad = TAU, ang = 0, standoff, halfWidth, ox, oy] = fg;
   return {
     kind: kind === FORESIGHT_W_KIND.ground ? 'ground' : 'wedge', aim: { x: ax, y: ay }, reach, inner, arcRad, ang,
-    ...(standoff !== undefined && halfWidth !== undefined ? { band: { standoff, halfWidth } } : {}),
+    ...(standoff !== undefined && halfWidth !== undefined && halfWidth > 0 ? { band: { standoff, halfWidth } } : {}),
+    ...(ox !== undefined && oy !== undefined && (ox !== 0 || oy !== 0) ? { ox, oy } : {}),
     ...(kind === FORESIGHT_W_KIND.track ? { track: true as const } : {}),
     color,
   };

@@ -5,6 +5,12 @@ import type { Settings } from '../../meta/settings';
 import { VIS_CFG } from './visConfig';
 import { targetFrame, targetSkin, type TargetSkin } from './targetFrame';
 import { nearestBody, SEG_CFG, segR, segsHittable } from '../../engine/segments';
+import {
+  actorAnatomyRig,
+  anatomyLobeIndexOfSeg,
+  anatomyLobeWorldAt,
+  isAnatomySeg,
+} from '../../engine/combatAnatomy';
 import type { Actor } from '../../engine/actor';
 import type { EliteAffixSlot } from '../../engine/eliteAffixes';
 import { RARITY_DEFS } from '../../engine/rarity';
@@ -42,27 +48,47 @@ export function pickPointedActor(actors:readonly Actor[],aim:Aim|null,all:boolea
     const locked=aim.lockId===a.id;
     if(aim.lockId!=null&&!locked)continue;
     if(a===previous&&a.team==='enemy'&&!locked)held=a;
-    const body=a.worm?.hittable?nearestBody(a,aim):undefined;
-    const point=body?.pos??a.pos,r=Math.max(1,body?.r??a.radius);
-    const dx=point.x-aim.x,dy=point.y-aim.y;
-    if(!locked&&(Math.abs(dx)>r+acquirePad||Math.abs(dy)>r+acquirePad))continue;
-    const d=locked?0:Math.sqrt(dx*dx+dy*dy);
-    if(d>r+acquirePad)continue;
+    const coreR=Math.max(1,a.radius);
+    const cdx=a.pos.x-aim.x,cdy=a.pos.y-aim.y;
+    const dCore=locked?0:Math.sqrt(cdx*cdx+cdy*cdy);
+    const rig=actorAnatomyRig(a);
+    const body=(!locked&&dCore>coreR&&(rig||a.worm?.hittable))?nearestBody(a,aim):undefined;
+    let point=a.pos,r=coreR,d=dCore,bSeg:number=SEG_CFG.HEAD;
+    if(body){
+      const br=Math.max(1,body.r);
+      const bdx=body.pos.x-aim.x,bdy=body.pos.y-aim.y;
+      const bd=Math.sqrt(bdx*bdx+bdy*bdy);
+      if(bd-br<dCore-coreR){
+        point=body.pos;r=br;d=bd;bSeg=body.seg;
+      }
+    }
+    if(!locked&&d>r+acquirePad)continue;
     const cost=locked?-2:d/r-(a===previous&&d<=r?overlapBias:0);
     if(cost>=score)continue;
     const opacity=visible(a,point);
     if(opacity<=.05)continue;
-    score=cost;winner=a;alpha=opacity;pos=point;radius=r;seg=body?.seg??SEG_CFG.HEAD;
+    score=cost;winner=a;alpha=opacity;pos=point;radius=r;seg=bSeg;
     if(locked)break;
   }
-  // Resolve the same coil against this frame's positions. A moving creature
-  // may replace its position object, and cover can change under a still cursor.
+  // Resolve the same coil or anatomy lobe against this frame's positions. A moving
+  // creature may replace its position object, and cover can change under a still cursor.
   if(held&&score>1&&winner!==held){
-    const p=heldSegment===SEG_CFG.HEAD?held.pos:segsHittable(held)&&held.worm!.segments[heldSegment];
+    let p:Vec2|undefined;
+    let hr=held.radius;
+    if(heldSegment===SEG_CFG.HEAD){
+      p=held.pos;
+    }else if(isAnatomySeg(heldSegment)){
+      const hRig=actorAnatomyRig(held);
+      const lw=hRig?anatomyLobeWorldAt(held,hRig,anatomyLobeIndexOfSeg(heldSegment)):null;
+      if(lw){p=lw.pos;hr=lw.r;}
+      else p=held.pos;
+    }else if(segsHittable(held)){
+      p=held.worm!.segments[heldSegment];
+      hr=segR(held,heldSegment);
+    }
     if(p){
       const opacity=visible(held,p);
-      if(opacity>.05)return {actor:held,alpha:opacity,pos:p,seg:heldSegment,retained:true,
-        radius:heldSegment===SEG_CFG.HEAD?held.radius:segR(held,heldSegment)};
+      if(opacity>.05)return {actor:held,alpha:opacity,pos:p,seg:heldSegment,retained:true,radius:hr};
     }
   }
   if(winner)return {actor:winner,alpha,pos,radius,seg,retained:false};

@@ -5,6 +5,7 @@ import { angleDiff, angleTo, dist, type Vec2 } from '../../core/math';
 import { AOE_SHAPE, bandSwingGeo, grantedTags, instanceAim, instanceEffects, instanceDelivery, instanceMods, instanceTargeting,
   instanceSizeOver, instanceVariance, instanceCaparison, instanceSyzygy, resolveSizeOver, skillContextTags } from '../../engine/skills';
 import { nearestBody } from '../../engine/segments';
+import { resolveAnatomyCastOrigin } from '../../engine/combatAnatomy';
 import { meleeReachCueOf } from '../../engine/meleeReach';
 import { foresightView } from '../../engine/foresight';
 import { canIdentify } from './enemyReadout';
@@ -31,15 +32,18 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
   }
   const melee=meleeReachCueOf(hero);
   if(melee){
-    const {reach,arc,shape,facing}=melee;
+    const {reach,arc,shape,facing:baseFacing}=melee;
+    const aimPt=fc.lockedAim??fc.aim;
+    const castPos=inst?resolveAnatomyCastOrigin(hero,inst,baseFacing,(f,t)=>world.lineOfFire(f,t,hero.tier)):origin;
+    const facing=dist(castPos,aimPt)<2?baseFacing:angleTo(castPos,aimPt);
     const strip=shape===AOE_SHAPE.band?bandSwingGeo(reach,arc):undefined;
-    const center=strip?{x:origin.x+Math.cos(facing)*strip.standoff,y:origin.y+Math.sin(facing)*strip.standoff}:origin;
-    return {origin,contact(a){
+    const center=strip?{x:castPos.x+Math.cos(facing)*strip.standoff,y:castPos.y+Math.sin(facing)*strip.standoff}:castPos;
+    return {origin:castPos,contact(a){
       if(a.tier!==hero.tier)return;
-      const b=nearestBody(a,origin);
+      const b=nearestBody(a,castPos);
       const touches=strip||shape===1||shape===2
         ?inAoe(center,strip?.halfWidth??reach,shape,facing,b.pos,b.r)
-        :dist(origin,b.pos)-b.r<=reach&&Math.abs(angleDiff(facing,angleTo(origin,b.pos)))<=arc/2;
+        :dist(castPos,b.pos)-b.r<=reach&&Math.abs(angleDiff(facing,angleTo(castPos,b.pos)))<=arc/2;
       return touches?b.pos:undefined;
     }};
   }
@@ -48,7 +52,18 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
     const g=foresightView(hero,fc);
     if(!g)return;
     const angle=g.track?hero.facing:g.ang;
-    const at=g.kind==='ground'?g.aim:g.band?{x:origin.x+Math.cos(angle)*g.band.standoff,y:origin.y+Math.sin(angle)*g.band.standoff}:origin;
+    let wx=origin.x,wy=origin.y;
+    if(g.ox||g.oy){
+      const gox=g.ox??0,goy=g.oy??0;
+      if(g.track){
+        const dAng=hero.facing-g.ang,c=Math.cos(dAng),s=Math.sin(dAng);
+        wx+=gox*c-goy*s;wy+=gox*s+goy*c;
+      }else{
+        wx+=gox;wy+=goy;
+      }
+    }
+    const wedgeOrigin={x:wx,y:wy};
+    const at=g.kind==='ground'?g.aim:g.band?{x:wx+Math.cos(angle)*g.band.standoff,y:wy+Math.sin(angle)*g.band.standoff}:wedgeOrigin;
     return {origin:at,contact(a){
       const b=nearestBody(a,at);
       if(g.band)return inAoe(at,g.band.halfWidth,AOE_SHAPE.band,angle,b.pos,b.r)?b.pos:undefined;
@@ -92,6 +107,8 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
     return landing(hero,dest,d.radius*area,shape,facing);
   }
   if(d.type==='cone'){
+    const castPos=resolveAnatomyCastOrigin(hero,inst,facing,(f,t)=>world.lineOfFire(f,t,hero.tier));
+    const castFacing=fc.mode==='channel'||dist(castPos,aim)<2?facing:angleTo(castPos,aim);
     const range=d.range*area*stat('meleeReach')*span;
     const arc=Math.min(2*Math.PI,d.arcDeg*Math.PI/180*stat('swingArc'));
     const sigil=Math.round(shape);
@@ -99,13 +116,13 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
     // traces instead of promising the whole cone on the first tick.
     if(inst.def.id==='amber_discharge'&&sigil!==1&&sigil!==2)return;
     const offset=range/(sigil===2?3:2);
-    const center={x:origin.x+Math.cos(facing)*offset,y:origin.y+Math.sin(facing)*offset};
-    return {origin,contact(a){
-      const b=nearestBody(a,origin),dd=dist(origin,b.pos);
+    const center={x:castPos.x+Math.cos(castFacing)*offset,y:castPos.y+Math.sin(castFacing)*offset};
+    return {origin:castPos,contact(a){
+      const b=nearestBody(a,castPos),dd=dist(castPos,b.pos);
       const inside=sigil===1||sigil===2?
-        inAoe(center,sigil===2?range*8/15:range/2,sigil,facing,b.pos,b.r):
-        dd-b.r<=range&&dd+b.r>=range*(d.edgeOnly??0)&&Math.abs(angleDiff(facing,angleTo(origin,b.pos)))<=arc/2;
-      return inside&&(phase||world.lineOfFire(origin,b.pos,hero.tier))?b.pos:undefined;
+        inAoe(center,sigil===2?range*8/15:range/2,sigil,castFacing,b.pos,b.r):
+        dd-b.r<=range&&dd+b.r>=range*(d.edgeOnly??0)&&Math.abs(angleDiff(castFacing,angleTo(castPos,b.pos)))<=arc/2;
+      return inside&&(phase||world.lineOfFire(castPos,b.pos,hero.tier))?b.pos:undefined;
     }};
   }
   if(d.type==='nova'){
@@ -130,7 +147,7 @@ function footprint(world:World,hero:Actor):Footprint|undefined{
 }
 
 function landing(hero:Actor,origin:Vec2,r:number,shape:number,angle:number):Footprint{
-  return {origin,contact:a=>a.tier===hero.tier&&inAoe(origin,r,shape,angle,a.pos,a.radius)?a.pos:undefined};
+  return {origin,contact:a=>a.tier===hero.tier?inAoeBody(origin,r,shape,angle,a)?.pos:undefined};
 }
 
 function sweep(world:World,hero:Actor,angle:number,length:number,width:number,hits?:Set<number>):Footprint|undefined{

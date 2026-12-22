@@ -84,6 +84,8 @@ const step = (s: number): void => { for (let t = 0; t < s; t += 1 / 60) world.up
 // ---------------------------------------------------------- absent-spec parity
 {
   const wolf = world.createMonster('plains_wolf', 5, 'enemy');
+  // Specifically test the plain 1-disc actor fallback (absent worm AND absent CombatAnatomyRig).
+  wolf.defId = undefined;
   wolf.pos = vec(p.pos.x + 200, p.pos.y + 120);
   world.actors.push(wolf);
   let parity = true;

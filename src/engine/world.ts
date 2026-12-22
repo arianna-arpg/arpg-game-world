@@ -201,7 +201,11 @@ import {
 } from './inscriptionComposition';
 import { ParryDamageWindow, parryCounter, type ParryDamage } from './parry';
 import { HIVECALL, hivecallNode, hivecallState, hivecallRescueFactor, hivecallFormDamage } from './hivecall';
-import { SEG_CFG, bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, tickSegFlash, woundCount, type SegBody } from './segments';
+import { bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, sweepContact, tickSegFlash, woundCount, type SegBody } from './segments';
+import {
+  actorAnatomyRig, actorLiveAnatomyPose,
+  projectAnatomyLobe, resolveAnatomyCastOrigin, tickAnatomyState,
+} from './combatAnatomy';
 import { DEFENSE_CFG } from './defense';
 import { MASS_CFG, impactFrac, impactScale, shoveAuthority } from './mass';
 import { COMMAND_CFG, hasCommandKind, isDormant, issueCommand, NEUTRAL_RESET, obedienceOf, ROUSE_RULES, type RouseCfg } from './ai';
@@ -1021,21 +1025,8 @@ export function inAoeBody(
   center: Vec2, radius: number, shape: AoeShape, facing: number, a: Actor,
   arcRad?: number, bodyOk?: (pos: Vec2, r: number) => boolean,
 ): SegBody | null {
-  if (inAoe(center, radius, shape, facing, a.pos, a.radius, arcRad)
-    && (!bodyOk || bodyOk(a.pos, a.radius))) {
-    return { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
-  }
-  if (segsHittable(a)) {
-    const segs = a.worm!.segments;
-    for (let i = 0; i < segs.length; i++) {
-      const r = segR(a, i);
-      if (inAoe(center, radius, shape, facing, segs[i], r, arcRad)
-        && (!bodyOk || bodyOk(segs[i], r))) {
-        return { pos: segs[i], r, seg: i };
-      }
-    }
-  }
-  return null;
+  return bodyWhere(a, (bp, br) =>
+    inAoe(center, radius, shape, facing, bp, br, arcRad) && (!bodyOk || bodyOk(bp, br)));
 }
 
 // --- transient entities ------------------------------------------------------
@@ -34717,6 +34708,7 @@ export class World {
   createMonster(defId: string, level: number, team: Team, owner?: Actor, spawn?: { scale?: number }): Actor {
     const def: MonsterDef = MONSTERS[defId];
     const a = new Actor(def.name, team, vec(0, 0));
+    a.simTime = this.time;
     a.statusRelay = this.relayStatus;
     a.defId = defId;
     // THE GUN CENSUS: a bombard-wearing mint re-keys updateBombardment's
@@ -35135,8 +35127,8 @@ export class World {
         let pick2: Actor | null = null; let pd = Math.max(search, 160);
         for (const a of this.actors) {
           if (a.owner !== caster || a.dead || a.construct) continue;
-          if (dist(from, a.pos) > t.castRange) continue;
-          const dd = dist(aim, a.pos) - a.radius;
+          if (reachTo(a, from) > t.castRange) continue;
+          const dd = reachTo(a, aim);
           if (dd < pd) { pd = dd; pick2 = a; }
         }
         if (pick2) return { pos: vec(pick2.pos.x, pick2.pos.y), actor: pick2 };
@@ -35151,9 +35143,9 @@ export class World {
             // same remains gate as the kill path: a stone hound spills no
             // fuel, so the knife passes it by rather than wasting it).
             && (!MONSTERS[a.defId] || defLeavesRemains(MONSTERS[a.defId]))
-            && dist(from, a.pos) <= t.castRange
-            && dist(aim, a.pos) - a.radius < Math.max(search, 160))
-          .sort((a, b) => (dist(aim, a.pos) - a.radius) - (dist(aim, b.pos) - b.radius));
+            && reachTo(a, from) <= t.castRange
+            && reachTo(a, aim) < Math.max(search, 160))
+          .sort((a, b) => reachTo(a, aim) - reachTo(b, aim));
         for (const victim of victims) {
           if (haul.length >= want) break;
           const corpse: Corpse = {
@@ -35196,16 +35188,18 @@ export class World {
         const mtags = a.defId ? MONSTERS[a.defId]?.tags : undefined;
         if (!mtags || !t.requiresMonsterTags.some(tag => mtags.includes(tag))) return false;
       }
-      if (needLoF && !this.lineOfFire(from, a.pos, caster.tier)) return false;
+      if (needLoF) {
+        const nb = nearestBody(a, aim);
+        if (!this.lineOfFire(from, nb.pos, caster.tier) && !this.lineOfFire(from, a.pos, caster.tier)) return false;
+      }
       return true;
     };
     let best: Actor | null = null, bd = search;
     for (const a of pool) {
-      if (dist(from, a.pos) > t.castRange) continue;
+      if (reachTo(a, from) > t.castRange) continue;
       if (!qualifies(a)) continue;
-      // SEGMENT FABRIC: the cursor finds the creature by its NEAREST
-      // hittable body — hover a coil, target the worm (plain monsters:
-      // the classic edge distance, byte-identical).
+      // SEGMENT & ANATOMY FABRIC: the cursor finds the creature by its NEAREST
+      // hittable body — hover a snout, wing, or coil, target the creature.
       const dd = reachTo(a, aim);
       if (dd < bd) { bd = dd; best = a; }
     }
@@ -35220,7 +35214,7 @@ export class World {
         let worst = 0.999;
         for (const a of pool) {
           if (!qualifies(a) || a.construct) continue;
-          if (dist(from, a.pos) - a.radius > t.castRange) continue;
+          if (reachTo(a, from) > t.castRange) continue;
           const frac = a.life / Math.max(1, a.maxLife());
           if (frac < worst) { worst = frac; best = a; }
         }
@@ -35228,7 +35222,7 @@ export class World {
         let cd = t.castRange;
         for (const a of pool) {
           if (!qualifies(a)) continue;
-          const dd = dist(from, a.pos) - a.radius;
+          const dd = reachTo(a, from);
           if (dd < cd) { cd = dd; best = a; }
         }
       }
@@ -35287,8 +35281,11 @@ export class World {
         if (!mtags || !t.requiresMonsterTags.some(tag => mtags.includes(tag))) continue;
       }
       if (heals && (a.construct || a.life >= a.maxLife() * 0.999)) continue;
-      if (!near(a.pos, a.radius)) continue;
-      if (needLoF && !this.lineOfFire(caster.pos, a.pos, caster.tier)) continue;
+      if (!anywhere && reachTo(a, caster.pos) > t.castRange) continue;
+      if (needLoF) {
+        const nb = nearestBody(a, aim);
+        if (!this.lineOfFire(caster.pos, nb.pos, caster.tier) && !this.lineOfFire(caster.pos, a.pos, caster.tier)) continue;
+      }
       return true;
     }
     return false;
@@ -41955,7 +41952,7 @@ export class World {
             const third = (basePool * elemMult) / 3;
             this.flashes.push({ fx: mechanicBurst('elemDestabPower'), recoveryCueTier: caster.tier, pos: origin, radius: rad, color: '#a8d8ff', life: 0.34, maxLife: 0.34 });
             for (const foe of this.enemiesOf(caster)) {
-              if (dist(origin, foe.pos) - foe.radius > rad) continue;
+              if (reachTo(foe, origin) > rad) continue;
               const taken = mitigateTyped(foe, { fire: third, cold: third, lightning: third }, { attacker: caster });
               if (taken > 0) {
                 landLifeDamage(foe, taken);
@@ -42076,7 +42073,7 @@ export class World {
                 this.flashes.push({ fx: mechanicBurst('stoneGolemBowl'), recoveryCueTier: sg.tier, pos: vec(sg.pos.x, sg.pos.y), radius: 75, color: '#d6c29f', life: 0.26, maxLife: 0.26 });
                 for (const foe of this.enemiesOf(caster, sg.tier)) {
                   if (!sameStory(sg, foe)) continue;
-                  if (pointSegDist(foe.pos.x, foe.pos.y, oldPos.x, oldPos.y, sg.pos.x, sg.pos.y) > sg.radius + 46 + foe.radius) continue;
+                  if (!sweepContact(foe, oldPos, sg.pos, sg.radius + 46)) continue;
                   const bTaken = mitigateTyped(foe, { physical: bowlRaw }, { attacker: sg });
                   if (bTaken > 0) {
                     landLifeDamage(foe, bTaken);
@@ -42104,7 +42101,7 @@ export class World {
                 const mRaw = (sg.maxLife() * 0.35 + caster.sheet.get('armor') * 1.40) * sgm;
                 this.flashes.push({ fx: mechanicBurst('stoneGolemMeteor'), recoveryCueTier: sg.tier, pos: vec(sg.pos.x, sg.pos.y), radius: mRad, color: '#d6c29f', life: 0.30, maxLife: 0.30 });
                 for (const foe of this.enemiesOf(caster, sg.tier)) {
-                  if (!sameStory(sg, foe) || dist(sg.pos, foe.pos) - foe.radius > mRad) continue;
+                  if (!sameStory(sg, foe) || reachTo(foe, sg.pos) > mRad) continue;
                   const mTaken = mitigateTyped(foe, { physical: mRaw }, { attacker: sg });
                   if (mTaken > 0) {
                     landLifeDamage(foe, mTaken);
@@ -42151,7 +42148,7 @@ export class World {
                 const cRaw = (ammo.maxLife() * 0.35 + 18 + 3 * caster.level) * sct * caster.sheet.get('minionDamage', new Set<SkillTag>(['minion:skeleton']));
                 this.flashes.push({ fx: mechanicBurst('skelCatapultBlast'), recoveryCueTier: ammo.tier, pos: vec(ammo.pos.x, ammo.pos.y), radius: cRad, color: '#d8ccb8', life: 0.28, maxLife: 0.28 });
                 for (const foe of this.enemiesOf(caster, ammo.tier)) {
-                  if (!sameStory(ammo, foe) || dist(ammo.pos, foe.pos) - foe.radius > cRad) continue;
+                  if (!sameStory(ammo, foe) || reachTo(foe, ammo.pos) > cRad) continue;
                   const cTaken = mitigateTyped(foe, { physical: cRaw }, { attacker: ammo });
                   if (cTaken > 0) {
                     landLifeDamage(foe, cTaken);
@@ -42200,7 +42197,7 @@ export class World {
                 if (tot.lifespan !== undefined && Number.isFinite(tot.lifespan)) tot.lifespan += 2.5;
                 this.flashes.push({ fx: mechanicBurst('totemVoiceEcho'), recoveryCueTier: tot.tier, pos: vec(tot.pos.x, tot.pos.y), radius: echoRad, color: '#c9a0c2', life: 0.24, maxLife: 0.24 });
                 for (const foe of this.enemiesOf(caster, tot.tier)) {
-                  if (!sameStory(tot, foe) || dist(tot.pos, foe.pos) - foe.radius > echoRad) continue;
+                  if (!sameStory(tot, foe) || reachTo(foe, tot.pos) > echoRad) continue;
                   const eTaken = mitigateTyped(foe, { physical: echoRaw * 0.5, lightning: echoRaw * 0.5 }, { attacker: tot });
                   if (eTaken > 0) {
                     landLifeDamage(foe, eTaken);
@@ -42225,7 +42222,7 @@ export class World {
                   this.flashes.push({ fx: mechanicBurst('wireWinchPull'), recoveryCueTier: caster.tier, pos: vec(mx, my), radius: 52, color: '#9ee8ff', life: 0.24, maxLife: 0.24 });
                   for (const foe of this.enemiesOf(caster)) {
                     if (!sameStory(caster, foe)) continue;
-                    if (pointSegDist(foe.pos.x, foe.pos.y, t.a.pos.x, t.a.pos.y, t.b.pos.x, t.b.pos.y) > t.width + 65 + foe.radius) continue;
+                    if (!sweepContact(foe, t.a.pos, t.b.pos, t.width + 65)) continue;
                     if (!VICTIM_HOOKS.isBoss(foe)) {
                       foe.pos = this.clampPos(vec(foe.pos.x + (mx - foe.pos.x) * 0.6, foe.pos.y + (my - foe.pos.y) * 0.6), foe.radius);
                     }
@@ -42256,7 +42253,7 @@ export class World {
                 for (const site of [caster.pos, beast.pos]) {
                   this.flashes.push({ fx: mechanicBurst('beastSwapBlitz'), recoveryCueTier: caster.tier, pos: vec(site.x, site.y), radius: sRad, color: '#9dbb8b', life: 0.26, maxLife: 0.26 });
                   for (const foe of this.enemiesOf(caster)) {
-                    if (!sameStory(caster, foe) || dist(site, foe.pos) - foe.radius > sRad) continue;
+                    if (!sameStory(caster, foe) || reachTo(foe, site) > sRad) continue;
                     const sTaken = mitigateTyped(foe, { physical: sRaw }, { attacker: beast });
                     if (sTaken > 0) {
                       landLifeDamage(foe, sTaken);
@@ -42315,7 +42312,7 @@ export class World {
                 const gRaw = (20 + 3.4 * caster.level) * msc * caster.sheet.get('damage', new Set<SkillTag>(['spell', 'lightning']));
                 this.flashes.push({ fx: mechanicBurst('manaSurgeCascade'), recoveryCueTier: caster.tier, pos: vec(caster.pos.x, caster.pos.y), radius: gRad, color: '#7dd3fc', life: 0.26, maxLife: 0.26 });
                 for (const foe of this.enemiesOf(caster)) {
-                  if (!sameStory(caster, foe) || dist(caster.pos, foe.pos) - foe.radius > gRad) continue;
+                  if (!sameStory(caster, foe) || reachTo(foe, caster.pos) > gRad) continue;
                   const gTaken = mitigateTyped(foe, { lightning: gRaw }, { attacker: caster });
                   if (gTaken > 0) {
                     landLifeDamage(foe, gTaken);
@@ -42415,7 +42412,7 @@ export class World {
             const rawHalf = ((16 + 2.8 * caster.level) * 1.5 * wbp * caster.sheet.get('damage', new Set<SkillTag>(['fire', 'cold', 'aoe']))) * 0.5;
             this.flashes.push({ fx: mechanicBurst('windburnOverflow'), recoveryCueTier: caster.tier, pos: vec(caster.pos.x, caster.pos.y), radius: rad, color: '#7dd3fc', life: 0.28, maxLife: 0.28 });
             for (const foe of this.enemiesOf(caster)) {
-              if (dist(caster.pos, foe.pos) - foe.radius > rad) continue;
+              if (reachTo(foe, caster.pos) > rad) continue;
               const taken = mitigateTyped(foe, { fire: rawHalf, cold: rawHalf }, { attacker: caster });
               if (taken > 0) {
                 landLifeDamage(foe, taken);
@@ -42458,7 +42455,7 @@ export class World {
             const rawCold = (24 + 3.8 * caster.level) * rp * caster.sheet.get('damage', new Set<SkillTag>(['cold', 'aoe']));
             this.flashes.push({ fx: mechanicBurst('recyclePower'), recoveryCueTier: caster.tier, pos: vec(caster.pos.x, caster.pos.y), radius: rad, color: '#93c5fd', life: 0.26, maxLife: 0.26 });
             for (const foe of this.enemiesOf(caster)) {
-              if (dist(caster.pos, foe.pos) - foe.radius > rad) continue;
+              if (reachTo(foe, caster.pos) > rad) continue;
               const taken = mitigateTyped(foe, { cold: rawCold }, { attacker: caster });
               if (taken > 0) {
                 landLifeDamage(foe, taken);
@@ -42486,7 +42483,7 @@ export class World {
               fired = true;
               this.flashes.push({ fx: mechanicBurst('pylonResonancePower'), recoveryCueTier: ally.tier, pos: vec(ally.pos.x, ally.pos.y), radius: rad, color: '#a78bfa', life: 0.24, maxLife: 0.24 });
               for (const foe of this.enemiesOf(caster, ally.tier)) {
-                if (dist(ally.pos, foe.pos) - foe.radius > rad) continue;
+                if (reachTo(foe, ally.pos) > rad) continue;
                 const taken = mitigateTyped(foe, { lightning: rawHalf, chaos: rawHalf }, { attacker: caster });
                 if (taken > 0) {
                   landLifeDamage(foe, taken);
@@ -42529,13 +42526,21 @@ export class World {
         noteSupportStat(caster, inst, 'armatureOrigin', this.time, tags);
       }
     }
-    const castPos = proxyPos ?? caster.pos;
+    const baseFacing = proxyPos
+      ? (dist(proxyPos, aim) > 4
+        ? angleTo(proxyPos, aim)
+        : (dist(caster.pos, proxyPos) > 4 ? angleTo(caster.pos, proxyPos) : caster.facing))
+      : caster.mountId === undefined ? caster.facing : angleTo(caster.pos, this.saddleAim(caster, inst,
+        vec(caster.pos.x + Math.cos(caster.facing), caster.pos.y + Math.sin(caster.facing))));
+    const anatomyCastPos = !proxyPos
+      ? resolveAnatomyCastOrigin(caster, inst, baseFacing, (from, to) => this.lineOfFire(from, to, effectTier))
+      : undefined;
+    const castPos = proxyPos ?? anatomyCastPos ?? caster.pos;
     const castFacing = proxyPos
-      ? (dist(castPos, aim) > 4
+      ? baseFacing
+      : (anatomyCastPos && (anatomyCastPos.x !== caster.pos.x || anatomyCastPos.y !== caster.pos.y) && dist(castPos, aim) > 12)
         ? angleTo(castPos, aim)
-        : (dist(caster.pos, castPos) > 4 ? angleTo(caster.pos, castPos) : caster.facing))
-      : caster.mountId === undefined ? caster.facing : angleTo(castPos, this.saddleAim(caster, inst,
-        vec(castPos.x + Math.cos(caster.facing), castPos.y + Math.sin(caster.facing))));
+        : baseFacing;
     /** Point-based deliveries center on the resolved target when present. */
     const origin = targetInfo?.pos ?? castPos;
     // The addedCooldown LEVY (Austerity / Apotheosis): supports impose a
@@ -43161,8 +43166,13 @@ export class World {
         // off whichever geometry the cast actually drew.
         const sweeping = caster.sheet.get('meleeSweep', tags, extra) > 0;
         // meleeReach: the strike-distance lever swingArc trades against
-        // (Reckless Breadth — a wider, shorter swing).
-        const reach = (caster.radius + d.range)
+        // (Reckless Breadth — a wider, shorter swing). When an anatomical cast
+        // socket projects `castPos` forward to the jaws/weapon hand, deduct the
+        // forward shift from the core body pad so `d.range` measures honestly
+        // forward from the jaws/weapon rather than double-counting torso girth.
+        const fwdCastShift = !proxyPos ? dist(caster.pos, castPos) : 0;
+        const effMeleeCore = fwdCastShift > 0.5 ? Math.max(6, caster.radius - fwdCastShift) : caster.radius;
+        const reach = (effMeleeCore + d.range)
           * caster.sheet.get('meleeReach', tags, extra);
         const arcRad = Math.min(Math.PI * 2,
           (d.arcDeg * Math.PI / 180) * Math.sqrt(aoeScale) * arcScale);
@@ -43287,12 +43297,13 @@ export class World {
           let next: Actor | null = null, bd = reach + 140;
           for (const e of this.enemiesOf(caster, effectTier)) {
             if (struck.has(e.id)) continue;
-            const dd = dist(castPos, e.pos);
+            const dd = reachTo(e, castPos);
             if (dd < bd) { bd = dd; next = e; }
           }
           if (!next) break;
           struck.add(next.id);
           noteSupportStat(caster,inst,'meleeReverb',this.time,tags,next);
+          noteBodyHit(next, nearestBody(next, castPos).seg);
           this.resolveHit(caster, inst, next, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
           this.flashes.push({
             fx: worldMoment('reverbStrike'), recoveryCueTier: effectTier,
@@ -44970,7 +44981,9 @@ export class World {
           const radius = d.radius * aoeScale;
           for (const e of this.enemiesOf(caster, effectTier)) {
             if (e.tier !== effectTier) continue; // (the sovereignty gate)
-            if (dist(mover.pos, e.pos) - e.radius <= radius) {
+            const nb = nearestBody(e, mover.pos);
+            if (dist(mover.pos, nb.pos) - nb.r <= radius) {
+              noteBodyHit(e, nb.seg);
               this.resolveHit(caster, inst, e, useMult, undefined, flatBonus, undefined, undefined, undefined, undefined, effectTier);
             }
           }
@@ -45031,7 +45044,11 @@ export class World {
           const vr = d.vent.columnR * aoeScale;
           const vScale = useMult * (d.vent.scale ?? 0.6);
           for (const e of this.enemiesOf(caster, effectTier)) {
-            if (dist(mover.pos, e.pos) - e.radius <= vr) this.resolveHit(caster, inst, e, vScale, undefined, undefined, undefined, undefined, undefined, undefined, effectTier);
+            const nb = nearestBody(e, mover.pos);
+            if (dist(mover.pos, nb.pos) - nb.r <= vr) {
+              noteBodyHit(e, nb.seg);
+              this.resolveHit(caster, inst, e, vScale, undefined, undefined, undefined, undefined, undefined, undefined, effectTier);
+            }
           }
           this.strikeSurfaces(caster, mover.pos, vr, undefined, undefined, effectTier);
           this.flashes.push({ fx: worldMoment('ventRelease'), recoveryCueTier: effectTier,
@@ -52047,7 +52064,7 @@ export class World {
       let hitAny = false;
       for (const e of this.enemiesOf(caster)) {
         if (!sameStory(caster, e)) continue;
-        if (dist(at, e.pos) - e.radius > rad) continue;
+        if (reachTo(e, at) > rad) continue;
         hitAny = true;
         const taken = mitigateTyped(e, { fire: novaDmg }, { attacker: caster, tags: fireTags });
         if (taken > 0) {
@@ -52069,9 +52086,7 @@ export class World {
           if (len2 > 25) {
             for (const e of this.enemiesOf(caster)) {
               if (!sameStory(caster, e)) continue;
-              const t = Math.max(0, Math.min(1, ((e.pos.x - ax) * abx + (e.pos.y - ay) * aby) / len2));
-              const px = ax + t * abx, py = ay + t * aby;
-              if (Math.hypot(e.pos.x - px, e.pos.y - py) <= e.radius + 32) {
+              if (sweepContact(e, caster.phoenixDepartPos, at, 32)) {
                 const taken = mitigateTyped(e, { fire: novaDmg * 0.65 }, { attacker: caster, tags: fireTags });
                 if (taken > 0) {
                   landLifeDamage(e, taken);
@@ -52101,7 +52116,7 @@ export class World {
         const kb = caster.sheet.get('knockback', tags, extra, 55);
         for (const e of this.enemiesOf(caster)) {
           if (!sameStory(caster, e)) continue;
-          if (dist(at, e.pos) - e.radius > shockRad) continue;
+          if (reachTo(e, at) > shockRad) continue;
           const pushDir = dist(at, e.pos) > 1 ? angleTo(at, e.pos) : caster.facing;
           this.pushActor(e, pushDir, kb, caster, inst);
         }
@@ -52119,7 +52134,9 @@ export class World {
     const shape = caster.sheet.get('aoeShape', tags, extra);
     for (const e of this.enemiesOf(caster)) {
       if (!sameStory(caster, e)) continue; // the blast is a touch (the sovereignty gate)
-      if (!inAoe(at, radius, shape, caster.facing, e.pos, e.radius)) continue;
+      const hit = inAoeBody(at, radius, shape, caster.facing, e);
+      if (!hit) continue;
+      noteBodyHit(e, hit.seg);
       this.resolveHit(caster, inst, e, scale, 1, undefined, true);
     }
     this.flashes.push({ pos: vec(at.x, at.y), radius, shape, color: cosmeticSkillPaint(this, caster, inst.def.id).color ?? inst.def.color, life: 0.3, maxLife: 0.3,
@@ -54833,7 +54850,7 @@ export class World {
                 const bRaw = (26 + 4.2 * caster.level) * ssl * caster.sheet.get('damage', new Set<SkillTag>(['attack', 'physical']));
                 this.flashes.push({ fx: mechanicBurst('sonicSlipstream'), recoveryCueTier: caster.tier, pos: vec(target.pos.x, target.pos.y), radius: bRad, color: '#cbd5e1', life: 0.26, maxLife: 0.26 });
                 for (const foe of this.enemiesOf(caster, target.tier)) {
-                  if (!sameStory(target, foe) || dist(target.pos, foe.pos) - foe.radius > bRad) continue;
+                  if (!sameStory(target, foe) || reachTo(foe, target.pos) > bRad) continue;
                   const sbTaken = mitigateTyped(foe, { physical: bRaw }, { attacker: caster });
                   if (sbTaken > 0) {
                     landLifeDamage(foe, sbTaken);
@@ -54973,7 +54990,7 @@ export class World {
               const wakeRad = 75 * own.sheet.get('aoeRadius');
               this.flashes.push({ fx: mechanicBurst('skelMageWake'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: wakeRad, color: DAMAGE_COLOR[elem], life: 0.24, maxLife: 0.24 });
               for (const foe of this.enemiesOf(own, target.tier)) {
-                if (!sameStory(caster, foe) || dist(target.pos, foe.pos) - foe.radius > wakeRad) continue;
+                if (!sameStory(caster, foe) || reachTo(foe, target.pos) > wakeRad) continue;
                 const wTaken = mitigateTyped(foe, { [elem]: dealt * 0.45 }, { attacker: caster });
                 if (wTaken > 0) {
                   landLifeDamage(foe, wTaken);
@@ -55006,7 +55023,7 @@ export class World {
                 const popRaw = (12 + 2.0 * own.level) * sfp * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:swarm']));
                 this.flashes.push({ fx: mechanicBurst('swarmFifthPop'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: popRad, color: '#9dbb8b', life: 0.24, maxLife: 0.24 });
                 for (const foe of this.enemiesOf(own, target.tier)) {
-                  if (!sameStory(caster, foe) || dist(target.pos, foe.pos) - foe.radius > popRad) continue;
+                  if (!sameStory(caster, foe) || reachTo(foe, target.pos) > popRad) continue;
                   const pTaken = mitigateTyped(foe, { physical: popRaw * 0.5, chaos: popRaw * 0.5 }, { attacker: caster });
                   if (pTaken > 0) {
                     landLifeDamage(foe, pTaken);
@@ -55140,7 +55157,7 @@ export class World {
             const rawFiss = ((38 + 5.5 * target.level) + target.sheet.get('armor') * 0.25) * lfp * target.sheet.get('damage', new Set<SkillTag>(['physical', 'aoe']));
             this.flashes.push({ fx: mechanicBurst('lithicFissurePower'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: rad, color: '#d6c29f', life: 0.30, maxLife: 0.30 });
             for (const foe of this.enemiesOf(target)) {
-              if (dist(target.pos, foe.pos) - foe.radius > rad) continue;
+              if (reachTo(foe, target.pos) > rad) continue;
               const taken = mitigateTyped(foe, { physical: rawFiss }, { attacker: target });
               if (taken > 0) {
                 landLifeDamage(foe, taken);
@@ -55198,7 +55215,7 @@ export class World {
               const rawHalf = ((48 + 7.0 * caster.level) * pdp * bestScale) * 0.5;
               this.flashes.push({ fx: mechanicBurst('plasmaDisintPower'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: rad, color: '#e879f9', life: 0.30, maxLife: 0.30 });
               for (const foe of this.enemiesOf(caster, target.tier)) {
-                if (dist(target.pos, foe.pos) - foe.radius > rad) continue;
+                if (reachTo(foe, target.pos) > rad) continue;
                 const taken = mitigateTyped(foe, { chaos: rawHalf, lightning: rawHalf }, { attacker: caster });
                 if (taken > 0) {
                   landLifeDamage(foe, taken);
@@ -55237,7 +55254,7 @@ export class World {
               const rawHalf = (((35 + 5.5 * caster.level) + dealt * 0.45) * cbp) * 0.5;
               this.flashes.push({ fx: mechanicBurst('critBlastPower'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: rad, color: '#fb923c', life: 0.28, maxLife: 0.28 });
               for (const foe of this.enemiesOf(caster, target.tier)) {
-                if (dist(target.pos, foe.pos) - foe.radius > rad) continue;
+                if (reachTo(foe, target.pos) > rad) continue;
                 const taken = mitigateTyped(foe, { physical: rawHalf, fire: rawHalf }, { attacker: caster });
                 if (taken > 0) {
                   landLifeDamage(foe, taken);
@@ -55304,7 +55321,7 @@ export class World {
               const statusMap = { fire: 'burn', cold: 'chill', lightning: 'shock' } as const;
               this.flashes.push({ fx: mechanicBurst(`triune_${nextElem}`), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: rad, color, life: 0.25, maxLife: 0.25 });
               for (const foe of this.enemiesOf(caster)) {
-                if (dist(target.pos, foe.pos) - foe.radius > rad) continue;
+                if (reachTo(foe, target.pos) > rad) continue;
                 const taken = mitigateTyped(foe, { [nextElem]: rawC }, { attacker: caster });
                 if (taken > 0) {
                   landLifeDamage(foe, taken);
@@ -55364,7 +55381,7 @@ export class World {
             let totalCleaved = 0;
             this.flashes.push({ fx: mechanicBurst('blockBladeSlash'), recoveryCueTier: caster.tier, pos: vec(caster.pos.x, caster.pos.y), radius: rad, color: '#a89cd8', life: 0.25, maxLife: 0.25 });
             for (const other of this.enemiesOf(caster)) {
-              if (dist(caster.pos, other.pos) - other.radius > rad) continue;
+              if (reachTo(other, caster.pos) > rad) continue;
               const taken = mitigateTyped(other, { physical: rawWave * 0.6, chaos: rawWave * 0.4 }, { attacker: caster, tags: packet.tags, extra });
               if (taken > 0) {
                 landLifeDamage(other, taken);
@@ -56017,7 +56034,7 @@ export class World {
             for (const e of this.enemiesOf(caster)) {
               if (!sameStory(e, target)) continue; // (the sovereignty gate)
               if (e === target || spread >= cap) continue;
-              if (dist(target.pos, e.pos) - e.radius > radius) continue;
+              if (reachTo(e, target.pos) > radius) continue;
               if (this.transferStatuses(target, e, carried, def.name, fx, 'carrierTransfer')) {
                 spread++;
                 this.writInk.hazard(caster,inst,target,target.tier,target.pos,e.pos);
@@ -56036,7 +56053,7 @@ export class World {
             const splash = fx.splash * caster.sheet.get('aoeRadius', tags, extra);
             for (const e of this.enemiesOf(caster)) {
               if (!sameStory(e, target)) continue; // the splash lands on the victim's story (the sovereignty gate)
-              if (e !== target && dist(target.pos, e.pos) - e.radius <= splash) victims.push(e);
+              if (e !== target && reachTo(e, target.pos) <= splash) victims.push(e);
             }
           }
           const moved = new Set<ActiveStatus>();
@@ -56449,7 +56466,10 @@ export class World {
       if (splash > 0) {
         for (const e of this.enemiesOf(caster)) {
           if (!sameStory(e, target)) continue; // (the sovereignty gate)
-          if (e === target || dist(target.pos, e.pos) - e.radius > splash) continue;
+          if (e === target) continue;
+          const nb = nearestBody(e, target.pos);
+          if (dist(target.pos, nb.pos) - nb.r > splash) continue;
+          noteBodyHit(e, nb.seg);
           this.resolveHit(caster, inst, e, dmgMult * 0.5, depth + 1);
         }
         noteSupportStat(caster,inst,'splashRadius',this.time,tags,target);
@@ -57824,7 +57844,7 @@ export class World {
         for (const enemy of this.enemiesOf(caster)) {
           if (!sameStory(caster, enemy)) continue; // the proc's burst is a touch (the sovereignty gate)
           if (enemy.dead || enemy.untargetable) continue;
-          if (dist(caster.pos, enemy.pos) - enemy.radius > fx.radius) continue;
+          if (reachTo(enemy, caster.pos) > fx.radius) continue;
           const landed = mitigateTyped(enemy, { [fx.damage]: dmg });
           if (landed <= 0 || enemy.invulnerable) continue;
           debitLife(enemy, landed, proc.name, fx.damage, caster.name);
@@ -57970,7 +57990,9 @@ export class World {
         this.strikeSurfaces(caster, target.pos, fx.radius);
         for (const enemy of this.enemiesOf(caster)) {
           if (!sameStory(target, enemy)) continue; // the proc's splash lands on the victim's story (the sovereignty gate)
-          if (dist(target.pos, enemy.pos) - enemy.radius <= fx.radius) {
+          const nb = nearestBody(enemy, target.pos);
+          if (dist(target.pos, nb.pos) - nb.r <= fx.radius) {
+            noteBodyHit(enemy, nb.seg);
             this.resolveHit(caster, inst, enemy, fx.damageScale, depth + 1);
           }
         }
@@ -58261,7 +58283,7 @@ export class World {
       for (const a of this.actors) {
         if (a.dead || a.untargetable) continue;
         if (a.tier !== b.tier) continue; // the bloom keeps to its story (the sovereignty gate)
-        if (dist(b.at, a.pos) - a.radius > b.fx.radius) continue;
+        if (reachTo(a, b.at) > b.fx.radius) continue;
         if (a.team === b.owner.team) {
           if (b.fx.healAllies) {
             const healed = a.healBy(b.fx.healAllies.base + b.fx.healAllies.perLevel * lvl);
@@ -58385,7 +58407,7 @@ export class World {
     this.flashes.push(statusReleaseFlash(victim, s.id, trigger, type, radius));
     for (const e of this.actors) {
       if (e.dead || e.team !== victim.team || e.untargetable || !sameStory(e, victim)) continue; // (the sovereignty gate)
-      if (dist(victim.pos, e.pos) - e.radius > radius) continue;
+      if (reachTo(e, victim.pos) > radius) continue;
       let amount = s.rupture! * e.sheet.get('damageTaken');
       amount *= 1 - resistValue(e, type);
       if (e.invulnerable || amount <= 0) continue;
@@ -62140,7 +62162,10 @@ export class World {
     this.codexSightings.update(this, dt);
     this.summonPacts.update(dt);
     this.battleDoctrines.update();
-    for (const a of this.actors) if (!a.dead) ensureMovementTether(a);
+    for (const a of this.actors) {
+      a.simTime = this.time;
+      if (!a.dead) ensureMovementTether(a);
+    }
     // Fresh actor-grid epoch: the AI phase just moved monsters (kernels call
     // moveActor directly), so spatial queries from here read current bodies.
     this.actorGridRev++;
@@ -67337,15 +67362,19 @@ export class World {
             const elem = this.dominantFieldElement(ownerRef, c.summonInst);
             const flatInst = this.mintFlatArtInst(c.summonInst, elem, rampartFlat);
             for (const e of this.enemiesOf(c)) {
-              if (dist(c.pos, e.pos) - e.radius > radius) continue;
+              const nb = nearestBody(e, c.pos);
+              if (dist(c.pos, nb.pos) - nb.r > radius) continue;
               if ((hitUntil.get(e.id) ?? 0) > this.time) continue;
               hitUntil.set(e.id, this.time + 0.5);
+              noteBodyHit(e, nb.seg);
               this.resolveHit(ownerRef, flatInst, e, 1, 1, undefined, true, undefined, undefined, c.pos, c.tier);
               struck = true;
             }
           } else {
             for (const e of this.enemiesOf(c)) {
-              if (dist(c.pos, e.pos) - e.radius > radius) continue;
+              const nb = nearestBody(e, c.pos);
+              if (dist(c.pos, nb.pos) - nb.r > radius) continue;
+              noteBodyHit(e, nb.seg);
               this.resolveHit(c, c.summonInst, e, pulse.damageScale ?? 0.4, 1);
               struck = true;
             }
@@ -67450,7 +67479,7 @@ export class World {
           if (st.timer > 0) break;
           const prey = this.enemiesOf(c).find(e =>
             deviceContactEligible(c, e, e.flying || !!e.leap || this.levitating(e))
-            && (dist(c.pos, e.pos) - e.radius <= st.range
+            && (reachTo(e, c.pos) <= st.range
               || !wasArming && this.deviceContacts.crosses(c, e)));
           if (prey && st.castInst) {
             c.useLock = 0; c.mana = c.maxMana();
@@ -68038,9 +68067,14 @@ export class World {
       const leapTrample = source.sheet.get('trampleForce', lTags, lMods);
       for (const e of this.enemiesOf(a)) {
         if (!sameStory(a, e)) continue; // the slam is a touch (the sovereignty gate)
-        if (lShape
-          ? inAoe(a.pos, L.radius, lShape, a.facing, e.pos, e.radius)
-          : dist(a.pos, e.pos) - e.radius <= L.radius) {
+        const hit = lShape
+          ? inAoeBody(a.pos, L.radius, lShape, a.facing, e)
+          : (() => {
+            const nb = nearestBody(e, a.pos);
+            return dist(a.pos, nb.pos) - nb.r <= L.radius ? nb : null;
+          })();
+        if (hit) {
+          noteBodyHit(e, hit.seg);
           this.resolveHit(source, L.inst, e, L.dmgMult, undefined, L.flatBonus, undefined, undefined, undefined, a.pos, a.tier);
           if (!e.dead && (leapTrample > 1 || !!leapSteed) && !instanceTelluric(L.inst)) {
             if (leapTrample > 1) noteSupportStat(source, L.inst, 'trampleForce', this.time, lTags);
@@ -68378,6 +68412,55 @@ export class World {
           a.sheet.setSource('segWounds', stacked);
         }
         a.segTears = undefined;
+      }
+    }
+    this.updateAnatomySevers(dt);
+  }
+
+  /** Drain Dark Souls-style severable limb amputations queued during `applyHitCore`,
+   *  applying `breakDamage`, `breakMods`, `breakDisables` (`aiSkillBans`), sever
+   *  flash, and floating combat callout in deterministic actor order. */
+  private updateAnatomySevers(dt: number): void {
+    for (const a of this.actors) {
+      if (a.dead || !a.anatomyState) continue;
+      tickAnatomyState(a, dt);
+      const pending = a.anatomyState.pendingSevers;
+      if (!pending?.length) continue;
+      const rig = actorAnatomyRig(a);
+      a.anatomyState.pendingSevers = undefined;
+      if (!rig) continue;
+      const pose = actorLiveAnatomyPose(a);
+      for (const idx of pending) {
+        const lobe = rig.lobes[idx];
+        const sev = lobe?.sever;
+        if (!lobe || !sev) continue;
+        const wp = projectAnatomyLobe(a.pos, a.radius, a.facing, pose, lobe);
+        this.shake = Math.max(this.shake, 4.5);
+        this.flashes.push({
+          fx: mechanicBurst('constructBreak'),
+          recoveryCueTier: a.tier,
+          pos: vec(wp.x, wp.y),
+          radius: Math.max(18, wp.r * 1.45),
+          color: '#e85d4a',
+          life: 0.34,
+          maxLife: 0.34,
+        });
+        this.text(vec(wp.x, wp.y - 16), `${sev.label} Severed!`, '#ff9478', 13);
+        if (sev.breakDamage) {
+          a.life -= a.maxLife() * sev.breakDamage;
+          if (a.life <= 0 && !a.dead) {
+            this.kill(a, false, this.player);
+            break;
+          }
+        }
+        if (sev.breakMods?.length) {
+          a.sheet.setSource(`anatomySever_${lobe.id}`, [...sev.breakMods]);
+        }
+        if (sev.breakDisables?.length) {
+          a.skills = a.skills.filter(s => !s || !sev.breakDisables!.includes(s.def.id));
+          a.aiSkillBans ??= new Set();
+          for (const id of sev.breakDisables) a.aiSkillBans.add(id);
+        }
       }
     }
   }
@@ -74623,17 +74706,7 @@ export class World {
    *  contact body or null. The per-actor rehit ledger above this keeps one
    *  creature = one hit per pass, however many coils the flight crosses. */
   private projTouchesBody(p: Projectile, a: Actor): SegBody | null {
-    if (this.projTouches(p, a.pos.x, a.pos.y, a.radius)) {
-      return { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
-    }
-    if (segsHittable(a)) {
-      const segs = a.worm!.segments;
-      for (let i = 0; i < segs.length; i++) {
-        const r = segR(a, i);
-        if (this.projTouches(p, segs[i].x, segs[i].y, r)) return { pos: segs[i], r, seg: i };
-      }
-    }
-    return null;
+    return bodyWhere(a, (bp, br) => this.projTouches(p, bp.x, bp.y, br));
   }
 
   /** The flight's leading-edge reach along its heading — what terrain
@@ -76203,7 +76276,9 @@ export class World {
           for (let ci = 0; ci < cands.length; ci++) {
             const e = cands[ci];
             if (e.id === p.lastHitId || !this.isEnemyOf(p.caster, e, pTier)) continue;
-            if (dist(p.pos, e.pos) - e.radius > radius) continue;
+            const nb = nearestBody(e, p.pos);
+            if (dist(p.pos, nb.pos) - nb.r > radius) continue;
+            noteBodyHit(e, nb.seg);
             this.resolveHit(p.caster, p.inst, e, (ts.blast.damageScale ?? 0.35) * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
           }
           this.flashes.push({ fx: mechanicBurst('flightPathBlast'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius, color: p.color, life: 0.22, maxLife: 0.22 });
@@ -76317,7 +76392,7 @@ export class World {
           for (let ci = 0; ci < cands.length; ci++) {
             const e = cands[ci];
             if (!this.isEnemyOf(p.caster, e, pTier)) continue;
-            if (dist(p.pos, e.pos) - e.radius > p.auraRadius) continue;
+            if (reachTo(e, p.pos) > p.auraRadius) continue;
             const tick: Partial<Record<DamageType, number>> = {};
             for (const [k, v] of Object.entries(p.auraAmounts)) {
               tick[k as DamageType] = (v ?? 0) * PROJ_AURA_TICK;
@@ -76797,16 +76872,18 @@ export class World {
           for (let k = 0; k < zapCands.length; k++) {
             const e = zapCands[k];
             if (!this.isEnemyOf(p.caster, e, pTier)) continue;
-            if (dist(p.pos, e.pos) - e.radius > zap.radius) continue;
+            const nb = nearestBody(e, p.pos);
+            if (dist(p.pos, nb.pos) - nb.r > zap.radius) continue;
             if (remainingDischarges === undefined) remainingDischarges = ORB_DISCHARGE_STYLE.maxActive
               - this.flashes.reduce((count, f) => count + Number(!!f.lightning?.discharge), 0);
             if (drawn < ORB_DISCHARGE_STYLE.perPulse && remainingDischarges > 0) {
               const life = ORB_DISCHARGE_STYLE.seconds;
-              this.flashes.push({ pos: { ...e.pos }, radius: p.radius, color: p.color, life, maxLife: life, recoveryCueTier: pTier,
+              this.flashes.push({ pos: { ...nb.pos }, radius: p.radius, color: p.color, life, maxLife: life, recoveryCueTier: pTier,
                 lightning: { skillId: p.skillVisualId ?? p.inst.def.id, discharge: zap.visual ?? 'filament', width: p.radius,
-                  clock: p.age, points: [{ ...p.pos, at: p.age }, { ...e.pos, at: p.age }] } });
+                  clock: p.age, points: [{ ...p.pos, at: p.age }, { ...nb.pos, at: p.age }] } });
               drawn++; remainingDischarges--;
             }
+            noteBodyHit(e, nb.seg);
             this.resolveHit(p.caster, p.inst, e, (zap.damageScale ?? 0.5) * p.mult, 1, undefined, false, false, undefined, p.origin, p.tier);
           }
         }
@@ -77215,8 +77292,8 @@ export class World {
     if(count<=0)return [];
     const need=statusReqs(instanceTargeting(inst)?.requiresStatus);
     return this.enemiesOf(caster,tier)
-      .filter(a=>a!==target.actor && dist(target.pos,a.pos)<=170 && (!need||a.statuses.some(s=>need.includes(s.id))))
-      .sort((a,b)=>dist(target.pos,a.pos)-dist(target.pos,b.pos))
+      .filter(a=>a!==target.actor && reachTo(a,target.pos)<=170 && (!need||a.statuses.some(s=>need.includes(s.id))))
+      .sort((a,b)=>reachTo(a,target.pos)-reachTo(b,target.pos))
       .slice(0,count);
   }
 

@@ -48,7 +48,10 @@ import { isThrongBody, throngHeelOffset } from './throng';
 import { minionCommandSpeed } from './minionCombat';
 import { incidentalMinionPrey, minionPreyInReach } from './minionTargets';
 import { runAIActions } from './aiActions';
-import { nearestBody, segsHittable } from './segments';
+import { nearestBody, reachTo, segsHittable } from './segments';
+import {
+  actorAnatomyRig, anatomyForwardCastGain, anatomyFrontStandoffRadius,
+} from './combatAnatomy';
 import { LOS_CFG } from './los';
 import { concealmentActive, investigateLoss, perceiveTarget, PERCEPTION_CFG } from './perception';
 import { skillContextTags, instanceMods, socketSpec, type SkillDef, type SkillInstance } from './skills';
@@ -1451,7 +1454,9 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
         target = lt;
         best = segsHittable(target)
           ? dist(actor.pos, nearestBody(target, actor.pos).pos)
-          : dist(actor.pos, target.pos);
+          : actorAnatomyRig(target)
+            ? Math.max(0, reachTo(target, actor.pos) + target.radius)
+            : dist(actor.pos, target.pos);
         actor.aiTargetId = lt.id;
         actor.facing = angleTo(actor.pos, target.pos);
       }
@@ -2401,7 +2406,9 @@ function acquireTarget(
       && !(e.sheet.get('invisible') > 0)) {
       const d = segsHittable(e)
         ? dist(actor.pos, nearestBody(e, actor.pos).pos)
-        : dist(actor.pos, e.pos);
+        : actorAnatomyRig(e)
+          ? Math.max(0, reachTo(e, actor.pos) + e.radius)
+          : dist(actor.pos, e.pos);
       const reach = senseReach(detect, e.sheet.get('detectability'),
         concealmentActive(e, world.time), alerted,
         Math.abs(angleDiff(actor.facing, angleTo(actor.pos, e.pos))) < arcHalf,
@@ -2471,7 +2478,9 @@ function acquireTarget(
     // plain monsters take the classic center distance, byte-identical.
     const d = segsHittable(e)
       ? dist(actor.pos, nearestBody(e, actor.pos).pos)
-      : dist(actor.pos, e.pos);
+      : actorAnatomyRig(e)
+        ? Math.max(0, reachTo(e, actor.pos) + e.radius)
+        : dist(actor.pos, e.pos);
     let reach = senseReach(detect, e.sheet.get('detectability'),
       concealmentActive(e, world.time), alerted,
       Math.abs(angleDiff(actor.facing, angleTo(actor.pos, e.pos))) < arcHalf,
@@ -2750,12 +2759,14 @@ function hitReach(actor: Actor): number {
   return reach;
 }
 
-/** Opt-in reach scaling keeps the AI hint aligned with an invested delivery. */
+/** Opt-in reach scaling keeps the AI hint aligned with an invested delivery
+ *  and forward anatomical cast sockets (muzzle / weapon / custom heads). */
 function skillAIRange(actor: Actor, inst: SkillInstance): number {
   const ai = inst.def.ai;
   if (!ai) return 0;
+  const fwdSocketGain = anatomyForwardCastGain(actor, inst);
   const meleeBodyGirth = inst.def.delivery.type === 'melee' ? Math.max(0, actor.radius - 20) : 0;
-  const baseRange = ai.range + meleeBodyGirth;
+  const baseRange = ai.range + Math.max(meleeBodyGirth, fwdSocketGain);
   if (!ai.rangeStat) return baseRange;
   const extra = instanceMods(inst);
   if (extra.length === 0 && !actor.sheet.hasTaggedMods(ai.rangeStat)) {
@@ -4088,7 +4099,7 @@ function makeCtx(
     // arc. A claimant whose bearing is still far from its slot routes
     // AROUND the ring (a closing spiral), never through the victim.
     const ring = beh.encircle.ring
-      ?? (target.radius + actor.radius + BEHAVIOR_CFG.ringPad);
+      ?? (anatomyFrontStandoffRadius(target) + anatomyFrontStandoffRadius(actor) + BEHAVIOR_CFG.ringPad);
     const slotAng = world.claimRingSlot(actor, target, beh.encircle.front ?? 2);
     const myAng = angleTo(target.pos, actor.pos);
     const err = angleDiff(myAng, slotAng);
@@ -4107,7 +4118,7 @@ function makeCtx(
     }
   } else if (tuning.squad?.surround && actor.squadId !== undefined) {
     const sg = surroundGoal(actor, world, target,
-      Math.max(40, target.radius + actor.radius + 4));
+      Math.max(40, anatomyFrontStandoffRadius(target) + anatomyFrontStandoffRadius(actor) + 4));
     gx = sg.x; gy = sg.y;
   } else {
     // SEGMENT FABRIC: close on the creature's NEAREST hittable body — a

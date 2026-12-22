@@ -4796,6 +4796,8 @@ export interface SkillDef {
   trigger?: TriggerSpec;
   /** Reusable casting-read profile; false omits supplemental body/outcome cues. Bars remain. */
   castingCue?: string | false;
+  /** Optional named cast-origin socket on CombatAnatomyRig (e.g. 'muzzle', 'weapon', 'ember_head', 'rime_head', 'tail_tip', or 'center'). */
+  castSocket?: string;
   /** A serial resurrection contract with native Hivecall tree mechanics. */
   hivecall?: boolean;
   id: string;

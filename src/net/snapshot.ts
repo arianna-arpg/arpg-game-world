@@ -288,6 +288,8 @@ export interface ActorW {
    *  `sf` = per-segment flash countdowns. Kit-part looks are NOT shipped —
    *  the client re-resolves them from MONSTERS[defId].worm.looks. */
   worm?: { seg: Vec2W[]; taper: number; ht?: 1; wd?: number; sf?: number[] };
+  /** Severed anatomy lobe bitmask (omitted when 0 — zero bytes in common case). */
+  am?: number;
 
   tone?: import('../engine/stats').DamageType;
 
@@ -1205,6 +1207,7 @@ function actorToW(a: Actor, world: World): ActorW {
       w.worm.sf = a.worm.flash.map(f => Math.round(f * 100) / 100);
     }
   }
+  if (a.anatomyState?.severedMask) w.am = a.anatomyState.severedMask;
   const g = a.garden;
   if (g && (g.runners.length || g.tip)) w.garden = {
     runners: g.runners.map(r => ({ bend: r.bend && { ...r.bend }, born: r.born, from: { ...r.from }, to: { ...r.to } })), tip: g.tip && { ...g.tip },
@@ -2202,6 +2205,11 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       } as unknown as WormBody);
     } else {
       a.worm = undefined;
+    }
+    if (aw.am) {
+      (a.anatomyState ??= { severedMask: 0 }).severedMask = aw.am;
+    } else if (a.anatomyState) {
+      a.anatomyState.severedMask = 0;
     }
     actors.push(a);
     seen.add(aw.id);

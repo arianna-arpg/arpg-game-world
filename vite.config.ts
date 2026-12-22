@@ -155,6 +155,8 @@ function crashCapturePlugin(): Plugin {
   };
 }
 
+const rootPosix = fileURLToPath(new URL('.', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '');
+
 export default defineConfig({
   plugins: [crashCapturePlugin(), diskSavePlugin(), reloadTreesPlugin(), loadingFramePlugin(), releaseIdentityPlugin(), abilityArtworkPlugin()],
   // All worker constructors request modules. Keep asset URLs relative to
@@ -181,7 +183,7 @@ export default defineConfig({
   server: {
     // Generated HTML reports and sibling checkouts can trigger reloads while
     // the game or its separately requested showcase modules are loading.
-    watch: { ignored: ['**/saves/**', '**/*.bak', '**/balance/reports/**', '**/.claude/**'] },
+    watch: { ignored: ['**/saves/**', '**/*.bak', '**/balance/reports/**', `${rootPosix}/.claude/**`] },
     // Enables the JS Self-Profiling API (`new Profiler(...)`) in dev — the
     // sampling profiler perf passes lean on; inert for normal play.
     headers: { 'Document-Policy': 'js-profiling' },
