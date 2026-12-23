@@ -206,9 +206,12 @@ async function encounter(row){
           else sc.stageT=frac*goal.progress.amount;
         }
         stage=i=>{
-          if(road){
-            p.pos.x=start.x+Math.min(i,end?108:200)*2.67;
-            if(mode==='mid')p.pos.y=start.y+107*(smooth(i/54)-smooth((i-112)/47));
+          if(road&&sc.road){
+            const ax=sc.road.axis,perp={x:-ax.y,y:ax.x};
+            const along=Math.min(i,end?108:200)*2.67;
+            const across=mode==='mid'?107*(smooth(i/54)-smooth((i-112)/47)):0;
+            p.pos.x=start.x+ax.x*along+perp.x*across;
+            p.pos.y=start.y+ax.y*along+perp.y*across;
           }
           focus.x=p.pos.x;focus.y=p.pos.y;
         };
@@ -216,7 +219,7 @@ async function encounter(row){
         verify=()=>{
           check(!!sc.interruptedObjective===end,'interruption '+JSON.stringify(sc.bar));
           if(end)check(sc.bar.frac<=goal.interruptAt&&sc.bar.frac>0,'wrong interruption');
-          if(road&&mode==='mid')check(trace[23][2]===trace[32][2],'off-road credit');
+          if(road&&mode==='mid')check(trace[32][2]>trace[23][2],'off-road directional credit');
         };
       }
     }

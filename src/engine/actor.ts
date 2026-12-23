@@ -1,4 +1,5 @@
 import { paidRecovery } from './mendCue';
+import type { ActorAnatomyState } from './combatAnatomy';
 import { leydenSpender } from './leyden';
 import type { FrameState, FrameView, FrameBodyView } from './frameSpec';
 import { debitLife, type WoundHistory } from './deathRecap';
@@ -788,6 +789,12 @@ export class Actor {
    *  damage funnel and drained by World.updateWorms — mods on the root,
    *  the tear text/burst, all applied in one deterministic sweep. */
   segTears?: number[];
+  /** COMBAT-ANATOMY runtime state: per-lobe hit flashes and Dark Souls-style
+   *  severable limb damage pools / severed bitmask. */
+  anatomyState?: ActorAnatomyState;
+  /** Live simulation clock stamped by World (`world.time`), read by `combatAnatomy`
+   *  to couple hurtbox lobes 1:1 to `bodyActionPoseOf(a, time)` without RNG or mutation. */
+  simTime?: number;
   /** MULTI-PART MONSTERS — this actor IS a part, rigidly anchored to its
    *  root's facing frame. Its own life/skills/statuses work normally; its
    *  death fires the part-break effects on the root instead of the loot

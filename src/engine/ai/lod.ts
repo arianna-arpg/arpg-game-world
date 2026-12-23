@@ -223,9 +223,24 @@ export function stepLod1OffPlanePatrol(
     goal = a.patrolRoute[a.patrolIdx ?? 0];
     pace = 0.52;
   } else {
-    const phase = ((a.id * 1.6180339 + world.time * 0.20) % 1) * Math.PI * 2;
+    const basePhase = ((a.id * 1.6180339 + world.time * 0.20) % 1) * Math.PI * 2;
     const orbitR = profile.tier === 'radiant' ? 74 : 84;
-    goal = vec(home.x + Math.cos(phase) * orbitR, home.y + Math.sin(phase) * orbitR);
+    goal = vec(home.x + Math.cos(basePhase) * orbitR, home.y + Math.sin(basePhase) * orbitR);
+    if (!walk.isWalkable(goal.x, goal.y)) {
+      for (const off of [Math.PI * 0.5, -Math.PI * 0.5, Math.PI, Math.PI * 0.75, -Math.PI * 0.75]) {
+        const ph = basePhase + off;
+        const gx = home.x + Math.cos(ph) * orbitR;
+        const gy = home.y + Math.sin(ph) * orbitR;
+        if (walk.isWalkable(gx, gy)) {
+          goal.x = gx;
+          goal.y = gy;
+          break;
+        }
+      }
+      if (!walk.isWalkable(goal.x, goal.y)) {
+        goal = walk.snapToWalkable(goal);
+      }
+    }
   }
 
   const dGoal = dist(a.pos, goal);
@@ -254,7 +269,7 @@ export function stepLod1OffPlanePatrol(
     a.facing = dirX >= 0 ? 0 : Math.PI;
   } else if (walk.isWalkable(a.pos.x, ny)) {
     a.pos.y = ny;
-    a.facing = dirY >= 0 ? 0 : -Math.PI;
+    a.facing = dirY >= 0 ? Math.PI / 2 : -Math.PI / 2;
   }
 }
 

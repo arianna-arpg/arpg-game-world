@@ -161,7 +161,8 @@ import { throngMarkerOf, throngSightSet, wornThrongKindsOf } from '../engine/thr
 import type { GrabVerb } from '../engine/grab';
 import { legacyGripVerb, paintRestraint } from './vis/restraint';
 import { PLY_CFG } from '../engine/plies';
-import { SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
+import { focusBodyOf, SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
+import { actorAnatomyRig, actorHurtBoundR, forEachLiveAnatomyLobe } from '../engine/combatAnatomy';
 import { CHARGE_DEFS, chargeColor } from '../engine/charges';
 import { ELEMENTAL_REMNANT_MARKS, REMNANT_KINDS } from '../data/remnants';
 import { ORB_DEFS } from '../data/orbs';
@@ -769,10 +770,23 @@ export class Renderer {
    *  so no hint can name a key the player rebound away or a device they put
    *  down, and an NPC line can address the hero with no import anywhere:
    *  the token is plain text; only this display seam expands it. */
+  private p1KeyMode(): 'auto' | 'kbm' | 'pad' {
+    return this.p1DeviceMode === 'pad' ? 'pad' : this.p1DeviceMode === 'kbm' ? 'kbm' : 'auto';
+  }
+
+  private p1ProfileKey(couchOn = false): SeatProfileId | undefined {
+    return couchOn || this.p1DeviceMode === 'pad' ? 'p1' : undefined;
+  }
+
+  private p1PadActive(): boolean {
+    const mode = this.p1KeyMode();
+    return mode === 'pad' || (mode === 'auto' && (this.getPadActive?.() ?? false));
+  }
+
   resolveText(text: string): string {
     if (!text.includes('{')) return text;
     const s = this.getSettings?.();
-    const bound = s ? resolveBindTokens(text, s, this.getPadActive?.() ?? false) : text;
+    const bound = s ? resolveBindTokens(text, s, this.p1PadActive(), this.p1ProfileKey()) : text;
     return resolveNameTokens(bound, this.getPlayerName?.());
   }
 
@@ -1983,8 +1997,9 @@ export class Renderer {
       if(!hero)continue;
       const reveal=(a:Actor,pos=a.pos)=>{
         if(a.team==='enemy'&&!world.hostileTo(hero,a))return 0;
-        if(pos.x<this.cam.x-a.radius||pos.x>this.cam.x+vw/this.zoom+a.radius||
-            pos.y<this.cam.y-a.radius||pos.y>this.cam.y+vh/this.zoom+a.radius||
+        const boundR=actorHurtBoundR(a);
+        if(pos.x<this.cam.x-boundR||pos.x>this.cam.x+vw/this.zoom+boundR||
+            pos.y<this.cam.y-boundR||pos.y>this.cam.y+vh/this.zoom+boundR||
             !this.anatomyCueVisible(a,world)||world.isConcealedFrom(hero,a)||
             !world.lineOfSight(hero.pos,pos,hero.tier,a.tier))return 0;
         return this.labelRevealAt(world,pos);
@@ -1997,12 +2012,17 @@ export class Renderer {
       if(hit&&!hostile)this.focusLabel=hit;
       if(!visible||!cfg.enabled)continue;
       const seatColor=guest?.color;
-      if(hostile)this.bodyFocus.set(hit.pos,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
+      if(hostile){
+        const fKey=focusBodyOf(hit.actor,hit.pos);
+        this.bodyFocus.set(fKey,{primary:true,color:seatColor??cfg.focusColor,alpha:hit.alpha});
+      }
       visitCastContacts(world,hero,(a,p,strength=1)=>{
-        if(a.team!=='enemy'||!canIdentify(a)||this.bodyFocus.get(p)?.primary)return;
+        if(a.team!=='enemy'||!canIdentify(a))return;
+        const fKey=focusBodyOf(a,p);
+        if(this.bodyFocus.get(fKey)?.primary)return;
         const alpha=reveal(a,p)*strength;
-        if((this.bodyFocus.get(p)?.alpha??0)>=alpha)return;
-        if(alpha>.05)this.bodyFocus.set(p,{primary:false,color:seatColor??cfg.color,alpha});
+        if((this.bodyFocus.get(fKey)?.alpha??0)>=alpha)return;
+        if(alpha>.05)this.bodyFocus.set(fKey,{primary:false,color:seatColor??cfg.color,alpha});
       });
     }
   }
@@ -2672,20 +2692,48 @@ export class Renderer {
     if (sc) {
       const stage = sc.def.stages[sc.stageIx];
       const quiet = !!this.quietHud?.matches;
-      const lesson = this.sceneGuide.finishing(sc) ? sc.def.stages[sc.stageIx-1] : stage;
-      if (teachingStage(lesson) && lesson.kind === 'drill') {
-        const hero = world.localSeat.actor;
+      const inspect = inspectionGestureHeld();
+      const showText = this.getSettings?.().firstStepsText !== false || inspect;
+      const resolve = (text: string): string => this.resolveText(text);
+      const hero = world.localSeat.actor;
+      const p1Mode = this.p1KeyMode();
+      const p1Prof = this.p1ProfileKey(world.couchActive());
+      const skillSlot = Math.max(0, hero.skills.findIndex(Boolean));
+      const slots = this.slotKeys(p1Mode, p1Prof);
+      const attackKey = slots[skillSlot] ?? slots[0];
+      const padMove = p1Mode === 'pad' || (p1Mode === 'auto' && !!this.getMovementPadActive?.());
+      const keys = padMove ? null :
+        (['moveUp','moveRight','moveDown','moveLeft'] as const).map(id => this.actionKey(id));
+      const finishingLesson = this.sceneGuide.finishing(sc) ? sc.def.stages[sc.stageIx-1] : undefined;
+      if (teachingStage(finishingLesson) && finishingLesson.kind === 'drill') {
+        const {ox,oy,z} = this.wordView;
+        const x = (hero.pos.x-ox)*z/this.uiToCss;
+        const y = (hero.pos.y-oy+hero.radius)*z/this.uiToCss + 12;
+        this.sceneGuide.drill(this.ctx, sc, finishingLesson, x, y, this.uiW, keys, attackKey, quiet,
+          showText, this.uiH, resolve);
+        if (!(teachingStage(stage) && stage.kind === 'clash')) return;
+      } else if (teachingStage(stage) && stage.kind === 'drill') {
         // Use the same shaken world projection as names, then convert CSS to HUD units.
         const {ox,oy,z} = this.wordView;
         const x = (hero.pos.x-ox)*z/this.uiToCss;
         const y = (hero.pos.y-oy+hero.radius)*z/this.uiToCss + 12;
-        const keys = this.getMovementPadActive?.() ? null :
-          (['moveUp','moveRight','moveDown','moveLeft'] as const).map(id => this.actionKey(id));
-        this.sceneGuide.drill(this.ctx, sc, lesson, x, y, this.uiW, keys, this.slotKeys()[0], quiet,
-          this.getSettings?.().firstStepsText!==false || inspectionGestureHeld(), this.uiH);
+        this.sceneGuide.drill(this.ctx, sc, stage, x, y, this.uiW, keys, attackKey, quiet,
+          showText, this.uiH, resolve);
         return;
       }
-      if (!inspectionGestureHeld() && this.sceneGuide.journey(this.ctx, world, sc, this.uiW, quiet)) return;
+      if (teachingStage(stage) && stage.kind === 'clash') {
+        const ids = sc.state.ids as number[] | undefined;
+        const target = ids?.map(id => world.actorById(id)).find(a => a && !a.dead);
+        const focusPos = sc.focus ?? hero.pos;
+        const focusR = sc.focus && target ? target.radius : hero.radius;
+        const {ox,oy,z} = this.wordView;
+        const x = (focusPos.x-ox)*z/this.uiToCss;
+        const y = (focusPos.y-oy+focusR)*z/this.uiToCss + 12;
+        this.sceneGuide.clashHud(this.ctx, sc, stage, x, y, this.uiW, attackKey, quiet,
+          showText, inspect, this.uiH, resolve);
+        return;
+      }
+      if (this.sceneGuide.journey(this.ctx, world, sc, this.uiW, quiet, showText, inspect, resolve)) return;
     }
     // Wakeward end
     if (!sc || sc.barAt !== 'top' || (!sc.bar && !sc.prompt)) return;
@@ -7806,6 +7854,7 @@ export class Renderer {
     });
     if (design && model) {
       look.radius = a.radius * design.radius / model.radius;
+      if (field && a.anatomyState?.severedMask) field.severedMask = a.anatomyState.severedMask;
       look.field = field;
     }
     const half = spriteHalf(look.radius, look.field);
@@ -10046,16 +10095,36 @@ export class Renderer {
         outlineShape(trackRiderSurface(r.def, pose), pose.x, pose.y);
       }
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     for (const a of world.actors) {
-      if (a.dead || a.pos.x < x0 || a.pos.x > x1 || a.pos.y < y0 || a.pos.y > y1) continue;
-      ctx.beginPath();
-      ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const boundR = actorHurtBoundR(a);
+      if (a.dead || a.pos.x + boundR < x0 || a.pos.x - boundR > x1 || a.pos.y + boundR < y0 || a.pos.y - boundR > y1) continue;
+      const rig = actorAnatomyRig(a);
+      if (rig) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, _seg, lobe) => {
+          ctx.strokeStyle = lobe.sever ? 'rgba(255,155,95,0.92)' : 'rgba(150,255,215,0.82)';
+          ctx.beginPath();
+          ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, a.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       // SEGMENT FABRIC truth: a hittable chain shows every tested circle
       // (torn segments show their shrunken truth); render-only tails show
       // nothing — they carry no hit surface, honestly.
       if (segsHittable(a)) {
+        ctx.strokeStyle = 'rgba(150,255,215,0.82)';
         for (let i = 0; i < a.worm!.segments.length; i++) {
           const s = a.worm!.segments[i];
           ctx.beginPath();
@@ -10428,7 +10497,7 @@ export class Renderer {
     // docks to its side of the top edge); the world-level tail — wave banner,
     // boss bar — draws once either way.
     if (!world.couchActive()) {
-      this.drawHudCluster(world, world.localSeat, 'center', 'auto');
+      this.drawHudCluster(world, world.localSeat, 'center', this.p1KeyMode(), this.p1ProfileKey(false));
       this.drawHudStatus(world, world.localSeat, 16, 'left', true);
     } else {
       const guests = world.couchSeats();

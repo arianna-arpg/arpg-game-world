@@ -16,6 +16,7 @@
 import '../../data/glyphParts';
 import type { ActorAdorn, ActorShape } from '../../engine/actor';
 import { paintFieldFrame, type FieldFrame } from '../fieldbook/art';
+import { severedClipSpecsOf } from '../../engine/combatAnatomy';
 import { LOOKS } from '../../data/looks';
 import { hash01, withAlpha } from './color';
 import { materialOf, rampOf, type MaterialDef, type Ramp } from './materials';
@@ -460,7 +461,7 @@ export function bodyKey(look: BodyLook): string {
   }
   const f = look.field;
   const pose = f?.step !== undefined ? 's' + f.step : f?.beat !== undefined ? 'b' + f.beat : f?.pose;
-  const frame = f ? `field:${f.id}:${pose}:${f.segment ?? ''}:${f.count ?? ''}:${f.mirror ? 1 : 0}:${f.tint ?? ''}:${f.strength ?? ''}|` : '';
+  const frame = f ? `field:${f.id}:${pose}:${f.segment ?? ''}:${f.count ?? ''}:${f.mirror ? 1 : 0}:${f.tint ?? ''}:${f.strength ?? ''}:${f.severedMask ?? 0}|` : '';
   return `${frame}${look.shape}|${look.radius.toFixed(1)}|${look.color}|${look.material ?? ''}|${look.outline ?? ''}|${look.look ?? ''}|${tack}|${look.separateActionParts ? 'joints' : ''}|${look.separateWalkParts ? 'walk' : ''}`;
 }
 
@@ -489,6 +490,34 @@ export function bodySprite(look: BodyLook): HTMLCanvasElement {
     if (lookDef || look.field) {
       if (look.field) {
         paintFieldFrame(ctx, look.field, r);
+        const clips = severedClipSpecsOf(look.field.id, look.field.severedMask);
+        if (clips) {
+          // Amputate severed tail/limb geometry (`drawn == tested`) and leave a seared wound stump!
+          for (const cl of clips) {
+            const cx = cl.dx * r, cy = cl.dy * r, cr = cl.r * r;
+            ctx.save();
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            // Paint a small seared scar rim at the inner stump edge toward the body core.
+            const len = Math.hypot(cx, cy) || 1;
+            const sx = cx - (cx / len) * cr * 0.88;
+            const sy = cy - (cy / len) * cr * 0.88;
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-atop';
+            ctx.fillStyle = '#7a1c1c';
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(2.5, cr * 0.36), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#d9483b';
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(1.4, cr * 0.18), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
       } else if (lookDef) {
         paintLook(ctx, r, look.separateActionParts || look.separateWalkParts ? { ...lookDef,
           parts: look.separateActionParts ? lookDef.parts.filter(p => !p.action) : lookDef.parts,

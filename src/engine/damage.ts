@@ -141,6 +141,7 @@ import type { Actor } from './actor';
 import { instanceInnateMods, instanceMods, skillContextTags, type SkillInstance } from './skills';
 import { STATUS_DEFS, TAUNT_CFG } from './status';
 import { feedWound, stampSegFlash } from './segments';
+import { isAnatomySeg, recordAnatomyLobeHit } from './combatAnatomy';
 import { SIM_TAP } from './tap';
 
 /** THE SLAYER LANE's fold rules (stats.ts: overmatch / giantsbane / regicide
@@ -1642,8 +1643,12 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
       target.hitFlash = 0.1;
       target.hitFlashType = dominantTypeOf(packet.amounts);
       if (leaked > 0 && segHit !== undefined && segHit >= 0) {
-        stampSegFlash(target, segHit);
-        if (feedWound(target, segHit, leaked)) (target.segTears ??= []).push(segHit);
+        if (isAnatomySeg(segHit)) {
+          recordAnatomyLobeHit(target, segHit, leaked);
+        } else {
+          stampSegFlash(target, segHit);
+          if (feedWound(target, segHit, leaked)) (target.segTears ??= []).push(segHit);
+        }
       }
       return { evaded: false, immune: false, blocked: true, blockedAmount: stopped, total: leaked,
         crit: false, poiseBroke: out.poiseBroke, clamped: out.clamped,
@@ -1893,8 +1898,12 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   // took it flashes, and its wound pool drains by exactly what the shared
   // pool lost (one blow, one deduction, one attribution).
   if (total > 0 && segHit !== undefined && segHit >= 0) {
-    stampSegFlash(target, segHit);
-    if (feedWound(target, segHit, total)) (target.segTears ??= []).push(segHit);
+    if (isAnatomySeg(segHit)) {
+      recordAnatomyLobeHit(target, segHit, total);
+    } else {
+      stampSegFlash(target, segHit);
+      if (feedWound(target, segHit, total)) (target.segTears ??= []).push(segHit);
+    }
   }
 
   // RECUPERATION (the stagger-heal): a fraction of what landed on LIFE

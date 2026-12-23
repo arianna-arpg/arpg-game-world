@@ -57,19 +57,32 @@ export function drawForesight(ctx: CanvasRenderingContext2D, geo: ForesightGeo, 
   }
   const { reach, inner, arcRad } = geo;
   const ang = geo.track ? facing : geo.ang;
+  let wx = x, wy = y;
+  if (geo.ox || geo.oy) {
+    const gox = geo.ox ?? 0, goy = geo.oy ?? 0;
+    if (geo.track) {
+      const dAng = facing - geo.ang;
+      const c = Math.cos(dAng), s = Math.sin(dAng);
+      wx += gox * c - goy * s;
+      wy += gox * s + goy * c;
+    } else {
+      wx += gox;
+      wy += goy;
+    }
+  }
   const full = arcRad >= FORESIGHT_FULL_RING;
   const wedge = (r0: number, r1: number): void => {
     ctx.beginPath();
     if (full) {
-      ctx.arc(x, y, r1, 0, Math.PI * 2);
-      if (r0 > 0) ctx.arc(x, y, r0, Math.PI * 2, 0, true);
+      ctx.arc(wx, wy, r1, 0, Math.PI * 2);
+      if (r0 > 0) ctx.arc(wx, wy, r0, Math.PI * 2, 0, true);
     } else if (r0 > 0) {
-      ctx.arc(x, y, r1, ang - arcRad / 2, ang + arcRad / 2);
-      ctx.arc(x, y, r0, ang + arcRad / 2, ang - arcRad / 2, true);
+      ctx.arc(wx, wy, r1, ang - arcRad / 2, ang + arcRad / 2);
+      ctx.arc(wx, wy, r0, ang + arcRad / 2, ang - arcRad / 2, true);
       ctx.closePath();
     } else {
-      ctx.moveTo(x, y);
-      ctx.arc(x, y, r1, ang - arcRad / 2, ang + arcRad / 2);
+      ctx.moveTo(wx, wy);
+      ctx.arc(wx, wy, r1, ang - arcRad / 2, ang + arcRad / 2);
       ctx.closePath();
     }
   };
@@ -82,7 +95,7 @@ export function drawForesight(ctx: CanvasRenderingContext2D, geo: ForesightGeo, 
   // bandSwingGeo), so the pit champion's third beat reads as a sweep across your face,
   // never as a wedge into it.
   const band = geo.band;
-  const bandC = band ? { x: x + Math.cos(ang) * band.standoff, y: y + Math.sin(ang) * band.standoff } : null;
+  const bandC = band ? { x: wx + Math.cos(ang) * band.standoff, y: wy + Math.sin(ang) * band.standoff } : null;
   const figure = (r1: number): void => {
     if (band && bandC) {
       ctx.beginPath();

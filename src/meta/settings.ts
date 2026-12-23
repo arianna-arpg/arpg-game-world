@@ -509,10 +509,11 @@ export function keyDisplay(key: string): string {
  *  participate: the token is plain text; only display surfaces resolve it.
  *  (The retired Skill Book key taught the hardcoded-hotkey lesson.) */
 const BIND_TOKEN_RE = /\{bind:([A-Za-z0-9]+)\}/g;
-export function resolveBindTokens(text: string, s: Settings, padActive: boolean): string {
+export function resolveBindTokens(text: string, s: Settings, padActive: boolean, profileKey?: SeatProfileId): string {
   if (!text.includes('{bind:')) return text;
+  const pb = padActive && profileKey ? resolveSeatPadBinds(s, profileKey) : s.padBinds;
   return text.replace(BIND_TOKEN_RE, (token, id: string) => {
-    const pad = s.padBinds[id as PadActionId];
+    const pad = pb[id as PadActionId];
     const key = s.keybinds[id as ActionId];
     if (pad === undefined && key === undefined) return token; // unknown action: stay legible
     if (padActive && pad) return padDisplay(pad);

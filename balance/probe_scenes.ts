@@ -44,7 +44,7 @@ import {
   updateScene,
 } from '../src/engine/scenes';
 import {
-  PROLOGUE_SCENE, type SceneAssaultStage, type SceneCardStage, type SceneReckoningStage,
+  PROLOGUE_SCENE, SCENE_CFG, type SceneAssaultStage, type SceneCardStage, type SceneClashStage, type SceneReckoningStage,
 } from '../src/data/scenes';
 import { MU_CFG, APPARITION_PREFIX } from '../src/data/mu';
 import { selectableSlotCount } from '../src/meta/account';
@@ -53,7 +53,10 @@ import { vec } from '../src/core/math';
 import type { PlayerInput } from '../src/net/intent';
 import type { World } from '../src/engine/world';
 import type { Actor } from '../src/engine/actor';
-import { TUTORIAL_FACTIONS } from '../src/data/commanders';
+import {
+  TUTORIAL_FACTIONS, rollTutorialDirection, tutorialDirectionKey, tutorialDirectionOf,
+} from '../src/data/commanders';
+import { TUTORIAL_DIRECTIONS, tutorialJourneyForDirection } from '../src/data/tutorialObjectives';
 import { dayCycle, sceneSkyTime } from '../src/world/daynight';
 import { beginSceneRoad, streamSceneRoad, onSceneRoad, sceneRoadShoulder } from '../src/engine/sceneRoad';
 
@@ -105,6 +108,7 @@ function walkToReckoning(seed: number): { w: World; p: Actor } {
   const w = makeSimWorld('warrior', seed);
   const p = w.player;
   w.account.ledger['tutorial_faction:goblin'] = 1;
+  w.account.ledger['tutorial_direction:east'] = 1;
   sceneBegin(w, 'prologue');
   step(w, 0.2); // the card must be SET before an ack can land
   sceneCardAck(w);
@@ -162,6 +166,7 @@ const xp0 = w.meta.xp;
 // rig walks the CANON goblin prologue, so pre-stamp the recall. The roll
 // itself is probe_mu.ts section G's law.
 w.account.ledger['tutorial_faction:goblin'] = 1;
+w.account.ledger['tutorial_direction:east'] = 1;
 check('B0: the fresh sim account is due', sceneDue(w.account, 'prologue'));
 check('B1: sceneBegin takes', sceneBegin(w, 'prologue'));
 check('B2: begin stamps the BEGUN mark only — the scene does not COUNT yet, so an abort stays due',
@@ -215,23 +220,46 @@ step(w, 0.2);
 check('C4: five casts complete the drill into the clash',
   stageKind(w) === 'clash');
 
-// === D) CLASH: one scripted goblin, rewardless ==============================
-step(w, 0.1);
+// === D) CLASH: one scripted goblin, camera pan, rewardless ==================
+step(w, 0.25);
 const clash = sceneBodies(w);
-check('D1: the clash pours exactly its authored row (one skirmisher)',
-  clash.length === 1 && clash[0].defId === 'goblin_skirmisher',
+check('D1: the clash pours exactly its authored row (one skirmisher ahead along the road)',
+  clash.length === 1 && clash[0].defId === 'goblin_skirmisher' && clash[0].pos.x > p.pos.x,
   `bodies=[${clash.map(a => a.defId).join(',')}]`);
+check('D1b: the camera briefly pans toward the spawned scout with faction clash guidance',
+  !!w.scene?.focus && Math.hypot(w.scene.focus.x - p.pos.x, w.scene.focus.y - p.pos.y) > 40
+  && !!(w.scene.def.stages[w.scene.stageIx] as SceneClashStage).coaching?.line);
 check('D2: every scene spawn is stamped rewardless (noBounty)',
   clash.every(a => a.noBounty));
 check('D3: the wave overlay has it already hunting', clash[0].aggroed === true);
 clash[0].life = 0;
 w.kill(clash[0], false, p);
-step(w, 0.2);
+step(w, 0.35);
+check('D3b: dispatching the scout snaps the camera focus cleanly back to the hero',
+  w.scene?.focus === null);
 check('D4: the kill pays NOTHING — no xp moved on rewardless ground',
   w.meta.xp === xp0, `xp ${xp0} -> ${w.meta.xp}`);
 step(w, 3.0); // the authored breather
 check('D5: the cleared clash breathes, then the assault begins',
   stageKind(w) === 'assault');
+
+// Standalone clash camera-pan dwell & return while the target stays alive:
+{
+  const wc = makeSimWorld('warrior', 31015);
+  wc.account.ledger['tutorial_faction:goblin'] = 1;
+  wc.account.ledger['tutorial_direction:north'] = 1;
+  sceneBegin(wc, 'prologue');
+  const scc = wc.scene!;
+  scc.stageIx = scc.def.stages.findIndex(s => s.kind === 'clash');
+  scc.begun = false;
+  step(wc, SCENE_CFG.clashPan.travelSec + 0.1);
+  const scout = sceneBodies(wc)[0];
+  check('D6: clash pan reaches the scout during the brief reveal',
+    !!scc.focus && !!scout && Math.hypot(scc.focus.x - scout.pos.x, scc.focus.y - scout.pos.y) < 30);
+  step(wc, SCENE_CFG.clashPan.dwellSec + SCENE_CFG.clashPan.backSec + 0.15);
+  check('D6b: clash pan snaps back to the hero while keeping an off-screen bearing mark on the live scout',
+    scc.focus === null && scc.mark?.id === scout?.id);
+}
 
 // === E) ASSAULT: the tide, already hunting ==================================
 step(w, 1.0);
@@ -461,16 +489,22 @@ check('H7: no enemy followed the spirit into Mu',
     && !!wakeStage(w4) && w4.scene?.card === wakeStage(w4)?.card);
 }
 
-// === K) FACTION JOURNEYS: measurement and interruption are separate =========
+// === K) FACTION JOURNEYS: terrain, 4-cardinal direction, off-road credit ====
 // Exercise the real director directly so combat cannot obscure measurement.
 for (const [ix, faction] of TUTORIAL_FACTIONS.entries()) {
+  const dir = TUTORIAL_DIRECTIONS[ix % TUTORIAL_DIRECTIONS.length];
   const v = makeSimWorld('warrior', 31900 + ix);
   v.account.ledger[`tutorial_faction:${faction.id}`] = 1;
+  v.account.ledger[tutorialDirectionKey(dir)] = 1;
   const worldTime = v.time;
   sceneBegin(v, 'prologue');
   const sc = v.scene!;
-  check(`K ${faction.id}: opening has its own fiction and objective`,
-    (sc.def.stages[0] as SceneCardStage).card === faction.journey.intro
+  const expectedJourney = tutorialJourneyForDirection(faction.journey, dir);
+  check(`K ${faction.id} (${dir}): opening wears its own terrain, bearing, fiction and objective`,
+    (sc.def.stages[0] as SceneCardStage).card.lines[2] === expectedJourney.intro.lines[2]
+    && v.zone.tileset === faction.journey.tileset
+    && !v.zone.theme.swelter && !v.zone.theme.pitfall && !v.zone.theme.lite
+    && sc.road?.spec.direction === dir
     && v.zone.objective.kind === 'none'
     && v.zone.objective.label === faction.journey.objective.label);
   check(`K ${faction.id}: starts at dusk without rewriting world time`,
@@ -487,22 +521,34 @@ for (const [ix, faction] of TUTORIAL_FACTIONS.entries()) {
     goal.progress.kind === 'elapsed' ? sc.bar!.frac > before : sc.bar!.frac === before);
   if (goal.progress.kind === 'road') {
     const road = sc.road!;
+    const ax = road.axis;
+    const perp = vec(-ax.y, ax.x);
     const p = v.player;
-    p.pos = vec(road.origin.x + 120, road.origin.y);
+    const at = (along: number, across = 0): void => {
+      p.pos = vec(
+        road.origin.x + ax.x * along + perp.x * across,
+        road.origin.y + ax.y * along + perp.y * across,
+      );
+    };
+    at(120, 0);
     updateScene(v, DT);
     const forward = sc.bar!.frac;
-    check(`K ${faction.id}: forward movement earns road progress`, forward > 0);
-    p.pos.x -= 60; updateScene(v, DT);
-    p.pos.x += 60; updateScene(v, DT);
-    check(`K ${faction.id}: retracing the same road cannot farm progress`, sc.bar!.frac === forward);
-    p.pos.y += road.spec.radius * 3; updateScene(v, DT);
-    p.pos.x += 500; updateScene(v, DT);
-    p.pos.y = road.origin.y; updateScene(v, DT);
-    check(`K ${faction.id}: off-road travel and re-entry earn nothing`, sc.bar!.frac === forward);
-    p.pos.x += 100; updateScene(v, DT);
-    check(`K ${faction.id}: new road beyond re-entry earns progress`, sc.bar!.frac > forward);
+    check(`K ${faction.id} (${dir}): forward movement along ${dir} earns progress`,
+      forward > 0 && sc.prompt?.toLowerCase().includes(dir) === true);
+    at(60, 0); updateScene(v, DT);
+    at(120, 0); updateScene(v, DT);
+    check(`K ${faction.id} (${dir}): retracing already-covered ground cannot farm progress`, sc.bar!.frac === forward);
+    at(120, road.spec.radius * 3); updateScene(v, DT);
+    check(`K ${faction.id} (${dir}): pure lateral step off the road earns nothing`,
+      !onSceneRoad(road, p.pos) && sc.bar!.frac === forward);
+    at(620, road.spec.radius * 3); updateScene(v, DT);
+    const offRoadForward = sc.bar!.frac;
+    check(`K ${faction.id} (${dir}): heading ${dir} off the road proper still advances the objective`,
+      !onSceneRoad(road, p.pos) && offRoadForward > forward);
+    at(720, 0); updateScene(v, DT);
+    check(`K ${faction.id} (${dir}): rejoining the road further ahead continues smoothly`, sc.bar!.frac > offRoadForward);
     // Extreme displacement still cannot produce even a single full frame.
-    p.pos.x += goal.progress.amount * 10;
+    at(goal.progress.amount * 10, 0);
     updateScene(v, DT);
   } else {
     const frac = sc.bar!.frac, sky = sceneSkyTime(v), stageTime = sc.stageT;
@@ -526,12 +572,30 @@ for (const [ix, faction] of TUTORIAL_FACTIONS.entries()) {
     v.actors.some(a => a.defId === faction.commander && !a.dead)
     && sc.bar?.frac === interrupted && sc.bar.label === goal.label);
   v.player.pos.x += 100000;
+  v.player.pos.y += 100000;
   updateScene(v, DT);
   check(`K ${faction.id}: running during the reckoning cannot finish the goal`, sc.bar?.frac === interrupted);
   sc.stageIx = sc.def.stages.findIndex(s => s.kind === 'mu');
   sc.begun = false;
   updateScene(v, DT);
   check(`K ${faction.id}: Mu releases the scenic sky`, sceneSkyTime(v) === v.time);
+}
+
+// Cardinal direction roll & recall contract:
+{
+  const seen = new Set<string>();
+  for (let seed = 41000; seed < 41064; seed++) {
+    const vd = makeSimWorld('warrior', seed);
+    const d1 = rollTutorialDirection(vd);
+    seen.add(d1);
+    if (tutorialDirectionOf(vd.account.ledger) !== d1) failed++;
+  }
+  check('K directions: manifest roll covers all four cardinal bearings (north/east/south/west)',
+    seen.size === 4, `seen=[${[...seen].join(',')}]`);
+  const vr = makeSimWorld('warrior', 41099);
+  vr.account.ledger[tutorialDirectionKey('west')] = 1;
+  check('K directions: stamped cardinal bearing is recalled across retries',
+    rollTutorialDirection(vr) === 'west');
 }
 
 // A walker who refuses the goal still meets the commander on the deadline.

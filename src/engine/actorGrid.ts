@@ -18,6 +18,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Actor } from './actor';
+import { actorHurtBoundR } from './combatAnatomy';
 
 /** Tuning: cell trades bucket fan-out vs bucket length; slop covers actor
  *  motion between a grid rebuild and a query within the same frame segment
@@ -63,7 +64,8 @@ export class ActorGrid {
       bx[i] = a.pos.x;
       by[i] = a.pos.y;
       if (a.dead) continue;
-      if (a.radius > maxR) maxR = a.radius;
+      const br = actorHurtBoundR(a);
+      if (br > maxR) maxR = br;
       const k = keyOf(Math.floor(a.pos.x / cell), Math.floor(a.pos.y / cell));
       let b = this.buckets.get(k);
       if (b !== undefined) {

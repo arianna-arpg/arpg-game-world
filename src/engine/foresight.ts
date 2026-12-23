@@ -24,6 +24,7 @@
 import type { Actor, CastingState } from './actor';
 import type { Vec2 } from '../core/math';
 import { dist } from '../core/math';
+import { anatomyForwardCastGain, anatomyMeleeReachGain, resolveAnatomyCastOrigin } from './combatAnatomy';
 import { AOE_SHAPE, bandSwingGeo, instanceDelivery, instanceMods, skillContextTags } from './skills';
 
 /** What one wind-up draws: a ground ring at `aim`, or a wedge out of the caster's body. */
@@ -45,6 +46,9 @@ export interface ForesightGeo {
   /** A channel's wedge rides the body's live facing (its pulses do); `ang` is that facing
    *  when it was resolved. */
   track?: true;
+  /** World-space anatomical cast-socket offset from `a.pos` (`drawn == tested` for muzzles/weapons/heads). */
+  ox?: number;
+  oy?: number;
   /** The skill's color. */
   color: string;
 }
@@ -76,12 +80,21 @@ export function foresightOf(a: Actor, fc: CastingState): ForesightGeo | null {
   const extra = instanceMods(fc.inst);
   const aim = fc.lockedAim ?? fc.aim;
   const aoeScale = a.sheet.get('aoeRadius', tags, extra);
+  const baseFacing = fc.mode === 'channel' || dist(a.pos, aim) < 2
+    ? a.facing
+    : Math.atan2(aim.y - a.pos.y, aim.x - a.pos.x);
+  const castPos = del.type === 'nova' ? a.pos : resolveAnatomyCastOrigin(a, fc.inst, baseFacing);
+  const ox = castPos.x - a.pos.x;
+  const oy = castPos.y - a.pos.y;
+  const hasOffset = Math.abs(ox) >= 0.25 || Math.abs(oy) >= 0.25;
   const ang = del.type === 'nova' ? 0
-    : fc.mode === 'channel' || dist(a.pos, aim) < 2
-      ? a.facing
-      : Math.atan2(aim.y - a.pos.y, aim.x - a.pos.x);
+    : fc.mode === 'channel' || dist(castPos, aim) < 2
+      ? baseFacing
+      : Math.atan2(aim.y - castPos.y, aim.x - castPos.x);
+  const fwd = del.type === 'melee' ? anatomyForwardCastGain(a, fc.inst) : 0;
+  const effCore = fwd > 0 ? Math.max(6, a.radius - fwd) : a.radius + (del.type === 'melee' ? anatomyMeleeReachGain(a, fc.inst) : 0);
   const reach = del.type === 'melee'
-    ? (a.radius + del.range) * a.sheet.get('meleeReach', tags, extra)
+    ? (effCore + del.range) * a.sheet.get('meleeReach', tags, extra)
     : del.type === 'cone'
       ? del.range * aoeScale * a.sheet.get('meleeReach', tags, extra)
       : del.radius * aoeScale;
@@ -100,6 +113,7 @@ export function foresightOf(a: Actor, fc: CastingState): ForesightGeo | null {
   return {
     kind: 'wedge', aim: { x: aim.x, y: aim.y }, reach, inner, arcRad, ang,
     ...(band ? { band: { standoff: band.standoff, halfWidth: band.halfWidth } } : {}),
+    ...(hasOffset ? { ox, oy } : {}),
     ...(del.type !== 'nova' && fc.mode === 'channel' ? { track: true as const } : {}),
     color: def.color,
   };

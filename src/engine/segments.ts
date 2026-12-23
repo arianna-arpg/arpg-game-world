@@ -39,6 +39,12 @@
 
 import { dist, type Vec2 } from '../core/math';
 import type { Actor, WormBody } from './actor';
+import {
+  actorAnatomyRig,
+  anatomyContactAt,
+  anatomyReachTo,
+  forEachLiveAnatomyLobe,
+} from './combatAnatomy';
 
 /** Fabric dials — modular thresholds, never literals at call sites. */
 export const SEG_CFG = {
@@ -71,10 +77,20 @@ export function segR(a: Actor, i: number): number {
 /** One hittable body of a creature: the head (seg = HEAD) or a segment. */
 export interface SegBody { pos: Vec2; r: number; seg: number; }
 
-/** Every hittable body, head first. Legacy worms (and every plain monster)
- *  yield only the head — callers stay byte-identical without the spec. */
+/** Every hittable body, primary anatomy lobes (or head disc) first, followed
+ *  by trailing worm coils when `segsHittable(a)`. Plain actors without an
+ *  anatomy rig yield only the single head disc — byte-identical. */
 export function bodiesOf(a: Actor): SegBody[] {
-  const out: SegBody[] = [{ pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD }];
+  const out: SegBody[] = [];
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  if (rig) {
+    forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, seg) => {
+      out.push({ pos: { x: wx, y: wy }, r: wr, seg });
+    });
+  }
+  if (out.length === 0) {
+    out.push({ pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD });
+  }
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
     for (let i = 0; i < segs.length; i++) out.push({ pos: segs[i], r: segR(a, i), seg: i });
@@ -82,15 +98,25 @@ export function bodiesOf(a: Actor): SegBody[] {
   return out;
 }
 
-/** First hittable body passing `test`, head first (the classic
- *  single-circle order — byte-identical for plain monsters). The generic
- *  funnel for any containment geometry (zones, pulses, bursts): pass the
- *  shape test, get the CONTACT body back. The test is also handed the
- *  body's SEGMENT INDEX (HEAD = -1), so a gate that must answer PER BODY
- *  rather than per creature — the tether band's firing line, which memoes
- *  its ray per body — can key on it; callbacks that don't care ignore it. */
+/** First hittable body passing `test`, anatomy lobes (or head) first, then worm
+ *  segments. The generic funnel for every containment geometry (zones, pulses,
+ *  novas, projectiles, beams). */
 export function bodyWhere(a: Actor, test: (pos: Vec2, r: number, seg: number) => boolean): SegBody | null {
-  if (test(a.pos, a.radius, SEG_CFG.HEAD)) return { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  if (rig) {
+    let hit: SegBody | null = null;
+    const probe = { x: 0, y: 0 };
+    forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, seg) => {
+      probe.x = wx; probe.y = wy;
+      if (test(probe, wr, seg)) {
+        hit = { pos: { x: wx, y: wy }, r: wr, seg };
+        return true;
+      }
+    });
+    if (hit) return hit;
+  } else if (test(a.pos, a.radius, SEG_CFG.HEAD)) {
+    return { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
+  }
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
     for (let i = 0; i < segs.length; i++) {
@@ -101,11 +127,16 @@ export function bodyWhere(a: Actor, test: (pos: Vec2, r: number, seg: number) =>
   return null;
 }
 
-/** Which body does a point-with-pad touch? Head wins ties (it's tested
- *  first — the classic single-circle test, then the chain). Returns the
- *  contact's segment index (HEAD = -1) or null on a clean miss. */
+/** Which body does a point-with-pad touch? Returns the contact's segment/lobe
+ *  index or null on a clean miss. Zero allocations on the hot path. */
 export function bodyContact(a: Actor, p: Vec2, pad = 0): number | null {
-  if (dist(a.pos, p) <= a.radius + pad) return SEG_CFG.HEAD;
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  if (rig) {
+    const hitSeg = anatomyContactAt(a, rig, p.x, p.y, pad);
+    if (hitSeg !== null) return hitSeg;
+  } else if (dist(a.pos, p) <= a.radius + pad) {
+    return SEG_CFG.HEAD;
+  }
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
     for (let i = 0; i < segs.length; i++) {
@@ -116,10 +147,11 @@ export function bodyContact(a: Actor, p: Vec2, pad = 0): number | null {
 }
 
 /** Surface reach: distance from p to the creature's NEAREST hittable
- *  surface (≤ 0 = touching/inside). Plain monsters: dist − radius, exactly
- *  the classic test — range checks and aim assist ride this everywhere. */
+ *  surface (<= 0 = touching/inside). Zero allocations on the hot path. */
 export function reachTo(a: Actor, p: Vec2): number {
-  let best = dist(a.pos, p) - a.radius;
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  let best = rig ? anatomyReachTo(a, rig, p.x, p.y) : Infinity;
+  if (best === Infinity) best = dist(a.pos, p) - a.radius;
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
     for (let i = 0; i < segs.length; i++) {
@@ -130,11 +162,33 @@ export function reachTo(a: Actor, p: Vec2): number {
   return best;
 }
 
-/** The nearest hittable body to p (aim assist snaps to bodies, not only
- *  heads; a minion melees the coil beside it, not the head across the room). */
+/** Canonical drawable body reference for `Renderer.bodyFocus` outline highlights:
+ *  a hittable worm coil highlights its own segment sprite, whereas any anatomy lobe
+ *  (or head contact) highlights the main creature sprite anchored at `a.pos`. */
+export function focusBodyOf(a: Actor, point: Vec2): Vec2 {
+  if (point !== a.pos && segsHittable(a) && a.worm!.segments.includes(point)) return point;
+  return a.pos;
+}
+
+/** The nearest hittable body to p (aim assist, melee swings, cones, beams, and
+ *  AI closing all snap to the nearest true anatomy lobe or worm coil). */
 export function nearestBody(a: Actor, p: Vec2): SegBody {
-  let best: SegBody = { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
-  let bd = dist(a.pos, p) - a.radius;
+  let best: SegBody | null = null;
+  let bd = Infinity;
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  if (rig) {
+    forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, seg) => {
+      const d = Math.hypot(p.x - wx, p.y - wy) - wr;
+      if (d < bd) {
+        bd = d;
+        best = { pos: { x: wx, y: wy }, r: wr, seg };
+      }
+    });
+  }
+  if (!best) {
+    best = { pos: a.pos, r: a.radius, seg: SEG_CFG.HEAD };
+    bd = dist(a.pos, p) - a.radius;
+  }
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
     for (let i = 0; i < segs.length; i++) {
@@ -146,29 +200,30 @@ export function nearestBody(a: Actor, p: Vec2): SegBody {
   return best;
 }
 
-/** Does a swept ray (from → to, half-width pad) touch any hittable body?
- *  Returns the FIRST body along the sweep (parameterized t) or null — the
- *  projectile pass asks this so a bolt connects with the first coil it
- *  crosses, exactly as drawn. */
+/** Does a swept ray (from -> to, half-width pad) touch any hittable body? */
 export function sweepContact(
   a: Actor, from: Vec2, to: Vec2, pad = 0,
 ): { seg: number; t: number } | null {
   let best: { seg: number; t: number } | null = null;
   const dx = to.x - from.x, dy = to.y - from.y;
   const len2 = dx * dx + dy * dy;
-  const test = (pos: Vec2, r: number, seg: number) => {
-    // Closest point on the sweep segment to the body center.
+  const test = (px: number, py: number, r: number, seg: number) => {
     const t = len2 > 0
-      ? Math.max(0, Math.min(1, ((pos.x - from.x) * dx + (pos.y - from.y) * dy) / len2))
+      ? Math.max(0, Math.min(1, ((px - from.x) * dx + (py - from.y) * dy) / len2))
       : 0;
     const cx = from.x + dx * t, cy = from.y + dy * t;
-    const dd = Math.hypot(pos.x - cx, pos.y - cy);
+    const dd = Math.hypot(px - cx, py - cy);
     if (dd <= r + pad && (!best || t < best.t)) best = { seg, t };
   };
-  test(a.pos, a.radius, SEG_CFG.HEAD);
+  const rig = !a.dead ? actorAnatomyRig(a) : undefined;
+  if (rig) {
+    forEachLiveAnatomyLobe(a, rig, (wx, wy, wr, seg) => { test(wx, wy, wr, seg); });
+  } else {
+    test(a.pos.x, a.pos.y, a.radius, SEG_CFG.HEAD);
+  }
   if (segsHittable(a)) {
     const segs = a.worm!.segments;
-    for (let i = 0; i < segs.length; i++) test(segs[i], segR(a, i), i);
+    for (let i = 0; i < segs.length; i++) test(segs[i].x, segs[i].y, segR(a, i), i);
   }
   return best;
 }

@@ -15,36 +15,52 @@ and its verb, every timing dial (`SCENE_CFG`).
 ## Faction journeys and unfinished objectives
 
 `src/data/tutorialObjectives.ts` authors the seven journeys. Each
-`TutorialFactionRow.journey` chooses its objective, opening, remembered death,
-road and scenic sky. `prologueForFaction` resolves these alongside the faction's
-existing monsters and commander; the movement/casting lessons, faction ledger
-and Mu gate stay shared.
+`TutorialFactionRow.journey` chooses its outdoor terrain (`tileset`), objective,
+opening, first-enemy clash guidance (`clashLine`), remembered death, road and
+scenic sky. `rollTutorialDirection` rolls a cardinal bearing (`north`, `east`,
+`south` or `west`) onto `tutorial_direction:<dir>` alongside `tutorial_faction:<id>`
+so an aborted tutorial replays on the same ground and bearing; `prologueForFaction`
+resolves these with `tutorialJourneyForDirection` alongside the faction's monsters
+and commander, while the movement/casting lessons, faction ledger and Mu gate
+stay shared.
 
-| Faction | Stated goal | Measurement |
-| --- | --- | --- |
-| Goblins | Continue to Lastlight | Forward road travel |
-| Undead | Survive the night | Elapsed time |
-| Beastkin | Escape the hunting grounds | Forward road travel |
-| Demons | Outlast the cinder rain | Elapsed time |
-| Carven Court | Leave the harvest fields | Forward road travel |
-| Seethe | Weather the Seethe | Elapsed time |
-| Gnolls | Get beyond the laughing packs | Forward road travel |
+| Faction | Terrain | Stated goal | Measurement |
+| --- | --- | --- | --- |
+| Goblins | `meadow` | Continue to Lastlight | Forward cardinal travel |
+| Undead | `downs` | Survive the night | Elapsed time |
+| Beastkin | `grassland` | Escape the hunting grounds | Forward cardinal travel |
+| Demons | `cinderlands` | Outlast the cinder rain | Elapsed time |
+| Carven Court | `hallowfield` | Leave the harvest fields | Forward cardinal travel |
+| Seethe | `hivesands` | Weather the Seethe | Elapsed time |
+| Gnolls | `foothills` | Get beyond the laughing packs | Forward cardinal travel |
+
+When the teaching `clash` stage spawns its lone scout ahead along the bearing,
+`SCENE_CFG.clashPan` smoothly pans `scene.focus` out to the scout, holds briefly
+while `SceneGuide.clashHud` surfaces the live primary Art bind and faction-specific
+elimination prompt in the shared beveled tutorial framing, then snaps back to the
+hero (fading the plaque out immediately once the scout falls, or after the reading
+hold).
 
 `SceneAssaultStage.objective` separates the narrative measurement from the
 director's clock. `progress.amount` is pixels for `road`, seconds for `elapsed`;
 `interruptAt` is the unfinished fraction that summons the commander (authored
 at 0.82). `surviveSec` remains the director's independent deadline (78 seconds),
-so standing still or leaving the road cannot strand the tutorial. Either
-threshold advances to the reckoning. The bar is clamped below 1 even across a
+so standing still cannot strand the tutorial. Either threshold advances to the
+reckoning. `SceneGuide.journey` draws the faction-illustrated progress bar or
+vigil dial at the top of the screen with a matching beveled hexagonal objective
+prose plaque directly beneath it (respecting `Settings.firstStepsText`, ON by
+default, and temporary Inspect reveal). The bar is clamped below 1 even across a
 large frame or displacement, then retained **frozen and unfinished** while the
-commander stands. It is never a successful zone objective and pays no rewards.
-Assaults without `objective` retain their existing survival-clock behavior.
+commander stands as the objective plaque fades out. It is never a successful
+zone objective and pays no rewards. Assaults without `objective` retain their
+existing survival-clock behavior.
 
-Road credit belongs to the local hero and begins at assault entry. Both ends
-of each measured step must lie on the road; only new forward ground earns
-credit. Standing still, moving sideways, backtracking, being pushed and taking
-an off-road shortcut grant no distance. Returning to already reached ground
-does not grant it again. Dashes along new road remain valid travel.
+Directional travel credit belongs to the local hero and begins at assault entry.
+Any voluntary forward displacement along the objective's cardinal axis beyond
+the furthest coordinate reached so far earns credit, **whether the hero walks on
+the road proper or fights through the open terrain beside it**. Standing still,
+moving purely sideways, backtracking over already-covered ground, and being
+knocked back grant no distance. Dashes along new forward ground remain valid travel.
 
 `SceneZoneSpec.road` creates a genuine continuous way in any cardinal direction,
 centered on the staging ground. `engine/sceneRoad.ts` streams the existing

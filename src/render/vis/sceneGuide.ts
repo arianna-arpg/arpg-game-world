@@ -1,8 +1,10 @@
 import type { World } from '../../engine/world';
 import type { SceneRuntime } from '../../engine/scenes';
-import type { SceneStage, SceneDrillStage, SceneClashStage, SceneAssaultStage, TutorialEmblem } from '../../data/scenes';
-import { onSceneRoad, sceneRoadCoordinates } from '../../engine/sceneRoad';
-import { type Brush, arc, pale, pi, pose, sides, sin, cos, tau } from './keeperBrush';
+import {
+  SCENE_CFG, type SceneStage, type SceneDrillStage, type SceneClashStage,
+  type SceneAssaultStage, type TutorialEmblem,
+} from '../../data/scenes';
+import { type Brush, arc, pale, pi, pose, ramp, sides, sin, cos, tau } from './keeperBrush';
 import { ease, oval, panel, thread } from './odysseyBrush';
 import { gleam, gold, line, night, red } from './waymarkBrush';
 
@@ -101,6 +103,95 @@ function key(c:Brush,x:number,y:number,label:string){
   c.fillStyle=pale;c.fillText(label,0,.5,2*w-4);c.restore();
 }
 
+/** Balanced 1–2 line prose wrapper so longer faction guidance never squishes horizontally. */
+function wrapProse(c:Brush,text:string,maxW:number):string[]{
+  c.save();c.font='bold 13px Verdana';
+  const full=c.measureText(text).width;
+  if(full<=maxW||!text.includes(' ')){c.restore();return [text];}
+  const words=text.split(/\s+/);
+  let bestIdx=Math.max(1,Math.floor(words.length/2));
+  let bestScore=Infinity;
+  for(let i=1;i<words.length;i++){
+    const a=words.slice(0,i).join(' ');
+    const b=words.slice(i).join(' ');
+    const wa=c.measureText(a).width,wb=c.measureText(b).width;
+    const score=Math.max(wa,wb)+Math.abs(wa-wb)*0.25;
+    if(score<bestScore){bestScore=score;bestIdx=i;}
+  }
+  c.restore();
+  return [words.slice(0,bestIdx).join(' '),words.slice(bestIdx).join(' ')];
+}
+
+interface PlaqueOpts {
+  anchorX:number;
+  topY:number;
+  width:number;
+  body:string;
+  alpha:number;
+  title?:string;
+  titleColor?:string;
+  borderColor?:string;
+  pointerX?:number;
+}
+
+/** Shared dark-slate & gilded-bronze beveled hexagonal tutorial plaque.
+ *  Matches SceneGuide.drill's exact framing across clash and objective guidance. */
+function drawGuidancePlaque(c:Brush,opts:PlaqueOpts):number{
+  const {anchorX,topY,width,body,alpha,title,titleColor,borderColor='#967e57',pointerX}=opts;
+  if(alpha<=0||!body)return 0;
+  const maxInner=Math.max(180,Math.min(520,width-52));
+  const lines=wrapProse(c,body,maxInner);
+  c.save();
+  c.font='bold 13px Verdana';
+  let textW=Math.max(...lines.map(l=>c.measureText(l).width));
+  if(title){
+    c.font='bold 11px Verdana';
+    textW=Math.max(textW,c.measureText(title).width+12);
+  }
+  c.restore();
+  const hasTitle=!!title;
+  const halfH=hasTitle?(lines.length>1?30:21):(lines.length>1?21:12);
+  const bevel=halfH>16?11:8;
+  const half=Math.min(width/2-8,Math.ceil(textW/2)+bevel+10);
+  const cx=Math.max(half+6,Math.min(width-half-6,anchorX));
+  const cy=topY+halfH;
+  pose(c,cx,cy,0,alpha);
+  c.lineCap=c.lineJoin='round';
+  if(pointerX!==undefined&&Math.abs(pointerX-cx)<half-bevel-4){
+    const tip=pointerX-cx;
+    panel(c,[tip-5,-halfH,tip,-halfH-5,tip+5,-halfH],gold,night);
+  }
+  panel(c,[-half,0,bevel-half,-halfH,half-bevel,-halfH,half,0,half-bevel,halfH,bevel-half,halfH],
+    'rgba(16,15,22,.95)',borderColor,1);
+  c.textAlign='center';c.textBaseline='middle';
+  const maxDrawW=Math.max(1,half*2-bevel*2-8);
+  if(hasTitle){
+    c.font='bold 11px Verdana';
+    c.fillStyle=titleColor??gold;
+    const titleY=lines.length>1?-17:-9;
+    c.fillText(title!,0,titleY,maxDrawW);
+    c.font='bold 13px Verdana';
+    c.fillStyle=pale;
+    if(lines.length===1){
+      c.fillText(lines[0],0,8,maxDrawW);
+    }else{
+      c.fillText(lines[0],0,0,maxDrawW);
+      c.fillText(lines[1],0,17,maxDrawW);
+    }
+  }else{
+    c.font='bold 13px Verdana';
+    c.fillStyle=pale;
+    if(lines.length===1){
+      c.fillText(lines[0],0,1,maxDrawW);
+    }else{
+      c.fillText(lines[0],0,-8,maxDrawW);
+      c.fillText(lines[1],0,9,maxDrawW);
+    }
+  }
+  c.restore();
+  return halfH*2;
+}
+
 export class SceneGuide {
   private lastGoal=-1;
   private began=0;
@@ -111,10 +202,11 @@ export class SceneGuide {
   private lessonOwner?:SceneRuntime;
   private lessonStage=-1;
   finishing(sc:SceneRuntime){
-    return this.lessonOwner===sc&&sc.stageIx===this.lessonStage+1&&(!sc.begun||sc.stageT<.38);
+    return this.lessonOwner===sc&&sc.stageIx===this.lessonStage+1&&(!sc.begun||sc.stageT<.32);
   }
   drill(c:Brush,sc:SceneRuntime,s:SceneDrillStage,x:number,y:number,width:number,
-        keys:string[]|null,attack:string,quiet:boolean,firstStepsText=true,height=Infinity){
+        keys:string[]|null,attack:string,quiet:boolean,firstStepsText=true,height=Infinity,
+        resolve?:(text:string)=>string){
     const finishing=this.finishing(sc);
     const i=finishing?s.goals.length-1:Number(sc.state.goalIx),goal=s.goals[i];
     if(!goal||(!finishing&&!sc.bar))return;
@@ -127,7 +219,7 @@ export class SceneGuide {
     const f=finishing?1:Math.min(1,Math.max(0,value/goal.amount));
     if(!finishing&&f!==this.progress){this.progressAt=sc.stageT;this.progress=f;}
     const t=quiet?.43:sc.stageT;
-    const u=finishing?1-ease((sc.begun?sc.stageT:0)/.38):ease((sc.stageT-this.began)/.23);
+    const u=finishing?1-ease((sc.begun?sc.stageT:0)/.32):ease((sc.stageT-this.began)/.23);
     const cast=goal.kind==='cast';
     // The controls sit at the hero's feet. Keep a consistent upper edge
     // across the handoff and slide above only when the bottom HUD is in the way.
@@ -142,15 +234,15 @@ export class SceneGuide {
         const hint=ease((wait-lesson.idleSec)/.32);
         const label=(text:string,visible:number)=>{
           if(visible<=0)return;
-          const line=text.replaceAll('{amount}',String(s.goals[step].amount));
-          c.save();c.font='bold 13px Verdana';
-          const half=Math.min(width/2-8,Math.ceil(c.measureText(line).width/2)+14);
-          c.restore();
-          const cx=Math.max(half+6,Math.min(width-half-6,anchor));
-          pose(c,cx,top+(strike||!keys?46:62)+(quiet?0:4*(1-alpha)),0,alpha*visible);
-          panel(c,[-half,0,8-half,-12,half-8,-12,half,0,half-8,12,8-half,12],'rgba(16,15,22,.95)','#967e57',1);
-          c.font='bold 13px Verdana';c.textAlign='center';c.textBaseline='middle';c.fillStyle=pale;
-          c.fillText(line,0,1,Math.max(1,half*2-20));c.restore();
+          const raw=text.replaceAll('{amount}',String(s.goals[step].amount));
+          const lineText=resolve?resolve(raw):raw;
+          drawGuidancePlaque(c,{
+            anchorX:anchor,
+            topY:top+(strike||!keys?34:50)+(quiet?0:4*(1-alpha)),
+            width,
+            body:lineText,
+            alpha:alpha*visible,
+          });
         };
         label(lesson.line,1-hint);label(lesson.reminder,hint);
       }
@@ -200,6 +292,64 @@ export class SceneGuide {
     draw(cast,f,u,i);
   }
 
+  /** HUD-space clash lesson plaque: shares the exact two-tier framing of drill
+   *  (live attack bind + crossed-blades pill above, faction-thematic prose plaque
+   *  below), surfaced during the brief camera pan and lingering afterward until
+   *  the enemy is handled or the reading hold elapses. */
+  clashHud(c:Brush,sc:SceneRuntime,s:SceneClashStage,x:number,y:number,width:number,
+           attack:string,quiet:boolean,showText=true,inspectHeld=false,height=Infinity,
+           resolve?:(text:string)=>string){
+    if(!sc.begun||!showText||!s.coaching?.line)return;
+    const cleared=sc.state.clearedAt as number|null;
+    const clearFade=cleared==null?0:ease((sc.stageT-cleared)/.35);
+    if(clearFade>=1)return;
+    const holdSec=s.coaching.holdSec??SCENE_CFG.clashPan.holdSec;
+    const holdFade=inspectHeld||cleared!=null?0:ease((sc.stageT-holdSec)/.45);
+    if(holdFade>=1)return;
+    const handoff=this.finishing(sc);
+    const enter=handoff?ramp(sc.stageT,.16,.44):ease(sc.stageT/.26);
+    const alpha=enter*(1-clearFade)*(1-holdFade);
+    if(alpha<=0)return;
+    const t=quiet?.43:sc.stageT;
+    const margin=Math.min(118,width/2);
+    const anchor=Math.max(margin,Math.min(width-margin,x));
+    const extent=96;
+    const top=y+extent<=height-94?y:Math.max(5,y-extent-78);
+    const accent=s.announceColor??gold;
+
+    // Upper pill: live primary Art keycap + crossed target blades (matches drill's strike pill).
+    const w=48,h=14;
+    pose(c,anchor,top+h+(quiet?0:6*(1-enter)),0,alpha);
+    c.lineCap=c.lineJoin='round';
+    if(Math.abs(x-anchor)<w-10){
+      const tip=x-anchor;
+      const edge=y===top?-1:1;
+      panel(c,[tip-5,edge*h,tip,edge*(h+6),tip+5,edge*h],gold,night);
+    }
+    panel(c,[-w,0,6-w,-h,w-6,-h,w,0,w-6,h,6-w,h],'rgba(16,15,22,.91)','#8f7353',1);
+    key(c,-17,0,attack);
+    pose(c,20,1);
+    for(const dir of sides){
+      pose(c,dir*6,0,dir*.68);
+      panel(c,[-1.8,-5,0,-11,1.8,-5,1,4,-1,4],cleared!=null?gold:pale,accent,1.1);
+      line(c,-3.5,4,3.5,4,gold,1.8);line(c,0,5,0,8.5,night,2.2);
+      c.restore();
+    }
+    if(cleared==null)gleam(c,0,-8,1.8+.5*sin(t*5),accent);
+    c.restore();
+    c.restore();
+
+    // Lower plaque: faction-thematic guidance in the shared beveled frame.
+    const body=resolve?resolve(s.coaching.line):s.coaching.line;
+    drawGuidancePlaque(c,{
+      anchorX:anchor,
+      topY:top+34+(quiet?0:4*(1-enter)),
+      width,
+      body,
+      alpha,
+    });
+  }
+
   clash(c:Brush,w:World,sc:SceneRuntime,quiet:boolean){
     const ids=sc.state.ids as number[]|undefined;
     if(!sc.begun||!ids||!sc.bar)return;
@@ -223,7 +373,8 @@ export class SceneGuide {
     }
   }
 
-  journey(c:Brush,w:World,sc:SceneRuntime,width:number,quiet:boolean){
+  journey(c:Brush,w:World,sc:SceneRuntime,width:number,quiet:boolean,showText=true,
+          inspectHeld=false,resolve?:(text:string)=>string){
     if(sc.barAt!=='top'||!sc.bar)return false;
     const cut=sc.def.stages[sc.stageIx]?.kind==='reckoning'&&!!sc.interruptedObjective;
     const stage=sc.def.stages[sc.stageIx-(cut?1:0)];
@@ -237,16 +388,12 @@ export class SceneGuide {
     const f=Math.max(0,Math.min(1,sc.bar.frac));
     const ink=dyes[art];
     const enter=cut?1:ease(sc.stageT/.38);
-    pose(c,width/2,79+(w.party.strip.length>1?20:0)-(quiet?0:6*(1-enter)),0,enter);
+    const barY=79+(w.party.strip.length>1?20:0)-(quiet?0:6*(1-enter));
+    pose(c,width/2,barY,0,enter);
     c.lineCap=c.lineJoin='round';
     if(road&&sc.road){
-      const r=sc.road,off=!onSceneRoad(r,w.player.pos);
+      const r=sc.road;
       const heading=Math.atan2(r.axis.y,r.axis.x);
-      const across=sceneRoadCoordinates(r,w.player.pos).across;
-      // Lean into the bend as the hero reaches the shoulder. Only change
-      // the ink when the actual director stops crediting distance.
-      const turn=ease((Math.abs(across)/r.spec.radius-.54)/.52);
-      const a=heading+turn*Math.atan2(-across,r.spec.radius*.54);
       const x=-103+186*f;
       panel(c,[-124,0,-111,-10,85,-10,104,-18,126,0,104,18,85,10,-111,10],'rgba(14,14,23,.91)','#8b7656');
       line(c,-104,0,85,0,'#615844',2);
@@ -257,10 +404,9 @@ export class SceneGuide {
         boot(c,0,0,k<=x?ink:pale);c.restore();
       }
       pose(c,104,0,0,1-.61*u);emblem(c,art,time);c.restore();
-      pose(c,x,0,a,1-u);
+      pose(c,x,0,heading,1-u);
       oval(c,0,0,10,10,night);
-      const tip=off?red:gold;
-      panel(c,[10+sin(time*4),0,-6,-6,-3,0,-6,6],tip,pale,1);
+      panel(c,[10+sin(time*4),0,-6,-6,-3,0,-6,6],gold,pale,1);
       c.restore();
       if(u)tear(c,x,0,u);
     }else{
@@ -288,6 +434,23 @@ export class SceneGuide {
       if(u)tear(c,x,y,u);else gleam(c,x,y,3,pale);
     }
     c.restore();
+
+    // Shared-aesthetic faction objective plaque directly beneath the progress bar.
+    const textAlpha=showText?enter*(inspectHeld?1:1-u):0;
+    if(textAlpha>0&&goal.prompt){
+      const title=goal.label?(resolve?resolve(goal.label):goal.label):undefined;
+      const body=resolve?resolve(goal.prompt):goal.prompt;
+      drawGuidancePlaque(c,{
+        anchorX:width/2,
+        topY:barY+(road?24:30),
+        width,
+        title,
+        titleColor:ink,
+        body,
+        alpha:textAlpha,
+        pointerX:width/2,
+      });
+    }
     return true;
   }
 }
