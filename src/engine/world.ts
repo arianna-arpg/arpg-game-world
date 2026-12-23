@@ -43230,11 +43230,12 @@ export class World {
           const innerReach = sweepR * CRESCENT_INNER;
           for (const enemy of this.enemiesOf(caster, effectTier)) {
             if (enemy.tier !== effectTier || struck.has(enemy.id)) continue;
-            const nb = nearestBody(enemy, castPos);
-            if (dist(castPos, nb.pos) - nb.r > innerReach) continue;
-            if (Math.abs(angleDiff(castFacing, angleTo(castPos, nb.pos))) > sweepArc / 2) continue;
+            const hit = bodyWhere(enemy, (bp, br) =>
+              dist(castPos, bp) - br <= innerReach
+              && Math.abs(angleDiff(castFacing, angleTo(castPos, bp))) <= sweepArc / 2);
+            if (!hit) continue;
             struck.add(enemy.id);
-            noteBodyHit(enemy, nb.seg);
+            noteBodyHit(enemy, hit.seg);
             this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
           }
           const speed = 480 * caster.sheet.get('sweepSpeed', tags, extra);
@@ -43269,21 +43270,19 @@ export class World {
           });
           for (const enemy of this.enemiesOf(caster, effectTier)) {
             if (enemy.tier !== effectTier) continue; // a swing is a TOUCH: its own story, rim duels or no
-            // SEGMENT FABRIC: the swing connects with the NEAREST hittable
-            // body — the coil beside you, not only the head across the room.
-            // Plain monsters: nearest body IS the head, byte-identical.
+            // SEGMENT & ANATOMY FABRIC: the swing connects if ANY hittable
+            // anatomy lobe or trailing coil lies inside the swing footprint.
+            // Plain single-disc monsters keep the exact classic test, byte-identical.
             if (struck.has(enemy.id)) continue;
-            const nb = nearestBody(enemy, castPos);
-            if (banded) {
-              if (!inAoe(bandC, bandGeo!.halfWidth, AOE_SHAPE.band, castFacing, nb.pos, nb.r)) continue;
-            } else if (swingShape >= 1 && swingShape <= 2) {
-              if (!inAoe(castPos, reach, swingShape, castFacing, nb.pos, nb.r)) continue;
-            } else {
-              if (dist(castPos, nb.pos) - nb.r > reach) continue;
-              if (Math.abs(angleDiff(castFacing, angleTo(castPos, nb.pos))) > arcRad / 2) continue;
-            }
+            const hit = bodyWhere(enemy, (bp, br) => {
+              if (banded) return inAoe(bandC, bandGeo!.halfWidth, AOE_SHAPE.band, castFacing, bp, br);
+              if (swingShape >= 1 && swingShape <= 2) return inAoe(castPos, reach, swingShape, castFacing, bp, br);
+              return dist(castPos, bp) - br <= reach
+                && Math.abs(angleDiff(castFacing, angleTo(castPos, bp))) <= arcRad / 2;
+            });
+            if (!hit) continue;
             struck.add(enemy.id);
-            noteBodyHit(enemy, nb.seg);
+            noteBodyHit(enemy, hit.seg);
             this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
           }
         }
@@ -43709,21 +43708,23 @@ export class World {
         const primaryReach = range;
         let hitAttempted = false;
         for (const enemy of this.enemiesOf(caster, effectTier)) {
-          // SEGMENT FABRIC: the wedge judges range, rim, angle and firing
-          // line against the NEAREST hittable body (head for everything
-          // plain — the classic test, byte-identical).
-          const nb = nearestBody(enemy, castPos);
-          if (sigiled) {
-            if (!inAoe(sigilC, sigilR, coneSigil, sigilF, nb.pos, nb.r)) continue;
-          } else {
-            const dd = dist(castPos, nb.pos);
-            if (dd - nb.r > primaryReach) continue;
-            // Edge-band cones (Surgical Strike): only the far rim cuts.
-            if (d.edgeOnly && dd + nb.r < range * d.edgeOnly) continue;
-            if (Math.abs(angleDiff(castFacing, angleTo(castPos, nb.pos))) > arcRad / 2) continue;
-          }
-          if (!phase && !this.lineOfFire(castPos, nb.pos, effectTier)) continue;
-          noteBodyHit(enemy, nb.seg);
+          // SEGMENT & ANATOMY FABRIC: the wedge judges range, rim, angle and
+          // firing line against every hittable anatomy lobe or trailing coil
+          // (head disc for everything plain — the classic test, byte-identical).
+          const hit = bodyWhere(enemy, (bp, br) => {
+            if (sigiled) {
+              if (!inAoe(sigilC, sigilR, coneSigil, sigilF, bp, br)) return false;
+            } else {
+              const dd = dist(castPos, bp);
+              if (dd - br > primaryReach) return false;
+              // Edge-band cones (Surgical Strike): only the far rim cuts.
+              if (d.edgeOnly && dd + br < range * d.edgeOnly) return false;
+              if (Math.abs(angleDiff(castFacing, angleTo(castPos, bp))) > arcRad / 2) return false;
+            }
+            return phase || this.lineOfFire(castPos, bp, effectTier);
+          });
+          if (!hit) continue;
+          noteBodyHit(enemy, hit.seg);
           if (enemy === meleeAttempt) hitAttempted = true;
           this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
         }
