@@ -169,6 +169,10 @@ export function anatomyRegistrySize(): number {
   return ANATOMY_RIGS.size;
 }
 
+function partSocketOf(a: Actor) {
+  return a.partLink ?? a.mirrorSocket;
+}
+
 /** Resolve the active multi-lobe CombatAnatomyRig for a live actor, or undefined for actors
  *  whose painted body already matches their circular `1.0 * a.radius` disc (standard r=12
  *  playable classes, constructs, and compact ~1:1 humanoids without severable extremities). */
@@ -176,7 +180,7 @@ export function actorAnatomyRig(a: Actor): CombatAnatomyRig | undefined {
   if (!a.defId || a.construct) return undefined;
   const rig = ANATOMY_RIGS.get(a.defId);
   if (!rig) return undefined;
-  if (rig.multiLobeHurtbox || a.partLink !== undefined) return rig;
+  if (rig.multiLobeHurtbox || partSocketOf(a) !== undefined) return rig;
   return undefined;
 }
 
@@ -208,7 +212,7 @@ export function actorPartSocketScale(a: Actor): number {
 /** Live Creature Studies combat kinematics derived directly from `bodyActionPoseOf(a, time)`
  *  with zero RNG draws and zero state mutation. */
 export function actorLiveAnatomyKinematics(a: Actor, time?: number): AnatomyKinematics {
-  const mirrorY: 1 | -1 = (a.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+  const mirrorY: 1 | -1 = (partSocketOf(a)?.def.dy ?? 0) < 0 ? -1 : 1;
   const t = time ?? a.simTime ?? a.bodyAction?.at ?? 0;
   const action = bodyActionPoseOf(a, t);
   if (action) {
@@ -300,7 +304,7 @@ export function projectAnatomyLobe(
 /** True visual facing of an actor's painted plate (`Renderer.drawActor` hangs Dolmourn's rear
  *  bell facing aft at `a.facing + Math.PI`). */
 export function actorAnatomyVisualFacing(a: Actor): number {
-  if (a.defId === 'primeval_ironbell_bell' && a.partLink?.root.defId === 'primeval_ironbell') {
+  if (a.defId === 'primeval_ironbell_bell' && partSocketOf(a)?.root.defId === 'primeval_ironbell') {
     return a.facing + Math.PI;
   }
   return a.facing;
@@ -316,7 +320,7 @@ export function forEachLiveAnatomyLobe(
   visit: (wx: number, wy: number, wr: number, seg: number, lobe: AnatomyLobe, index: number) => boolean | void,
   poseOverride?: number | AnatomyKinematics,
 ): void {
-  const defaultMirrorY: 1 | -1 = (a.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+  const defaultMirrorY: 1 | -1 = (partSocketOf(a)?.def.dy ?? 0) < 0 ? -1 : 1;
   let pose: number;
   let action: BodyActionPose | undefined;
   let drive = 0;
@@ -398,7 +402,7 @@ export function forEachLiveAnatomyLobe(
 /** Zero-allocation, zero-closure surface reach from `(px, py)` to the nearest live
  *  hurtbox lobe of `a` (`Infinity` only if every lobe on the rig was severed). */
 export function anatomyReachTo(a: Actor, rig: CombatAnatomyRig, px: number, py: number): number {
-  const mirrorY: 1 | -1 = (a.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+  const mirrorY: 1 | -1 = (partSocketOf(a)?.def.dy ?? 0) < 0 ? -1 : 1;
   const t = a.simTime ?? a.bodyAction?.at ?? 0;
   const action = bodyActionPoseOf(a, t);
   const pose = action
@@ -457,7 +461,7 @@ export function anatomyContactAt(
   py: number,
   pad: number,
 ): number | null {
-  const mirrorY: 1 | -1 = (a.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+  const mirrorY: 1 | -1 = (partSocketOf(a)?.def.dy ?? 0) < 0 ? -1 : 1;
   const t = a.simTime ?? a.bodyAction?.at ?? 0;
   const action = bodyActionPoseOf(a, t);
   const pose = action
@@ -637,7 +641,7 @@ export function pickAnatomyCastSocketName(
 
   // 4. Default anatomical muzzle/weapon routing for ranged projectiles & razor beam cones on non-compact bodies.
   if (def.delivery.type === 'projectile' || (def.delivery.type === 'cone' && !!def.delivery.beamFx)) {
-    if (!rig.multiLobeHurtbox && caster.radius < 18 && caster.partLink === undefined) return null;
+    if (!rig.multiLobeHurtbox && caster.radius < 18 && partSocketOf(caster) === undefined) return null;
     if (rig.sockets.muzzle) return 'muzzle';
     if (rig.sockets.weapon) return 'weapon';
   }
@@ -663,12 +667,12 @@ export function resolveAnatomySocketLocal(
     // Limb owning this socket was severed! Fall back to muzzle or center if the skill wasn't banned.
     const fb = r.sockets.muzzle;
     if (fb && (!fb.lobeId || !caster.anatomyState.severed.has(fb.lobeId))) {
-      const mirrorY = (caster.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+      const mirrorY = (partSocketOf(caster)?.def.dy ?? 0) < 0 ? -1 : 1;
       return { name: 'muzzle', dx: fb.dx, dy: fb.dy * mirrorY };
     }
     return null;
   }
-  const mirrorY = (caster.partLink?.def.dy ?? 0) < 0 ? -1 : 1;
+  const mirrorY = (partSocketOf(caster)?.def.dy ?? 0) < 0 ? -1 : 1;
   return { name, dx: sock.dx, dy: sock.dy * mirrorY };
 }
 

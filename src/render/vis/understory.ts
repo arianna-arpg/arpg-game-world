@@ -160,8 +160,11 @@ export class UnderstoryLayer {
    *  evaporate and melt between frames — a sliced live read would tear), so
    *  the steps run whole under an Infinity budget. */
   capture(world: World, req: TraversalCapture): void {
+    const centerTheme = world.seamlessSurfaceActive
+      ? world.regionDefAt({ x: req.ox + req.w * 0.5, y: req.oy + req.h * 0.5 }).theme
+      : world.zone.theme;
     const scene: UnderScene = {
-      theme: world.zone.theme,
+      theme: centerTheme,
       boundsX: world.seamlessSurfaceActive ? req.ox : 0,
       boundsY: world.seamlessSurfaceActive ? req.oy : 0,
       arenaW: world.seamlessSurfaceActive ? req.w : world.arena.w,

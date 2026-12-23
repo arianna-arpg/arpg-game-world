@@ -46,8 +46,9 @@ export function dialogueConditionMet(w: World, c: DialogueCondition): boolean {
     || (c.scope !== 'account' && (w.ledger[c.ledger] ?? 0) >= n);
 }
 
-export function npcDialogueEligible(w: World, def: NpcDialogueDef): boolean {
-  if (def.zone && w.zone.id !== def.zone) return false;
+export function npcDialogueEligible(w: World, def: NpcDialogueDef, speakerZoneId?: string): boolean {
+  const activeZoneId = speakerZoneId ?? w.zone.id;
+  if (def.zone && activeZoneId !== def.zone) return false;
   if (def.once && (def.once === 'account' ? w.account.ledger : w.ledger)[npcDialogueReceipt(def.id)]) return false;
   return (def.all ?? []).every(c => dialogueConditionMet(w, c))
     && (!def.any?.length || def.any.some(c => dialogueConditionMet(w, c)))
@@ -103,13 +104,24 @@ export class NpcDialogueDirector {
   dwell(a: Actor): { def: NpcDialogueDef; text: string; radius: number; seconds: number } | null {
     if (a.dead || !a.defId || !this.w.player) return null;
     const role = MONSTERS[a.defId]?.npcRole ?? '';
-    const dPlayer = dist(a.pos, this.w.player.pos);
+    let dPlayer = dist(a.pos, this.w.player.pos);
+    const couchSeats = this.w.localHumanSeats();
+    for (let si = 0; si < couchSeats.length; si++) {
+      const hero = couchSeats[si].actor;
+      if (!hero.dead && !hero.downed) {
+        const d = dist(a.pos, hero.pos);
+        if (d < dPlayer) dPlayer = d;
+      }
+    }
     // Quick max-radius reject before checking conditions across all dwell defs:
     if (dPlayer > 360) {
       if (this.choices.has(a.id)) this.choices.delete(a.id);
       if (this.admittedVisits.has(a.id)) this.admittedVisits.delete(a.id);
       return null;
     }
+    const speakerZone = a.homeRegionId
+      ?? (this.w.seamlessSurfaceActive ? this.w.seamless?.regionIdAt(a.pos.x, a.pos.y) : undefined)
+      ?? this.w.zone.id;
     syncDialogueIndex();
     const admittedId = this.admittedVisits.get(a.id);
     for (const d of sortedDwellDialogues) {
@@ -117,7 +129,7 @@ export class NpcDialogueDirector {
       if (!this.matches(a, d)) continue;
       const rad = npcDwellRadius(role, d.trigger.radius);
       if (dPlayer > rad) continue;
-      const elig = npcDialogueEligible(this.w, admittedId === d.id ? { ...d, once: undefined } : d);
+      const elig = npcDialogueEligible(this.w, admittedId === d.id ? { ...d, once: undefined } : d, speakerZone);
       if (!elig) continue;
       return { def: d, text: this.text(a, d), radius: rad, seconds: d.trigger.seconds };
     }

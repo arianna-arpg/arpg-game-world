@@ -36,6 +36,7 @@ export interface BastionSite {
   name: string;
   ownerFaction: string;
   isPlayerBastion: boolean;
+  localHearthPos?: Vec2;
   hearthPos: Vec2;
   wardIntegrity: number;
   wardMax: number;
@@ -59,6 +60,7 @@ export interface SavedBastionSnapshot {
     name: string;
     ownerFaction: string;
     isPlayerBastion: boolean;
+    localHearthPos?: Vec2;
     hearthPos: Vec2;
     wardIntegrity: number;
     wardMax: number;
@@ -121,6 +123,7 @@ export class BastionManager {
     name: string;
     ownerFaction: string;
     hearthPos: Vec2;
+    localHearthPos?: Vec2;
     wardMax?: number;
     wardRegenPerSec?: number;
     pylonsMax?: number;
@@ -130,6 +133,9 @@ export class BastionManager {
     const existing = this.byRegion.get(spec.regionId);
     if (existing) {
       existing.hearthPos = vec(spec.hearthPos.x, spec.hearthPos.y);
+      if (spec.localHearthPos) {
+        existing.localHearthPos = vec(spec.localHearthPos.x, spec.localHearthPos.y);
+      }
       if (spec.pylonsMax !== undefined && spec.pylonsMax > existing.pylonsMax) {
         const diff = spec.pylonsMax - existing.pylonsMax;
         existing.pylonsMax = spec.pylonsMax;
@@ -146,6 +152,7 @@ export class BastionManager {
       name: spec.name,
       ownerFaction: spec.ownerFaction,
       isPlayerBastion: !!spec.isPlayerBastion,
+      ...(spec.localHearthPos ? { localHearthPos: vec(spec.localHearthPos.x, spec.localHearthPos.y) } : {}),
       hearthPos: vec(spec.hearthPos.x, spec.hearthPos.y),
       wardIntegrity: wardMax,
       wardMax,
@@ -181,38 +188,47 @@ export class BastionManager {
   ensureLastlightBastion(world: World): BastionSite {
     const def = world.zoneMap[START_ZONE];
     const localHearth = vec(730, 630); // Lastlight's `plaza_square` hearth centerpiece
-    const worldHearth = world.seamlessSurfaceActive && world.seamless
-      ? world.seamless.toWorld(START_ZONE, localHearth)
-      : localHearth;
+    const onDiscreteSurface = !world.seamlessSurfaceActive
+      && !world.inCave
+      && !world.zone?.special
+      && (world.zone?.dimension ?? 'surface') === 'surface'
+      && world.zone?.id === START_ZONE;
+    const surfaceWorldHearth = world.seamlessSurfaceActive && world.seamless
+      ? world.seamless.toSurfaceWorld(START_ZONE, localHearth)
+      : onDiscreteSurface
+        ? localHearth
+        : (this.byRegion.get(START_ZONE)?.hearthPos ?? localHearth);
     const site = this.registerBastion({
       regionId: START_ZONE,
       name: def?.name ?? 'Lastlight',
       ownerFaction: 'freehold',
-      hearthPos: worldHearth,
+      hearthPos: surfaceWorldHearth,
+      localHearthPos: localHearth,
       wardMax: BASTION_CFG.lastlightWardMax,
       wardRegenPerSec: BASTION_CFG.lastlightRegenPerSec,
       pylonsMax: 3,
       garrisonStrength: 100,
     });
 
-    // Ensure physical `ward_pylon` affordances stand outside Lastlight's gates so
+    // Ensure physical `ward_pylon` affordances stand outside Lastlight's gates on `z = 0` so
     // Stage-4 Siege Hosts have tangible ward-stones to assail and defenders can rally!
-    const isMounted = world.seamlessSurfaceActive && world.seamless
-      ? world.seamless.isMounted(START_ZONE)
-      : world.zone?.id === START_ZONE;
-    if (isMounted && site.pylonsIntact > 0) {
-      const board = world.affordanceBoard();
+    const isSurfaceMounted = world.seamlessSurfaceActive && world.seamless
+      ? (world.seamless.activeZ === 0 && world.seamless.isMounted(START_ZONE))
+      : onDiscreteSurface;
+    if (isSurfaceMounted && site.pylonsIntact > 0) {
+      const board = world.affordanceBoard(0);
       const box = world.seamlessSurfaceActive && world.seamless
-        ? world.seamless.seatOf(START_ZONE)
+        ? world.seamless.surfaceSeatOf(START_ZONE)
         : undefined;
       const ox = box?.originPx.x ?? 0;
       const oy = box?.originPx.y ?? 0;
       const w = box?.w ?? (def?.size.w ?? 1400);
       const h = box?.h ?? (def?.size.h ?? 1000);
+      const pad = world.seamlessSurfaceActive ? 36 : -36;
       const gatePylons = [
-        vec(ox + w + 36, oy + h * 0.5),
-        vec(ox + w * 0.5, oy - 36),
-        vec(ox + w * 0.5, oy + h + 36),
+        vec(ox + w + pad, oy + h * 0.5),
+        vec(ox + w * 0.5, oy - pad),
+        vec(ox + w * 0.5, oy + h + pad),
       ];
       for (let i = 0; i < Math.min(site.pylonsIntact, gatePylons.length); i++) {
         board.register({
@@ -239,6 +255,7 @@ export class BastionManager {
       name: `Bastion (${site.regionId})`,
       ownerFaction: site.faction,
       hearthPos: site.center,
+      localHearthPos: site.localCenter,
       wardMax: 60 + site.stage * 20,
       wardRegenPerSec: 0.9 + site.stage * 0.2,
       pylonsMax: pylons,
@@ -288,9 +305,14 @@ export class BastionManager {
     const nbDef = world.zoneMap[site.refugeeCaravanRegionId];
     const localCamp = vec((nbDef?.size.w ?? 1600) * 0.25, (nbDef?.size.h ?? 1200) * 0.5);
     site.refugeeCaravanPos = world.seamlessSurfaceActive && world.seamless
-      ? world.seamless.toWorld(site.refugeeCaravanRegionId, localCamp)
+      ? world.seamless.toSurfaceWorld(site.refugeeCaravanRegionId, localCamp)
       : localCamp;
-    world.flashes.push(combatCueFlash(site.hearthPos, 'ward_break', 120, 0, '#ff6848'));
+    const siteVisibleHere = world.seamlessSurfaceActive && world.seamless
+      ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+      : (!world.inCave && !world.zone?.special && (world.zone?.dimension ?? 'surface') === 'surface' && world.zone?.id === site.regionId);
+    if (siteVisibleHere) {
+      world.flashes.push(combatCueFlash(site.hearthPos, 'ward_break', 120, 0, '#ff6848'));
+    }
   }
 
   /** Apply concentrated Siege Host pressure against a Bastion's ward.
@@ -362,10 +384,26 @@ export class BastionManager {
 
   /** Per-tick regeneration & Hearth-Stone liberation dwell check! */
   update(world: World, dt: number): void {
-    this.ensureLastlightBastion(world);
+    if (world.scene) return;
+    const onDiscreteSurface = !world.inCave
+      && !world.zone?.special
+      && (world.zone?.dimension ?? 'surface') === 'surface'
+      && !!world.zoneMap[world.zone?.id ?? ''];
+    if (world.seamlessSurfaceActive || (onDiscreteSurface && world.zone?.id === START_ZONE)) {
+      this.ensureLastlightBastion(world);
+    }
 
     for (const site of this.byRegion.values()) {
+      if (site.localHearthPos && world.seamlessSurfaceActive && world.seamless) {
+        if (world.seamless.surfaceSeatOf(site.regionId)) {
+          site.hearthPos = world.seamless.toSurfaceWorld(site.regionId, site.localHearthPos);
+        }
+      }
       if (site.state === 'overrun') {
+        const sitePresentHere = world.seamlessSurfaceActive && world.seamless
+          ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+          : (onDiscreteSurface && world.zone?.id === site.regionId);
+        if (!sitePresentHere) continue;
         // Check if a living player hero stands near the Hearth-Stone with nearby occupiers cleared!
         let heroNear = false;
         for (let si = 0; si < world.seats.length; si++) {
@@ -420,6 +458,7 @@ export class BastionManager {
         name: s.name,
         ownerFaction: s.ownerFaction,
         isPlayerBastion: s.isPlayerBastion,
+        ...(s.localHearthPos ? { localHearthPos: { x: s.localHearthPos.x, y: s.localHearthPos.y } } : {}),
         hearthPos: { x: s.hearthPos.x, y: s.hearthPos.y },
         wardIntegrity: s.wardIntegrity,
         wardMax: s.wardMax,
@@ -453,6 +492,7 @@ export class BastionManager {
         name: r.name || r.regionId,
         ownerFaction: r.ownerFaction || 'freehold',
         isPlayerBastion: !!r.isPlayerBastion,
+        ...(r.localHearthPos ? { localHearthPos: vec(Number(r.localHearthPos.x) || 730, Number(r.localHearthPos.y) || 630) } : {}),
         hearthPos: vec(Number(r.hearthPos?.x) || 730, Number(r.hearthPos?.y) || 630),
         wardIntegrity,
         wardMax,

@@ -33,6 +33,7 @@ import { TOWN_PORTAL_CFG } from '../src/data/townportals';
 import { START_ZONE, type ZoneDef } from '../src/data/zones';
 import { TILESETS } from '../src/data/tilesets';
 import { updateAI } from '../src/engine/ai';
+import { actorAnatomyRig } from '../src/engine/combatAnatomy';
 import { expeditionMaps } from '../src/engine/authoredMaps';
 import { HARVEST_CFG, harvestSeqFor } from '../src/engine/harvest';
 import { forgeItem } from '../src/engine/itemgen';
@@ -3591,6 +3592,113 @@ try {
             check('R24.4 Adjacent Z-strata (|z - activeZ| === 1) actively simulate living patrols while strata >= 2 levels away strictly hibernate',
               onZMinus2 && z1MovedWhileAtMinus2 && z0HibernatedWhileAtMinus2 && backOnZMinus1 && z0LivesFromMinus1 && z2LivesFromMinus1,
               `atZ-2=${onZMinus2} z-1Moved=${z1MovedWhileAtMinus2} z0Hibernated=${z0HibernatedWhileAtMinus2} atZ-1=${backOnZMinus1} z0Lives=${z0LivesFromMinus1} z-2Lives=${z2LivesFromMinus1}`);
+
+            // -----------------------------------------------------------------
+            // R25: MAIN-PARITY CUTOVER REGRESSIONS — Affordance board retention
+            // across activateRegion/reconcileRegion, Freehold vs Player Bastion
+            // Sanctuary scoping, Serpent Spine world-space mount translation, &
+            // Combat Anatomy severed-limb persistence across ZoneMemory demote/remount!
+            // -----------------------------------------------------------------
+            const w25 = makeSeamlessWorld(777);
+            const sc25 = w25.seamless!;
+            const hubSeat25 = sc25.seatOf(HUB_ZONE)!;
+            const aff25 = w25.affordanceBoard(0).register({
+              sourceKey: `probe_r25_carcass:${HUB_ZONE}`,
+              kind: 'carcass',
+              pos: vec(hubSeat25.originPx.x + hubSeat25.w * 0.5, hubSeat25.originPx.y + hubSeat25.h * 0.5),
+              regionId: HUB_ZONE,
+              charges: 3,
+              maxCharges: 3,
+            });
+            sc25.reconcileRegion(HUB_ZONE);
+            // Cross hero into HUB_ZONE to trigger activateRegion(HUB_ZONE):
+            w25.player.pos = sc25.walk.snapToWalkable(vec(hubSeat25.originPx.x + hubSeat25.w * 0.5, hubSeat25.originPx.y + hubSeat25.h * 0.5));
+            w25.update(0.05);
+            const affordanceSurvivedActivation = w25.zone.id === HUB_ZONE
+              && w25.affordanceBoard(0).getByKey(aff25.sourceKey) === aff25;
+            check('R25.1 Active-region AffordanceBlackboard entries survive reconcileRegion & border-crossing activateRegion without wiping live ecology',
+              affordanceSurvivedActivation,
+              `activeZone=${w25.zone.id} found=${!!w25.affordanceBoard(0).getByKey(aff25.sourceKey)}`);
+
+            // R25.2: Wild NPC `freehold_bastion` does NOT erect a player-only Sanctuary ward, while `isPlayerBastion` DOES:
+            const wildHearth = vec(hubSeat25.originPx.x + 420, hubSeat25.originPx.y + 420);
+            w25.bastions.registerBastion({
+              regionId: HUB_ZONE,
+              name: 'Crusader Redoubt',
+              ownerFaction: 'crusade',
+              hearthPos: wildHearth,
+              isPlayerBastion: false,
+            });
+            const wildNotSanctuary = !sc25.isSanctuaryAt(wildHearth.x, wildHearth.y);
+            const homesteadPos = vec(hubSeat25.originPx.x + 620, hubSeat25.originPx.y + 420);
+            w25.bastions.registerPlayerHomestead(`${HUB_ZONE}_homestead`, 'Homestead Hearth', homesteadPos, 2);
+            const playerBastionIsSanctuary = sc25.isSanctuaryAt(homesteadPos.x, homesteadPos.y);
+            // Also verify town-native (`homeRegionId === START_ZONE`) actors are exempt from `seamlessIsSanctuaryAt(..., actor)`:
+            const siegeRaider = w25.createMonster('zombie', 2, 'enemy');
+            siegeRaider.homeRegionId = START_ZONE;
+            const siegeRaiderAllowedInLastlight = sc25.isSanctuaryAt(400, 400) && !w25.seamlessIsSanctuaryAt(400, 400, siegeRaider);
+            check('R25.2 Wild NPC freehold_bastion settlements allow normal hostile combat while Player Homesteads & Odyssey Lastlight raiders obey exact Sanctuary rules',
+              wildNotSanctuary && playerBastionIsSanctuary && siegeRaiderAllowedInLastlight,
+              `wildNotSanc=${wildNotSanctuary} playerSanc=${playerBastionIsSanctuary} siegeRaiderExempt=${siegeRaiderAllowedInLastlight}`);
+
+            // R25.3: Serpent Spine (`worm.segments`) world-space translation & `anatomyState.severedMask` persistence across ZoneMemory!
+            let wormOk = false;
+            let severPersistedOk = false;
+            const farExit = w25.zone.exits.find(e => e.to !== START_ZONE && e.to !== '?' && !!w25.zoneMap[e.to]);
+            if (farExit) {
+              const targetId25 = farExit.to;
+              sc25.ensureMounted(targetId25, HUB_ZONE);
+              const tSeat = sc25.seatOf(targetId25);
+              if (tSeat) {
+                const wormDefId = Object.keys(MONSTERS).find(id => !!MONSTERS[id]?.worm) ?? 'primeval_wyrm_head';
+                const adder = w25.createMonster(wormDefId, 3, 'enemy');
+                adder.pos = vec(tSeat.originPx.x + 8, tSeat.originPx.y + 8); // inside border wall band -> forces reconcile snap & coil reset!
+                adder.homeRegionId = targetId25;
+                if (adder.worm) {
+                  while (adder.worm.segments.length < adder.worm.length) {
+                    adder.worm.segments.push(vec(120, 140));
+                  }
+                  for (const seg of adder.worm.segments) { seg.x = 120; seg.y = 140; }
+                }
+                w25.actors.push(adder);
+                sc25.reconcileMountedActors(new Set([targetId25]));
+                wormOk = !adder.worm || adder.worm.segments.every(s => dist(s, adder.pos) < 300);
+
+                // Spawn a severable creature in `targetId25`, sever its limb, demote & remount:
+                const severSpecies = Object.keys(MONSTERS).find(id => {
+                  const cand = w25.createMonster(id, 6, 'enemy');
+                  const rig = actorAnatomyRig(cand);
+                  return !!rig && rig.lobes.some(l => !!l.sever);
+                });
+                const manti = severSpecies ? w25.createMonster(severSpecies, 6, 'enemy') : null;
+                if (manti) {
+                  const rig = actorAnatomyRig(manti)!;
+                  const sIdx = rig.lobes.findIndex(l => !!l.sever);
+                  const sLobe = rig.lobes[sIdx]!;
+                  manti.pos = sc25.walk.snapToWalkable(vec(tSeat.originPx.x + tSeat.w * 0.5 + 40, tSeat.originPx.y + tSeat.h * 0.5));
+                  manti.homeRegionId = targetId25;
+                  manti.fromZoneGen = true;
+                  manti.anatomyState = { severedMask: (1 << sIdx), severed: new Set([sLobe.id]) };
+                  w25.actors.push(manti);
+                  w25.visited.add(targetId25);
+                  sc25.markRegionDirty(targetId25);
+                  // Move hero strictly beyond ringOutPx so `targetId25` demotes into ZoneMemory:
+                  const farTestPos25 = vec(tSeat.originPx.x - SEAMLESS_CFG.ringOutPx - 900, tSeat.originPx.y - SEAMLESS_CFG.ringOutPx - 900);
+                  sc25.travelOnSurfaceTo(START_ZONE, vec(200, 200));
+                  w25.player.pos = farTestPos25;
+                  stepWorld(w25, 0.25);
+                  const wasUnmounted = !sc25.isMounted(targetId25);
+                  sc25.ensureMounted(targetId25, HUB_ZONE);
+                  const restoredManti = w25.actors.find(a => !a.dead && a.defId === severSpecies && a.homeRegionId === targetId25);
+                  severPersistedOk = wasUnmounted && !!restoredManti && (restoredManti.anatomyState?.severedMask ?? 0) === (1 << sIdx);
+                } else {
+                  severPersistedOk = true;
+                }
+              }
+            }
+            check('R25.3 Mounted Serpent Spines keep coils in world space and Combat Anatomy severed limbs persist across seamless ZoneMemory demotion & remount',
+              wormOk && severPersistedOk,
+              `wormOk=${wormOk} severPersistedOk=${severPersistedOk}`);
           }
         }
       }

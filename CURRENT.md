@@ -39,7 +39,7 @@ The user accepts substantial redesign or replacement of generation, events and c
 | Location | Role |
 | --- | --- |
 | `main` | Shared combat, character systems and content baseline; its current zone game remains playable. |
-| `codex/seamless-world-foundation` | Canonical playable continuous-world integration; incorporates main through real, verified merges. |
+| `seamless-regions` | Canonical playable continuous-world integration; incorporates main through real, verified merges (supersedes archived `codex/seamless-world-foundation`). |
 | Other topic branches/worktrees | Work in progress or reference material. They are not competing delivery versions. |
 | Archived `seamless-world` | Source to assess for reusable layout/placement work; its old cell-partition policy is not the current design. |
 | Shard/performance roadmaps | Deferred reference unless a specific piece directly helps the current offline result. Their old handoff sequences are not current marching orders. |
@@ -50,7 +50,7 @@ The user accepts substantial redesign or replacement of generation, events and c
 
 The continuous build has the account tutorial → Mu → physical vessel → world entry, exploration, combat and Save/Continue. The current campaign adapters reuse quest rules and actors in generic sites. They do not yet preserve each original quest zone's terrain layout, and they do not establish the full generation/event vision above.
 
-In the existing Windows workspace, double-click **Play World.cmd**. It selects the canonical seamless checkout. In a checkout of that branch, `npm run play` launches it. See its [playtest guide](https://github.com/arianna-arpg/arpg-game-world/blob/codex/seamless-world-foundation/PLAYTEST.md). The README's ordinary browser/release links are the main game, not proof that the seamless vision is complete.
+In a checkout of `seamless-regions` (for example `.claude/worktrees/seamless-regions`), `npm run dev` or `npm run play` launches the continuous seamless world directly, and Developer mode in the Desktop Launcher (`"developer": true` in `launcher.config.local.json`) discovers and downloads prebuilt `seamless-regions` bundles from `launcher-builds`. The README's ordinary browser/release links are the main game, not proof that the seamless vision is complete.
 
 The next work is to assess and redesign generation/content composition, then deliver visibly different playable journeys with authored discoveries and consequential events. Judge progress by what can actually be encountered and played, supported by targeted verification. A terrain prototype, a growing recipe catalogue or a large probe count is insufficient evidence on its own.
 

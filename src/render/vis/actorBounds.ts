@@ -8,6 +8,8 @@ import { guardBashSpec } from '../../engine/skills';
 import { statusRuptureRadius } from '../../engine/status';
 import { guardBashGeometry } from '../../engine/warningCues';
 import { MONSTERS } from '../../data/monsters';
+import { actorHurtBoundR } from '../../engine/combatAnatomy';
+import { fieldDesign } from '../fieldbook/art';
 import { VIS_CFG } from './visConfig';
 
 /** Conservative rotation-independent world-space reach of an actor's body,
@@ -16,8 +18,13 @@ import { VIS_CFG } from './visConfig';
  *  viewport edge under render-scale, couch-stretch, or camera shake. */
 export function actorVisualExtent(a: Actor, world: World): number {
   const r = Math.max(0, a.radius);
-  const scale = Math.max(4, VIS_CFG.sprite.padFactor + 1.85, VIS_CFG.body.heroHaloScale + 0.5);
-  let reach = Math.max(r * scale, 96) + 180;
+  const def = a.defId ? MONSTERS[a.defId] : undefined;
+  const design = fieldDesign(a.defId);
+  const designScale = design && def?.radius ? Math.max(1, design.radius / def.radius) : 1;
+  const pad = a.defId === 'drake_wingspan'
+    ? 3.65
+    : Math.max(4, VIS_CFG.sprite.padFactor + 1.85, VIS_CFG.body.heroHaloScale + 0.5);
+  let reach = Math.max(r * designScale * pad, actorHurtBoundR(a) + 96, 96) + 180;
 
   if (a === world.player) {
     reach += 96;

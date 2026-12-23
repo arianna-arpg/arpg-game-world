@@ -13,12 +13,12 @@
 //     Bastion siege pressure across the entire charted continent!
 // ---------------------------------------------------------------------------
 
-import { angleTo, clamp, dist, vec, type Vec2 } from '../../core/math';
+import { clamp, dist, vec, type Vec2 } from '../../core/math';
 import { settlementDoctrineForFaction } from '../../data/settlementDoctrines';
 import { START_ZONE } from '../../data/zones';
 import type { TiledWalkField } from '../../world/tiledWalk';
 import type { Actor } from '../actor';
-import { areEnemyFactionsHostile, isProtectedDormantActor } from '../diplomacy';
+import { isProtectedDormantActor } from '../diplomacy';
 import { isDormant } from '../ai';
 import type { Doodad } from '../levelgen';
 import type { World } from '../world';
@@ -71,124 +71,6 @@ export function regionalEcologyOf(world: World, regionId: string): RegionalEcolo
     st.ledgers.set(regionId, row);
   }
   return row;
-}
-
-/** Step a bounded slice of off-plane (`±1` Z-strata) stashed actors at LOD 1 (~3 Hz):
- *  - Advances real Tier-1 homeostatic biological drives (`hunger`, `fatigue`, `warmth`).
- *  - Walks real `TiledWalkField.pathStep` toward patrol/camp anchors or nearby
- *    cross-faction enemies (never walking through solid walls, and guard-handling
- *    `{x: 0, y: 0}` zero-vector unreachable fallbacks cleanly!).
- *  - Strictly preserves `isDormant` / `isProtectedDormantActor` set-pieces untouched. */
-export function tickLod1AdjacentPlaneActors(
-  world: World,
-  actors: Actor[],
-  walk: TiledWalkField,
-  homeAnchors: WeakMap<Actor, Vec2>,
-  stepDt: number,
-  twilight: boolean,
-): boolean {
-  if (actors.length === 0) return false;
-  const st = ecologyStateOf(world);
-  const count = Math.min(actors.length, AI_LOD_CFG.lod1MaxActorsPerSlice);
-  const scaleDt = stepDt * (actors.length / Math.max(1, count));
-  let anyDied = false;
-
-  for (let k = 0; k < count; k++) {
-    const idx = (st.sliceCursor + k) % actors.length;
-    const a = actors[idx];
-    if (!a || a.dead || a.downed || a.passive || a.isMinion() || a.team !== 'enemy') continue;
-    if (a.anchoredImmobile || isDormant(a) || isProtectedDormantActor(a)) continue;
-
-    const profile = resolveCognitiveProfile(a);
-    tickInstinctDrives(a, world, profile, scaleDt);
-
-    let home = homeAnchors.get(a);
-    if (!home) {
-      home = a.aiAnchor ? vec(a.aiAnchor.x, a.aiAnchor.y) : vec(a.pos.x, a.pos.y);
-      homeAnchors.set(a, home);
-    }
-
-    // 1. Check nearby off-plane inter-faction skirmish (predation or rival warbands).
-    let foe: Actor | undefined;
-    let bestFoeDist = 280;
-    for (let j = 0; j < actors.length; j++) {
-      const b = actors[j];
-      if (b === a || b.dead || b.downed || b.passive || b.team !== 'enemy' || b.tier !== a.tier) continue;
-      if (isDormant(b) || isProtectedDormantActor(b)) continue;
-      const d = dist(a.pos, b.pos);
-      if (d < bestFoeDist && areEnemyFactionsHostile(a, b, twilight)) {
-        bestFoeDist = d;
-        foe = b;
-      }
-    }
-
-    let goal: Vec2;
-    let pace = 0.36;
-    if (foe) {
-      if (bestFoeDist <= a.radius + foe.radius + 34) {
-        // Coarse off-plane melee exchange!
-        const rawDps = Math.max(4, 6 + a.level * 2.2) * AI_LOD_CFG.offPlaneCombatDpsScale;
-        foe.life -= rawDps * scaleDt;
-        a.facing = angleTo(a.pos, foe.pos);
-        if (foe.life <= 0) {
-          foe.life = 0;
-          foe.dead = true;
-          anyDied = true;
-          const curH = a.drives.get('hunger');
-          if (curH !== undefined) a.drives.set('hunger', Math.max(0, curH - 0.42));
-        }
-        continue;
-      }
-      goal = foe.pos;
-      pace = 0.72;
-    } else if (a.patrolRoute && a.patrolRoute.length >= 2) {
-      const pIdx = a.patrolIdx ?? 0;
-      const node = a.patrolRoute[pIdx];
-      if (dist(a.pos, node) <= 44) {
-        a.patrolIdx = (pIdx + 1) % a.patrolRoute.length;
-      }
-      goal = a.patrolRoute[a.patrolIdx ?? 0];
-      pace = 0.55;
-    } else {
-      // Orbit/patrol around home camp anchor using deterministic phase angle.
-      const phase = ((a.id * 1.6180339 + world.time * 0.22) % 1) * Math.PI * 2;
-      const orbitR = profile.tier === 'radiant' ? 78 : 95;
-      goal = vec(home.x + Math.cos(phase) * orbitR, home.y + Math.sin(phase) * orbitR);
-    }
-
-    const dGoal = dist(a.pos, goal);
-    if (dGoal <= 16) continue;
-
-    // Safe `TiledWalkField.pathStep` navigation (guards `{x: 0, y: 0}` zero-vector fallback!).
-    let targetPt = goal;
-    if (!walk.lineWalkable(a.pos, goal)) {
-      const stepPt = walk.pathStep(a.pos, goal);
-      if (stepPt && !(stepPt.x === 0 && stepPt.y === 0 && Math.hypot(a.pos.x, a.pos.y) > 96)) {
-        targetPt = stepPt;
-      }
-    }
-
-    const ang = angleTo(a.pos, targetPt);
-    const speed = Math.max(45, a.sheet.get('moveSpeed')) * pace;
-    const stepLen = Math.min(dGoal, speed * scaleDt);
-    const nx = a.pos.x + Math.cos(ang) * stepLen;
-    const ny = a.pos.y + Math.sin(ang) * stepLen;
-
-    if (walk.isWalkable(nx, ny)) {
-      a.pos.x = nx;
-      a.pos.y = ny;
-      a.facing = ang;
-    } else if (walk.isWalkable(nx, a.pos.y)) {
-      a.pos.x = nx;
-      a.facing = nx >= a.pos.x ? 0 : Math.PI;
-    } else if (walk.isWalkable(a.pos.x, ny)) {
-      a.pos.y = ny;
-      a.facing = ny >= a.pos.y ? Math.PI / 2 : -Math.PI / 2;
-    }
-  }
-
-  st.sliceCursor = (st.sliceCursor + count) % Math.max(1, actors.length);
-  return anyDied;
 }
 
 /** Single-actor LOD-1 (~3 Hz) biological drive + `TiledWalkField.pathStep`
@@ -280,6 +162,11 @@ export function stepLod1OffPlanePatrol(
  *  - Applies unchecked Stage-4 hostile Siege Host pressure against adjacent
  *    `BastionSite`s (including Lastlight when surrounded by unchecked apex warcamps!). */
 export function tickLod2WorldLedgers(world: World): void {
+  if (world.scene) return;
+  if (!world.seamlessSurfaceActive
+    && (world.inCave || !world.zoneMap[world.zone?.id ?? ''] || !!world.zone?.special || (world.zone?.dimension ?? 'surface') !== 'surface')) {
+    return;
+  }
   const st = ecologyStateOf(world);
   if (world.time - st.lastLod2At < AI_LOD_CFG.lod2StepSec) return;
   const dt = st.lastLod2At < 0 ? AI_LOD_CFG.lod2StepSec : Math.min(15, world.time - st.lastLod2At);

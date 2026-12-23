@@ -421,9 +421,13 @@ export class AffordanceBlackboard {
     let bestSlot = -1;
     let bestDist = Infinity;
 
+    const checkLockedSeam = !!world && world.seamlessSurfaceActive && !!world.seamless?.hasMountedLockedGateOrPocket;
     for (let i = 0; i < cands.length; i++) {
       const aff = cands[i];
       if (world && !world.seamlessSurfaceActive && aff.regionId && aff.regionId !== world.zone.id) continue;
+      if (checkLockedSeam && world!.seamless!.isLockedSeamBetweenPoints(actor.pos.x, actor.pos.y, aff.pos.x, aff.pos.y)) {
+        continue;
+      }
       if (aff.charges <= 0 && aff.regenPerSec <= 0 && aff.kind !== 'campfire'
         && aff.kind !== 'basking_stone' && aff.kind !== 'shelter_den'
         && aff.kind !== 'stash_chest' && aff.kind !== 'alarm_gong'
@@ -490,10 +494,13 @@ export class AffordanceBlackboard {
     this.releaseSlot(affordanceId, actor.id);
 
     if (aff.kind === 'carcass' || aff.kind === 'corpse_field') {
+      const affTier = aff.tier ?? 0;
       if (mode === 'consecrate') {
         // Sacred consecration purifies the entire corpse site and denies necromancy/scavenging!
         for (let i = world.corpses.length - 1; i >= 0; i--) {
-          if (dist(world.corpses[i].pos, aff.pos) <= 130) world.corpses.splice(i, 1);
+          if ((world.corpses[i].tier ?? 0) === affTier && dist(world.corpses[i].pos, aff.pos) <= 130) {
+            world.corpses.splice(i, 1);
+          }
         }
         this.removeById(aff.id);
         return true;
@@ -505,7 +512,7 @@ export class AffordanceBlackboard {
       }
       // Bone harvest or undead raising consumes a remaining charge (and nearby World.corpses entry).
       for (let i = world.corpses.length - 1; i >= 0; i--) {
-        if (dist(world.corpses[i].pos, aff.pos) <= 130) {
+        if ((world.corpses[i].tier ?? 0) === affTier && dist(world.corpses[i].pos, aff.pos) <= 130) {
           world.corpses.splice(i, 1);
           break;
         }

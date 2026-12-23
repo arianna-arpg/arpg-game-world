@@ -83,6 +83,7 @@ export interface WorldSettlementSite {
   lairEntranceKind?: LairEntranceKind;
   lairEntranceId?: string;
   lairLocalOffset?: Vec2;
+  lairCaveSeed?: number;
   lairCollapsed: boolean;
   deepVaultExcavated: boolean;
   stashOpened: boolean;
@@ -134,6 +135,7 @@ export interface SavedSettlementSnapshot {
     lairEntranceKind?: LairEntranceKind;
     lairEntranceId?: string;
     lairLocalOffset?: Vec2;
+    lairCaveSeed?: number;
     lairCollapsed: boolean;
     deepVaultExcavated: boolean;
     stashOpened: boolean;
@@ -211,16 +213,53 @@ export class SettlementManager {
     };
   }
 
+  clearTransientObjects(): void {
+    this.workDoodads.clear();
+    this.lairDoodads.clear();
+    this.activeTotemBuffed.clear();
+  }
+
+  onRegionUnmounted(regionId: string, world?: World): void {
+    if (world) this.syncMountedWorkHealth(world, regionId);
+    const list = this.byRegion.get(regionId);
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      this.lairDoodads.delete(s.id);
+      this.activeTotemBuffed.delete(`${s.id}:gnoll_bloodlust`);
+      this.activeTotemBuffed.delete(`${s.id}:undead_blight`);
+      for (let wi = 0; wi < s.works.length; wi++) {
+        this.workDoodads.delete(s.works[wi].id);
+      }
+    }
+  }
+
+  syncMountedWorkHealth(world: World, onlyRegionId?: string): void {
+    for (let i = 0; i < world.actors.length; i++) {
+      const a = world.actors[i];
+      if (!a.worldWorkId || a.dead) continue;
+      if (onlyRegionId && a.homeRegionId && a.homeRegionId !== onlyRegionId) continue;
+      for (const s of this.sites.values()) {
+        if (onlyRegionId && s.regionId !== onlyRegionId) continue;
+        const wk = s.works.find(w => w.id === a.worldWorkId);
+        if (wk && !wk.destroyed) {
+          wk.hpFrac = clamp(a.life / Math.max(1, a.maxLife()), 0.01, 1);
+          break;
+        }
+      }
+    }
+  }
+
   private resolveWorldPos(world: World, regionId: string, localPos: Vec2): Vec2 {
     if (world.seamlessSurfaceActive && world.seamless) {
-      return world.seamless.toWorld(regionId, localPos);
+      return world.seamless.toSurfaceWorld(regionId, localPos);
     }
     return vec(localPos.x, localPos.y);
   }
 
   private resolveLocalPos(world: World, regionId: string, worldPos: Vec2): Vec2 {
     if (world.seamlessSurfaceActive && world.seamless) {
-      return world.seamless.toLocal(regionId, worldPos);
+      return world.seamless.toSurfaceLocal(regionId, worldPos);
     }
     return vec(worldPos.x, worldPos.y);
   }
@@ -371,11 +410,14 @@ export class SettlementManager {
     site.stockpile += Math.max(0, amount);
     site.lastUpdatedAt = world.time;
     if (extraSpoils?.length) {
+      let addedAny = false;
       for (let i = 0; i < extraSpoils.length; i++) {
         if (!site.storedSpoils.includes(extraSpoils[i])) {
           site.storedSpoils.push(extraSpoils[i]);
+          addedAny = true;
         }
       }
+      if (addedAny) site.stashOpened = false;
     }
     this.tryPromoteStage(site, world);
     return site;
@@ -481,8 +523,8 @@ export class SettlementManager {
    *  terrain warps, and subterranean `z = -1` entrance in the live world! */
   materializeSiteInWorld(site: WorldSettlementSite, world: World): void {
     const isMounted = world.seamlessSurfaceActive && world.seamless
-      ? world.seamless.isMounted(site.regionId)
-      : world.zone?.id === site.regionId;
+      ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+      : (!world.inCave && world.zone?.id === site.regionId);
 
     // 1. Update World Map `BiomeField` warp even when off-screen!
     const doc = this.doctrineOf(site);
@@ -615,6 +657,7 @@ export class SettlementManager {
           radius: meta.radius,
           kind: w.kind,
           regionId: site.regionId,
+          curioNetId: `${site.regionId}:work:${w.id}`,
         };
         world.doodads.push(doodad);
         if (liveSeamless) world.seamless!.tagObject(doodad, site.regionId);
@@ -677,13 +720,15 @@ export class SettlementManager {
           radius: 26,
           kind: site.lairEntranceKind,
           regionId: site.regionId,
+          curioNetId: `${site.regionId}:lair:${site.id}`,
         };
         world.doodads.push(mouthDoodad);
         if (liveSeamless) world.seamless!.tagObject(mouthDoodad, site.regionId);
         this.lairDoodads.set(site.id, mouthDoodad);
         world.markDoodadsChanged(mouthDoodad);
 
-        const seed = hashSettlementSeed(`${site.regionId}:${site.lairEntranceKind}:${Math.round(localMouth.x)},${Math.round(localMouth.y)}`);
+        const seed = site.lairCaveSeed ?? hashSettlementSeed(`${site.regionId}:${site.lairEntranceKind}:${Math.round(localMouth.x)},${Math.round(localMouth.y)}`);
+        site.lairCaveSeed = seed;
         world.registerDynamicSidezoneMouth(site.regionId, mouthDoodad, seed);
       }
     }
@@ -692,26 +737,64 @@ export class SettlementManager {
   /** Furnish a freshly entered subterranean faction warren (`z = -1` / `z = -2`)
    *  with its Deep Hoard Vault `Chest` (carrying conserved `storedSpoils`!) and
    *  destructible `warren_shoring_prop` timbers! */
-  furnishEnteredSubterraneanLair(world: World, parentRegionId: string, entranceKind: string): void {
+  furnishEnteredSubterraneanLair(world: World, parentRegionId: string, entranceKind: string, caveSeed?: number): void {
     const list = this.byRegion.get(parentRegionId);
     if (!list) return;
-    const site = list.find(s => s.lairEntranceKind === entranceKind && !s.lairCollapsed);
-    if (!site || site.stashOpened) return;
+    const site = (caveSeed !== undefined
+      ? list.find(s => !s.lairCollapsed && s.lairCaveSeed === caveSeed)
+      : undefined)
+      ?? list.find(s => s.lairEntranceKind === entranceKind && !s.lairCollapsed);
+    if (!site) return;
 
     const rbox = world.activeRegionBox();
-    const hoardPos = world.clampPos(vec(rbox.cx + 48, rbox.cy - 32), 20);
-    if (!world.chests.some(c => c.settlementId === site.id && !c.opened)) {
-      const hoardChest: Chest = {
-        pos: hoardPos,
-        kind: 'timed',
-        mimic: false,
-        opened: false,
-        lockTime: 1.8,
-        maxLock: 1.8,
-        rarity: site.stage >= 4 ? 'rare' : 'magic',
-        settlementId: site.id,
+    const liveSeamless = world.seamlessSurfaceActive && !!world.seamless;
+    if (!site.stashOpened) {
+      const hoardPos = world.clampPos(vec(rbox.cx + 48, rbox.cy - 32), 20);
+      if (!world.chests.some(c => c.settlementId === site.id && !c.opened)) {
+        const hoardChest: Chest = {
+          pos: hoardPos,
+          kind: 'timed',
+          mimic: false,
+          opened: false,
+          lockTime: 1.8,
+          maxLock: 1.8,
+          rarity: site.stage >= 4 ? 'rare' : 'magic',
+          settlementId: site.id,
+        };
+        world.chests.push(hoardChest);
+        if (liveSeamless) world.seamless!.tagObject(hoardChest, world.zone.id);
+      }
+    }
+
+    const shoringWorks = site.works.filter(w => w.kind === 'warren_shoring_prop' && !w.destroyed);
+    if (shoringWorks.length > 0 && !world.doodads.some(d => !d.gone && d.kind === 'warren_shoring_prop' && d.regionId === world.zone.id)) {
+      const sw = shoringWorks[0];
+      const meta = WORLD_WORK_META.warren_shoring_prop;
+      const propPos = world.clampPos(vec(rbox.cx - 42, rbox.cy + 26), meta.radius + 4);
+      const propDoodad: Doodad = {
+        pos: vec(propPos.x, propPos.y),
+        radius: meta.radius,
+        kind: 'warren_shoring_prop',
+        regionId: world.zone.id,
+        curioNetId: `${world.zone.id}:interior_work:${sw.id}`,
       };
-      world.chests.push(hoardChest);
+      world.doodads.push(propDoodad);
+      if (liveSeamless) world.seamless!.tagObject(propDoodad, world.zone.id);
+      world.markDoodadsChanged(propDoodad);
+      if (!world.actors.some(a => !a.dead && a.worldWorkId === sw.id && a.homeRegionId === world.zone.id)) {
+        const guard = world.createMonster(FIXTURE_IDS.door_timber, Math.max(1, world.zone.level), 'enemy');
+        guard.pos = vec(propPos.x, propPos.y);
+        guard.radius = meta.radius;
+        guard.name = meta.label;
+        guard.color = meta.color;
+        guard.faction = site.faction;
+        guard.worldWorkId = sw.id;
+        guard.noBounty = true;
+        guard.fromZoneGen = false;
+        if (liveSeamless) guard.homeRegionId = world.zone.id;
+        guard.life = Math.max(1, Math.max(30, guard.maxLife()) * sw.hpFrac);
+        world.actors.push(guard);
+      }
     }
   }
 
@@ -773,7 +856,9 @@ export class SettlementManager {
     if (site.lairCollapsed) return;
     site.lairCollapsed = true;
     const mouth = this.lairDoodads.get(site.id);
-    const collapsePos = mouth ? vec(mouth.pos.x, mouth.pos.y) : vec(site.center.x + 18, site.center.y - 14);
+    const off = site.lairLocalOffset ?? vec(18, -14);
+    const fallbackWorld = this.resolveWorldPos(world, site.regionId, vec(site.localCenter.x + off.x, site.localCenter.y + off.y));
+    const collapsePos = mouth ? vec(mouth.pos.x, mouth.pos.y) : fallbackWorld;
 
     if (mouth) {
       mouth.gone = true;
@@ -783,18 +868,24 @@ export class SettlementManager {
       world.removeDynamicSidezoneMouth(mouth);
     }
 
-    const rubble: Doodad = {
-      pos: collapsePos,
-      radius: WORLD_WORK_META.collapsed_warren_rubble.radius,
-      kind: 'collapsed_warren_rubble',
-      regionId: site.regionId,
-    };
-    world.doodads.push(rubble);
-    if (world.seamlessSurfaceActive && world.seamless) {
-      world.seamless.tagObject(rubble, site.regionId);
+    const isSurfaceHere = world.seamlessSurfaceActive && world.seamless
+      ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+      : (!world.inCave && world.zone?.id === site.regionId);
+    if (isSurfaceHere) {
+      const rubble: Doodad = {
+        pos: world.clampPos(collapsePos, WORLD_WORK_META.collapsed_warren_rubble.radius),
+        radius: WORLD_WORK_META.collapsed_warren_rubble.radius,
+        kind: 'collapsed_warren_rubble',
+        regionId: site.regionId,
+        curioNetId: `${site.regionId}:rubble:${site.id}`,
+      };
+      world.doodads.push(rubble);
+      if (world.seamlessSurfaceActive && world.seamless) {
+        world.seamless.tagObject(rubble, site.regionId);
+      }
+      world.markDoodadsChanged(rubble);
+      world.flashes.push(combatCueFlash(rubble.pos, 'ward_break', 76, 0, '#b89664'));
     }
-    world.markDoodadsChanged(rubble);
-    world.flashes.push(combatCueFlash(collapsePos, 'ward_break', 76, 0, '#b89664'));
   }
 
   /** Drain and spill all conserved `storedSpoils` from `site` when the player
@@ -859,13 +950,14 @@ export class SettlementManager {
    *  `undead_soul_brazier` blight wards on nearby allied kin (non-stacking per
    *  camp; multiple totems provide physical redundancy!). */
   update(world: World): void {
+    if (world.scene) return;
     if (world.time - this.lastAuraTickAt < 0.5) return;
     this.lastAuraTickAt = world.time;
 
     for (const site of this.sites.values()) {
       const mounted = world.seamlessSurfaceActive && world.seamless
-        ? world.seamless.isMounted(site.regionId)
-        : world.zone?.id === site.regionId;
+        ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+        : (!world.inCave && world.zone?.id === site.regionId);
       if (!mounted) continue;
 
       if (site.works.some(w => w.auraKind === 'gnoll_bloodlust')) {
@@ -930,6 +1022,7 @@ export class SettlementManager {
         lairEntranceKind: s.lairEntranceKind,
         lairEntranceId: s.lairEntranceId,
         lairLocalOffset: s.lairLocalOffset ? { x: s.lairLocalOffset.x, y: s.lairLocalOffset.y } : undefined,
+        ...(s.lairCaveSeed !== undefined ? { lairCaveSeed: s.lairCaveSeed } : {}),
         lairCollapsed: s.lairCollapsed,
         deepVaultExcavated: s.deepVaultExcavated,
         stashOpened: s.stashOpened,
@@ -988,6 +1081,7 @@ export class SettlementManager {
         lairEntranceKind: doc.burrows ? (r.lairEntranceKind ?? doc.lairEntranceKind) : undefined,
         lairEntranceId: doc.burrows ? r.lairEntranceId : undefined,
         lairLocalOffset: r.lairLocalOffset ? vec(Number(r.lairLocalOffset.x) || 18, Number(r.lairLocalOffset.y) || -14) : undefined,
+        ...(r.lairCaveSeed !== undefined ? { lairCaveSeed: Number(r.lairCaveSeed) >>> 0 } : {}),
         lairCollapsed: !!r.lairCollapsed,
         deepVaultExcavated: !!r.deepVaultExcavated,
         stashOpened: !!r.stashOpened,

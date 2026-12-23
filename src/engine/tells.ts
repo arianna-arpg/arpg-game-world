@@ -623,6 +623,8 @@ interface TellSpecsMemoEntry {
   tells: unknown;
   retreatTells: unknown;
   reserves: unknown;
+  brain: unknown;
+  brainVariants: unknown;
   providerCount: number;
   hasHarmonic: boolean;
   byVariant: Map<number, TellSpec[] | undefined>;
@@ -652,6 +654,8 @@ export function tellSpecsOf(
     && memo.tells === def.tells
     && memo.retreatTells === def.retreatTells
     && memo.reserves === def.reserves
+    && memo.brain === def.brain
+    && memo.brainVariants === def.brainVariants
     && memo.providerCount === pCount
     && memo.hasHarmonic === hasHarm
     && memo.byVariant.has(key)) {
@@ -696,12 +700,16 @@ export function tellSpecsOf(
     || memo.tells !== def.tells
     || memo.retreatTells !== def.retreatTells
     || memo.reserves !== def.reserves
+    || memo.brain !== def.brain
+    || memo.brainVariants !== def.brainVariants
     || memo.providerCount !== pCount
     || memo.hasHarmonic !== hasHarm) {
     memo = {
       tells: def.tells,
       retreatTells: def.retreatTells,
       reserves: def.reserves,
+      brain: def.brain,
+      brainVariants: def.brainVariants,
       providerCount: pCount,
       hasHarmonic: hasHarm,
       byVariant: new Map(),

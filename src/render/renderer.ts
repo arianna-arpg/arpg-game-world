@@ -1088,7 +1088,7 @@ export class Renderer {
       : world.clientMountedTopologyRev;
     const seamlessEpoch = world.seamlessSurfaceActive && world.seamless
       ? world.seamless.surfaceEpoch
-      : -1;
+      : (world.hasClientSeamlessSurface ? (world.clientSurfaceEpoch ?? -1) : -1);
     if (this.stewardWorld !== world) {
       if (this.stewardWorld !== null) trimVisCaches('run');
       this.stewardWorld = world;
@@ -2005,7 +2005,11 @@ export class Renderer {
         return this.labelRevealAt(world,pos);
       };
       const aim=visible?(guest??primary):null;
-      const hit=readout.track(world,hero,aim,reveal,{
+      const hit=readout.track({
+        zone: world.groundCacheToken ?? world.zone,
+        time: world.time,
+        actors: world.awakeActorPool(),
+      },hero,aim,reveal,{
         all:!i&&settings?.hoverNameplates==='all', quiet:this.quietHud?.matches, mode:settings?.targetFocus,
       });
       const hostile=hit?.actor.team==='enemy';
@@ -3619,7 +3623,9 @@ export class Renderer {
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
-    if (skyOf(world.zone) === 'sheltered' || (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0)) {
+    if (skyOf(world.zone) === 'sheltered'
+      || (world.seamlessSurfaceActive && world.seamless && world.seamless.activeZ !== 0)
+      || (world.hasClientSeamlessSurface && world.clientPlaneZ !== 0)) {
       while (this.snowChunks.size > 16) {
         const k = this.snowChunks.keys().next().value as number;
         const e = this.snowChunks.get(k);
@@ -3630,8 +3636,8 @@ export class Renderer {
     }
     const cover = world.snowCover;
     let hasFrozenNeighbor = false;
-    const seamlessSnow = world.seamlessSurfaceActive && !!world.seamless;
-    if (seamlessSnow && world.seamless) {
+    const seamlessSnow = (world.seamlessSurfaceActive && !!world.seamless) || world.hasClientSeamlessSurface;
+    if (world.seamlessSurfaceActive && world.seamless) {
       const snowPad = 620;
       const vx0 = this.cam.x - snowPad, vy0 = this.cam.y - snowPad;
       const vx1 = this.cam.x + vw + snowPad, vy1 = this.cam.y + vh + snowPad;
@@ -3645,9 +3651,25 @@ export class Renderer {
           }
         }
       }
+    } else if (world.hasClientSeamlessSurface && world.clientSeamlessAtlas) {
+      const snowPad = 620;
+      const vx0 = this.cam.x - snowPad, vy0 = this.cam.y - snowPad;
+      const vx1 = this.cam.x + vw + snowPad, vy1 = this.cam.y + vh + snowPad;
+      for (const s of world.clientSeamlessAtlas.seats.values()) {
+        const heat = world.clientSeamlessZones[s.zoneId]?.theme.heat ?? 0.5;
+        if (heat <= 0.18) {
+          const ox = s.originPx.x, oy = s.originPx.y;
+          if (ox <= vx1 && ox + s.w >= vx0 && oy <= vy1 && oy + s.h >= vy0) {
+            hasFrozenNeighbor = true;
+            break;
+          }
+        }
+      }
     }
     const token = world.groundCacheToken ?? world.zone;
-    const snowEpoch = seamlessSnow ? world.seamless!.surfaceEpoch : -1;
+    const snowEpoch = world.seamlessSurfaceActive && world.seamless
+      ? world.seamless.surfaceEpoch
+      : (world.hasClientSeamlessSurface ? (world.clientSurfaceEpoch ?? -1) : -1);
     if (this.snowZoneRef !== token) {
       this.snowZoneRef = token;
       if (!(snowEpoch >= 0 && snowEpoch === this.snowSeamlessEpoch)) {
@@ -4329,23 +4351,26 @@ export class Renderer {
     const out = this.visActors;
     out.length = 0;
     const L = this.cam.x, T = this.cam.y;
-    const R = L + vw, B = T + vh;
     const shakePad = Math.max(0, world.shake);
     const actors = world.actors;
     const p = world.player;
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.dead) continue;
-      if (a === p || a.worm || a.glass || a.bankSight
+      if (a === p || a.glass || a.bankSight
         || (a.team === 'player' && (!!a.owner || a.isPlayerKind() || a.companion || a.kind === 'mercenary'))) {
         out.push(a);
         continue;
       }
-      if (a.seamlessSleep) {
-        const pad = a.radius * 4 + 220 + shakePad;
-        if (a.pos.x + pad < L || a.pos.x - pad > R
-          || a.pos.y + pad < T || a.pos.y - pad > B) continue;
-      } else if (!actorInView(a, world, L, T, vw, vh, shakePad)) {
+      if (a.worm) {
+        const tailSpan = Math.max(a.worm.length, a.worm.segments.length) * a.worm.spacing + 96;
+        if (!actorInView(a, world, L - tailSpan, T - tailSpan, vw + tailSpan * 2, vh + tailSpan * 2, shakePad)) {
+          continue;
+        }
+        out.push(a);
+        continue;
+      }
+      if (!actorInView(a, world, L, T, vw, vh, shakePad)) {
         continue;
       }
       out.push(a);
@@ -4519,11 +4544,17 @@ export class Renderer {
     const t = world.time;
 
     // 1. Rising diegetic camp smoke wisps over active `WorldSettlementSite` hearths.
-    for (const site of world.settlements.allSites()) {
+    const clientLw = world.clientActionHook ? world.clientLivingWorld : undefined;
+    const smokeSites: Iterable<{ regionId: string; faction: string; stage: number; center: Vec2; smokeIntensity: number }> = clientLw
+      ? (clientLw.settlements ?? [])
+      : world.settlements.allSites();
+    for (const site of smokeSites) {
       if (site.smokeIntensity <= 0.05) continue;
       const mounted = world.seamlessSurfaceActive && world.seamless
         ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
-        : world.zone.id === site.regionId;
+        : world.hasClientSeamlessSurface
+          ? (world.clientPlaneZ === 0 && !!world.clientSeamlessZones[site.regionId])
+          : world.zone.id === site.regionId;
       if (!mounted) continue;
       const cx = site.center.x;
       const cy = site.center.y;
@@ -4549,9 +4580,11 @@ export class Renderer {
     }
 
     // 2. Circling carrion-bird ground shadows over active `corpse_field` battlegrounds.
-    const board = world.affordanceBoard();
-    for (const aff of board.all()) {
-      if (aff.kind !== 'corpse_field') continue;
+    const corpseFields: Iterable<{ pos: Vec2; kind?: string }> = clientLw
+      ? (clientLw.corpseFields ?? [])
+      : world.affordanceBoard().all();
+    for (const aff of corpseFields) {
+      if (aff.kind !== undefined && aff.kind !== 'corpse_field') continue;
       if (aff.pos.x < vx0 || aff.pos.x > vx1 || aff.pos.y < vy0 || aff.pos.y > vy1) continue;
       ctx.save();
       ctx.fillStyle = 'rgba(14, 12, 16, 0.24)';
@@ -4575,7 +4608,10 @@ export class Renderer {
     }
 
     // 3. Systemic `BastionSite` Hearth-Stone ward & liberation rekindle ring (`DRAWN == TESTED`).
-    for (const b of world.bastions.all()) {
+    const bastions: Iterable<{ hearthPos: Vec2; state: string; isPlayerBastion: boolean; hearthRekindleProgress: number }> = clientLw
+      ? (clientLw.bastions ?? [])
+      : world.bastions.all();
+    for (const b of bastions) {
       if (b.state === 'warded' && !b.isPlayerBastion) continue;
       const hx = b.hearthPos.x;
       const hy = b.hearthPos.y;
@@ -6236,12 +6272,24 @@ export class Renderer {
     }
     // SEAMLESS ROAD & SEALED SEAM LABELS: name sanctuary gates, mountain passes,
     // transitional borderland signposts, and barricaded locked seams without painting a discrete teleport ring!
-    if (world.seamlessSurfaceActive && world.seamless) {
+    if ((world.seamlessSurfaceActive && world.seamless)
+      || (world.hasClientSeamlessSurface && world.clientSeamlessSeams?.length)) {
       const seenSeams = this.seenSeamsScratch;
       seenSeams.clear();
       let cachedAim: Vec2 | null | undefined = undefined;
-      for (const zid of world.seamless.mounted.keys()) {
-        for (const seam of world.seamless.atlas.seamsFor(zid)) {
+      const seamList: Iterable<{
+        key: string; aId: string; bId: string; sideOnA: string; sideOnB: string;
+        style: string; flush: boolean; locked: boolean; corridorBlocked?: boolean;
+        gateKind?: string; mouthA: Vec2; mouthB: Vec2;
+      }> = world.seamlessSurfaceActive && world.seamless
+        ? (function* () {
+            for (const zid of world.seamless!.mounted.keys()) {
+              for (const s of world.seamless!.atlas.seamsFor(zid)) yield s;
+            }
+          })()
+        : world.clientSeamlessSeams!;
+      for (const seam of seamList) {
+        {
           if (seenSeams.has(seam.key)) continue;
           seenSeams.add(seam.key);
           if (seam.corridorBlocked) continue;
@@ -6263,7 +6311,7 @@ export class Renderer {
             || (hasSecondBar && this.inViewWorld(seam.mouthB.x, seam.mouthB.y, 180))
           );
           if (!mouthInView && !anyBarInView) continue;
-          const otherDef = world.zoneMap[otherId];
+          const otherDef = world.zoneMap[otherId] ?? world.clientSeamlessZones[otherId];
           if (!otherDef) continue;
           if (seam.locked && anyBarInView) {
             const gHw = seam.gateKind ? 68 : 82;
@@ -9611,6 +9659,13 @@ export class Renderer {
       }
       return;
     }
+    if (world.hasClientSeamlessSurface && world.clientMountedWaypoints?.length) {
+      for (const entry of world.clientMountedWaypoints) {
+        if (!this.inViewWorld(entry.pos.x, entry.pos.y, 160)) continue;
+        this.drawSingleWaypoint(world, entry.pos, entry.zoneId);
+      }
+      return;
+    }
     const wp = world.waypointPos;
     if (!wp) return;
     this.drawSingleWaypoint(world, wp, world.zone.id);
@@ -11799,12 +11854,14 @@ export class Renderer {
     for (let i = 0; i < src.length; i++) {
       const a = src[i];
       if (a === hero || a.dead || a.burrow) continue;
+      const br = actorHurtBoundR(a);
+      const effReach = reach + Math.max(0, br - a.radius);
       const dx = a.pos.x - hx;
-      if (dx >= reach || dx <= -reach) continue;
+      if (dx >= effReach || dx <= -effReach) continue;
       const dy = a.pos.y - hy;
-      if (dy >= reach || dy <= -reach || dx * dx + dy * dy >= r2) continue;
-      if (a.pos.x + a.radius <= minX || a.pos.y + a.radius <= minY
-        || a.pos.x - a.radius >= maxX || a.pos.y - a.radius >= maxY) continue;
+      if (dy >= effReach || dy <= -effReach || dx * dx + dy * dy >= (effReach === reach ? r2 : effReach * effReach)) continue;
+      if (a.pos.x + br <= minX || a.pos.y + br <= minY
+        || a.pos.x - br >= maxX || a.pos.y - br >= maxY) continue;
       if (!world.hostileTo(hero, a)) continue;
       if (a.statuses.some(s => STATUS_DEFS[s.id]?.conceals)) continue;
       if (this.labelRevealAt(world, a.pos) > .05) return true;
@@ -11839,11 +11896,14 @@ export class Renderer {
       && c.actorsLen === src.length) {
       return c.bodies;
     }
-    const bodies = src.filter(a => !a.dead && !a.burrow && !a.statuses.some(s => STATUS_DEFS[s.id]?.conceals)
-      && a.pos.x + a.radius > camX && a.pos.y + a.radius > camY
-      && a.pos.x - a.radius < camX + viewW
-      && a.pos.y - a.radius < camY + viewH
-      && this.labelRevealAt(world, a.pos) > .05);
+    const bodies = src.filter(a => {
+      if (a.dead || a.burrow || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals)) return false;
+      const br = actorHurtBoundR(a);
+      return a.pos.x + br > camX && a.pos.y + br > camY
+        && a.pos.x - br < camX + viewW
+        && a.pos.y - br < camY + viewH
+        && this.labelRevealAt(world, a.pos) > .05;
+    });
     this.visibleBodiesCache = {
       epoch: this.visibleBodiesEpoch, world,
       camX, camY, viewW, viewH,

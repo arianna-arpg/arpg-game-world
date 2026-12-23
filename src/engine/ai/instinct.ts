@@ -99,7 +99,9 @@ export function tickInstinctDrives(
   actor.drives.set('fatigue', clamp(nextFatigue, 0, 1));
 
   // 3. Warmth: drops in cold biomes or night/storm air; recovers in daylight or near heat.
-  const heat = world.zone?.theme?.heat ?? 0.5;
+  const heat = (actor.homeRegionId ? world.zoneMap[actor.homeRegionId]?.theme?.heat : undefined)
+    ?? world.zone?.theme?.heat
+    ?? 0.5;
   const phase = dayCycle(world.time).phase;
   const chilly = heat <= 0.25 || phase === 'night';
   const warmth = actor.drives.get('warmth') ?? (chilly ? 0.55 : 0.85);

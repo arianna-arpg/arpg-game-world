@@ -454,7 +454,7 @@ export class GroundRenderer {
     if (this.zoneRef !== zKey) {
       const curEpoch = world.seamlessSurfaceActive && world.seamless
         ? world.seamless.surfaceEpoch
-        : -1;
+        : (world.hasClientSeamlessSurface ? (world.clientSurfaceEpoch ?? -1) : -1);
       if (curEpoch >= 0 && curEpoch === this.seamlessEpoch && typeof zKey === 'object' && zKey !== null) {
         const surfToken = world.seamless?.surfacePlane().groundCacheToken;
         if (typeof this.zoneRef === 'object' && this.zoneRef !== null) {

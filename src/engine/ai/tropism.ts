@@ -68,9 +68,10 @@ function sampleStimulusVector(
   }
 
   if (wantsCorpse && world.corpses.length > 0) {
+    const actorTier = actor.tier ?? 0;
     for (let i = 0; i < world.corpses.length; i++) {
       const c = world.corpses[i];
-      if (c.remaining <= 0) continue;
+      if (c.remaining <= 0 || (c.tier ?? 0) !== actorTier) continue;
       const dx = c.pos.x - actor.pos.x;
       const dy = c.pos.y - actor.pos.y;
       const d = Math.hypot(dx, dy);

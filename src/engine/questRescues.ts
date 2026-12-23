@@ -34,6 +34,11 @@ export class QuestRescues {
     }
   }
 
+  private isRescueZoneMounted(zoneId: string): boolean {
+    const w = this.w;
+    return w.seamlessSurfaceActive && w.seamless ? w.seamless.isMounted(zoneId) : w.zone.id === zoneId;
+  }
+
   free(q: QuestDef): void {
     const w = this.w, r = q.rescue;
     if (!r || w.clientActionHook || w.scene) return;
@@ -48,11 +53,11 @@ export class QuestRescues {
       w.accountDirty = true;
     }
     w.markMetaDirty(w.localSeat);
-    if(q.fieldCue?.kind==='release') {
-      if(w.zone.id===aq.zoneId){
-        const npc=this.body(q,r);
-        npc.questBinding=undefined;
-        showQuestFieldCue(w,q.fieldCue,npc);
+    if (q.fieldCue?.kind === 'release') {
+      if (this.isRescueZoneMounted(aq.zoneId)) {
+        const npc = this.body(q, r, aq.zoneId);
+        npc.questBinding = undefined;
+        showQuestFieldCue(w, q.fieldCue, npc);
       }
       w.rememberNews(r.message);
     } else w.notice(r.message, '#c7adeb', 17, 'civic');
@@ -64,30 +69,43 @@ export class QuestRescues {
   update(): void {
     const w = this.w;
     if (w.clientActionHook || w.scene || !w.player || w.player.dead || w.player.downed) return;
-    const aq = w.activeQuests.find(a => a.zoneId === w.zone.id && w.questDefOf(a.questId)?.rescue);
-    const q = aq && w.questDefOf(aq.questId), r = q?.rescue;
-    if (!aq || !q || !r) return;
-    if (aq.fieldDone) this.free(q); // a saved field completion heals the same receipt
-    const freed = !!(w.account.ledger[r.ledger] || w.ledger[r.ledger]);
-    // A resident is never recaptured in a later life.
-    if (freed && !w.ledger[r.ledger]) return;
-    const npc=this.body(q,r);
-    npc.name = freed ? MONSTERS[r.npc].name : r.captiveName;
-    npc.look = freed ? r.freeLook : r.captiveLook;
-    npc.questBinding = !freed && q.fieldCue?.kind==='release' ? q.fieldCue.device : undefined;
+    const freedGlobal = (r: QuestRescue) => !!(w.account.ledger[r.ledger] || w.ledger[r.ledger]);
+    for (let i = 0; i < w.activeQuests.length; i++) {
+      const aq = w.activeQuests[i];
+      if (!this.isRescueZoneMounted(aq.zoneId)) continue;
+      const q = w.questDefOf(aq.questId), r = q?.rescue;
+      if (!q || !r) continue;
+      if (aq.fieldDone) this.free(q); // a saved field completion heals the same receipt
+      const freed = freedGlobal(r);
+      // A resident is never recaptured in a later life.
+      if (freed && !w.ledger[r.ledger]) continue;
+      const npc = this.body(q, r, aq.zoneId);
+      npc.name = freed ? MONSTERS[r.npc].name : r.captiveName;
+      npc.look = freed ? r.freeLook : r.captiveLook;
+      npc.questBinding = !freed && q.fieldCue?.kind === 'release' ? q.fieldCue.device : undefined;
+    }
   }
 
-  private body(q:QuestDef,r:QuestRescue) {
-    const w=this.w, tag = `quest_rescue:${q.id}`;
-    let npc = w.actors.find(a => a.tag === tag && !a.dead && w.inActiveRegion(a));
+  private body(q: QuestDef, r: QuestRescue, zoneId = this.w.zone.id) {
+    const w = this.w, tag = `quest_rescue:${q.id}`;
+    let npc = w.actors.find(a => a.tag === tag && !a.dead && w.inRegion(a, zoneId));
     if (!npc) {
       npc = w.createMonster(r.npc, 1, 'player');
-      const bossId = w.zone.objective.kind === 'boss' ? w.zone.objective.id : undefined;
-      const boss = w.actors.find(a => a.defId === bossId && w.inActiveRegion(a));
-      const anchor = boss?.pos ?? w.player.pos;
+      const zDef = w.zoneMap[zoneId] ?? w.zone;
+      const bossId = zDef.objective.kind === 'boss' ? zDef.objective.id : undefined;
+      const boss = w.actors.find(a => a.defId === bossId && w.inRegion(a, zoneId));
+      let anchor = boss?.pos;
+      if (!anchor) {
+        if (w.seamlessSurfaceActive && w.seamless) {
+          const seat = w.seamless.seatOf(zoneId);
+          anchor = seat ? { x: seat.originPx.x + seat.w * 0.5, y: seat.originPx.y + seat.h * 0.5 } : w.player.pos;
+        } else {
+          anchor = w.player.pos;
+        }
+      }
       npc.pos = w.findFreeSpot({ x: anchor.x + r.offset.x, y: anchor.y + r.offset.y }, npc.radius);
       npc.tag = tag; npc.fromZoneGen = false;
-      if (w.seamlessSurfaceActive) npc.homeRegionId = w.zone.id;
+      if (w.seamlessSurfaceActive) npc.homeRegionId = zoneId;
       w.actors.push(npc);
     }
     return npc;

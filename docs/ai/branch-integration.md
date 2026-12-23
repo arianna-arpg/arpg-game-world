@@ -20,6 +20,6 @@ The cast-bar dimensions are decided: match main's 44 × 5 pixels. The one-time a
 
 ## Working folders and recovery
 
-The original root folder is the main checkout. `.claude/ownership.playable-foundation` is the canonical seamless checkout. `Play World.cmd` explicitly selects that integration checkout. Preserve root edits and saves when updating branches; stage only owned files or hunks.
+The original root folder is the main checkout. `.claude/worktrees/seamless-regions` is the canonical `seamless-regions` integration worktree (superseding the archived `.claude/ownership.playable-foundation` checkout). Preserve root edits and saves when updating branches; stage only owned files or hunks.
 
 On 2026-10-19 local main's copied history was reconciled with published main without changing published main's tree. The root's unfinished generation and bounty work was reapplied and remains uncommitted. A named recovery stash and `.claude/ownership.main-alignment-before.patch` retain the original edits. They are recovery material, not another gameplay branch.

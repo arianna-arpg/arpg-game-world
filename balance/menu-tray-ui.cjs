@@ -22,7 +22,20 @@ app.whenReady().then(async()=>{
    // Exercise ordinary play, not a prologue story card (which must cover the HUD).
    __game.account().ledger.prologue_lived=1;__game.devStartRun('magician');__game.ui.hideAll();__game.step(3);});
   if(!legacy){
-   const wait=()=>new Promise(r=>setTimeout(r,220));
+   const wait=async()=>{
+    const deadline=Date.now()+800;
+    win.webContents.invalidate();
+    await new Promise(r=>setTimeout(r,220));
+    while(Date.now()<deadline){
+     win.webContents.invalidate();
+     const running=await run(()=>{
+      const b=document.querySelector('[data-menu-toggle]');
+      return !!b&&b.getAnimations().some(a=>'transitionProperty' in a&&a.playState==='running');
+     });
+     if(!running)break;
+     await new Promise(r=>setTimeout(r,40));
+    }
+   };
    const paint=()=>run(()=>{
     const b=document.querySelector('[data-menu-toggle]'),s=getComputedStyle(b);
     return {open:__game.ui.menuTrayOpen(),paused:__game.ui.escapeMenuOpen,focused:document.activeElement===b,

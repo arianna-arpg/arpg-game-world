@@ -278,12 +278,16 @@ export class TargetReadout {
 
   clear(){this.focus=undefined;}
 
-  track({zone,time,actors}:{zone:object;time:number;actors:readonly Actor[]},owner:Actor,aim:Aim|null,
+  track({zone,groundCacheToken,time,actors,awakeActorPool}:{
+    zone:object;groundCacheToken?:object;time:number;actors:readonly Actor[];awakeActorPool?:()=>readonly Actor[];
+  },owner:Actor,aim:Aim|null,
     visible:Reveal,{all=false,quiet=false,mode='brief'}:{all?:boolean;quiet?:boolean;mode?:Settings['targetFocus']}={}){
-    if(this.scope!==zone||this.owner!==owner||time<this.last)this.clear();
-    this.scope=zone;
+    const scopeToken=groundCacheToken??zone;
+    const pool=awakeActorPool?awakeActorPool():actors;
+    if(this.scope!==scopeToken||this.owner!==owner||time<this.last)this.clear();
+    this.scope=scopeToken;
     this.owner=owner;
-    const hit=owner.dead||owner.downed?undefined:pickPointedActor(actors,aim,all,visible,this.target,this.focus?.seg);
+    const hit=owner.dead||owner.downed?undefined:pickPointedActor(pool,aim,all,visible,this.target,this.focus?.seg);
     if(!hit||hit.actor.team!=='enemy'){
       this.clear();
       return hit; // Non-hostile inspection is hover-only.

@@ -863,8 +863,12 @@ export interface StateSnapshot {
 
   hf?: import('../engine/holdSignal').HoldSignalWire[];
 
-
-
+  /** Compact Living-World tells for co-op guests (smoke hearths, carrion fields, Bastion ward rings). */
+  lw?: {
+    s?: { r: string; f: string; st: number; p: Vec2W; sm: number }[];
+    cf?: [number, number, number][];
+    b?: { r: string; p: Vec2W; st: string; pl?: 1; rk?: number }[];
+  };
 }
 
 /** One drying doodad on the wire: position key, current radius (the derived
@@ -1450,8 +1454,45 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       })
       : undefined,
     hf: world.holdFixturesNetView(),
+    lw: livingWorldWireOf(world),
     dwf: world.frostHeld() ? 1 : undefined,
   };
+}
+
+function livingWorldWireOf(world: World): StateSnapshot['lw'] {
+  let s: NonNullable<StateSnapshot['lw']>['s'];
+  for (const site of world.settlements.allSites()) {
+    if (site.smokeIntensity <= 0.05) continue;
+    const mounted = world.seamlessSurfaceActive && world.seamless
+      ? (world.seamless.activeZ === 0 && world.seamless.isMounted(site.regionId))
+      : world.zone.id === site.regionId;
+    if (!mounted) continue;
+    (s ??= []).push({
+      r: site.regionId,
+      f: site.faction,
+      st: site.stage,
+      p: v2(site.center),
+      sm: Math.round(site.smokeIntensity * 100) / 100,
+    });
+  }
+  let cf: NonNullable<StateSnapshot['lw']>['cf'];
+  for (const aff of world.affordanceBoard().all()) {
+    if (aff.kind !== 'corpse_field') continue;
+    (cf ??= []).push([coordinate(aff.pos.x), coordinate(aff.pos.y), aff.tier ?? 0]);
+  }
+  let b: NonNullable<StateSnapshot['lw']>['b'];
+  for (const bs of world.bastions.all()) {
+    if (bs.state === 'warded' && !bs.isPlayerBastion) continue;
+    (b ??= []).push({
+      r: bs.regionId,
+      p: v2(bs.hearthPos),
+      st: bs.state,
+      ...(bs.isPlayerBastion ? { pl: 1 as const } : {}),
+      ...(bs.hearthRekindleProgress > 0 ? { rk: Math.round(bs.hearthRekindleProgress * 100) / 100 } : {}),
+    });
+  }
+  if (!s && !cf && !b) return undefined;
+  return { ...(s ? { s } : {}), ...(cf ? { cf } : {}), ...(b ? { b } : {}) };
 }
 
 export interface CurioNetDoodadW {
@@ -1725,7 +1766,7 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     if (!d) {
       const colonIdx = row.i.indexOf(':');
       const regionPrefix = colonIdx > 0 ? row.i.slice(0, colonIdx) : undefined;
-      const regionDef = regionPrefix ? world.zoneMap[regionPrefix] : undefined;
+      const regionDef = regionPrefix ? (world.clientSeamlessZones[regionPrefix] ?? world.zoneMap[regionPrefix]) : undefined;
       d = {
         pos: { x: row.x, y: row.y },
         radius: row.r,
@@ -1864,6 +1905,23 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     const wind = snap.seats[world.clientSeatId]?.wind;
     world.mirroredSky = snap.sky ? { ...snap.sky, geo: { ...snap.sky.geo }, wind: wind ? { ...wind } : null } : snap.sky;
     world.syncedGrantedPockets = Object.fromEntries((snap.grantedPockets ?? []).map(r => [r.owner, r.pockets]));
+    world.clientLivingWorld = snap.lw ? {
+      ...(snap.lw.s ? {
+        settlements: snap.lw.s.map(r => ({
+          regionId: r.r, faction: r.f, stage: r.st,
+          center: { x: r.p[0], y: r.p[1] }, smokeIntensity: r.sm,
+        })),
+      } : {}),
+      ...(snap.lw.cf ? {
+        corpseFields: snap.lw.cf.map(c => ({ pos: { x: c[0], y: c[1] }, tier: c[2] })),
+      } : {}),
+      ...(snap.lw.b ? {
+        bastions: snap.lw.b.map(r => ({
+          regionId: r.r, hearthPos: { x: r.p[0], y: r.p[1] }, state: r.st,
+          isPlayerBastion: r.pl === 1, hearthRekindleProgress: r.rk ?? 0,
+        })),
+      } : {}),
+    } : undefined;
   }
   // The shared clock interpolates exactly like actor positions do: every
   // time-driven read on the client — painter sway, projectile form phase,
@@ -2596,6 +2654,14 @@ export interface ZoneMsg {
     theme: ZoneTheme; biome?: string;
     tiers?: ZoneDef['tiers']; blend?: ZoneDef['blend']; seed?: number;
   }[];
+  /** Mounted seamless region waypoints so co-op clients draw all visible mounted region stones. */
+  mountedWaypoints?: { id: string; p: Vec2W }[];
+  /** Mounted seamless border crossings & gate locks so co-op clients draw gates, passes, and live road pins. */
+  seamlessSeams?: {
+    k: string; a: string; b: string; sa: string; sb: string;
+    st: string; fl?: 1; lk?: 1; gk?: string;
+    ma: Vec2W; mb: Vec2W; wp: Vec2W[];
+  }[];
   tiers?: ZoneDef['tiers'];
   /** Baked regional identity for the current locale, optional on old peers. */
   journey?: CourseJourney;
@@ -2672,6 +2738,27 @@ export function serializeZone(world: World): ZoneMsg {
         ...(rt.def.blend ? { blend: structuredClone(rt.def.blend) } : {}),
         ...(rt.def.seed !== undefined ? { seed: rt.def.seed } : {}),
       })),
+      mountedWaypoints: world.seamless!.mountedWaypoints().map(wp => ({ id: wp.zoneId, p: v2(wp.pos) })),
+      seamlessSeams: (() => {
+        const seen = new Set<string>();
+        const out: NonNullable<ZoneMsg['seamlessSeams']> = [];
+        for (const zid of world.seamless!.mounted.keys()) {
+          for (const sm of world.seamless!.atlas.seamsFor(zid)) {
+            if (seen.has(sm.key) || sm.corridorBlocked) continue;
+            seen.add(sm.key);
+            out.push({
+              k: sm.key, a: sm.aId, b: sm.bId, sa: sm.sideOnA, sb: sm.sideOnB,
+              st: sm.style,
+              ...(sm.flush ? { fl: 1 as const } : {}),
+              ...(sm.locked ? { lk: 1 as const } : {}),
+              ...(sm.gateKind ? { gk: sm.gateKind } : {}),
+              ma: v2(sm.mouthA), mb: v2(sm.mouthB),
+              wp: sm.waypoints.map(v2),
+            });
+          }
+        }
+        return out.length ? out : undefined;
+      })(),
     } : {}),
     arenaFloorRevision: world.arenaFloorRevision || undefined,
     arenaLinings: world.arenaFloorUpdates.some(hasArenaArt) ? world.arenaFloorUpdates.filter(hasArenaArt) : undefined,
@@ -2747,6 +2834,19 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   }
   world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined, msg.planeZ ?? 0);
   world.syncClientSeamlessRegions(msg.arena.boundless ? msg.seamlessRegions : undefined, msg.mountedTopologyRev);
+  world.clientMountedWaypoints = msg.arena.boundless && msg.mountedWaypoints?.length
+    ? msg.mountedWaypoints.map(wp => ({ zoneId: wp.id, pos: { x: wp.p[0], y: wp.p[1] } }))
+    : undefined;
+  world.clientSeamlessSeams = msg.arena.boundless && msg.seamlessSeams?.length
+    ? msg.seamlessSeams.map(sm => ({
+        key: sm.k, aId: sm.a, bId: sm.b, sideOnA: sm.sa, sideOnB: sm.sb,
+        style: sm.st, flush: sm.fl === 1, locked: sm.lk === 1,
+        ...(sm.gk ? { gateKind: sm.gk } : {}),
+        mouthA: { x: sm.ma[0], y: sm.ma[1] },
+        mouthB: { x: sm.mb[0], y: sm.mb[1] },
+        waypoints: sm.wp.map(p => ({ x: p[0], y: p[1] })),
+      }))
+    : undefined;
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
   world.arena.boundless = !!msg.arena.boundless;
   // THE COMPOSITE BOUND: adopt the host's pieces whole (fresh objects), then

@@ -129,15 +129,18 @@ export function mapLiveSignature(this: UI, world: World): string {
 }
 
 function renderLiveHeroPin(this: UI, liveHeroG: SVGGElement, world: World): void {
-  const showLive = !!(world.seamlessSurfaceActive && world.seamless
-    && (this.mapDimension ?? (world.zone.dimension ?? 'surface')) === 'surface');
+  const isSurfaceDim = (this.mapDimension ?? (world.zone.dimension ?? 'surface')) === 'surface';
+  const showLive = isSurfaceDim && ((world.seamlessSurfaceActive && !!world.seamless) || world.hasClientSeamlessSurface);
   if (!showLive) {
     this.setPanelHtml(liveHeroG, '');
     return;
   }
-  const lp = world.seamless!.liveMapPos();
+  const mapHero = this.panelSeat(this.worldMap)?.actor ?? world.player;
+  const lp = world.seamlessSurfaceActive && world.seamless
+    ? world.seamless.liveMapPos(mapHero.pos)
+    : world.clientLiveMapPos(mapHero.pos);
   const cx = lp.x.toFixed(1), cy = lp.y.toFixed(1);
-  const az = world.seamless!.activeZ;
+  const az = world.seamlessSurfaceActive && world.seamless ? world.seamless.activeZ : (world.clientPlaneZ ?? 0);
   if (az < 0) {
     this.setPanelHtml(liveHeroG,
       `<circle cx="${cx}" cy="${cy}" r="7.2" fill="#204858" fill-opacity="0.28" stroke="#7ad4e8" stroke-opacity="0.82" stroke-width="1.2" stroke-dasharray="2.4 1.8"/>`

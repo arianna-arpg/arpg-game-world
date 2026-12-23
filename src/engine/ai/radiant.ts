@@ -150,10 +150,13 @@ function triggerAlarmGong(actor: Actor, gong: WorldAffordance, world: World): vo
   const alertFocus = actor.aiTargetId !== undefined
     ? (world.actorById(actor.aiTargetId)?.pos ?? gong.pos)
     : gong.pos;
+  const checkLockedSeam = world.seamlessSurfaceActive && !!world.seamless?.hasMountedLockedGateOrPocket;
+  const actorReg = checkLockedSeam ? world.seamless!.regionIdAt(actor.pos.x, actor.pos.y) : undefined;
   const near = world.actorsNear(gong.pos.x, gong.pos.y, AFFORDANCE_CFG.alarmClamorRadiusPx, radiantNearScratch);
   for (let i = 0; i < near.length; i++) {
     const ally = near[i];
     if (ally.dead || ally.passive || ally.isMinion() || !areActorsAllied(actor, ally)) continue;
+    if (checkLockedSeam && world.isLockedSeamBetweenActors(actor, ally, actorReg)) continue;
     ally.alertFrom = vec(alertFocus.x, alertFocus.y);
     ally.alertTier = actor.tier;
     ally.alertUntil = Math.max(ally.alertUntil, now + 8.5);

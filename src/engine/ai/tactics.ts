@@ -11,7 +11,9 @@
 import { dist } from '../../core/math';
 import type { Actor } from '../actor';
 import type { BrainTuning } from '../brain';
+import { actorAnatomyRig } from '../combatAnatomy';
 import { perceiveTarget } from '../perception';
+import { nearestBody, reachTo, segsHittable } from '../segments';
 import type { World } from '../world';
 import { resolveCognitiveProfile, type CognitiveProfile } from './profiles';
 import {
@@ -71,7 +73,11 @@ export function resolveTacticalCoordination(
   if (playOverlay.focusTarget && playOverlay.focusTarget !== target) {
     if (perceiveTarget(actor, playOverlay.focusTarget, world, playOverlay.tuning)) {
       nextTarget = playOverlay.focusTarget;
-      nextDist = dist(actor.pos, nextTarget.pos);
+      nextDist = segsHittable(nextTarget)
+        ? dist(actor.pos, nearestBody(nextTarget, actor.pos).pos)
+        : actorAnatomyRig(nextTarget)
+          ? Math.max(0, reachTo(nextTarget, actor.pos) + nextTarget.radius)
+          : dist(actor.pos, nextTarget.pos);
       actor.aiTargetId = nextTarget.id;
     }
   }

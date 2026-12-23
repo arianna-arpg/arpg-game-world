@@ -50,7 +50,7 @@ import { incidentalMinionPrey, minionPreyInReach } from './minionTargets';
 import { runAIActions } from './aiActions';
 import { nearestBody, reachTo, segsHittable } from './segments';
 import {
-  actorAnatomyRig, anatomyForwardCastGain, anatomyFrontStandoffRadius, anatomyMeleeReachGain,
+  actorAnatomyRig, actorHurtBoundR, anatomyForwardCastGain, anatomyFrontStandoffRadius, anatomyMeleeReachGain,
 } from './combatAnatomy';
 import { LOS_CFG } from './los';
 import { concealmentActive, investigateLoss, perceiveTarget, PERCEPTION_CFG } from './perception';
@@ -93,6 +93,7 @@ const flockScratch: Actor[] = [];
 const flockVecScratch = vec(0, 0);
 const flockOutScratch = { x: 0, y: 0 };
 const squadMatesScratch: Actor[] = [];
+const aiMergedScratch: Actor[] = [];
 const aiMoraleScratch: Actor[] = [];
 const aiShoutScratch: Actor[] = [];
 const aiAllyScratch: Actor[] = [];
@@ -2522,9 +2523,8 @@ function acquireTarget(
   // cheapest checks first; behavior byte-identical.
   const aiScanScratch = world.seamlessAiScanScratch;
   const maxDetectBound = Number.isFinite(detect) ? Math.max(detect * 2.2, 650) : Infinity;
-  const roster = (world.seamlessSurfaceActive && Number.isFinite(maxDetectBound) && maxDetectBound <= 1800
-    && !world.hasSegmentedActor())
-    ? world.actorsNear(actor.pos.x, actor.pos.y, maxDetectBound, aiScanScratch)
+  const roster = (world.seamlessSurfaceActive && Number.isFinite(maxDetectBound) && maxDetectBound <= 1800)
+    ? world.actorsNearWithSegs(actor.pos.x, actor.pos.y, maxDetectBound, aiScanScratch, aiMergedScratch)
     : world.actors;
   const sourceTier = actor.tier ?? 0;
   const checkLockedSeam = world.seamlessSurfaceActive && !!world.seamless?.hasMountedLockedGateOrPocket;
@@ -2551,7 +2551,8 @@ function acquireTarget(
       const farReach = Math.max(
         senseReach(detect, farDetectability, farConcealed, alerted, true, rearMul),
         senseReach(detect, farDetectability, farConcealed, alerted, false, rearMul));
-      if (Math.max(farDx, farDy) > farReach) continue;
+      const lobeOverhang = actorAnatomyRig(e) ? Math.max(0, actorHurtBoundR(e) - e.radius) : 0;
+      if (Math.max(farDx, farDy) > farReach + lobeOverhang) continue;
     }
     if (e.sheet.get('invisible') > 0) continue;
     // SEGMENT FABRIC: a segmented creature is engaged by its NEAREST

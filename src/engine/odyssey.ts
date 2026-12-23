@@ -331,7 +331,8 @@ export class OdysseyRuntime {
         a = this.spawn(scout.id, 'odyssey_scout', scoutLevel, scout, scout.zoneId);
         a.facing = angleTo(a.pos, w.player.pos); this.scoutActor = a;
         if (scout.phase === 'spotted' && (scout.fleeAt ?? 0) > w.time) {
-          this.signal('spotted', '', a, { anchor: a.id, facing: angleTo(a.pos, vec(scout.exitX!, scout.exitY!)),
+          const exitWorld = this.toWorld(scout.zoneId, { x: scout.exitX!, y: scout.exitY! });
+          this.signal('spotted', '', a, { anchor: a.id, facing: angleTo(a.pos, exitWorld),
             duration: c.warningSec, remaining: Math.min(c.warningSec, scout.fleeAt! - w.time) });
         }
       }
@@ -449,6 +450,9 @@ export class OdysseyRuntime {
     }
   }
 
+  lastlightSiegeActive(): boolean {
+    return !!this.state?.siege && this.state.siege.phase !== 'warning';
+  }
   tradeRefusal(): string | null {
     const inTown = this.w.seamlessSurfaceActive
       ? (this.w.seamless?.regionIdAt(this.w.player.pos.x, this.w.player.pos.y) ?? this.w.zone.id) === START_ZONE

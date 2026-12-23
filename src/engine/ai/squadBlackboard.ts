@@ -423,14 +423,21 @@ export function tickCommanderBlackboard(
 export function notifySquadActorDeath(dead: Actor, world: World): void {
   const map = WORLD_BOARDS.get(world);
   if (!map) return;
-  for (const board of map.values()) {
+  for (const [key, board] of map.entries()) {
     board.roles.delete(dead.id);
     if (board.commanderId === dead.id) {
       board.commanderId = undefined;
       board.commanderLostAt = world.time;
       collapseCommanderOrders(board, world);
     }
+    if (board.roles.size === 0 && board.commanderId === undefined && !board.activePlay) {
+      map.delete(key);
+    }
   }
+}
+
+export function clearSquadBlackboards(world: World): void {
+  WORLD_BOARDS.get(world)?.clear();
 }
 
 /** Resolve any active Commander `SquadSetPlay` tuning overlay, target focus,

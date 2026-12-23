@@ -10,7 +10,9 @@ import { angleTo, clamp, dist, rand, randInt, vec, type Vec2 } from '../core/mat
 import { withSeededRandom } from '../core/rng';
 import { holdClassOf } from '../data/harborholds';
 import { FACTIONS, factionStance, MONSTERS } from '../data/monsters';
-import { isProtectedDormantActor } from './diplomacy';
+import { isDormant } from './ai';
+import { clearSquadBlackboards, notifySquadActorDeath } from './ai/squadBlackboard';
+import { areEnemyFactionsHostile, isProtectedDormantActor } from './diplomacy';
 import { sidezoneOf, type SidezoneDef } from '../data/sidezones';
 import { objectiveSeals, START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
 import { siteZoneExits } from './exitSiting';
@@ -118,6 +120,8 @@ export interface StagedRegionSlice {
   tracks: PlacedTrack[];
   trapworks: PlacedTrapwork[];
   geysers: GeyserField | null;
+  breachPos: Vec2 | null;
+  descentSite: { delverId: number; platform: Vec2 } | null;
   bossRun: World['bossRun'];
   crusadeWorksAt: Vec2 | null;
   litePois: Vec2[];
@@ -180,6 +184,8 @@ export interface MountedRegionRuntime {
   creep: CreepField | null;
   spans: SpanField | null;
   geysers: GeyserField | null;
+  breachPos: Vec2 | null;
+  descentSite: { delverId: number; platform: Vec2 } | null;
   bossRun: World['bossRun'];
   crusadeWorksAt: Vec2 | null;
   holdfastSite: unknown;
@@ -249,6 +255,38 @@ function pointRectDist(p: Vec2, s: RegionSeatRect): number {
   const dx = p.x < s.originPx.x ? s.originPx.x - p.x : p.x > s.originPx.x + s.w ? p.x - (s.originPx.x + s.w) : 0;
   const dy = p.y < s.originPx.y ? s.originPx.y - p.y : p.y > s.originPx.y + s.h ? p.y - (s.originPx.y + s.h) : 0;
   return Math.hypot(dx, dy);
+}
+
+function resetActorPoseTrail(a: Actor): void {
+  if (a.posPrev) {
+    a.posPrev.x = a.pos.x;
+    a.posPrev.y = a.pos.y;
+  }
+  if (a.worm) {
+    const segs = a.worm.segments;
+    for (let i = 0; i < segs.length; i++) {
+      segs[i].x = a.pos.x;
+      segs[i].y = a.pos.y;
+    }
+  }
+}
+
+function trailWormSegments(a: Actor): void {
+  const w = a.worm;
+  if (!w) return;
+  let prev = a.pos;
+  for (let i = 0; i < w.segments.length; i++) {
+    const seg = w.segments[i];
+    const dx = prev.x - seg.x;
+    const dy = prev.y - seg.y;
+    const d = Math.hypot(dx, dy);
+    if (d > w.spacing) {
+      const pull = (d - w.spacing) / d;
+      seg.x += dx * pull;
+      seg.y += dy * pull;
+    }
+    prev = seg;
+  }
 }
 
 interface PendingRegionMount {
@@ -638,6 +676,9 @@ export class SeamlessCoordinator {
     this.liveMapMemoRev = -1;
     this.prewarmedLayered.clear();
     this.prewarmedUnderpassSurface.clear();
+    this.world.clearAllAffordanceBoards();
+    clearSquadBlackboards(this.world);
+    this.world.settlements.clearTransientObjects();
     this.streamTick = 0;
     this.surfaceEpoch++;
     this.mountedTopologyRev++;
@@ -653,6 +694,21 @@ export class SeamlessCoordinator {
 
   seatOf(zoneId: string): RegionSeatRect | undefined {
     return this.atlas.seats.get(zoneId);
+  }
+
+  surfaceSeatOf(zoneId: string): RegionSeatRect | undefined {
+    return this.surfacePlane().atlas.seats.get(zoneId);
+  }
+
+  invalidatePrewarmedEntrance(mouthDoodad: Doodad): void {
+    for (let i = 0; i < this.world.getSeamlessCaveEntrances().length; i++) {
+      const cm = this.world.getSeamlessCaveEntrances()[i];
+      if (cm.mouth === mouthDoodad) {
+        const parentId = this.ownerOfObject(cm, cm.pos);
+        const candId = this.world.sidezoneIdFor(parentId, cm.kind, cm.seed, cm.underSpan);
+        this.prewarmedLayered.delete(candId);
+      }
+    }
   }
 
   activeSeat(): RegionSeatRect | undefined {
@@ -716,21 +772,24 @@ export class SeamlessCoordinator {
    *  surface region seats and smoothly along World Map roads while traversing transitional passes.
    *  When delving underground (`activeZ < 0`) or ascending upper storeys (`activeZ > 0`),
    *  projects continuous world `(wx, wy)` directly onto the surface `plane(0)` atlas above! */
-  liveMapPos(): { x: number; y: number } {
-    const hero = this.world.player.pos;
+  liveMapPos(heroPos: Vec2 = this.world.player.pos): { x: number; y: number } {
+    const hero = heroPos;
+    const useMemo = hero === this.world.player.pos;
     const qx = Math.round(hero.x * 0.5);
     const qy = Math.round(hero.y * 0.5);
-    if (qx === this.liveMapMemoX && qy === this.liveMapMemoY
+    if (useMemo && qx === this.liveMapMemoX && qy === this.liveMapMemoY
       && this.liveMapMemoRev === this.mountedTopologyRev && this.liveMapMemoZ === this.activeZ) {
       return { x: this.liveMapMemoOut.x, y: this.liveMapMemoOut.y };
     }
     const storeMemo = (mx: number, my: number): { x: number; y: number } => {
-      this.liveMapMemoX = qx;
-      this.liveMapMemoY = qy;
-      this.liveMapMemoRev = this.mountedTopologyRev;
-      this.liveMapMemoZ = this.activeZ;
-      this.liveMapMemoOut.x = mx;
-      this.liveMapMemoOut.y = my;
+      if (useMemo) {
+        this.liveMapMemoX = qx;
+        this.liveMapMemoY = qy;
+        this.liveMapMemoRev = this.mountedTopologyRev;
+        this.liveMapMemoZ = this.activeZ;
+        this.liveMapMemoOut.x = mx;
+        this.liveMapMemoOut.y = my;
+      }
       return { x: mx, y: my };
     };
     const mru = this.lastHeroSurfaceSeat;
@@ -1079,9 +1138,35 @@ export class SeamlessCoordinator {
     return vec(s.originPx.x + lp.x, s.originPx.y + lp.y);
   }
 
-  /** Sanctuary ward predicate (Ruling A2 + systemic `BastionSite` soft wards):
+  /** Convert a surface `plane(0)` world-space point into `zoneId`'s local (0..w, 0..h)
+   *  coordinates regardless of which Z-plane is currently active. */
+  toSurfaceLocal(zoneId: string, wp: Vec2): Vec2 {
+    let s = this.surfacePlane().atlas.seats.get(zoneId);
+    if (!s) {
+      const def = this.world.zoneMap[zoneId];
+      if (def) s = this.ensureSurfaceSeatForDef(def);
+    }
+    if (!s) return vec(wp.x, wp.y);
+    return vec(clamp(wp.x - s.originPx.x, 0, s.w), clamp(wp.y - s.originPx.y, 0, s.h));
+  }
+
+  /** Convert a surface `zoneId`-local point into `plane(0)` continuous world-space
+   *  coordinates regardless of which Z-plane is currently active. */
+  toSurfaceWorld(zoneId: string, lp: Vec2): Vec2 {
+    let s = this.surfacePlane().atlas.seats.get(zoneId);
+    if (!s) {
+      const def = this.world.zoneMap[zoneId];
+      if (def) s = this.ensureSurfaceSeatForDef(def);
+    }
+    if (!s) return vec(lp.x, lp.y);
+    return vec(s.originPx.x + lp.x, s.originPx.y + lp.y);
+  }
+
+  /** Sanctuary ward predicate (Ruling A2 + systemic Player `BastionSite` soft wards):
    *  hostile wilderness monsters and their projectiles cannot cross into a
-   *  Sanctuary seat or Freehold/Player `BastionSite` while its ward stands (`wardIntegrity > 0`).
+   *  Sanctuary seat or Player Homestead `BastionSite` while its ward stands (`wardIntegrity > 0`).
+   *  Wild NPC `freehold_bastion` settlements rely on their physical palisades, ward-pylons,
+   *  and garrison defenders rather than a player-only Sanctuary forcefield!
    *  When an unchecked Stage-4 Siege Host drains `wardIntegrity` to `0` (`'overrun'`),
    *  the ward drops until liberated at the Hearth-Stone! */
   isSanctuaryAt(wx: number, wy: number): boolean {
@@ -1095,7 +1180,7 @@ export class SeamlessCoordinator {
     }
     if (this.activeZ === 0) {
       for (const b of this.world.bastions.all()) {
-        if (b.regionId === START_ZONE || b.state === 'overrun' || b.wardIntegrity <= 0) continue;
+        if (!b.isPlayerBastion || b.regionId === START_ZONE || b.state === 'overrun' || b.wardIntegrity <= 0) continue;
         const dx = wx - b.hearthPos.x;
         const dy = wy - b.hearthPos.y;
         if (dx * dx + dy * dy <= 220 * 220) return true;
@@ -1177,6 +1262,8 @@ export class SeamlessCoordinator {
       this.lastLivingEarthCueAt = -999;
       this.activeZ = 0;
       this.currentPlane = this.planes.get(0)!;
+      this.world.clearAllAffordanceBoards();
+      clearSquadBlackboards(this.world);
       this.world.clearWorldEntitiesForSeamlessTransition();
       this.surfaceEpoch++;
       this.mountedTopologyRev++;
@@ -1356,6 +1443,10 @@ export class SeamlessCoordinator {
     this.lastPursuitTransferAt = -999;
     this.lastLivingEarthCueAt = -999;
     this.world.settleSeamlessHarvestForRegion();
+    this.world.settlements.syncMountedWorkHealth(this.world);
+    this.world.settlements.clearTransientObjects();
+    this.world.clearAllAffordanceBoards();
+    clearSquadBlackboards(this.world);
     for (const p of this.planes.values()) p.clear();
     for (const z of [...this.planes.keys()]) if (z !== 0) this.planes.delete(z);
     this.activeZ = 0;
@@ -2006,6 +2097,7 @@ export class SeamlessCoordinator {
           mix(Math.round(a.life));
           mix(a.magicPack?.fallen ?? 0);
           mix(a.aiAwakened ? 1 : 0);
+          mix(a.anatomyState?.severedMask ?? 0);
         }
       }
     } else {
@@ -2019,6 +2111,7 @@ export class SeamlessCoordinator {
         mix(Math.round(a.life));
         mix(a.magicPack?.fallen ?? 0);
         mix(a.aiAwakened ? 1 : 0);
+        mix(a.anatomyState?.severedMask ?? 0);
       }
     }
     const doors = rt.doors;
@@ -2194,15 +2287,11 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
-    if (this.activeZ === 0) {
-      this.world.affordanceBoard(0).clearRegion(zoneId);
-    }
-    rt.playerVisited = true;
-    if (this.activeZ !== 0) {
-      this.syncWorldCaveLadderForRegion(zoneId);
-    }
     this.world.reconcileSeamlessMountedRegion(rt);
     this.syncUntaggedEntities();
+    if (this.activeZ === 0) {
+      reconcileMountedRegionAutonomy(this.world, zoneId, this.world.doodads);
+    }
   }
 
   /** Reconcile dynamic spawns and seam locks across every currently mounted region. */
@@ -2257,6 +2346,7 @@ export class SeamlessCoordinator {
       s.seat.actor.tier = s.tier;
       const targetPos = s.inTarget ? vec(s.pos.x + shiftX, s.pos.y + shiftY) : s.pos;
       s.seat.actor.pos = this.world.clampPos(targetPos, s.seat.actor.radius, undefined, { tier: s.tier, mover: s.seat.actor });
+      resetActorPoseTrail(s.seat.actor);
     }
     for (const d of rescuedDrops) {
       d.pos = this.world.clampPos(vec(d.pos.x + shiftX, d.pos.y + shiftY), 8, undefined, { tier: d.tier ?? 0 });
@@ -3070,6 +3160,8 @@ export class SeamlessCoordinator {
         creep: slice.creep,
         spans: regionSpans,
         geysers: slice.geysers,
+        breachPos: slice.breachPos,
+        descentSite: slice.descentSite,
         bossRun: slice.bossRun,
         crusadeWorksAt: slice.crusadeWorksAt,
         holdfastSite: null,
@@ -3336,6 +3428,7 @@ export class SeamlessCoordinator {
           }
           if (snappedNear) {
             a.pos = snappedNear;
+            resetActorPoseTrail(a);
           } else {
             const landed = landingTier(reg, curTier);
             a.tier = landed > 0 && tierFloorAt(reg, landed) ? landed : 0;
@@ -3426,6 +3519,7 @@ export class SeamlessCoordinator {
             }
         }
         a.pos = rescued;
+        resetActorPoseTrail(a);
       }
     }
   }
@@ -3448,12 +3542,9 @@ export class SeamlessCoordinator {
   private unmountRegion(zoneId: string, skipMemory = false): void {
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
+    this.world.affordanceBoard(this.activeZ).clearRegion(zoneId);
     if (this.activeZ === 0) {
-      this.world.affordanceBoard(0).clearRegion(zoneId);
-    }
-    rt.playerVisited = true;
-    if (this.activeZ !== 0) {
-      this.syncWorldCaveLadderForRegion(zoneId);
+      this.world.settlements.onRegionUnmounted(zoneId, this.world);
     }
 
     this.syncUntaggedEntities();
@@ -3478,6 +3569,7 @@ export class SeamlessCoordinator {
     for (let i = 0; i < this.world.actors.length; i++) {
       const a = this.world.actors[i];
       if (seatActors.has(a) || (a.owner && seatActors.has(a.owner))) continue;
+      if (a.partLink) continue;
       if (a.homeRegionId !== zoneId) continue;
       if (a.team === 'enemy' && a.aggroed && !a.dead && a.elitePropOwnerId === undefined && a.magicPropPackId === undefined) {
         const curOwner = this.regionIdAt(a.pos.x, a.pos.y);
@@ -3501,7 +3593,7 @@ export class SeamlessCoordinator {
     if (keptMagicPackIds.size > 0 || keptEliteGroupIds.size > 0) {
       for (let i = 0; i < this.world.actors.length; i++) {
         const a = this.world.actors[i];
-        if (a.dead || a.team !== 'enemy' || a.homeRegionId !== zoneId || keptChasers.has(a)) continue;
+        if (a.dead || a.team !== 'enemy' || a.partLink || a.homeRegionId !== zoneId || keptChasers.has(a)) continue;
         const curOwner = this.regionIdAt(a.pos.x, a.pos.y);
         if (!curOwner || curOwner === zoneId || !this.mounted.has(curOwner)) continue;
         if ((a.magicPack && keptMagicPackIds.has(a.magicPack.id))
@@ -3510,6 +3602,16 @@ export class SeamlessCoordinator {
           a.homeRegionId = curOwner;
           keptChasers.add(a);
         }
+      }
+    }
+    // Keep composite `partLink` sub-actors grouped atomically with their `root`:
+    for (const root of [...keptChasers]) {
+      if (!root.partActors) continue;
+      for (const p of root.partActors) {
+        if (p.dead) continue;
+        p.fromZoneGen = false;
+        p.homeRegionId = root.homeRegionId;
+        keptChasers.add(p);
       }
     }
     const keptChaserIds = new Set<number>();
@@ -3556,12 +3658,26 @@ export class SeamlessCoordinator {
     compactInPlace(this.world.actors, a => {
       if (seatActors.has(a)) return true;
       if (a.owner && seatActors.has(a.owner)) {
-        if (a.construct && !a.construct.follows && (a.homeRegionId === zoneId || this.regionIdAt(a.pos.x, a.pos.y) === zoneId)) {
+        if (a.construct && !a.construct.follows
+          && !(a.summonInst && instanceArmature(a.summonInst))
+          && (a.homeRegionId === zoneId || this.regionIdAt(a.pos.x, a.pos.y) === zoneId)) {
           this.world.stripActorAuras(a);
           a.dead = true;
           return false;
         }
         return true;
+      }
+      if (a.partLink) {
+        const root = a.partLink.root;
+        if (keptChasers.has(root) || (!root.dead && root.homeRegionId && root.homeRegionId !== zoneId)) {
+          a.homeRegionId = root.homeRegionId;
+          return true;
+        }
+        if (root.dead || root.homeRegionId === zoneId) {
+          this.world.stripActorAuras(a);
+          a.dead = true;
+          return false;
+        }
       }
       if (a.sourceSkillId?.startsWith('curio_caravan_ally:') && a.homeRegionId === zoneId) {
         this.world.stripActorAuras(a);
@@ -3719,6 +3835,7 @@ export class SeamlessCoordinator {
       const a = downedAllies[i];
       const ang = (i / Math.max(1, downedAllies.length)) * Math.PI * 2;
       a.pos = this.walk.snapToWalkable(vec(pPos.x + Math.cos(ang) * 34, pPos.y + Math.sin(ang) * 34));
+      resetActorPoseTrail(a);
     }
     this.world.clearSeamlessRegionMaterializations(zoneId);
     this.world.reattachSeamlessWells();
@@ -3801,8 +3918,11 @@ export class SeamlessCoordinator {
 
     const shiftedPackRuntimes = new Set<object>();
     for (const a of slice.actors) {
-      a.pos.x += ox;
-      a.pos.y += oy;
+      shiftPt(a.pos);
+      if (a.posPrev) shiftPt(a.posPrev);
+      if (a.worm) {
+        for (const seg of a.worm.segments) shiftPt(seg);
+      }
       a.homeRegionId = zoneId;
       if (a.magicPack?.runtime && !shiftedPackRuntimes.has(a.magicPack.runtime)) {
         shiftedPackRuntimes.add(a.magicPack.runtime);
@@ -3999,6 +4119,9 @@ export class SeamlessCoordinator {
       }
     }
 
+    if (slice.breachPos) shiftPt(slice.breachPos);
+    if (slice.descentSite) shiftPt(slice.descentSite.platform);
+
     if (slice.bossRun) {
       slice.bossRun.anchor.x += ox;
       slice.bossRun.anchor.y += oy;
@@ -4046,9 +4169,6 @@ export class SeamlessCoordinator {
     }
     const rt = this.mounted.get(zoneId);
     if (!rt) return;
-    if (this.activeZ === 0) {
-      this.world.affordanceBoard(0).clearRegion(zoneId);
-    }
     rt.playerVisited = true;
     if (this.activeZ !== 0) {
       this.syncWorldCaveLadderForRegion(zoneId);
@@ -4076,7 +4196,7 @@ export class SeamlessCoordinator {
     if (!silentBanner && this.world.time - lastBanner >= 8) {
       this.bannerCooldown.set(zoneId, this.world.time);
       const p = this.world.player;
-      this.world.text(vec(p.pos.x, p.pos.y - 46), rt.def.name, rt.def.theme.accent, 24);
+      this.world.text(vec(p.pos.x, p.pos.y - 46), rt.def.name, rt.def.theme.accent, 24, 'zoneTitle');
     }
   }
 
@@ -4109,6 +4229,8 @@ export class SeamlessCoordinator {
     cur.fog = state.fog;
     cur.creep = state.creep;
     cur.geysers = state.geysers;
+    cur.breachPos = state.breachPos;
+    cur.descentSite = state.descentSite;
     cur.bossRun = state.bossRun;
     cur.crusadeWorksAt = state.crusadeWorksAt;
     cur.theaterDwellSec = state.theaterDwellSec;
@@ -4199,6 +4321,8 @@ export class SeamlessCoordinator {
         name: a.name,
         ...(a.tier ? { tier: a.tier } : {}),
         ...(a.aiAwakened ? { aiAwakened: 1 as const } : {}),
+        ...(a.anatomyState?.severedMask ? { severedMask: a.anatomyState.severedMask } : {}),
+        ...(a.anatomyState?.lobeHp ? { lobeHp: { ...a.anatomyState.lobeHp } } : {}),
       });
     }
 
@@ -4426,6 +4550,7 @@ export class SeamlessCoordinator {
     const isCarried = (a: Actor): boolean => {
       if (seatActors.has(a)) return true;
       if (a.dead) return false;
+      if (a.partLink) return isCarried(a.partLink.root);
       if (a.caparisonSteed?.phase === 'leaving') return false;
       if (a.owner && seatActors.has(a.owner)) {
         if (!a.construct) return true;
@@ -5279,6 +5404,12 @@ export class SeamlessCoordinator {
 
     const finalRt = this.mounted.get(cave.zoneId);
     if (!finalRt) return false;
+    this.world.settlements.furnishEnteredSubterraneanLair(
+      this.world,
+      finalStep.parent.id,
+      finalStep.rung.kind,
+      finalStep.rung.seed,
+    );
     // Handle both region-local `[0..w, 0..h]` cave spots and legacy world-offset spots gracefully:
     const inLocalBox = cave.x >= -120 && cave.x <= finalRt.seat.w + 120
       && cave.y >= -120 && cave.y <= finalRt.seat.h + 120;
@@ -5308,6 +5439,10 @@ export class SeamlessCoordinator {
   private evictRegionFromInactivePlane(plane: SeamlessPlaneState, zoneId: string): void {
     const rt = plane.mounted.get(zoneId);
     if (!rt) return;
+    this.world.affordanceBoard(plane.z).clearRegion(zoneId);
+    if (plane.z === 0) {
+      this.world.settlements.onRegionUnmounted(zoneId);
+    }
     plane.mounted.delete(zoneId);
     plane.liteRegistrations.delete(zoneId);
     for (const seam of plane.atlas.seamsFor(zoneId)) {
@@ -5318,13 +5453,13 @@ export class SeamlessCoordinator {
     const stash = plane.liveStash;
     if (stash) {
       const notReg = (obj: object): boolean => this.itemRegion.get(obj) !== zoneId;
-      compactInPlace(stash.actors, a => a.homeRegionId !== zoneId);
+      compactInPlace(stash.actors, a => a.homeRegionId !== zoneId && !(a.partLink && a.partLink.root.homeRegionId === zoneId));
       compactInPlace(stash.doodads, d => {
         if (d.regionId !== zoneId && this.itemRegion.get(d) !== zoneId) return true;
         d.gone = true;
         return false;
       });
-      compactInPlace(stash.structures, st => this.itemRegion.get(st) !== zoneId);
+      compactInPlace(stash.structures, st => st.regionId !== zoneId && this.itemRegion.get(st) !== zoneId);
       compactInPlace(stash.chests, notReg);
       compactInPlace(stash.shrines, notReg);
       compactInPlace(stash.altars, notReg);
@@ -5905,10 +6040,19 @@ export class SeamlessCoordinator {
 
   private isObjectiveProtectedFromBackgroundKill(a: Actor, rt: MountedRegionRuntime | undefined): boolean {
     if (a.rarity === 'crowned') return true;
-    if (a.tag === 'bounty_mark' || a.tag === 'ley_siphon' || a.tag === 'titan' || a.tag === 'world_boss') return true;
+    if (a.tag === 'bounty_mark' || a.tag === 'ley_siphon' || a.tag === 'titan' || a.tag === 'world_boss'
+      || a.tag === 'warlord' || a.tag === 'descent_delver'
+      || a.tag?.startsWith('odyssey_') || a.tag?.startsWith('hold_')) {
+      return true;
+    }
     if (a.defId && (MONSTERS[a.defId]?.spawner || MONSTERS[a.defId]?.boss)) return true;
     if (rt && rt.huntBeast === a) return true;
     if (rt?.def.objective.kind === 'boss' && a.defId === rt.def.objective.id) return true;
+    if (rt && !rt.objectiveDone && !this.world.visited.has(rt.zoneId) && !rt.playerVisited) {
+      const o = rt.def.objective;
+      if (o.kind === 'clear' && this.world.isSeamlessObjectiveCountable(a)) return true;
+      if (o.kind === 'lair' && a.defId && (o.kin ?? []).includes(a.defId)) return true;
+    }
     return false;
   }
 
@@ -5920,6 +6064,7 @@ export class SeamlessCoordinator {
   ): boolean {
     if (!toDef || toDef.objective.kind === 'safe') return false;
     if (a.dead || a.team !== 'enemy' || a.passive || a.anchoredImmobile || a.partLink) return false;
+    if (a.partActors?.some(p => !p.dead)) return false;
     if (a.elitePropOwnerId !== undefined || a.magicPropPackId !== undefined) return false;
     if (a.sheet.get('moveSpeed') <= 25) return false;
     const dx = a.pos.x - linkFromPos.x, dy = a.pos.y - linkFromPos.y;
@@ -6095,6 +6240,7 @@ export class SeamlessCoordinator {
           a.homeRegionId = tk.toRegionId;
           this.itemRegion.set(a, tk.toRegionId);
           a.pos = this.findClearLayerArrivalPos(tk.linkToPos, a.radius, tk.toTier);
+          resetActorPoseTrail(a);
           a.tier = tk.toTier;
           a.seamlessSleep = false;
           a.aggroed = true;
@@ -6115,6 +6261,7 @@ export class SeamlessCoordinator {
           a.pos.x = nx;
           a.pos.y = ny;
           a.facing = Math.atan2(dir.y, dir.x);
+          trailWormSegments(a);
         } else {
           const sx = a.pos.x + (dx / d) * step;
           const sy = a.pos.y + (dy / d) * step;
@@ -6122,6 +6269,7 @@ export class SeamlessCoordinator {
             a.pos.x = sx;
             a.pos.y = sy;
             a.facing = Math.atan2(dy, dx);
+            trailWormSegments(a);
           }
         }
       }
@@ -6130,6 +6278,7 @@ export class SeamlessCoordinator {
     // B. Living background patrols, regeneration, and rival-faction clashes within 2,400px:
     let hadKilledFodder = false;
     let nearbyClashDist2 = Infinity;
+    const isTwilight = plane.z >= 0 && this.world.isTwilightHuntNow();
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.dead || a.passive || a.anchoredImmobile || a.partLink) continue;
@@ -6160,16 +6309,18 @@ export class SeamlessCoordinator {
       // Check for nearby rival-faction adversary on this adjacent stratum:
       let rival: Actor | null = null;
       let rivalD2 = 380 * 380;
-      if (a.faction && !isProtectedDormantActor(a)) {
+      if (a.faction && !a.isMinion() && !a.throngWild && !isDormant(a) && !isProtectedDormantActor(a)) {
+        const aTier = a.tier ?? 0;
         for (let j = 0; j < actors.length; j++) {
           if (j === i) continue;
           const b = actors[j];
           if (b.dead || b.passive || b.team !== 'enemy' || !b.faction || b.faction === a.faction) continue;
-          if (isProtectedDormantActor(b)) continue;
+          if (b.isMinion() || b.throngWild || (b.tier ?? 0) !== aTier) continue;
+          if (isDormant(b) || isProtectedDormantActor(b)) continue;
           const bdx = b.pos.x - a.pos.x, bdy = b.pos.y - a.pos.y;
           const bd2 = bdx * bdx + bdy * bdy;
           if (bd2 >= rivalD2) continue;
-          if (factionStance(a.faction, b.faction) !== 'hostile') continue;
+          if (!areEnemyFactionsHostile(a, b, isTwilight)) continue;
           rivalD2 = bd2;
           rival = b;
         }
@@ -6189,16 +6340,19 @@ export class SeamlessCoordinator {
             a.pos.x = nx;
             a.pos.y = ny;
             a.facing = Math.atan2(dir.y, dir.x);
+            trailWormSegments(a);
             continue;
           }
           if (plane.walk.isWalkable(nx, a.pos.y)) {
             a.pos.x = nx;
             a.facing = dir.x >= 0 ? 0 : Math.PI;
+            trailWormSegments(a);
             continue;
           }
           if (plane.walk.isWalkable(a.pos.x, ny)) {
             a.pos.y = ny;
             a.facing = dir.y >= 0 ? Math.PI / 2 : -Math.PI / 2;
+            trailWormSegments(a);
             continue;
           }
           // Completely walled off from rival: fall through to natural ambient patrol!
@@ -6214,6 +6368,7 @@ export class SeamlessCoordinator {
             if (plane.walk.isWalkable(nx, ny)) {
               a.pos.x = nx;
               a.pos.y = ny;
+              trailWormSegments(a);
               break;
             }
           }
@@ -6231,7 +6386,16 @@ export class SeamlessCoordinator {
             }
             if (rival.life <= 0 && floorHp <= 0) {
               rival.dead = true;
+              if (rival.partActors) {
+                for (const p of rival.partActors) p.dead = true;
+              }
               hadKilledFodder = true;
+              notifySquadActorDeath(rival, this.world);
+              this.world.affordanceBoard(plane.z).recordKillAftermath(
+                rival,
+                this.world,
+                rival.homeRegionId ?? stash.activeRegionId,
+              );
               this.creditCrossRegionKill(rival);
             }
           }
@@ -6241,6 +6405,7 @@ export class SeamlessCoordinator {
 
       // LOD-1 biological drives (`hunger`, `fatigue`, `warmth`) + `TiledWalkField.pathStep` patrol:
       stepLod1OffPlanePatrol(this.world, a, plane.walk, this.offPlaneHomeAnchors, stepDt);
+      trailWormSegments(a);
     }
 
     if (hadKilledFodder) {
