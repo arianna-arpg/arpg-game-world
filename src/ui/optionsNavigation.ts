@@ -266,7 +266,7 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
       </div>
       <div class="rebind-row">
         <span>First Steps Instructions</span>
-        <button id="opt-firststeps" title="Add short instructions to the movement and Art lessons. The controls and progress symbols stay visible either way.">${s.firstStepsText ? 'ON' : 'OFF'}</button>
+        <button id="opt-firststeps" title="Show short instructions during the opening tutorial. Controls, target marks and progress bars stay visible either way.">${s.firstStepsText ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
         <span>Cast Counts and Seconds</span>

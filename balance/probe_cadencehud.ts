@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { makeSimWorld } from '../src/sim/arena';
-import { makeSettings, serializeSettings, deserializeSettings } from '../src/meta/settings';
+import { makeSettings, serializeSettings, deserializeSettings, resolveBindTokens } from '../src/meta/settings';
 import { SKILLS } from '../src/data/skills';
 import { makeSkillInstance } from '../src/engine/skills';
 import { MULTITUDE_LIMIT } from '../src/engine/castingCues';
@@ -8,7 +8,7 @@ import { castFigure, castFigureRise } from '../src/render/vis/castFigures';
 import { prepareCastBar } from '../src/render/vis/castBars';
 import { lifeClasp } from '../src/render/vis/lifeClasp';
 import { SceneGuide } from '../src/render/vis/sceneGuide';
-import type { SceneDrillStage } from '../src/data/scenes';
+import type { SceneClashStage, SceneDrillStage } from '../src/data/scenes';
 import { sceneBegin } from '../src/engine/scenes';
 
 const w=makeSimWorld('warrior',4261),p=w.player,settings=makeSettings();
@@ -79,4 +79,39 @@ assert.equal(frame(1,false),'RT');
 assert.match(frame(1.1,true),/Use 7 Arts/);
 assert.match(frame(2.5,true),/Try again/);
 sc.casts++;assert.match(frame(3,true),/Use 7 Arts/);
-console.log('First Steps, settings, inspection, co-op clocks, release and bank counts passed.');
+
+// Dynamic keybind & controller token swaps resolve live per frame:
+settings.keybinds.moveUp='arrowup';
+settings.keybinds.pickup='e';
+settings.padBinds.pickup='pad:a';
+settings.padBinds.skillSlot0='pad:x';
+assert.equal(resolveBindTokens('{bind:moveUp} / {bind:pickup} / {bind:skillSlot0}',settings,false),'↑ / E / LMB');
+assert.equal(resolveBindTokens('{bind:pickup} / {bind:skillSlot0}',settings,true),'Ⓐ / Ⓧ');
+settings.seatProfiles.p1={padBinds:{skillSlot0:'pad:lt'}};
+assert.equal(resolveBindTokens('{bind:skillSlot0}',settings,true,'p1'),'LT');
+
+// Clash HUD plaque: live attack bind + faction prose, fading out promptly on kill:
+const clashStage=sc.def.stages.find(s=>s.kind==='clash') as SceneClashStage;
+sc.stageIx=sc.def.stages.indexOf(clashStage);
+sc.begun=true;sc.stageT=0.8;sc.state={ids:[1],clearedAt:null};
+strings.length=0;
+guide.clashHud(c,sc,clashStage,400,320,800,'Ⓧ',false,true,false,600);
+assert.equal(depth,0);
+assert.ok(strings.includes('Ⓧ')&&strings.some(s=>s.length>12));
+sc.state.clearedAt=0.8;sc.stageT=1.3;
+strings.length=0;
+guide.clashHud(c,sc,clashStage,400,320,800,'Ⓧ',false,true,false,600);
+assert.deepEqual(strings,[]);
+
+// Journey HUD plaque: faction objective title + thematic prose below the progress bar:
+const assaultIdx=sc.def.stages.findIndex(s=>s.kind==='assault');
+sc.stageIx=assaultIdx;sc.begun=true;sc.stageT=1.0;sc.barAt='top';
+sc.bar={label:'Continue to Lastlight',frac:0.35};
+strings.length=0;
+assert.equal(guide.journey(c,w,sc,800,false,true,false),true);
+assert.equal(depth,0);
+assert.ok(strings.length>=2);
+strings.length=0;
+assert.equal(guide.journey(c,w,sc,800,false,false,false),true);
+assert.deepEqual(strings,[]);
+console.log('First Steps, clash/journey plaques, dynamic binds, settings, inspection, co-op clocks, release and bank counts passed.');

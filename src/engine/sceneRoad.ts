@@ -1,6 +1,7 @@
 import type { World } from './world';
 import type { SceneRoadSpec } from '../data/scenes';
 import { type Doodad, doodadRuleOf } from './levelgen';
+import { shapeBoundR } from './shapes';
 import { type Vec2, vec } from '../core/math';
 import { SCENE_CFG } from '../data/scenes';
 
@@ -24,10 +25,11 @@ export function onSceneRoad(road: SceneRoad, p: Vec2): boolean {
   return Math.hypot(along - nearest, across) <= road.spec.radius;
 }
 
-/** Keep the whole lane clear, including grass that would visually bury it.
- *  The scene owns its ground; state-bearing pieces stay out of this sweep. */
+/** Keep the whole lane clear, including grass and wall hitboxes that would
+ *  obstruct or visually bury it. State-bearing keep markers stay untouched. */
 export function sceneRoadShoulder(road: SceneRoad, d: Doodad): boolean {
-  return Math.abs(sceneRoadCoordinates(road, d.pos).across) > road.spec.radius + d.radius;
+  const span = d.hitbox ? shapeBoundR(d.hitbox) : d.radius;
+  return Math.abs(sceneRoadCoordinates(road, d.pos).across) > road.spec.radius + span;
 }
 
 export function beginSceneRoad(w: World, spec: SceneRoadSpec): SceneRoad {
@@ -36,8 +38,8 @@ export function beginSceneRoad(w: World, spec: SceneRoadSpec): SceneRoad {
   }
   const axes = { north: vec(0, -1), east: vec(1, 0), south: vec(0, 1), west: vec(-1, 0) };
   const road: SceneRoad = { spec, origin: vec(w.arena.w / 2, w.arena.h / 2), axis: axes[spec.direction], pieces: new Map() };
-  w.doodads = w.doodads.filter(d => d.door || d.well || d.hollow || d.keep || d.hitbox
-    || (!doodadRuleOf(d.kind).clearway && sceneRoadShoulder(road, d)));
+  w.doodads = w.doodads.filter(d => d.keep
+    || ((d.door || d.well || d.hollow || d.hitbox || !doodadRuleOf(d.kind).clearway) && sceneRoadShoulder(road, d)));
   streamSceneRoad(w, road);
   w.markDoodadsChanged();
   return road;

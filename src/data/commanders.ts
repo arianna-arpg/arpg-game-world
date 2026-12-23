@@ -40,13 +40,20 @@ import { PROLOGUE_SCENE, roadApproach, type SceneApproach, type SceneDef, type S
 import { bumpLedger } from '../packages/ledger';
 import { Rng } from '../core/rng';
 import type { World } from '../engine/world';
-import { TUTORIAL_JOURNEYS, type TutorialJourney } from './tutorialObjectives';
+import {
+  TUTORIAL_DIRECTIONS, TUTORIAL_JOURNEYS, tutorialJourneyForDirection,
+  type TutorialDirection, type TutorialJourney,
+} from './tutorialObjectives';
 
 // --- THE LEDGER CONTRACT -----------------------------------------------------
 // One roll per account, the id in the KEY (Record<string, number> law).
 export const LEDGER_TUTORIAL_FACTION_PREFIX = 'tutorial_faction:';
 export const tutorialFactionKey = (id: string): string =>
   `${LEDGER_TUTORIAL_FACTION_PREFIX}${id}`;
+
+export const LEDGER_TUTORIAL_DIRECTION_PREFIX = 'tutorial_direction:';
+export const tutorialDirectionKey = (dir: TutorialDirection): string =>
+  `${LEDGER_TUTORIAL_DIRECTION_PREFIX}${dir}`;
 
 /** The stamped tutorial faction, if any — the one prefix scan, shared by the
  *  prologue's resolve and the revenge quests' gates. */
@@ -55,6 +62,14 @@ export function tutorialFactionOf(ledger: Record<string, number>): string | null
     if (k.startsWith(LEDGER_TUTORIAL_FACTION_PREFIX) && (ledger[k] ?? 0) >= 1) {
       return k.slice(LEDGER_TUTORIAL_FACTION_PREFIX.length);
     }
+  }
+  return null;
+}
+
+/** The stamped tutorial cardinal direction, if any. */
+export function tutorialDirectionOf(ledger: Record<string, number>): TutorialDirection | null {
+  for (const dir of TUTORIAL_DIRECTIONS) {
+    if ((ledger[tutorialDirectionKey(dir)] ?? 0) >= 1) return dir;
   }
   return null;
 }
@@ -541,6 +556,7 @@ export const tutorialFactionRow = (id: string | null): TutorialFactionRow =>
 // --- THE RESOLVE ----------------------------------------------------------------
 
 const FACTION_ROLL_SALT = 0x7fa7; // the Fathers' own stream fork
+const DIRECTION_ROLL_SALT = 0x52c3; // independent cardinal-bearing stream fork
 
 /** Recall the stamped faction, else roll one off the run manifest and stamp
  *  it. The stamp persists mid-scene (account writes flow under scenes), so
@@ -556,10 +572,23 @@ export function rollTutorialFaction(w: World): TutorialFactionRow {
   return row;
 }
 
+/** Recall the stamped cardinal bearing, else roll north/east/south/west off
+ *  the run manifest on its own stream so an aborted tutorial replays on the
+ *  same road without perturbing the faction roll. */
+export function rollTutorialDirection(w: World): TutorialDirection {
+  const stamped = tutorialDirectionOf(w.account.ledger);
+  if (stamped) return stamped;
+  const rng = new Rng((w.manifest.seed ^ DIRECTION_ROLL_SALT) >>> 0);
+  const dir = TUTORIAL_DIRECTIONS[Math.floor(rng.next() * TUTORIAL_DIRECTIONS.length)];
+  bumpLedger(w.account.ledger, tutorialDirectionKey(dir));
+  w.accountDirty = true;
+  return dir;
+}
+
 /** The account's legion authors the journey, its war and its remembered end.
  *  The mechanical lessons and Mu tail remain shared. */
-export function prologueForFaction(row: TutorialFactionRow): SceneDef {
-  const journey = row.journey;
+export function prologueForFaction(row: TutorialFactionRow, direction: TutorialDirection = 'east'): SceneDef {
+  const journey = tutorialJourneyForDirection(row.journey, direction);
   const stages: SceneStage[] = PROLOGUE_SCENE.stages.map(s => {
     if (s.kind === 'card') {
       const card = s as SceneCardStage;
@@ -571,8 +600,14 @@ export function prologueForFaction(row: TutorialFactionRow): SceneDef {
       };
     }
     if (s.kind === 'clash') {
-      return { ...s, spawns: [{ def: row.clash.def, count: 1, approach: row.clash.approach }],
-        announce: row.clash.announce, announceColor: row.color };
+      return {
+        ...s,
+        pan: true,
+        coaching: { line: journey.clashLine },
+        spawns: [{ def: row.clash.def, count: 1, approach: row.clash.approach }],
+        announce: row.clash.announce,
+        announceColor: row.color,
+      };
     }
     if (s.kind === 'assault') {
       return { ...s, rows: row.waves, label: journey.objective.label,
@@ -584,10 +619,12 @@ export function prologueForFaction(row: TutorialFactionRow): SceneDef {
     return s;
   });
   return { ...PROLOGUE_SCENE, stages, zone: { ...PROLOGUE_SCENE.zone,
+    tileset: journey.tileset, layoutType: 'plains',
     road: journey.road, skyCycle: journey.skyCycle, objectiveLabel: journey.objective.label } };
 }
 
 // THE SEAM: assigned onto the base def (the open-record idiom) — sceneBegin
 // resolves through it when present; a boot that never imports this module
 // (a bare sim arena) walks the goblin default unchanged.
-PROLOGUE_SCENE.resolve = (w: World): SceneDef => prologueForFaction(rollTutorialFaction(w));
+PROLOGUE_SCENE.resolve = (w: World): SceneDef =>
+  prologueForFaction(rollTutorialFaction(w), rollTutorialDirection(w));

@@ -216,6 +216,10 @@ export interface SceneDrillStage extends SceneStageBase {
 export interface SceneClashStage extends SceneStageBase {
   kind: 'clash';
   teaching?: boolean;
+  /** Briefly pan the camera to the first spawned enemy, then snap back to the hero. */
+  pan?: boolean;
+  /** Thematic tutorial guidance rendered in the shared lesson plaque while the target stands. */
+  coaching?: { line: string; holdSec?: number };
   spawns: SceneSpawnRow[];
   announce?: string;
   announceColor?: string;
@@ -329,6 +333,10 @@ export const SCENE_CFG = {
   /** Scene spawns ring the hero inside this band (px) unless a stage says
    *  otherwise — the wave-frenzy grammar's own entry ring. */
   entryBand: [340, 460] as [number, number],
+  /** THE FIRST-BLOOD PAN (teaching clash): briefly pan the camera over to the
+   *  spawned scout so the player sees what found them, hold a moment, then
+   *  snap crisply back to the hero while the guidance plaque stays surfaced. */
+  clashPan: { travelSec: 0.38, dwellSec: 0.88, backSec: 0.22, holdSec: 6.5 },
   /** THE WITNESS (the reckoning): the fire-off is ALWAYS seen. The director
    *  walks the cinematic eye out to the caster once the muster enters its
    *  last breaths (`leadSec` of cast remaining), smoothstepped over
@@ -394,7 +402,8 @@ export const PROLOGUE_SCENE: SceneDef = {
   id: 'prologue',
   ledger: 'prologue_lived',
   zone: {
-    tileset: 'meadow',
+    tileset: TUTORIAL_JOURNEYS.goblin.tileset,
+    layoutType: 'plains',
     name: 'The Last Mile',
     level: 1,
     objectiveLabel: TUTORIAL_JOURNEYS.goblin.objective.label,
@@ -422,7 +431,8 @@ export const PROLOGUE_SCENE: SceneDef = {
       ],
     },
     {
-      kind: 'clash', teaching: true,
+      kind: 'clash', teaching: true, pan: true,
+      coaching: { line: TUTORIAL_JOURNEYS.goblin.clashLine },
       spawns: [{ def: 'goblin_skirmisher', count: 1, approach: roadApproach('rushKnife') }],
       pauseSec: 2.6,
       label: 'Put it down',

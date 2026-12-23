@@ -31,7 +31,7 @@ import { encipher } from '../../data/runescript';
 import { MU_CFG, MU_SCENE_ID } from '../../data/mu';
 import { STATUS_DEFS } from '../../engine/status';
 import { kitChoicesFor, kitRungOf } from '../../meta/classkit';
-import { rebindAction, keyDisplay, type ActionId, type PadActionId } from '../../meta/settings';
+import { rebindAction, keyDisplay, resolveBindTokens, type ActionId, type PadActionId } from '../../meta/settings';
 import { PAD_CFG, padDisplay, AIM_ASSIST_MODES, connectedPadIndices } from '../../core/gamepad';
 import { wipeRosterSlot, type CharacterSave } from '../../meta/character';
 import { applySaveImport, buildSaveEnvelope, planSaveImport, saveEnvelopeName } from '../../meta/portage';
@@ -82,9 +82,11 @@ export function updateHintBar(this: UI): void {
 export function storyCardOpen(this: UI): boolean { return !this.storyCard.classList.contains('hidden'); }
 
 export function showStoryCard(this: UI, card: SceneCardSpec, onContinue: () => void): void {
+  const s = this.getSettings();
+  const pad = this.getPadActive?.() ?? false;
   this.storyCard.innerHTML = `
     ${card.brandPresentation ? `<h1 class="hw-brand-heading">${hollowWakeBrand(card.brandPresentation)}</h1>` : `<h1>${esc(card.title)}</h1>`}
-    ${card.lines.map(l => `<p>${esc(l)}</p>`).join('')}
+    ${card.lines.map(l => `<p>${esc(resolveBindTokens(l, s, pad))}</p>`).join('')}
     <button id="story-continue">${esc(card.button ?? 'Continue')}</button>`;
   this.storyCard.classList.remove('hidden');
   const btn = this.storyCard.querySelector<HTMLButtonElement>('#story-continue');

@@ -772,10 +772,23 @@ export class Renderer {
    *  so no hint can name a key the player rebound away or a device they put
    *  down, and an NPC line can address the hero with no import anywhere:
    *  the token is plain text; only this display seam expands it. */
+  private p1KeyMode(): 'auto' | 'kbm' | 'pad' {
+    return this.p1DeviceMode === 'pad' ? 'pad' : this.p1DeviceMode === 'kbm' ? 'kbm' : 'auto';
+  }
+
+  private p1ProfileKey(couchOn = false): SeatProfileId | undefined {
+    return couchOn || this.p1DeviceMode === 'pad' ? 'p1' : undefined;
+  }
+
+  private p1PadActive(): boolean {
+    const mode = this.p1KeyMode();
+    return mode === 'pad' || (mode === 'auto' && (this.getPadActive?.() ?? false));
+  }
+
   resolveText(text: string): string {
     if (!text.includes('{')) return text;
     const s = this.getSettings?.();
-    const bound = s ? resolveBindTokens(text, s, this.getPadActive?.() ?? false) : text;
+    const bound = s ? resolveBindTokens(text, s, this.p1PadActive(), this.p1ProfileKey()) : text;
     return resolveNameTokens(bound, this.getPlayerName?.());
   }
 
@@ -2609,20 +2622,48 @@ export class Renderer {
     if (sc) {
       const stage = sc.def.stages[sc.stageIx];
       const quiet = !!this.quietHud?.matches;
-      const lesson = this.sceneGuide.finishing(sc) ? sc.def.stages[sc.stageIx-1] : stage;
-      if (teachingStage(lesson) && lesson.kind === 'drill') {
-        const hero = world.localSeat.actor;
+      const inspect = inspectionGestureHeld();
+      const showText = this.getSettings?.().firstStepsText !== false || inspect;
+      const resolve = (text: string): string => this.resolveText(text);
+      const hero = world.localSeat.actor;
+      const p1Mode = this.p1KeyMode();
+      const p1Prof = this.p1ProfileKey(world.couchActive());
+      const skillSlot = Math.max(0, hero.skills.findIndex(Boolean));
+      const slots = this.slotKeys(p1Mode, p1Prof);
+      const attackKey = slots[skillSlot] ?? slots[0];
+      const padMove = p1Mode === 'pad' || (p1Mode === 'auto' && !!this.getMovementPadActive?.());
+      const keys = padMove ? null :
+        (['moveUp','moveRight','moveDown','moveLeft'] as const).map(id => this.actionKey(id));
+      const finishingLesson = this.sceneGuide.finishing(sc) ? sc.def.stages[sc.stageIx-1] : undefined;
+      if (teachingStage(finishingLesson) && finishingLesson.kind === 'drill') {
+        const {ox,oy,z} = this.wordView;
+        const x = (hero.pos.x-ox)*z/this.uiToCss;
+        const y = (hero.pos.y-oy+hero.radius)*z/this.uiToCss + 12;
+        this.sceneGuide.drill(this.ctx, sc, finishingLesson, x, y, this.uiW, keys, attackKey, quiet,
+          showText, this.uiH, resolve);
+        if (!(teachingStage(stage) && stage.kind === 'clash')) return;
+      } else if (teachingStage(stage) && stage.kind === 'drill') {
         // Use the same shaken world projection as names, then convert CSS to HUD units.
         const {ox,oy,z} = this.wordView;
         const x = (hero.pos.x-ox)*z/this.uiToCss;
         const y = (hero.pos.y-oy+hero.radius)*z/this.uiToCss + 12;
-        const keys = this.getMovementPadActive?.() ? null :
-          (['moveUp','moveRight','moveDown','moveLeft'] as const).map(id => this.actionKey(id));
-        this.sceneGuide.drill(this.ctx, sc, lesson, x, y, this.uiW, keys, this.slotKeys()[0], quiet,
-          this.getSettings?.().firstStepsText!==false || inspectionGestureHeld(), this.uiH);
+        this.sceneGuide.drill(this.ctx, sc, stage, x, y, this.uiW, keys, attackKey, quiet,
+          showText, this.uiH, resolve);
         return;
       }
-      if (!inspectionGestureHeld() && this.sceneGuide.journey(this.ctx, world, sc, this.uiW, quiet)) return;
+      if (teachingStage(stage) && stage.kind === 'clash') {
+        const ids = sc.state.ids as number[] | undefined;
+        const target = ids?.map(id => world.actorById(id)).find(a => a && !a.dead);
+        const focusPos = sc.focus ?? hero.pos;
+        const focusR = sc.focus && target ? target.radius : hero.radius;
+        const {ox,oy,z} = this.wordView;
+        const x = (focusPos.x-ox)*z/this.uiToCss;
+        const y = (focusPos.y-oy+focusR)*z/this.uiToCss + 12;
+        this.sceneGuide.clashHud(this.ctx, sc, stage, x, y, this.uiW, attackKey, quiet,
+          showText, inspect, this.uiH, resolve);
+        return;
+      }
+      if (this.sceneGuide.journey(this.ctx, world, sc, this.uiW, quiet, showText, inspect, resolve)) return;
     }
     // Wakeward end
     if (!sc || sc.barAt !== 'top' || (!sc.bar && !sc.prompt)) return;
@@ -9672,7 +9713,7 @@ export class Renderer {
     // docks to its side of the top edge); the world-level tail — wave banner,
     // boss bar — draws once either way.
     if (!world.couchActive()) {
-      this.drawHudCluster(world, world.localSeat, 'center', 'auto');
+      this.drawHudCluster(world, world.localSeat, 'center', this.p1KeyMode(), this.p1ProfileKey(false));
       this.drawHudStatus(world, world.localSeat, 16, 'left', true);
     } else {
       const guests = world.couchSeats();

@@ -440,12 +440,17 @@ function shapeStick(x: number, y: number, deadzone: number, curve: number, out: 
   return out;
 }
 
+const synthPadKeyEvents = new WeakSet<KeyboardEvent>();
+export function isSynthPadKey(event: KeyboardEvent): boolean { return synthPadKeyEvents.has(event); }
+
 /** Route controller Back through the focused element so modal and rebind
  *  capture handlers get the same priority as they do for keyboard Escape. */
 export function synthEscape(): void {
   for (const type of ['keydown', 'keyup']) {
     const target = document.activeElement ?? document.body;
-    target.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    const ev = new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+    synthPadKeyEvents.add(ev);
+    target.dispatchEvent(ev);
   }
 }
 

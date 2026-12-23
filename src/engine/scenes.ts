@@ -65,7 +65,7 @@ import { registerAttentionSource } from '../world/attention';
 import { Rng } from '../core/rng';
 import { vec, dist, rand, angleDiff, type Vec2 } from '../core/math';
 import { DAY_LENGTH } from '../world/daynight';
-import { beginSceneRoad, streamSceneRoad, sceneRoadShoulder, sceneRoadCoordinates, onSceneRoad, type SceneRoad } from './sceneRoad';
+import { beginSceneRoad, streamSceneRoad, sceneRoadShoulder, sceneRoadCoordinates, type SceneRoad } from './sceneRoad';
 
 // ------------------------------------------------------------- the runtime --
 
@@ -262,6 +262,10 @@ export function sceneBegin(w: World, id: string): boolean {
  *  center; the script alone decides when you leave), no secrets asking to
  *  be found mid-cinematic. The mint's caveDepth already shelters the sky
  *  and bars every world event. */
+const TUTORIAL_UNSAFE_STAMPS = new Set([
+  'camp', 'structure', 'cave', 'crypt_gate', 'ravine', 'chasm', 'abyssal_rent', 'hate_rent',
+]);
+
 function sealStageZone(z: ZoneDef, zone: SceneZoneSpec): void {
   z.level = zone.level;
   z.spoils = 'none';
@@ -269,9 +273,23 @@ function sealStageZone(z: ZoneDef, zone: SceneZoneSpec): void {
   z.cohort = 'authored';
   z.packs = { count: [0, 0], size: [0, 0], table: [] };
   z.exits = [];
-  if (zone.boundless) z.boundless = true;
+  if (z.layout) {
+    z.layout = z.layout.filter(row => row.kind !== 'camp'
+      && (!(zone.boundless && zone.road) || !TUTORIAL_UNSAFE_STAMPS.has(row.kind)));
+  }
+  if (zone.boundless) {
+    z.boundless = true;
+    delete z.tiers;
+    delete z.landmarks;
+    delete z.compositions;
+  }
   if (zone.castSeal) z.castSeal = zone.castSeal; // THE CAST SEAL — the stage spec's cast law stamps the ground
-  if (zone.theme) z.theme = { ...z.theme, ...zone.theme };
+  z.theme = { ...z.theme, ...(zone.theme ?? {}) };
+  delete z.theme.swelter;
+  delete z.theme.windchill;
+  delete z.theme.gaze;
+  delete z.theme.pitfall;
+  delete z.theme.lite;
   delete z.hollows;
   delete z.puzzles;
   delete z.scenery;
@@ -447,6 +465,7 @@ export function updateScene(w: World, dt: number): void {
     sc.bar = sc.def.stages[sc.stageIx]?.kind === 'reckoning' ? sc.interruptedObjective ?? null : null;
     sc.prompt = null;
     sc.mark = null;
+    sc.focus = null;
     sc.hudVeil = false;
     sc.panelSeal = null;
     sc.landed = false;
@@ -535,9 +554,16 @@ export function sceneCardAck(w: World): void {
 /** One scene body: ringed off the hero, already hunting (the wave-frenzy
  *  overlay), and REWARDLESS — noBounty seals xp/loot/gems/orbs whole, the
  *  eventKey scopes it to the scene. */
-function spawnSceneBody(w: World, sc: SceneRuntime, defId: string, level: number): Actor {
+function spawnSceneBody(w: World, sc: SceneRuntime, defId: string, level: number, bearing?: Vec2): Actor {
   const m = w.createMonster(defId, level, 'enemy');
-  const at = w.swarmEntryPoint(w.player.pos, SCENE_CFG.entryBand);
+  let at: Vec2;
+  if (bearing) {
+    const angle = Math.atan2(bearing.y, bearing.x) + rand(-0.36, 0.36);
+    const r = rand(SCENE_CFG.entryBand[0], SCENE_CFG.entryBand[1]);
+    at = vec(w.player.pos.x + Math.cos(angle) * r, w.player.pos.y + Math.sin(angle) * r);
+  } else {
+    at = w.swarmEntryPoint(w.player.pos, SCENE_CFG.entryBand);
+  }
   m.pos = w.clampPos(vec(at.x + rand(-30, 30), at.y + rand(-30, 30)), m.radius);
   if (WAVE_CFG.frenzy) w.applyWaveFrenzy(m, WAVE_CFG.frenzy);
   m.noBounty = true;
@@ -547,10 +573,10 @@ function spawnSceneBody(w: World, sc: SceneRuntime, defId: string, level: number
   return m;
 }
 
-function pourRows(w: World, sc: SceneRuntime, rows: SceneSpawnRow[], ids: number[], approaches = true): void {
+function pourRows(w: World, sc: SceneRuntime, rows: SceneSpawnRow[], ids: number[], approaches = true, bearing?: Vec2): void {
   for (const r of rows) {
     for (let i = 0; i < r.count; i++) {
-      const body = spawnSceneBody(w, sc, r.def, r.level ?? w.zone.level);
+      const body = spawnSceneBody(w, sc, r.def, r.level ?? w.zone.level, bearing);
       ids.push(body.id);
       if (approaches && r.approach) (sc.approaches ??= new Map()).set(body.id, r.approach);
     }
@@ -690,21 +716,47 @@ registerSceneStage('clash', {
     const s = spec as SceneClashStage;
     sc.barAt = s.hud ?? 'hero';
     const ids: number[] = [];
-    pourRows(w, sc, s.spawns, ids);
+    const bearing = s.teaching && sc.road ? sc.road.axis : undefined;
+    pourRows(w, sc, s.spawns, ids, true, bearing);
     sc.state.ids = ids;
     sc.state.clearedAt = null;
+    sc.state.panT = 0;
+    const first = ids.length ? w.actorById(ids[0]) : undefined;
+    sc.state.panPos = first ? vec(first.pos.x, first.pos.y) : null;
     if (s.announce) {
       w.text(vec(w.player.pos.x, w.player.pos.y - 60), s.announce, s.announceColor ?? '#c8b070', 14);
     }
   },
-  update(w, sc, spec) {
+  update(w, sc, spec, dt) {
     const s = spec as SceneClashStage;
-    const st = sc.state as { ids: number[]; clearedAt: number | null };
+    const st = sc.state as { ids: number[]; clearedAt: number | null; panT?: number; panPos?: Vec2 | null };
     const alive = aliveOf(w, st.ids);
     if (s.label) {
       sc.bar = { label: s.label, frac: st.ids.length ? (st.ids.length - alive) / st.ids.length : 1 };
     }
-    if (alive === 0 && st.clearedAt === null) st.clearedAt = sc.stageT;
+    if (alive === 0 && st.clearedAt === null) {
+      st.clearedAt = sc.stageT;
+      sc.mark = null;
+    }
+    if (s.pan) {
+      const cp = SCENE_CFG.clashPan;
+      const target = st.ids.map(id => w.actorById(id)).find((a): a is Actor => !!a && !a.dead);
+      if (target) st.panPos = vec(target.pos.x, target.pos.y);
+      const lookOut = target !== undefined && st.clearedAt === null && sc.stageT < cp.travelSec + cp.dwellSec;
+      const step = lookOut ? dt : -dt * (cp.travelSec / Math.max(0.01, cp.backSec));
+      st.panT = Math.max(0, Math.min(cp.travelSec, (st.panT ?? 0) + step));
+      if (st.panT > 0 && st.panPos) {
+        const t = st.panT / cp.travelSec;
+        const k = t * t * (3 - 2 * t);
+        const home = w.player.pos;
+        sc.focus = vec(home.x + (st.panPos.x - home.x) * k, home.y + (st.panPos.y - home.y) * k);
+      } else {
+        sc.focus = null;
+      }
+      if (!lookOut && target && st.clearedAt === null) {
+        sc.mark = { id: target.id, color: s.announceColor ?? target.color };
+      }
+    }
     return st.clearedAt !== null && sc.stageT - st.clearedAt >= s.pauseSec;
   },
 });
@@ -747,10 +799,11 @@ registerSceneStage('assault', {
       if (goal.progress.kind === 'road' && sc.road) {
         const p = w.player;
         const along = sceneRoadCoordinates(sc.road, p.pos).along;
-        // Credit only new forward ground traversed ON the way by this hero.
-        // Backtracking and off-road shortcuts cannot be farmed by re-entry.
-        if (!p.dead && !p.downed && !p.push && onSceneRoad(sc.road, st.last) && onSceneRoad(sc.road, p.pos)) {
-          st.distance += Math.max(0, along - st.farthest);
+        // Credit new forward travel in the objective's cardinal direction
+        // whether the hero stays on the road proper or fights across the
+        // ground beside it. Backtracking and knockback earn nothing.
+        if (!p.dead && !p.downed && !p.push && along > st.farthest) {
+          st.distance += along - st.farthest;
         }
         st.farthest = Math.max(st.farthest, along);
         st.last = vec(p.pos.x, p.pos.y);

@@ -27,11 +27,11 @@ import { sanitizeCosmeticLoadout } from './meta/cosmetics';
 import { saveResetNotice } from './meta/saveCompatibility';
 import { DEATH_PRESENTATION } from './data/deathPresentation';
 import { deathPresentationPose } from './engine/deathPresentation';
-import { Input, isMenuMouseEvent } from './core/input';
+import { Input, isMenuMouseEvent, isTypingTarget } from './core/input';
 import { HotbarTooltip, type HotbarHoverTarget } from './ui/hotbarTooltip';
 import { LoadingScreen, type LoadingLease } from './ui/loadingScreen';
 import { preparePlayerAbilityArtwork } from './ui/prepareAbilityArtwork';
-import { PAD_CFG, PadState, connectedPadIndices, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
+import { PAD_CFG, PadState, connectedPadIndices, isSynthPadKey, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
 import { couchPlayerInfo } from './data/couch';
 import { LocalSeatRoster, type StagedGuestSpec } from './net/localRoster';
 import { applyCursor } from './core/cursor';
@@ -578,12 +578,23 @@ ui.disarmPadCapture = () => {
   for (const g of localRoster.guests.values()) g.gpad.disarmCapture();
 };
 // DEVICE OF THE MOMENT: bind hints, '{bind:…}' prompt tokens, and slot labels
-// follow whichever device spoke last — unless P1 is explicitly locked to KB+M.
-const padActiveNow = (): boolean => localRoster.p1UsesPad() && pad.activeAtLastPoll();
+// follow whichever physical device spoke last — unless P1 is explicitly locked
+// to KB+M or Pad. Keyboard presses, physical mouse clicks, and deliberate mouse
+// travel take prompts back immediately until the controller speaks again, while
+// an idle controller user reading prompts never snaps back to KB+M on a timer.
+let padActivityAtKbm = -Infinity;
+const noteKbmActivity = (): void => { padActivityAtKbm = pad.lastActive; };
+window.addEventListener('keydown', e => {
+  if (!isSynthPadKey(e) && !isTypingTarget(e.target)) noteKbmActivity();
+}, true);
+window.addEventListener('mousedown', e => {
+  if (!isMenuMouseEvent(e)) noteKbmActivity();
+}, true);
+const padActiveNow = (): boolean =>
+  localRoster.p1Mode === 'pad'
+  || (localRoster.p1UsesPad() && pad.connected && pad.lastActive > padActivityAtKbm);
 renderer.getPadActive = padActiveNow;
-// A keyboard movement takes the prompt back until the controller speaks again.
-let padActivityAtKeyboardMove = -Infinity;
-renderer.getMovementPadActive = () => localRoster.p1UsesPad() && pad.connected && pad.lastActive > padActivityAtKeyboardMove;
+renderer.getMovementPadActive = padActiveNow;
 ui.getPadActive = padActiveNow;
 // THE MENU BAR's 'bar' anchor seats off the hero's DRAWN HUD cluster — the
 // rect the renderer published this frame (drawn == seated).
@@ -1348,7 +1359,7 @@ function readLocalInput(dt: number): PlayerInput | null {
   if (padLive) { dx += pad.move.x; dy += pad.move.y; }
   const breakawayAxis = p1Invert ? dx : undefined;
   if (input.keys.has(kb.moveLeft) || input.keys.has(kb.moveRight)
-    || input.keys.has(kb.moveUp) || input.keys.has(kb.moveDown)) padActivityAtKeyboardMove = pad.lastActive;
+    || input.keys.has(kb.moveUp) || input.keys.has(kb.moveDown)) noteKbmActivity();
   if (p1Invert) { dx = -dx; dy = -dy; }
 
   // Aim: the mouse cursor — unless the pad owns the reticle (last device to
@@ -2293,6 +2304,7 @@ function tick(now: number): void {
         mouseReclaim += moved;
         if (mouseReclaim >= PAD_CFG.mouseReclaimPx) {
           aimSource = 'mouse'; mouseReclaim = 0;
+          noteKbmActivity();
           // THE RETICLE HANDS THE MOUSE THE CURSOR: the switch starts aiming
           // exactly where the reticle was (assist and all), not wherever the
           // arrow sat parked — the offset melts with travel (block below).
