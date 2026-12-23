@@ -24,7 +24,7 @@
 import type { Actor, CastingState } from './actor';
 import type { Vec2 } from '../core/math';
 import { dist } from '../core/math';
-import { anatomyForwardCastGain, resolveAnatomyCastOrigin } from './combatAnatomy';
+import { anatomyForwardCastGain, anatomyMeleeReachGain, resolveAnatomyCastOrigin } from './combatAnatomy';
 import { AOE_SHAPE, bandSwingGeo, instanceDelivery, instanceMods, skillContextTags } from './skills';
 
 /** What one wind-up draws: a ground ring at `aim`, or a wedge out of the caster's body. */
@@ -92,7 +92,7 @@ export function foresightOf(a: Actor, fc: CastingState): ForesightGeo | null {
       ? baseFacing
       : Math.atan2(aim.y - castPos.y, aim.x - castPos.x);
   const fwd = del.type === 'melee' ? anatomyForwardCastGain(a, fc.inst) : 0;
-  const effCore = fwd > 0 ? Math.max(6, a.radius - fwd) : a.radius;
+  const effCore = fwd > 0 ? Math.max(6, a.radius - fwd) : a.radius + (del.type === 'melee' ? anatomyMeleeReachGain(a, fc.inst) : 0);
   const reach = del.type === 'melee'
     ? (effCore + del.range) * a.sheet.get('meleeReach', tags, extra)
     : del.type === 'cone'

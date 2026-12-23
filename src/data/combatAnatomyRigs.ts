@@ -1421,7 +1421,7 @@ let installed = false;
 export function installCombatAnatomyRigs(): void {
   if (installed) return;
   installed = true;
-  registerAnatomyRigs(AUTO_ANATOMY_RIGS);
-  registerAnatomyRigs(BESPOKE_ANATOMY_RIGS);
+  registerAnatomyRigs(AUTO_ANATOMY_RIGS, false);
+  registerAnatomyRigs(BESPOKE_ANATOMY_RIGS, true);
 }
 installCombatAnatomyRigs();

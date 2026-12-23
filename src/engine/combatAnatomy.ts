@@ -107,6 +107,8 @@ export interface CombatAnatomyRig {
   skillSockets?: Readonly<Record<string, string>>;
   /** Element/tag -> socketName routing table (e.g. `{ fire: 'ember_head', cold: 'rime_head' }`). */
   tagSockets?: Partial<Record<SkillTag, string>>;
+  /** Computed on registration: true when silhouette genuinely warrants multi-lobe hurtboxes. */
+  multiLobeHurtbox?: boolean;
 }
 
 /** Per-actor runtime state for lobe flashes and severable limb damage pools. */
@@ -143,13 +145,19 @@ export interface AnatomyKinematics {
 
 const ANATOMY_RIGS = new Map<string, CombatAnatomyRig>();
 
-export function registerAnatomyRig(monsterId: string, rig: CombatAnatomyRig): void {
-  ANATOMY_RIGS.set(monsterId, rig);
+export function registerAnatomyRig(monsterId: string, rig: CombatAnatomyRig, bespoke = false): void {
+  const maxLobeR = rig.lobes.reduce((m, l) => Math.max(m, l.r), 0);
+  // Exclude shadow/aura-bloated auto-fits (`maxLobeR > 1.22`) so we never inflate a creature's
+  // core torso into a giant circular halo; genuine multi-lobe rigs have tight cores + distinct limbs.
+  const multiLobeHurtbox = bespoke
+    || rig.lobes.some(l => !!l.sever)
+    || (rig.visualScale >= 1.38 && rig.boundScale >= 1.55 && rig.lobes.length > 1 && maxLobeR <= 1.22);
+  ANATOMY_RIGS.set(monsterId, { ...rig, multiLobeHurtbox });
 }
 
-export function registerAnatomyRigs(table: Readonly<Record<string, CombatAnatomyRig>>): void {
+export function registerAnatomyRigs(table: Readonly<Record<string, CombatAnatomyRig>>, bespoke = false): void {
   for (const id of Object.keys(table)) {
-    ANATOMY_RIGS.set(id, table[id]);
+    registerAnatomyRig(id, table[id], bespoke);
   }
 }
 
@@ -161,11 +169,15 @@ export function anatomyRegistrySize(): number {
   return ANATOMY_RIGS.size;
 }
 
-/** Resolve the active CombatAnatomyRig for a live actor, or undefined for plain 1-disc actors
- *  (e.g. standard r=12 playable class bodies, constructs without monster defs, or dead bodies). */
+/** Resolve the active multi-lobe CombatAnatomyRig for a live actor, or undefined for actors
+ *  whose painted body already matches their circular `1.0 * a.radius` disc (standard r=12
+ *  playable classes, constructs, and compact ~1:1 humanoids without severable extremities). */
 export function actorAnatomyRig(a: Actor): CombatAnatomyRig | undefined {
   if (!a.defId || a.construct) return undefined;
-  return ANATOMY_RIGS.get(a.defId);
+  const rig = ANATOMY_RIGS.get(a.defId);
+  if (!rig) return undefined;
+  if (rig.multiLobeHurtbox || a.partLink !== undefined) return rig;
+  return undefined;
 }
 
 /** True when `seg` is a `SEG_ANATOMY_BASE + lobeIndex` contact sentinel. */
@@ -593,13 +605,18 @@ export function usesAnatomyCastOrigin(caster: Actor): boolean {
   return caster.defId !== undefined && !caster.construct;
 }
 
-/** Choose the named socket on `rig` for `inst` (or null when the skill stays center-anchored). */
+/** Choose the named socket on `rig` for `def` (or null when the skill stays center-anchored).
+ *  Custom per-skill and per-tag sockets (`ember_head`, `rime_head`, `tail_stinger`, etc.) apply
+ *  across all deliveries; default `muzzle` / `weapon` sockets apply to ranged `projectile` &
+ *  `beam` launches on multi-lobe / large bodies while frontal `melee` & `cone` swings keep
+ *  their apex at `caster.pos` (preventing point-blank overshoot behind chest-to-chest foes)
+ *  and extend forward snout reach via `anatomyMeleeReachGain`. */
 export function pickAnatomyCastSocketName(
   caster: Actor,
   def: SkillDef,
   rig: CombatAnatomyRig,
 ): string | null {
-  // 1. Explicit per-monster skill->socket mapping (e.g. `{ ember_breath: 'ember_head', tail_whip: 'tail_tip' }`).
+  // 1. Explicit per-monster skill->socket mapping (e.g. `{ ember_breath: 'ember_head', tail_sting: 'tail_stinger' }`).
   const explicit = rig.skillSockets?.[def.id] ?? def.castSocket;
   if (explicit) {
     if (explicit === 'center') return null;
@@ -618,11 +635,9 @@ export function pickAnatomyCastSocketName(
     }
   }
 
-  // 4. Default anatomical routing by delivery type.
-  if (def.delivery.type === 'melee') {
-    if (rig.sockets.weapon) return 'weapon';
-    if (rig.sockets.muzzle) return 'muzzle';
-  } else {
+  // 4. Default anatomical muzzle/weapon routing for ranged projectiles & razor beam cones on non-compact bodies.
+  if (def.delivery.type === 'projectile' || (def.delivery.type === 'cone' && !!def.delivery.beamFx)) {
+    if (!rig.multiLobeHurtbox && caster.radius < 18 && caster.partLink === undefined) return null;
     if (rig.sockets.muzzle) return 'muzzle';
     if (rig.sockets.weapon) return 'weapon';
   }
@@ -637,7 +652,7 @@ export function resolveAnatomySocketLocal(
   rig?: CombatAnatomyRig,
 ): { name: string; dx: number; dy: number } | null {
   if (!usesAnatomyCastOrigin(caster)) return null;
-  const r = rig ?? actorAnatomyRig(caster);
+  const r = rig ?? (caster.defId ? ANATOMY_RIGS.get(caster.defId) : undefined);
   if (!r) return null;
   const name = pickAnatomyCastSocketName(caster, def, r);
   if (!name) return null;
@@ -658,20 +673,33 @@ export function resolveAnatomySocketLocal(
 }
 
 /** Project the caster's anatomical cast origin into world space along `facing`, clamping
- *  cleanly via `lineClear` so a snout pressed against masonry never fires through a wall. */
+ *  against `maxForwardDist` (so point-blank shots never spawn behind a chest-to-chest foe)
+ *  and `lineClear` (so a snout pressed against masonry never fires through a wall). */
 export function resolveAnatomyCastOrigin(
   caster: Actor,
   inst: SkillInstance,
   facing: number,
   lineClear?: (from: Vec2, to: Vec2) => boolean,
+  maxForwardDist?: number,
 ): Vec2 {
   const local = resolveAnatomySocketLocal(caster, inst.def);
   if (!local || (Math.abs(local.dx) < 0.02 && Math.abs(local.dy) < 0.02)) {
     return caster.pos;
   }
+  let dx = local.dx;
+  let dy = local.dy;
+  if (maxForwardDist !== undefined && dx > 0) {
+    const fwdPx = dx * caster.radius;
+    if (fwdPx > maxForwardDist) {
+      const scale = Math.max(0, maxForwardDist / fwdPx);
+      dx *= scale;
+      dy *= scale;
+    }
+  }
+  if (Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02) return caster.pos;
   const c = Math.cos(facing), s = Math.sin(facing);
-  const ox = (local.dx * c - local.dy * s) * caster.radius;
-  const oy = (local.dx * s + local.dy * c) * caster.radius;
+  const ox = (dx * c - dy * s) * caster.radius;
+  const oy = (dx * s + dy * c) * caster.radius;
 
   if (!lineClear) {
     return { x: caster.pos.x + ox, y: caster.pos.y + oy };
@@ -684,13 +712,26 @@ export function resolveAnatomyCastOrigin(
   return caster.pos;
 }
 
-/** How many extra pixels forward of `caster.pos` this skill's anatomical cast socket projects.
- *  Added to `skillAIRange` so an enemy casts the instant its jaws/muzzle/weapon reach the target
- *  instead of marching its torso center on top of the player! */
+/** How many extra pixels forward of `caster.pos` this skill's anatomical cast socket projects. */
 export function anatomyForwardCastGain(caster: Actor, inst: SkillInstance): number {
   const local = resolveAnatomySocketLocal(caster, inst.def);
   if (!local) return 0;
   return Math.max(0, local.dx * caster.radius);
+}
+
+/** Extra forward melee reach in pixels granted only when a long-snouted creature's physical
+ *  forward jaw/head extent (`frontScale * a.radius`) would otherwise reach past half of a short
+ *  melee skill's authored range, preventing long-bodied mounts/hounds from needing to walk onto
+ *  the target while leaving standard melee ranges & VeteranPilot dodge envelopes intact. */
+export function anatomyMeleeReachGain(caster: Actor, inst: SkillInstance): number {
+  if (inst.def.delivery.type !== 'melee' || !usesAnatomyCastOrigin(caster)) return 0;
+  if (anatomyForwardCastGain(caster, inst) > 0) return 0;
+  const rig = actorAnatomyRig(caster);
+  if (!rig || rig.frontScale <= 1.35) return 0;
+  const snoutOverhang = (rig.frontScale - 1) * caster.radius;
+  const authoredRange = inst.def.delivery.range;
+  if (authoredRange >= snoutOverhang * 1.6) return 0;
+  return Math.max(0, snoutOverhang - authoredRange * 0.4);
 }
 
 /** Extra surface reach of `target`'s hurtbox toward `fromPos` beyond a plain `target.radius` disc,
@@ -705,12 +746,12 @@ export function anatomyTargetSurfaceRadiusToward(target: Actor, fromPos: Vec2): 
   return Math.max(target.radius * 0.6, centerDist - minClearance);
 }
 
-/** Forward physical snout/chest standoff radius for `encircle` / `surroundGoal` ring spacing,
- *  preventing long-bodied hounds, chargers, and bosses from parking their painted heads over the target. */
+/** Forward physical snout/chest standoff radius for `encircle` / `surroundGoal` ring spacing
+ *  on large mounts, chargers, and colossi, keeping medium humanoids inside their authored ringAudit bands. */
 export function anatomyFrontStandoffRadius(a: Actor): number {
   const rig = actorAnatomyRig(a);
   if (!rig) return a.radius;
-  // Blend locomotion core and visual front extent so packs look natural without huge gaps.
+  if (a.radius < 20 && rig.frontScale < 2.1) return a.radius;
   const frontPx = a.radius * rig.frontScale;
-  return Math.max(a.radius, a.radius + (frontPx - a.radius) * 0.72);
+  return Math.max(a.radius, a.radius + (frontPx - a.radius) * 0.65);
 }

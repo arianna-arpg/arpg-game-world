@@ -201,9 +201,9 @@ import {
 } from './inscriptionComposition';
 import { ParryDamageWindow, parryCounter, type ParryDamage } from './parry';
 import { HIVECALL, hivecallNode, hivecallState, hivecallRescueFactor, hivecallFormDamage } from './hivecall';
-import { bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, sweepContact, tickSegFlash, woundCount, type SegBody } from './segments';
+import { bodyWhere, focusBodyOf, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, sweepContact, tickSegFlash, woundCount, type SegBody } from './segments';
 import {
-  actorAnatomyRig, actorLiveAnatomyPose,
+  actorAnatomyRig, actorLiveAnatomyPose, anatomyMeleeReachGain,
   projectAnatomyLobe, resolveAnatomyCastOrigin, tickAnatomyState,
 } from './combatAnatomy';
 import { DEFENSE_CFG } from './defense';
@@ -42532,13 +42532,18 @@ export class World {
         : (dist(caster.pos, proxyPos) > 4 ? angleTo(caster.pos, proxyPos) : caster.facing))
       : caster.mountId === undefined ? caster.facing : angleTo(caster.pos, this.saddleAim(caster, inst,
         vec(caster.pos.x + Math.cos(caster.facing), caster.pos.y + Math.sin(caster.facing))));
+    const aimDistFromCenter = dist(caster.pos, aim);
+    const maxSocketFwd = aimDistFromCenter > 1 ? Math.max(0, aimDistFromCenter - 8) : undefined;
     const anatomyCastPos = !proxyPos
-      ? resolveAnatomyCastOrigin(caster, inst, baseFacing, (from, to) => this.lineOfFire(from, to, effectTier))
+      ? resolveAnatomyCastOrigin(caster, inst, baseFacing, (from, to) => this.lineOfFire(from, to, effectTier), maxSocketFwd)
       : undefined;
     const castPos = proxyPos ?? anatomyCastPos ?? caster.pos;
     const castFacing = proxyPos
       ? baseFacing
-      : (anatomyCastPos && (anatomyCastPos.x !== caster.pos.x || anatomyCastPos.y !== caster.pos.y) && dist(castPos, aim) > 12)
+      : (!opts.keepFacing && opts.strikeAngle === undefined
+          && inst.def.delivery.type !== 'melee'
+          && anatomyCastPos && (anatomyCastPos.x !== caster.pos.x || anatomyCastPos.y !== caster.pos.y)
+          && dist(castPos, aim) > 16)
         ? angleTo(castPos, aim)
         : baseFacing;
     /** Point-based deliveries center on the resolved target when present. */
@@ -43171,7 +43176,9 @@ export class World {
         // forward shift from the core body pad so `d.range` measures honestly
         // forward from the jaws/weapon rather than double-counting torso girth.
         const fwdCastShift = !proxyPos ? dist(caster.pos, castPos) : 0;
-        const effMeleeCore = fwdCastShift > 0.5 ? Math.max(6, caster.radius - fwdCastShift) : caster.radius;
+        const effMeleeCore = fwdCastShift > 0.5
+          ? Math.max(6, caster.radius - fwdCastShift)
+          : caster.radius + (!proxyPos ? anatomyMeleeReachGain(caster, inst) : 0);
         const reach = (effMeleeCore + d.range)
           * caster.sheet.get('meleeReach', tags, extra);
         const arcRad = Math.min(Math.PI * 2,
@@ -76878,9 +76885,10 @@ export class World {
               - this.flashes.reduce((count, f) => count + Number(!!f.lightning?.discharge), 0);
             if (drawn < ORB_DISCHARGE_STYLE.perPulse && remainingDischarges > 0) {
               const life = ORB_DISCHARGE_STYLE.seconds;
-              this.flashes.push({ pos: { ...nb.pos }, radius: p.radius, color: p.color, life, maxLife: life, recoveryCueTier: pTier,
+              const zapPt = focusBodyOf(e, nb.pos);
+              this.flashes.push({ pos: { ...zapPt }, radius: p.radius, color: p.color, life, maxLife: life, recoveryCueTier: pTier,
                 lightning: { skillId: p.skillVisualId ?? p.inst.def.id, discharge: zap.visual ?? 'filament', width: p.radius,
-                  clock: p.age, points: [{ ...p.pos, at: p.age }, { ...nb.pos, at: p.age }] } });
+                  clock: p.age, points: [{ ...p.pos, at: p.age }, { ...zapPt, at: p.age }] } });
               drawn++; remainingDischarges--;
             }
             noteBodyHit(e, nb.seg);

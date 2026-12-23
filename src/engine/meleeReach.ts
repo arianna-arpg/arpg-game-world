@@ -1,5 +1,5 @@
 import type { Actor } from './actor';
-import { anatomyForwardCastGain } from './combatAnatomy';
+import { anatomyForwardCastGain, anatomyMeleeReachGain } from './combatAnatomy';
 import { AOE_SHAPE, instanceDelivery, instanceMods, instanceVariance, skillContextTags, grantedTags } from './skills';
 
 export interface MeleeReachCue { reach:number; arc:number; shape:number; facing:number; }
@@ -15,7 +15,7 @@ export function meleeReachCueOf(a:Actor):MeleeReachCue|undefined {
   if(a.sheet.get('meleeSweep',tags,extra)>0)return;
   const aim=cs.lockedAim??cs.aim;
   const fwd = anatomyForwardCastGain(a, cs.inst);
-  const effCore = fwd > 0 ? Math.max(6, a.radius - fwd) : a.radius;
+  const effCore = fwd > 0 ? Math.max(6, a.radius - fwd) : a.radius + anatomyMeleeReachGain(a, cs.inst);
   return {
     reach:(effCore+d.range)*a.sheet.get('meleeReach',tags,extra),
     arc:Math.min(Math.PI*2,d.arcDeg*Math.PI/180*Math.sqrt(a.sheet.get('aoeRadius',tags,extra))*a.sheet.get('swingArc',tags,extra)),

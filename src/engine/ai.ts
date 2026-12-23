@@ -50,7 +50,7 @@ import { incidentalMinionPrey, minionPreyInReach } from './minionTargets';
 import { runAIActions } from './aiActions';
 import { nearestBody, reachTo, segsHittable } from './segments';
 import {
-  actorAnatomyRig, anatomyForwardCastGain, anatomyFrontStandoffRadius,
+  actorAnatomyRig, anatomyForwardCastGain, anatomyFrontStandoffRadius, anatomyMeleeReachGain,
 } from './combatAnatomy';
 import { LOS_CFG } from './los';
 import { concealmentActive, investigateLoss, perceiveTarget, PERCEPTION_CFG } from './perception';
@@ -2760,13 +2760,17 @@ function hitReach(actor: Actor): number {
 }
 
 /** Opt-in reach scaling keeps the AI hint aligned with an invested delivery
- *  and forward anatomical cast sockets (muzzle / weapon / custom heads). */
+ *  and prevents long-snouted creatures whose physical front exceeds `ai.range`
+ *  from stalling outside their own jaws while preserving authored ringAudit bands. */
 function skillAIRange(actor: Actor, inst: SkillInstance): number {
   const ai = inst.def.ai;
   if (!ai) return 0;
-  const fwdSocketGain = anatomyForwardCastGain(actor, inst);
-  const meleeBodyGirth = inst.def.delivery.type === 'melee' ? Math.max(0, actor.radius - 20) : 0;
-  const baseRange = ai.range + Math.max(meleeBodyGirth, fwdSocketGain);
+  const isMelee = inst.def.delivery.type === 'melee';
+  const baseAuthored = ai.range + (isMelee ? Math.max(0, actor.radius - 20) : 0);
+  const snoutFloor = isMelee
+    ? actor.radius + Math.max(anatomyForwardCastGain(actor, inst), anatomyMeleeReachGain(actor, inst)) + 10
+    : 0;
+  const baseRange = Math.max(baseAuthored, snoutFloor);
   if (!ai.rangeStat) return baseRange;
   const extra = instanceMods(inst);
   if (extra.length === 0 && !actor.sheet.hasTaggedMods(ai.rangeStat)) {
