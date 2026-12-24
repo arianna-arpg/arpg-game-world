@@ -89,7 +89,11 @@ app.whenReady().then(async () => {
     }
     win.setContentSize(1280,720);await js("document.documentElement.style.setProperty('--ui-scale','1')");
    }
-   const key = async keyCode => { for(const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode});await wait(80); };
+   const key = async keyCode => {
+     for(const type of ['keyDown','keyUp']) win.webContents.sendInputEvent({type,keyCode});
+     await wait(60);
+     await js('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+   };
    await js(`document.querySelector('${root} [role=tab][aria-selected=true]').focus();void 0`);
    await key('Home');assert.equal(await js('document.activeElement.dataset.opttab'),'gameplay');
    await key('Right');assert.equal(await js('document.activeElement.dataset.opttab'),'controls');

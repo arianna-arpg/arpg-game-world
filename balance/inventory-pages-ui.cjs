@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   const timer = setTimeout(() => { console.error('Inventory pages timed out'); app.exit(1); }, 55000);
   const server = await startGameServer({ root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'),
     savesDir: path.join(dir, `inventory-pages-saves-${process.pid}`) });
-  const win = new BrowserWindow({ show: false, width: 1400, height: 1000,
+  const win = new BrowserWindow({ show: false, width: 1400, height: 1000, useContentSize: true,
     webPreferences: { offscreen: true, backgroundThrottling: false } });
   const run = async fn => {
     const result = await win.webContents.executeJavaScript(`(() => { try { return (${fn.toString()})(); }
@@ -26,6 +26,7 @@ app.whenReady().then(async () => {
       __game.account().ledger.prologue_lived = 1;
       __game.account().ledger.mireille_flasks_filled = 1;
       __game.devStartRun('warrior');
+      __game.hold(true);
       const ui = __game.ui, w = __game.world(), s = __game.settings();
       w.update = () => {};
       w.account.features.add('reliquary');
@@ -203,11 +204,14 @@ app.whenReady().then(async () => {
         })()`);
         win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
         win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
-        await new Promise(resolve => setTimeout(resolve, 60));
-        const ok = await win.webContents.executeJavaScript(`(() => {
-          const ui = __game.ui; ui.folioSync();
-          return ui.inventoryOpen && ui.inventoryPages.isOpen(${JSON.stringify(id)}) === ${opened};
-        })()`);
+        let ok = false;
+        for (let attempt = 0; attempt < 10 && !ok; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 40));
+          ok = await win.webContents.executeJavaScript(`new Promise(r => requestAnimationFrame(() => {
+            const ui = __game.ui; ui.folioSync();
+            r(ui.inventoryOpen && ui.inventoryPages.isOpen(${JSON.stringify(id)}) === ${opened});
+          }))`);
+        }
         if (!ok) throw Error('Native mouse ribbon ' + id + ' opened=' + opened);
         console.log('PASS Native mouse ribbon ' + id + ' opened=' + opened);
       }
@@ -217,8 +221,11 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
       win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-      await new Promise(resolve => setTimeout(resolve, 60));
-      const ok = await win.webContents.executeJavaScript(`__game.ui.inventoryOpen && __game.ui.skillsOpen === ${opened}`);
+      let ok = false;
+      for (let attempt = 0; attempt < 10 && !ok; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 40));
+        ok = await win.webContents.executeJavaScript(`new Promise(r => requestAnimationFrame(() => r(__game.ui.inventoryOpen && __game.ui.skillsOpen === ${opened})))`);
+      }
       if (!ok) throw Error('Focused ribbon Enter opened=' + opened);
       console.log('PASS Focused ribbon Enter opened=' + opened);
     }

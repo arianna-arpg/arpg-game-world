@@ -18,8 +18,16 @@ app.whenReady().then(async () => {
     if (r?.qaError) throw Error(r.qaError); return r;
   };
   const capture = async name => {
-    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-    fs.writeFileSync(path.join(dir, `oracle-rescue-${name}.png`), (await win.webContents.capturePage()).toPNG());
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      try {
+        fs.writeFileSync(path.join(dir, `oracle-rescue-${name}.png`), (await win.webContents.capturePage()).toPNG());
+        return;
+      } catch (err) {
+        if (!String(err).includes('UnknownVizError') || attempt === 2) throw err;
+        await new Promise(r => setTimeout(r, 120));
+      }
+    }
   };
   try {
     await win.loadURL(server.url);

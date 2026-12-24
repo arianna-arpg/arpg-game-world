@@ -688,17 +688,15 @@ export function refreshInventory(this: UI, live = false): void {
     wireInventoryWallet.call(this, dom.wallet);
   }
 
-  const flapGlow = (world.mireilleGiftLesson() !== null
-    || world.hasSkillTreeFirstOpenGlow(invSeat)) && !this.skillsOpen;
   const ribbonsInnerHtml = `
-      <button data-characterflap class="build-ribbon" aria-expanded="${this.charSheetOpen}" aria-controls="char-sheet" title="Open your character sheet">
+      <button data-characterflap class="build-ribbon" aria-expanded="false" aria-controls="char-sheet" title="Open your character sheet">
         <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} <span class="build-ribbon-name">CHARACTER</span></span>
       </button>
-      <button data-passiveflap class="build-ribbon" aria-expanded="${this.treeOpen}" aria-controls="passive-tree" title="Open your passive tree">
+      <button data-passiveflap class="build-ribbon" aria-expanded="false" aria-controls="passive-tree" title="Open your passive tree">
         <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} <span class="build-ribbon-name">PASSIVES</span></span>
       </button>
-      <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
-        aria-expanded="${this.skillsOpen}" aria-controls="${this.buildPanel.id}" title="Manage your learned arts and Memory Essences">
+      <button data-buildflap class="build-ribbon"
+        aria-expanded="false" aria-controls="${this.buildPanel.id}" title="Manage your learned arts and Memory Essences">
         <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span>
       </button>
       ${this.containerPane.ribbonsHtml()}`;
@@ -709,6 +707,7 @@ export function refreshInventory(this: UI, live = false): void {
     this.lastFlapExpanded = null;
     wireInventoryRibbons.call(this, dom.ribbons);
   }
+  this.syncRibbonStates();
 
   const bagFooterInner = `${disposalFittingHtml()}
       <div class="bag-footer-hint">${salv === 'break'

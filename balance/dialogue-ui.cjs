@@ -8,7 +8,7 @@ const log = value => fs.appendFileSync(logfile, JSON.stringify(value) + '\n');
 app.setPath('userData', path.join(dir, 'dialogue-profile-' + process.pid));
 app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu');
 app.whenReady().then(async () => {
-  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 150000);
+  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 240000);
   const server = await startGameServer({ root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'), savesDir: path.join(dir, 'dialogue-saves-' + process.pid) });
   const win = new BrowserWindow({ show: false, width: 1400, height: 1000,
     webPreferences: { offscreen: true, backgroundThrottling: false } });

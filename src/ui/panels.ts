@@ -1093,19 +1093,41 @@ export class UI {
     artsGrimoirePanel.toggleBuildPanel.call(this, seatId, mode);
   }
 
+  /** Update ribbon aria-expanded and tutorial glow attributes in-place so
+   *  toggling pages never tears down and recreates ribbon buttons mid-press. */
+  syncRibbonStates(): void {
+    const ribbons = this.inventory.querySelector<HTMLElement>('.build-ribbons');
+    if (!ribbons) return;
+    const setExp = (sel: string, open: boolean): HTMLElement | null => {
+      const el = ribbons.querySelector<HTMLElement>(sel);
+      if (el) {
+        const v = String(open);
+        if (el.getAttribute('aria-expanded') !== v) el.setAttribute('aria-expanded', v);
+      }
+      return el;
+    };
+    setExp('[data-characterflap]', this.charSheetOpen);
+    setExp('[data-passiveflap]', this.treeOpen);
+    const buildBtn = setExp('[data-buildflap]', this.skillsOpen);
+    if (buildBtn) {
+      const world = this.getWorld();
+      const invSeat = this.panelSeat(this.inventory);
+      const flapGlow = (world.mireilleGiftLesson() !== null
+        || world.hasSkillTreeFirstOpenGlow(invSeat)) && !this.skillsOpen;
+      buildBtn.classList.toggle('tut-glow', flapGlow);
+    }
+    ribbons.querySelectorAll<HTMLElement>('button[data-containerflap]').forEach(btn => {
+      const cid = btn.dataset.containerflap;
+      if (!cid) return;
+      const v = String(this.containerPane.isOpen(cid));
+      if (btn.getAttribute('aria-expanded') !== v) btn.setAttribute('aria-expanded', v);
+    });
+  }
+
   /** Development pages always follow the inventory edge, including when moved. */
   syncInventoryPages(): void {
     this.inventoryPages.sync();
-    if (this.passiveFlapRev !== this.invHtmlRev) {
-      this.passiveFlapEl = this.inventory.querySelector('[data-passiveflap]');
-      this.passiveFlapRev = this.invHtmlRev;
-      this.lastFlapExpanded = null;
-    }
-    if (this.passiveFlapEl && this.lastFlapExpanded !== this.treeOpen) {
-      this.lastFlapExpanded = this.treeOpen;
-      const exp = String(this.treeOpen);
-      if (this.passiveFlapEl.getAttribute('aria-expanded') !== exp) this.passiveFlapEl.setAttribute('aria-expanded', exp);
-    }
+    this.syncRibbonStates();
     if (! this.inventoryOpen) {
       this.invLayoutKey = '';
       this.treeSvgOrigin = null;
@@ -1205,7 +1227,7 @@ export class UI {
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
-        if (front && extra.kind === 'station' && isOpen()) this.setWorkspaceFront('npc');
+        if (front && (extra.kind === 'station' || extra.group === 'npc') && isOpen()) this.setWorkspaceFront('npc');
         // THE BOOK MOVES AS ONE (ui/panelmove.ts): a front that shelves
         // (or a closed front the book is about to replace) hands its seat
         // to the leaf that takes its place — the stylesheet's seat when it
@@ -1496,6 +1518,7 @@ export class UI {
     if (id === this.conversationSpeakerId) return;
     this.conversationSpeakerId = id;
     if (id === null || !this.conversation) return;
+    this.setWorkspaceFront('npc');
     this.ownPanel(this.conversation.root, this.getWorld().localSeat);
     this.folio.adopt('conversation', this.vendorOpen ? 'behind' : 'front');
     if (this.conversationShopAvailable(id) && this.shopVisited(id)) {

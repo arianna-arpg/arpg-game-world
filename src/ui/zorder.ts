@@ -88,9 +88,10 @@
 export const Z_LADDER = {
   world: 0,          // documentation-only: the #game canvas stays unpositioned
   crest: 10,         // renderer.ts — the crest overlay (word layer + HUD, scale < 1)
-  frontBackdrop: 39, // ui/frontScreen.ts — passive front-menu atmosphere backdrop behind .panel
+  frontBackdrop: 38, // ui/frontScreen.ts — passive front-menu atmosphere backdrop behind .panel
+  npcWorkspaceBack: 39, // ui/serviceWorkspace.ts — NPC service/dialogue yielded behind an explicitly fronted player page
   panel: 40,         // every activatable .panel root (via the injected sheet)
-  serviceWorkspace: 41, // ui/serviceWorkspace.ts — active NPC service drawer seated over plain panels
+  serviceWorkspace: 41, // ui/serviceWorkspace.ts + ui/dialogue.ts — active NPC workspace seated over plain panels
   couchDock: 44,     // ui/couchPanels.ts — simultaneous per-player co-op docked drawers
   folio: 50,         // ui/folio.ts — the thumb index (a TS-built root; reads the rung)
   independentPanel: 52, // standalone decisions remain reachable above neighboring books
