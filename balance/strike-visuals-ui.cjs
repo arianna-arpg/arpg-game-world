@@ -121,7 +121,9 @@ app.whenReady().then(async () => {
     const controls = await run(() => { const f = document.querySelector('#family'); f.value = 'melee'; f.dispatchEvent(new Event('change'));
       document.querySelector('#mono').click(); document.querySelector('#pause').click(); document.querySelector('#names').click(); document.querySelector('#bright').click();
       return { count: document.querySelector('#count').textContent, pause: document.querySelector('#pause').textContent, hidden: document.body.classList.contains('hide-names') }; });
-    assert.deepEqual(controls, { count: '99 melee skills', pause: 'Play', hidden: true });
+    const meleeCount = data.strikes.filter(s => s.family === 'melee').length;
+    assert(meleeCount >= 99);
+    assert.deepEqual(controls, { count: `${meleeCount} melee skills`, pause: 'Play', hidden: true });
     await new Promise(r => setTimeout(r, 150)); fs.writeFileSync(path.join(dir, 'strike-monochrome.png'), (await win.webContents.capturePage()).toPNG());
     console.log(`PASS ${results.checks} pixel checks, 6 live casts, co-op and ${results.rows.length} animated entries`);
   } finally { clearTimeout(timer); win.destroy(); server.server.close(); app.quit(); }

@@ -21,6 +21,8 @@ app.whenReady().then(async () => {
   win.setContentSize(1280, 560); await wait(100);
   await js(`__game.account().ledger.prologue_lived=1;__game.devStartRun('warrior');__game.ui.hideAll();__game.ui.toggleInventory();void 0`);
   await click('[data-buildflap]');
+  await js(`for (const id of ['inventory','skills-panel']) for (const a of document.getElementById(id)?.getAnimations() ?? []) a.finish(); void 0`);
+  await wait(50);
   const scroll = await js(`(()=>{
    const root=document.querySelector('#skills-panel'),body=root.querySelector('.build-scroll'),rack=root.querySelector('.build-rack');
    const seat=rack.querySelector('[data-rackunbind]'),rackTile=rack.querySelector('.arts-rack-seat');

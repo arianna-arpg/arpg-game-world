@@ -11,7 +11,8 @@ app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu');
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 150000);
   const server = await startGameServer({ root: process.env.HOLLOW_WAKE_QA_DIST || path.resolve(__dirname, '../dist'), savesDir: path.join(scratch, 'saves') });
-  const win = new BrowserWindow({ show: false, width: 1920, height: 1080, webPreferences: { offscreen: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, backgroundThrottling: false } });
+  win.setContentSize(1920, 1080);
   const js = async code => {
     const r = await win.webContents.executeJavaScript(`(async()=>{try{return await (0,eval)(${JSON.stringify(code)});}catch(e){return {qaError:String(e.stack??e)};}})()`);
     if (r?.qaError) throw Error(r.qaError); return r;

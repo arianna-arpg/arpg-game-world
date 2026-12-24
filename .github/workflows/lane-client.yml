@@ -23,9 +23,9 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
       - name: The UI harnesses every push pays for
-        run: xvfb-run --auto-servernum node scripts/run-ui-lane.mjs --commit
+        run: xvfb-run --auto-servernum -s "-screen 0 1920x1080x24" node scripts/run-ui-lane.mjs --commit
       - name: Boot game, launcher and update path
         run: |
-          xvfb-run --auto-servernum npm run smoke
-          xvfb-run --auto-servernum npm run smoke:launcher
-          xvfb-run --auto-servernum npm run smoke:update
+          xvfb-run --auto-servernum -s "-screen 0 1920x1080x24" npm run smoke
+          xvfb-run --auto-servernum -s "-screen 0 1920x1080x24" npm run smoke:launcher
+          xvfb-run --auto-servernum -s "-screen 0 1920x1080x24" npm run smoke:update

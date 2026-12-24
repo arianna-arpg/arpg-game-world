@@ -36,7 +36,9 @@ app.whenReady().then(async () => {
       return {before,flasks:w.player.skills.filter(Boolean).map(s=>s.def.id),controllers:navigator.getGamepads().length};
     })()`));
     for (const [width, height] of [[1400, 1000], [1000, 720]]) {
-      win.setContentSize(width, height); await wait(100);
+      win.setContentSize(width, height);
+      for (let end = Date.now() + 5000; Date.now() < end && !(await win.webContents.executeJavaScript(`innerWidth===${width}&&innerHeight===${height}`));) await wait(20);
+      await win.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       for (const def of catalog) {
         const result = await win.webContents.executeJavaScript(`(()=>{
           const ui=__game.ui,w=__game.world(); ui.hideAll(); ui.openSkillTree(${JSON.stringify(def.id)}); __game.step(2);

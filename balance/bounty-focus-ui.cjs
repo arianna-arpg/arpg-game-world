@@ -82,41 +82,66 @@ app.whenReady().then(async () => {
           must(w.nearBountyBoard(), 'fixture reach before dwell: '+JSON.stringify({pos:w.player.pos,tier:w.player.tier,approach:boardApproach,board:boardAt,live:w.bountyBoardsHere()}));
           w.bountyDwellSeatId = w.localSeat.id; w.bountyDwellBoardId = 'lastlight';
           w.bountyDwellRequested = true; __game.step(2);
-          const book = ui.folio.bookFor('bounties');
-          must(ui.bountiesOpen && book?.front === id, 'dwell must keep ' + id + ' active: ' + JSON.stringify({ width: innerWidth, open: ui.bountiesOpen, near: w.nearBountyBoard(), book, views: ui.folio.views(), escape: ui.escapeMenuOpen }));
-          must(document.getElementById('bounty-menu').classList.contains('folio-shelved'), 'board must be shelved');
+          const playerBook = ui.folio.bookFor(id), npcBook = ui.folio.bookFor('bounties');
+          must(ui.bountiesOpen && playerBook?.front === id && npcBook?.front === 'bounties' && playerBook.key !== npcBook.key,
+            'dwell must keep ' + id + ' active in its independent player book: ' + JSON.stringify({ width: innerWidth, open: ui.bountiesOpen, near: w.nearBountyBoard(), playerBook, npcBook, views: ui.folio.views(), escape: ui.escapeMenuOpen }));
+          must(!el.classList.contains('folio-shelved') && !document.getElementById('bounty-menu').classList.contains('folio-shelved'), 'both independent groups display their active fronts');
           must(el.innerHTML === before && el.scrollTop === scroll, 'dwell must preserve page content and scroll');
           must(!focus || document.activeElement === focus, 'dwell must preserve keyboard focus');
           const after = el.getBoundingClientRect();
           must(Math.abs(after.x - rect.x) < 1 && Math.abs(after.y - rect.y) < 1, 'dwell must preserve page position');
-          const tab = document.querySelector('[data-folio-tab="bounties"]');
-          must(tab?.getAttribute('aria-selected') === 'false', 'board must have an inactive tab');
-          const strip = tab.parentElement.getBoundingClientRect();
-          must(Math.abs(strip.x - after.x) < 2 && Math.abs(strip.width - after.width) < 2, 'tab strip must follow active panel');
-          // Leaving with the board hidden removes only its tab and stops its refresh timer.
+          // Leaving closes the board and stops its refresh timer while the player page survives.
           w.player.pos.x = boardAt.pos.x + 1000; __game.step(2);
-          must(!ui.bountiesOpen && ui.bountyTicker === null, 'hidden board must close on departure');
+          must(!ui.bountiesOpen && ui.bountyTicker === null, 'board must close on departure');
           must(ui.folio.bookFor(id)?.front === id && !ui.folio.bookFor('bounties'), 'page must survive departure');
           // A queued request at the old board is rejected before rendering.
           w.bountyDwellRequested = true; __game.step(2);
           must(!ui.bountiesOpen, 'stale dwell must not reopen a distant board');
-          Object.assign(w.player.pos, boardApproach);
-          ui.showBounties(undefined, 'lastlight'); ui.folioSync();
-          document.querySelector('[data-folio-tab="bounties"]').click();
-          must(ui.folio.bookFor(id)?.front === 'bounties', 'click must select board');
-          w.player.pos.x += 1000; __game.step(2);
-          must(!ui.bountiesOpen && ui.folio.bookFor(id)?.front === id, 'selected departure must restore page');
-          // Explicit menu opening fronts even a board that is already hidden in the book.
-          Object.assign(w.player.pos, boardApproach);
-          ui.showBounties(undefined, 'lastlight'); ui.menuVerbs().bounties.open(); ui.folioSync();
-          must(ui.folio.bookFor(id)?.front === 'bounties', 'menu choice must front board');
-          ui.folio.front(id); ui.folioSync();
-          return { page: id, book: ui.folio.bookFor(id), rect, strip: strip.toJSON() };
+          return { page: id, playerBook: ui.folio.bookFor(id), rect };
         })()`);
         fs.writeFileSync(path.join(dir, `bounty-focus-${page}-${width}.json`), JSON.stringify(result, null, 2));
         await new Promise(r => setTimeout(r, 200)); // allow offscreen compositor to paint after tab/viewport changes
         fs.writeFileSync(path.join(dir, `bounty-focus-${page}-${width}.png`), (await win.webContents.capturePage()).toPNG());
       }
+      // Within the NPC station group itself, board dwell still arrives quietly behind an active station book.
+      await run(`(() => {
+        const ui = __game.ui, w = __game.world();
+        const must = (ok, why) => { if (!ok) throw new Error(why); };
+        ui.hideAll(); ui.folioSync();
+        Object.assign(w.player.pos, boardApproach); w.player.tier = boardAt.tier;
+        const testFont = { pos: { ...boardApproach }, tier: boardAt.tier };
+        w.fonts.push(testFont);
+        try {
+          ui.showFont(); ui.folioSync();
+          must(ui.fontOpen && ui.folio.bookFor('font')?.front === 'font', 'fixture must front font');
+          const fontEl = document.getElementById('font-menu'), rect = fontEl.getBoundingClientRect().toJSON();
+          w.bountyDwellSeatId = w.localSeat.id; w.bountyDwellBoardId = 'lastlight';
+          w.bountyDwellRequested = true; __game.step(2);
+          const book = ui.folio.bookFor('bounties');
+          must(ui.bountiesOpen && book?.front === 'font', 'dwell must keep active NPC station fronted: ' + JSON.stringify({ width: innerWidth, book, views: ui.folio.views() }));
+          must(document.getElementById('bounty-menu').classList.contains('folio-shelved'), 'board must be shelved behind active NPC station');
+          const after = fontEl.getBoundingClientRect();
+          const tab = document.querySelector('[data-folio-tab="bounties"]');
+          must(tab?.getAttribute('aria-selected') === 'false', 'board must have an inactive NPC tab');
+          const strip = tab.parentElement.getBoundingClientRect();
+          must(Math.abs(strip.x - after.x) < 2 && Math.abs(strip.width - after.width) < 2 && Math.abs(after.x - rect.x) < 1, 'tab strip must follow active NPC panel');
+          w.player.pos.x = boardAt.pos.x + 1000; Object.assign(testFont.pos, w.player.pos); __game.step(2);
+          must(!ui.bountiesOpen && ui.bountyTicker === null && ui.folio.bookFor('font')?.front === 'font', 'hidden board must close on departure without closing active station');
+          Object.assign(w.player.pos, boardApproach); Object.assign(testFont.pos, boardApproach);
+          ui.showBounties(undefined, 'lastlight'); ui.folioSync();
+          document.querySelector('[data-folio-tab="bounties"]').click();
+          must(ui.folio.bookFor('font')?.front === 'bounties', 'click must select board tab');
+          w.player.pos.x = boardAt.pos.x + 1000; Object.assign(testFont.pos, w.player.pos); __game.step(2);
+          must(!ui.bountiesOpen && ui.folio.bookFor('font')?.front === 'font', 'selected board departure must restore prior NPC station');
+          Object.assign(w.player.pos, boardApproach); Object.assign(testFont.pos, boardApproach);
+          ui.showBounties(undefined, 'lastlight'); ui.menuVerbs().bounties.open(); ui.folioSync();
+          must(ui.folio.bookFor('font')?.front === 'bounties', 'menu choice must front board');
+        } finally {
+          const ix = w.fonts.indexOf(testFont);
+          if (ix >= 0) w.fonts.splice(ix, 1);
+          ui.hideAll(); ui.folioSync();
+        }
+      })()`);
     }
     await run(`(() => {
       const ui = __game.ui, w = __game.world();

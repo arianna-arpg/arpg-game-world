@@ -12,12 +12,14 @@
 // usage: npx electron balance/site-cinema-ui.cjs [--w 1440 --h 810] [--out dir] [--keep]
 // Contract: docs/design/site-cinema.md
 const { app, BrowserWindow, session } = require('electron');
+const { execFileSync } = require('node:child_process');
 const http = require('http'), fs = require('fs'), path = require('path');
 const {makeTempDir} = require('../scripts/temp-dir.cjs');
 app.setPath('userData', makeTempDir('hollow-cinema-'));
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const ROOT = path.resolve(__dirname, '..', 'site');
+const REPO = path.resolve(__dirname, '..');
+const ROOT = path.resolve(REPO, 'site');
 const OUT = path.resolve(arg('out', path.join(__dirname, 'reports', 'site-cinema')));
 const W = Number(arg('w', '1440')), H = Number(arg('h', '810'));
 fs.mkdirSync(OUT, { recursive: true });
@@ -34,6 +36,7 @@ const CLIP_INDEX = JSON.stringify({ generated: 'qa', aspect: 16 / 9, clips: { cl
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/media/clips/index.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(CLIP_INDEX); }
+  if (p === '/assets/portraits.js' && !fs.existsSync(path.join(ROOT, p))) { res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); return res.end(''); }
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(ROOT, p);
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { missing.push(p); res.writeHead(404); return res.end(); }
@@ -54,6 +57,16 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
+  const timeout = setTimeout(() => { console.error('SITE CINEMA TIMEOUT'); server.close(); app.exit(1); }, 160000);
+  if (!fs.existsSync(path.join(ROOT, 'data', 'skills.json'))) {
+    execFileSync(process.execPath, [require.resolve('tsx/cli'), path.join(REPO, 'scripts', 'export-web-data.ts')],
+      { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
+  }
+  if (!fs.existsSync(path.join(ROOT, 'media', 'announcement-v3', 'announcement-v3-720.h264.mp4'))
+      || !fs.existsSync(path.join(ROOT, 'media', 'announcement-v2', 'announcement-v2-720.h264.mp4'))) {
+    execFileSync(process.execPath, [path.join(REPO, 'scripts', 'fetch-site-media.mjs'), '--only', 'announcement'],
+      { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
+  }
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`;
   const part = 'hwcine-qa-' + Date.now();
@@ -69,7 +82,7 @@ app.whenReady().then(async () => {
   const js = (code) => win.webContents.executeJavaScript(code);
   const shot = async (name) => { fs.writeFileSync(path.join(OUT, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
   const waitFor = async (code, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { let ok = false; try { ok = !!(await js('!!(' + code + ')')); } catch (e) { ok = false; } if (ok) return true; await sleep(100); } return false; };
-  const load = async (q) => { await win.loadURL(base + (q || '')); await js('new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", r))'); };
+  const load = async (q) => { await win.loadURL(base + (q || '')); await js('new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r(), { once: true }))'); };
   const clickAt = async (x, y) => {
     win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
     win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
@@ -313,5 +326,6 @@ app.whenReady().then(async () => {
   check('no stray warnings or errors', bad.length === 0, bad.slice(0, 5).join(' | '));
   const failed = results.filter((r) => !r.ok);
   console.log(`\nSITE CINEMA ${failed.length ? 'FAILED' : 'OK'}: ${results.length - failed.length}/${results.length}  frames: ${OUT}`);
+  clearTimeout(timeout);
   if (!arg('keep')) { server.close(); app.exit(failed.length ? 1 : 0); }
 }).catch(error => { console.error(error); server.close(); app.exit(1); });

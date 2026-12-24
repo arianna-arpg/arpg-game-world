@@ -6,14 +6,16 @@ import { n, type Node, type Limb } from './skillTreeBuilder';
 // choices per branch. Two independent practice nodes keep ordinary drinks useful.
 const flaskTree = (limbs: Limb[], passives: Node[]): SkillTreeSpec => {
   const nodes: SkillTreeNode[] = passives.map((p, i) => ({ ...p, empowermentPassive: p.empowermentPassive ?? true, ranks: 3,
-    description: p.description + ' Bonuses apply per rank.', x: -85 + i * 170, y: 100 }));
+    description: p.description + ' Bonuses apply per rank.', x: -85 + i * 170, y: 78 }));
   limbs.forEach((limb, i) => {
-    const x = (i - 1) * 340;
-    nodes.push({ ...limb[0], kind: 'keystone', excludes: limbs.filter(l => l !== limb).map(l => l[0].id), x, y: -100 });
+    const x = (i - 1) * 290;
+    nodes.push({ ...limb[0], kind: 'keystone', excludes: limbs.filter(l => l !== limb).map(l => l[0].id), x, y: -88 });
     [limb[1], limb[2]].forEach(([branch, ...leaves], j) => {
-      const bx = x + (j === 0 ? -100 : 100);
-      nodes.push({ ...branch, links: [limb[0].id], kind: 'major', x: bx, y: -220 });
-      leaves.forEach((leaf, k) => nodes.push({ ...leaf, links: [branch.id], x: bx + (k === 0 ? -50 : 50), y: -340 - k * 60 }));
+      const bx = x + (j === 0 ? -84 : 84);
+      const by = -182 - ((i * 2 + j) % 2) * 32;
+      nodes.push({ ...branch, links: [limb[0].id], kind: 'major', x: bx, y: by });
+      leaves.forEach((leaf, k) => nodes.push({ ...leaf, links: [branch.id],
+        x: bx + (k === 0 ? -42 : 42), y: -284 - ((i * 4 + j * 2 + k) % 3) * 34 }));
     });
   });
   return { level: 5, nodes };

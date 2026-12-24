@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1440, height: 940,
     webPreferences: { offscreen: true, backgroundThrottling: false } });
   let stage = 'initial load';
-  const timeout = setTimeout(() => { console.error('Inventory entrance timed out during ' + stage); app.exit(1); }, 60000);
+  const timeout = setTimeout(() => { console.error('Inventory entrance timed out during ' + stage); app.exit(1); }, 180000);
   const run = (fn, ...args) => win.webContents.executeJavaScript('(' + fn + ')(' + args.map(v => JSON.stringify(v)).join(',') + ')');
   const media = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value }] });

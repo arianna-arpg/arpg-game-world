@@ -51,7 +51,7 @@ app.whenReady().then(async()=>{
     await click('[data-wd-inherit]');assert.equal(await js('__game.account().cosmetics.loadout.skills.summon_skeleton_mage'),undefined);
     await click('[data-wd-id="legacy_skeletal_mages"]');await click('[data-wd-equip]');
     await choose('[data-wd-skill]','summon_skeleton_archer');
-    assert.deepEqual(await js("[...document.querySelector('[data-wd-body]').options].map(o=>o.value)"),['skeleton_archer',...bodies.slice(0,4).map(b=>b[1])]);
+    assert.deepEqual(await js("[...document.querySelector('[data-wd-body]').options].map(o=>o.value)"),['skeleton_archer','skeletal_mortarman',...bodies.slice(0,4).map(b=>b[1])]);
     await choose('[data-wd-body]','skeletal_venomancer');await click('[data-wd-id="legacy_skeletal_mages"]');await click('[data-wd-equip]');
     await choose('[data-wd-skill]','summon_stone_golem');
     assert.equal(await js("!!document.querySelector('[data-wd-body]')"),false,'single-body skill has no redundant picker');

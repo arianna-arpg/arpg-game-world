@@ -36,7 +36,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: >-
-          xvfb-run --auto-servernum node scripts/run-ui-lane.mjs --all
+          xvfb-run --auto-servernum -s "-screen 0 1920x1080x24" node scripts/run-ui-lane.mjs --all
           --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --json balance/reports/lane/ui-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4

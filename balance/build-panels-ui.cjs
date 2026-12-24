@@ -15,7 +15,8 @@ fs.mkdirSync(dir, { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 app.whenReady().then(async () => {
  const server = await startGameServer({ root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'), savesDir: path.join(scratch,'saves') });
- const win = new BrowserWindow({ show:false, width:1600,height:1000, webPreferences:{ offscreen:true,backgroundThrottling:false } });
+ const win = new BrowserWindow({ show:false, width:1600,height:1000, useContentSize:true, webPreferences:{ offscreen:true,backgroundThrottling:false } });
+ win.setContentSize(1600, 1000);
  const js = async s => {
   const result = await win.webContents.executeJavaScript(`(async()=>{try{return await (0,eval)(${JSON.stringify(s)});}catch(e){return {qaError:String(e.stack??e)};}})()`);
   if (result?.qaError) throw Error(result.qaError);

@@ -25,6 +25,8 @@ export class ServiceWorkspace {
       }
       .panel.service-workspace { max-height:var(--service-height) !important;
         overflow-y:auto; scrollbar-gutter:stable; z-index:${Z_LADDER.serviceWorkspace}; }
+      html[data-workspace-front="player"] .panel.inventory-page:not(.page-full-window) {
+        z-index:${Z_LADDER.serviceWorkspace + 1}; }
     `;
     document.head.appendChild(style);
   }

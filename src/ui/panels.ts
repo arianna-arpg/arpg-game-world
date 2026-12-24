@@ -715,6 +715,18 @@ export class UI {
       const invRo = new ResizeObserver(() => { this.invResizeRev++; });
       invRo.observe(this.inventory);
     }
+    document.addEventListener('pointerdown', (e) => {
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest('.inventory-page, .build-ribbons')) this.setWorkspaceFront('player');
+      else if (e.target.closest('.service-workspace, .npc-dialogue')) this.setWorkspaceFront('npc');
+      else {
+        const tab = e.target.closest<HTMLElement>('[data-folio-tab]');
+        if (tab) {
+          const isPlayer = this.inventoryPages.entries().some(p => p.id === tab.dataset.folioTab);
+          this.setWorkspaceFront(isPlayer ? 'player' : 'npc');
+        }
+      }
+    }, true);
     this.worldMap.addEventListener('click', (e) => {
       if (!(e.target instanceof Element)) return;
       const wp = e.target.closest<SVGElement>('.wp-node');
@@ -1162,6 +1174,11 @@ export class UI {
 
   // --- THE FOLIO (ui/folio.ts) -----------------------------------------------
 
+  setWorkspaceFront(group: 'player' | 'npc'): void {
+    if (group === 'player') document.documentElement.dataset.workspaceFront = 'player';
+    else delete document.documentElement.dataset.workspaceFront;
+  }
+
   /** One leaf row: the panel root + its own open flag + its own close path.
    *  bay/owner read the couch lens live (a guest's flank is its own bay),
    *  rect is the drawn box (THE MEASURED LAW + the strip's seat), and
@@ -1177,6 +1194,7 @@ export class UI {
       present: (front) => {
         this.serviceWorkspace.sync();
         if (el.classList.contains('inventory-page')) {
+          if (front && this.inventoryPages.isRequesting()) this.setWorkspaceFront('player');
           if (!front && el === this.passiveTree && el.contains(document.activeElement)) {
             (document.activeElement as HTMLElement | null)?.blur?.();
           }
@@ -1187,6 +1205,7 @@ export class UI {
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
+        if (front && extra.kind === 'station' && isOpen()) this.setWorkspaceFront('npc');
         // THE BOOK MOVES AS ONE (ui/panelmove.ts): a front that shelves
         // (or a closed front the book is about to replace) hands its seat
         // to the leaf that takes its place — the stylesheet's seat when it
