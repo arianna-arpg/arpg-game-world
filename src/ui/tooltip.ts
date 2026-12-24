@@ -607,7 +607,9 @@ export function bindTooltips(
     let x = e.clientX + pad, y = e.clientY + pad;
     if (x + cachedTipW > vw) x = e.clientX - cachedTipW - pad;
     if (y + cachedTipH > vh) y = vh - cachedTipH - 6;
-    const left = Math.max(4, x), top = Math.max(4, y);
+    const maxLeft = Math.max(4, Math.floor(vw - cachedTipW - 4));
+    const maxTop = Math.max(4, Math.floor(vh - cachedTipH - 6));
+    const left = Math.max(4, Math.min(x, maxLeft)), top = Math.max(4, Math.min(y, maxTop));
     setTipPosition(tip, left, top);
     finishPlaceAutoScroll(dist);
   };

@@ -77,7 +77,9 @@ app.whenReady().then(async () => {
     await js(`__game.account().unlockedClassTiers.add('tier_warrior_novice');__game.ui.showMuClassCard('warrior',()=>{});`);
     for (const [width,height,scale,side] of [[1280,800,1,'right'],[1280,800,2,'left'],[390,844,1,'below'],[320,568,2,'above'],[320,568,2,'bounded']]) {
       win.setContentSize(width,height);
+      for (const end=Date.now()+5000; Date.now()<end && !(await js(`return innerWidth===${width} && innerHeight===${height};`));) await wait(20);
       await js(`document.documentElement.style.setProperty('--ui-scale','${scale}');`);
+      await wait(60);
       await click('#mu-card [data-kit-slot="cleave"]');
       await js(`const pop=document.querySelector('.kit-pop');
         if ('${side}'==='left') pop.style.left=(innerWidth-pop.offsetWidth-6)+'px';

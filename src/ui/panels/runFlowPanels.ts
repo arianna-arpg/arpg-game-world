@@ -199,7 +199,11 @@ function openKitPopover(this: UI, anchor: HTMLElement, c: ClassDef, base: string
   });
   const onDown = (e: MouseEvent): void => { if (!pop.contains(e.target as Node)) this.closeKitPopover(); };
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); this.closeKitPopover(); } };
-  const onScroll = (e: Event): void => { if (e.target !== document.getElementById('tooltip')) this.closeKitPopover(); };
+  const onScroll = (e: Event): void => {
+    const t = e.target;
+    if (t === pop || (t instanceof Node && pop.contains(t)) || t === document.getElementById('tooltip')) return;
+    if (t instanceof Element && t.contains(anchor)) this.closeKitPopover();
+  };
   // Deferred so the opening click itself never counts as "outside".
   window.setTimeout(() => {
     if (this.kitPop?.el !== pop) return;

@@ -26,18 +26,36 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(server.url); await run(() => __game.hydrated()); await installVisualHarnessHold(win);
     // Load inspection helpers only in this disposable client, never the product.
-    const code = buildSync({ stdin: { contents: "export {companionCueState} from './src/engine/companionCues'; export {playerCastPreparation} from './src/engine/playerCastVisual'; export {drawCastPreparation} from './src/render/vis/skillCastPreparation'; export {skillCastProfile} from './src/data/skillCastVisuals'; export {SKILLS} from './src/data/skills';", resolveDir: path.resolve(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'SweepQA' }).outputFiles[0].text;
+    const code = buildSync({ stdin: { contents: "export {companionCueState} from './src/engine/companionCues'; export {playerCastPreparation} from './src/engine/playerCastVisual'; export {drawCastPreparation} from './src/render/vis/skillCastPreparation'; export {skillCastProfile} from './src/data/skillCastVisuals'; export {SKILLS} from './src/data/skills'; export {dayCycle, DAY_LENGTH} from './src/world/daynight';", resolveDir: path.resolve(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'SweepQA' }).outputFiles[0].text;
     await win.webContents.executeJavaScript(code);
     report.start = await run(async () => {
       __game.account().ledger.prologue_lived = 1; __game.devStartRun('necromancer'); __game.ui.hideAll();
-      const w = __game.world(); if (!w.massRuntime) w.startWorldMass(42);
+      const w = __game.world();
       w.player.invulnerable = true; __game.hold(true); window.sweepAdvance = Object.getPrototypeOf(w).update.bind(w);
-      // Leave the opening room through the real seamless landing path.
-      w.landPartyAt({ x: w.player.pos.x + 850, y: w.player.pos.y + 520 }); w.massRuntime.update(w, true);
-      w.time = __game.clipCatalog().noon;
-      window.sweepHome = { ...w.player.pos }; w.actors = [w.player];
+      // Enter a real combat region on the live seamless surface atlas.
+      w.loadZone('crossroads');
+      while (w.seamless?.pendingMounts?.size) w.seamless.update(1 / 60);
+      const rt = w.seamless?.runtimeOf(w.zone.id);
+      if (rt) { rt.theaterQuiet = true; rt.theaterAmbientBudget = 0; rt.theaterRuns = []; }
+      w.theaterQuiet = true; w.theaterAmbientBudget = 0; w.theaterRuns = [];
+      const ox = rt ? rt.seat.originPx.x : 0, oy = rt ? rt.seat.originPx.y : 0;
+      const rw = rt ? rt.seat.w : w.zone.size.w, rh = rt ? rt.seat.h : w.zone.size.h;
+      let at = null;
+      for (let y = oy + 140; y < oy + rh - 140 && !at; y += 48) {
+        for (let x = ox + 140; x < ox + rw - 360 && !at; x += 48) {
+          if (Array.from({ length: 28 }, (_, i) => x + i * 12).every(px =>
+            (!w.walk || (w.walk.isWalkable(px, y) && w.walk.isWalkable(px, y - 20) && w.walk.isWalkable(px, y + 50)))
+            && !w.pointInSolid(px, y, w.player.radius))) at = { x, y };
+        }
+      }
+      if (!at) throw Error('No clear seamless casting lane in ' + w.zone.id);
+      w.landPartyAt(at);
+      let noon = 0;
+      for (let t = 0; t < SweepQA.DAY_LENGTH; t++) if (SweepQA.dayCycle(t).light > SweepQA.dayCycle(noon).light) noon = t;
+      w.time = noon;
       __game.settings().cameraMode = 'hero';
       for (let i = 0; i < 12; i++) { sweepAdvance(1 / 60); if (i % 4 === 0) await new Promise(r => setTimeout(r, 0)); }
+      window.sweepHome = { ...w.player.pos }; w.actors = [w.player];
       __game.ui.hideAll(); __game.step(1);
       window.sweepFrames = [];
       window.sweepCapture = (width = 220, height = 190, dx = 0) => {
@@ -46,7 +64,7 @@ app.whenReady().then(async () => {
         c.getContext('2d').drawImage(g, at.x - width / 2 + dx, at.y - height / 2, width, height, 0, 0, width, height);
         return c.toDataURL();
       };
-      return { seamless: !!w.massRuntime, zone: w.zone.id, home: sweepHome, fatal: __game.crash().fatal };
+      return { seamless: !!w.seamlessSurfaceActive, zone: w.zone.id, home: sweepHome, fatal: __game.crash().fatal };
     });
     assert(report.start.seamless); assert.equal(report.start.fatal, null);
     for (const id of ids) {

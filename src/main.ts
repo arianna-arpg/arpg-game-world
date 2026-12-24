@@ -2253,12 +2253,12 @@ function tick(now: number): void {
     crashTestAt = Infinity;
     throw new Error('?crashtest — deliberate crash-trap drill from the rAF loop');
   }
-  const frameGapMs = now - last; // true frame pacing, BEFORE the dt clamp
+  const frameGapMs = Math.max(0, now - last); // true frame pacing, BEFORE the dt clamp
   const tickT0 = performance.now(); // PHASE LEDGER anchor: callback start
   perfTickT0 = tickT0; // the sampler's fine own-task anchor (__game.perfTickT0)
   phaseMark('pre', tickT0 - now); // vsync→callback overhang (a foreign task)
   phaseMark('tail', phasePendTail); phasePendTail = 0; // last frame's tail, carried
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, frameGapMs / 1000));
   last = now;
 
   // Loading owns simulation, rendering and input while its independent toy runs.

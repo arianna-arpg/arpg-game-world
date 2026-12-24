@@ -56,10 +56,11 @@ app.whenReady().then(async () => {
     await run("const w=__game.world();w.player.casting=null;w.tryTame(w.player,tame,wolf,claimFx);void 0;");
     const rejected=await capture('rejected');assert.ok(rejected.events.includes('companion_reject'));
     await run("const w=__game.world();w.flashes=[];wolf.life*=.1;w.tryTame(w.player,tame,wolf,claimFx);void 0;");
-    const claimed=await capture('claimed');assert.ok(claimed.rows.some(r=>r.cues.links.some(l=>l.kind==='owner')));
+    const claimed=await capture('claimed');assert.ok(claimed.events.includes('companion_bind')&&claimed.rows.some(r=>r.cues.stance&&!r.cues.links.some(l=>l.kind==='owner')));
     for(const stance of ['aggressive','defensive','passive']){
-      await run(`__game.world().flashes=[];__game.world().setCompanionStance(__game.world().localSeat,'tame_beast',${JSON.stringify(stance)});void 0;`);
-      await capture(stance);
+      await run(`const w=__game.world();w.flashes=[];w.setCompanionStance(w.localSeat,'tame_beast',${JSON.stringify(stance)});if(${JSON.stringify(stance)}==='passive'){wolf.aiCooldown=0;wolf.emergeUntil=undefined;wolf.anchored=false;__game.ai(wolf,w,.05);wolf.anchored=true;}void 0;`);
+      const s=await capture(stance);
+      if(stance==='passive')assert.ok(s.rows.some(r=>r.cues.links.some(l=>l.kind==='owner')));
     }
     await run("const w=__game.world();w.flashes=[];w.kill(wolf);wolf.pos={x:990,y:760};void 0;");
     const down=await capture('downed');assert.ok(down.events.includes('companion_down'));

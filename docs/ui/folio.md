@@ -46,11 +46,13 @@ strip; a book of none dissolves.
 
 ## The laws
 
-The Bounty Board uses `binding: 'active', arrive: 'behind'`. Incidental dwell
-adds an inactive Bounties tab beside the current Skills, Passives or skill
-tree page, including drawers docked beside inventory. With no eligible book,
-the board opens immediately on its own. Clicking its tab or choosing its menu
-entry explicitly fronts it. Other stations retain their existing priority.
+The Bounty Board uses `binding: 'active', arrive: 'behind'` inside the NPC
+station group (`service-workspace.md`). Incidental dwell leaves any open player
+page (Skills, Passives, Character or skill tree) active in its independent
+player book, and shelves an inactive Bounties tab behind any active NPC station
+book. With no eligible NPC book, the board opens immediately in the NPC group
+without disturbing player pages. Clicking its tab or choosing its menu entry
+explicitly fronts it. Other stations retain their existing priority.
 The board's existing owner-specific `nearBountyBoard` read closes it on departure,
 whether selected or shelved; opening also checks that read to reject stale dwell
 requests after movement or zone changes. No new distance threshold is introduced.

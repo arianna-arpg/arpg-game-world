@@ -15,6 +15,7 @@ app.whenReady().then(async()=>{
     await win.loadURL(server.url);
     const warning=await win.webContents.executeJavaScript(`(()=>{
       Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
+      __game.hold(true);
       __game.account().ledger.prologue_lived=1;__game.devStartRun('warrior');__game.ui.hideAll();__game.step(360);
       const w=__game.world();
       w.zoneMap.tactical_showcase={id:'tactical_showcase',name:'Wayward Expedition',level:18,tileset:'highland',
@@ -32,8 +33,9 @@ app.whenReady().then(async()=>{
     const {image,...facts}=warning;log(facts);assert.equal(warning.fatal,null);assert.equal(warning.phase,'warning');
     fs.writeFileSync(path.join(dir,'encounter-combat-warning.png'),Buffer.from(image.split(',')[1],'base64'));
     const active=await win.webContents.executeJavaScript(`(()=>{
-      const w=__game.world();
-      for(let i=0;i<150&&!w.actors.some(a=>a.encounterOrder?.phase==='commit');i++)__game.step(1);
+      const w=__game.world(),o=w.actors.find(a=>a.encounterOrder)?.encounterOrder;
+      const limit=Math.ceil((Math.max(0,(o?.until??w.time)-w.time)+0.45)/0.0167)+4;
+      for(let i=0;i<limit&&!w.actors.some(a=>a.encounterOrder?.phase==='commit');i++)__game.step(1);
       return {fatal:__game.crash().fatal,phase:w.actors.find(a=>a.encounterOrder)?.encounterOrder?.phase,
         image:document.getElementById('game').toDataURL('image/png')};
     })()`);

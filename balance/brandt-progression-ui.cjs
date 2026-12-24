@@ -26,20 +26,23 @@ app.whenReady().then(async () => {
       const w=__game.world();w.loadZone('lastlight');w.player.invulnerable=true;
       const smith=w.actors.find(a=>a.defId==='townsfolk_smith');
       const q=window.brandtQA={w,smith,home:{x:smith.pos.x+10,y:smith.pos.y}};
-      q.box=()=>{const r=document.getElementById('npc-dialogue');return {open:!r.hidden,name:r.querySelector('h2').textContent,text:r.querySelector('.dialogue-accessible').textContent,
+      q.box=()=>{const r=document.getElementById('npc-dialogue');return {open:!r.hidden&&!r.classList.contains('folio-shelved'),tab:!r.hidden,shop:!!r.querySelector('[data-conversation-shop]'),name:r.querySelector('h2').textContent,text:r.querySelector('.dialogue-accessible').textContent,
         vendor:__game.ui.vendorOpen,inventory:__game.ui.inventoryOpen,look:q.smith.look,stock:w.vendorStock.map(e=>e.kind==='item'?{rarity:e.item.rarity,base:e.item.baseId}:e.kind)};};
       q.run=(n,pos)=>{for(let i=0;i<n;i++){if(pos)w.player.pos={...pos};w.player.tier=0;w.mireilleCd=999;__game.step(1);}return q.box();};
-      q.reveal=()=>document.querySelector('.dialogue-next').click();
+      q.reveal=()=>{document.querySelector('[data-folio-tab="conversation"]')?.click();const n=document.querySelector('.dialogue-next');if(n&&/^Reveal/.test(n.textContent))n.click();};
       return q.run(100,q.home);
     })()`);
     let box=await js('brandtQA.box()');log({stage:'starter',...box});
-    assert.equal(box.open,true);assert.match(box.text,/hammer/);assert.equal(box.look,'npc_smith_unarmed');
-    assert.equal(box.vendor,true);assert.equal(box.inventory,true);
+    assert.equal(box.open,true);assert.equal(box.shop,true);assert.match(box.text,/hammer/);assert.equal(box.look,'npc_smith_unarmed');
+    assert.equal(box.vendor,false);assert.equal(box.inventory,false);
     assert.ok(box.stock.length && box.stock.every(e=>e.rarity==='common'&&!e.base.includes('memory')));
     await js('brandtQA.reveal()');await capture('starter');
-    // The player's close gesture leaves the shop and selling inventory available.
-    box=await js('document.querySelector(".dialogue-close").click();brandtQA.run(2,brandtQA.home)');
-    assert.equal(box.open,false);assert.equal(box.vendor,true);assert.equal(box.inventory,true);
+    // Choosing Shop opens the vendor and selling inventory while keeping conversation shelved as an NPC tab;
+    // closing the conversation tab leaves the shop and selling inventory available.
+    box=await js('document.querySelector("[data-conversation-shop]").click();brandtQA.run(2,brandtQA.home)');
+    assert.equal(box.vendor,true);assert.equal(box.inventory,true);assert.equal(box.tab,true);
+    box=await js('document.querySelector(\'[data-folio-tab="conversation"]\')?.click();document.querySelector("#npc-dialogue [data-panel-x]").click();brandtQA.run(2,brandtQA.home)');
+    assert.equal(box.open,false);assert.equal(box.tab,false);assert.equal(box.vendor,true);assert.equal(box.inventory,true);
     await capture('shop');
     const board=await js(`(() => {
       const q=brandtQA,w=q.w;__game.ui.hideAll();w.account.features.add('bounty_board');w.account.ledger.mireille_flasks_filled=1;
