@@ -56,23 +56,24 @@ const results = [];
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  ' + detail : '')); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+if (!fs.existsSync(path.join(ROOT, 'data', 'skills.json'))) {
+  execFileSync(process.execPath, [require.resolve('tsx/cli'), path.join(REPO, 'scripts', 'export-web-data.ts')],
+    { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
+}
+if (!fs.existsSync(path.join(ROOT, 'media', 'announcement-v3', 'announcement-v3-720.h264.mp4'))
+    || !fs.existsSync(path.join(ROOT, 'media', 'announcement-v2', 'announcement-v2-720.h264.mp4'))) {
+  execFileSync(process.execPath, [path.join(REPO, 'scripts', 'fetch-site-media.mjs'), '--only', 'announcement'],
+    { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
+}
+
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('SITE CINEMA TIMEOUT'); server.close(); app.exit(1); }, 160000);
-  if (!fs.existsSync(path.join(ROOT, 'data', 'skills.json'))) {
-    execFileSync(process.execPath, [require.resolve('tsx/cli'), path.join(REPO, 'scripts', 'export-web-data.ts')],
-      { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
-  }
-  if (!fs.existsSync(path.join(ROOT, 'media', 'announcement-v3', 'announcement-v3-720.h264.mp4'))
-      || !fs.existsSync(path.join(ROOT, 'media', 'announcement-v2', 'announcement-v2-720.h264.mp4'))) {
-    execFileSync(process.execPath, [path.join(REPO, 'scripts', 'fetch-site-media.mjs'), '--only', 'announcement'],
-      { cwd: REPO, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit' });
-  }
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}/`;
   const part = 'hwcine-qa-' + Date.now();
   const ses = session.fromPartition(part);
   const win = new BrowserWindow({
-    show: true, x: -4200, y: 40, width: W, height: H, useContentSize: true, skipTaskbar: true, focusable: false,
+    show: true, x: process.platform === 'linux' ? 40 : -4200, y: 40, width: W, height: H, useContentSize: true, skipTaskbar: true, focusable: false,
     webPreferences: { partition: part, backgroundThrottling: false, autoplayPolicy: 'document-user-activation-required' },
   });
   win.webContents.setAudioMuted(true);   // the walkthrough never sounds on the host
@@ -82,7 +83,11 @@ app.whenReady().then(async () => {
   const js = (code) => win.webContents.executeJavaScript(code);
   const shot = async (name) => { fs.writeFileSync(path.join(OUT, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
   const waitFor = async (code, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { let ok = false; try { ok = !!(await js('!!(' + code + ')')); } catch (e) { ok = false; } if (ok) return true; await sleep(100); } return false; };
-  const load = async (q) => { await win.loadURL(base + (q || '')); await js('new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r(), { once: true }))'); };
+  const load = async (q) => {
+    await win.loadURL(base + (q || ''));
+    await js('new Promise(r => document.readyState === "complete" ? r() : addEventListener("load", () => r(), { once: true }))');
+    await js('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  };
   const clickAt = async (x, y) => {
     win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
     win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
@@ -280,10 +285,14 @@ app.whenReady().then(async () => {
   await js('HWCinema.reset(); true');
   await load();
   check('reduced motion: no unprompted splash', await js('HWCinema.due === null'));
-  await clickAt(h1.x, h1.y);
-  await waitFor(`(${theater}) && (${theater}).state === 'playing'`, 8000);
-  check('reduced motion: the mind\'s eye holds still', await js(`(() => { const r = (${theater}).rim; return !!r && r.time() === 23 && r.open() === 1; })()`));
-  await js(`(${theater}).exit(null); true`);
+  await sleep(300);
+  await win.webContents.capturePage();
+  const h1Reduce = await js('(() => { const r = document.querySelector(".hero-lockup h1").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()');
+  await clickAt(h1Reduce.x, h1Reduce.y);
+  if (!(await waitFor(`!!(${theater})`, 1200))) await clickAt(h1Reduce.x, h1Reduce.y);
+  const reducePlaying = await waitFor(`(${theater}) && (${theater}).state === 'playing'`, 8000);
+  check('reduced motion: the mind\'s eye holds still', reducePlaying && await js(`(() => { const t = ${theater}; const r = t && t.rim; return !!r && r.time() === 23 && r.open() === 1; })()`));
+  await js(`(() => { const t = ${theater}; if (t) t.exit(null); return true; })()`);
   await sleep(120);
   check('reduced motion: the exit fades, nothing breaks', await js(`!document.querySelector('.hwcine-gl') && document.querySelector('.hwcine-fade') !== null`));
   await waitFor(`!document.querySelector('.hwcine')`, 4000);

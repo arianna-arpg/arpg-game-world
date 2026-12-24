@@ -100,7 +100,7 @@ export class DialogueUI {
     style.textContent = `
       .npc-dialogue { position:fixed; box-sizing:border-box; transform:none;
         display:flex; flex-direction:column;
-        z-index:${Z_LADDER.panel}; color:#eee0c4; padding:12px 18px 10px;
+        z-index:${Z_LADDER.serviceWorkspace}; color:#eee0c4; padding:12px 18px 10px;
         border:1px solid #b29762; border-radius:5px; background:linear-gradient(120deg,#28251ff7,#17191ffb);
         box-shadow:0 12px 48px #000b,inset 0 0 0 4px #111319,inset 0 0 0 5px #74634466;
         font-family:Verdana,sans-serif; cursor:var(--cursor-point,pointer); }

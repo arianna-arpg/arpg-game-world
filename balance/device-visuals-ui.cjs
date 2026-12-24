@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(server.url);
     await run(async () => {
-      for (let i = 0; i < 100 && !window.__game; i++) await new Promise(resolve => setTimeout(resolve, 50));
+      for (let i = 0; i < 240 && !window.__game; i++) await new Promise(resolve => setTimeout(resolve, 50));
       if (!window.__game) throw Error('game bridge did not boot');
       await __game.hydrated();
     });

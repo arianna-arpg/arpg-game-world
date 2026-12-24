@@ -100,8 +100,16 @@ app.whenReady().then(async () => {
           return { page: id, playerBook: ui.folio.bookFor(id), rect };
         })()`);
         fs.writeFileSync(path.join(dir, `bounty-focus-${page}-${width}.json`), JSON.stringify(result, null, 2));
-        await new Promise(r => setTimeout(r, 200)); // allow offscreen compositor to paint after tab/viewport changes
-        fs.writeFileSync(path.join(dir, `bounty-focus-${page}-${width}.png`), (await win.webContents.capturePage()).toPNG());
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await win.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+          try {
+            fs.writeFileSync(path.join(dir, `bounty-focus-${page}-${width}.png`), (await win.webContents.capturePage()).toPNG());
+            break;
+          } catch (err) {
+            if (!String(err).includes('UnknownVizError') || attempt === 2) throw err;
+            await new Promise(r => setTimeout(r, 120));
+          }
+        }
       }
       // Within the NPC station group itself, board dwell still arrives quietly behind an active station book.
       await run(`(() => {
