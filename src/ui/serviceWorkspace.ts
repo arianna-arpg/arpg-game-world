@@ -30,6 +30,9 @@ export class ServiceWorkspace {
         z-index:${Z_LADDER.npcWorkspaceBack}; }
     `;
     document.head.appendChild(style);
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', () => this.sync());
+    }
   }
 
   sync(): void {

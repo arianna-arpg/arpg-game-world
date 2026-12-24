@@ -47,6 +47,8 @@ app.whenReady().then(async () => {
     };
     for(const [width,height,scale] of [[1280,800,100],[820,650,175]]) {
       win.setContentSize(width,height);
+      await new Promise(resolve=>setTimeout(resolve,120));
+      await js(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
       await js(`serviceQA.clear();serviceQA.scale(${scale});serviceQA.page('skills');serviceQA.run(120,serviceQA.inn.pos)`);
       for(let n=0;n<10&&await js('/^(Reveal|Continue)/.test(document.querySelector(".dialogue-next").textContent)');n++)await click('.dialogue-next');
       assert.ok(await js('/^Finish.*ENTER/.test(document.querySelector(".dialogue-next").textContent)&&!document.querySelector(".dialogue-next").hidden'),'topic list has Finish / Enter');
