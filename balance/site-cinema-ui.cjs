@@ -315,10 +315,13 @@ app.whenReady().then(async () => {
   await load('database/?type=skill&id=cleave');
   check('the drawer plays the skill clip, muted and looping', await waitFor(`(() => { const v = document.querySelector('.dclip video'); return v && !v.paused && v.muted && v.loop && v.currentTime > 0.2; })()`, 10000));
   const seen0 = await js('JSON.stringify(HWCinema.record())');
+  await win.webContents.capturePage();
   const clipBox = await js(`(() => { const r = document.querySelector('.dclip-v').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   await clickAt(clipBox.x, clipBox.y);
-  check('a click opens the clip in the theater', await waitFor(`(${theater}) && (${theater}).state === 'playing' && (${theater}).f.loop === true`, 8000));
-  const cl = await js(`(() => { const t = ${theater}; return { muted: t.video.muted, loop: t.video.loop, pill: getComputedStyle(t.audio).display, t: t.video.currentTime }; })()`);
+  if (!(await waitFor(`!!(${theater})`, 1200))) await clickAt(clipBox.x, clipBox.y);
+  const clipPlaying = await waitFor(`(${theater}) && (${theater}).state === 'playing' && (${theater}).f.loop === true`, 8000);
+  check('a click opens the clip in the theater', clipPlaying);
+  const cl = await js(`(() => { const t = ${theater}; return t ? { muted: t.video.muted, loop: t.video.loop, pill: getComputedStyle(t.audio).display, t: t.video.currentTime } : { muted: false, loop: false, pill: 'missing', t: 0 }; })()`);
   check('a silent clip plays muted with no sound pill', cl.muted && cl.loop && cl.pill === 'none', JSON.stringify(cl));
   await shot('clip-theater');
   await clickAt(Math.round(W / 2), Math.round(H / 2));

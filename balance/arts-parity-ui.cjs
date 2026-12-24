@@ -11,10 +11,11 @@ const scratch = makeTempDir('hw-arts-parity-');
 app.setPath('userData', path.join(scratch, 'profile'));
 app.disableHardwareAcceleration();
 
+const classes = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
+  "import {CLASSES} from './src/data/classes.ts'; console.log(JSON.stringify(CLASSES.map(({id,look,color})=>({id,look,color}))))"],
+  { cwd: root, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }));
+
 app.whenReady().then(async () => {
-  const classes = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
-    "import {CLASSES} from './src/data/classes.ts'; console.log(JSON.stringify(CLASSES.map(({id,look,color})=>({id,look,color}))))"],
-    { cwd: root, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }));
   const server = await startGameServer({ root: path.resolve(root, process.env.HOLLOW_WAKE_QA_DIST || 'dist'),
     savesDir: path.join(scratch, 'saves') });
   const win = new BrowserWindow({ show: false, width: 1440, height: 940, useContentSize: true,
@@ -35,6 +36,7 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(server.url);
     await run(async () => {
+      for (let i = 0; i < 200 && !window.__game; i++) await new Promise(r => setTimeout(r, 50));
       await __game.hydrated();
       __game.account().ledger.prologue_lived = 1;
       __game.devStartRun('warrior');

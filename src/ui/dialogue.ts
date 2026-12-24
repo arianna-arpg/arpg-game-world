@@ -227,6 +227,7 @@ export class DialogueUI {
     }, true);
     window.addEventListener('keyup', event => this.heldKeys.delete(event.code || event.key), true);
     window.addEventListener('blur', () => this.heldKeys.clear());
+    window.addEventListener('resize', () => this.syncLayout());
   }
 
   get open(): boolean { return !this.root.hidden && !this.root.classList.contains(FOLIO_SHELVED_CLASS); }
